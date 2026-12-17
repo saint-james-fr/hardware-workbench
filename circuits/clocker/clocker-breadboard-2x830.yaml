@@ -1,0 +1,969 @@
+name: clocker — full breadboard prototype (2× bb830)
+source: /Users/maxencerobinet/code/micro/clocker/hardware/skidl/generated/perfboard/clocker-perfboard.net
+meta:
+  project: clocker
+  board: bb830
+  desk:
+    boards:
+      - id: bb-mcu
+        type: bb830
+        x: 0
+        z: 0
+      - id: bb-iso
+        type: bb830
+        x: 0
+        z: -80
+board:
+  kind: bb830
+parts:
+  A1:
+    type: pico-h
+  C1:
+    type: cap-ceramic
+    value: 100n
+  C10:
+    type: cap-ceramic
+    value: 100n
+  C11:
+    type: cap-electrolytic
+    value: 10u/25V
+  C12:
+    type: cap-ceramic
+    value: 100n
+  C13:
+    type: cap-ceramic
+    value: 100n
+  C14:
+    type: cap-electrolytic
+    value: 10u/25V
+  C15:
+    type: cap-ceramic
+    value: 100n
+  C16:
+    type: cap-electrolytic
+    value: 10u/25V
+  C2:
+    type: cap-ceramic
+    value: 100n
+  C3:
+    type: cap-ceramic
+    value: 100n
+  C4:
+    type: cap-ceramic
+    value: 100n
+  C5:
+    type: cap-ceramic
+    value: 100n
+  C6:
+    type: cap-ceramic
+    value: 100n
+  C7:
+    type: cap-ceramic
+    value: 100n
+  C8:
+    type: cap-ceramic
+    value: 100n
+  C9:
+    type: cap-electrolytic
+    value: 4.7u/25V
+  D1:
+    type: led-5mm
+    color: verte
+  D2:
+    type: diode
+    part: 1N4148-TAP
+  J1:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: -53
+      y: 0
+      z: -120
+  J2:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: -28
+      y: 0
+      z: -120
+  J3:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: -3
+      y: 0
+      z: -120
+  J4:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: 22
+      y: 0
+      z: -120
+  J5:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: 47
+      y: 0
+      z: -120
+  J6:
+    type: din5
+    terminals:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+    offBoard:
+      x: 108
+      y: 0
+      z: -16
+  J7:
+    type: din5
+    terminals:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+    offBoard:
+      x: 108
+      y: 0
+      z: 16
+  Q1:
+    type: nmos-2n7000
+    part: 2N7000
+  R1:
+    type: resistor
+    value: "680"
+  R10:
+    type: resistor
+    value: "68"
+  R11:
+    type: resistor
+    value: 1k
+  R12:
+    type: resistor
+    value: 1k
+  R13:
+    type: resistor
+    value: 1k
+  R14:
+    type: resistor
+    value: 1k
+  R15:
+    type: resistor
+    value: 1k
+  R2:
+    type: resistor
+    value: "680"
+  R21:
+    type: resistor
+    value: 100k
+  R22:
+    type: resistor
+    value: 100k
+  R23:
+    type: resistor
+    value: 100k
+  R24:
+    type: resistor
+    value: 100k
+  R25:
+    type: resistor
+    value: 100k
+  R26:
+    type: resistor
+    value: "100"
+  R27:
+    type: resistor
+    value: 100k
+  R28:
+    type: resistor
+    value: 100k
+  R29:
+    type: resistor
+    value: "220"
+  R3:
+    type: resistor
+    value: "680"
+  R4:
+    type: resistor
+    value: "680"
+  R5:
+    type: resistor
+    value: "680"
+  R6:
+    type: resistor
+    value: "220"
+  R7:
+    type: resistor
+    value: "10"
+  R8:
+    type: resistor
+    value: "220"
+  R9:
+    type: resistor
+    value: "68"
+  RV1:
+    type: potentiometer
+    value: 10k
+  U1:
+    type: dip
+    part: SN74AHCT125N
+  U10:
+    type: dip
+    part: SN74HC04N
+  U2:
+    type: dip
+    part: SN74AHCT125N
+  U3:
+    type: tlp-optocoupler
+    part: TLP2355
+  U4:
+    type: tlp-optocoupler
+    part: TLP2355
+  U5:
+    type: tlp-optocoupler
+    part: TLP2355
+  U6:
+    type: tlp-optocoupler
+    part: TLP2355
+  U7:
+    type: tlp-optocoupler
+    part: TLP2355
+  U8:
+    type: tlp-optocoupler
+    part: TLP2361
+  U9:
+    type: b0505s
+    part: B0505S-1WR3
+nets:
+  +5V_ISO:
+    - C10.1
+    - C11.1
+    - C3.1
+    - C4.1
+    - C5.1
+    - C6.1
+    - C7.1
+    - R29.1
+    - U3.8
+    - U4.8
+    - U5.8
+    - U6.8
+    - U7.8
+    - U9.4
+  3V3:
+    - A1.36
+    - C12.1
+    - C13.1
+    - R10.1
+    - R27.2
+    - R9.1
+    - RV1.3
+    - U10.14
+    - U8.8
+  CLK1_BUFFERED:
+    - R1.1
+    - U1.3
+  CLK1_ISO:
+    - R11.1
+    - U3.7
+  CLK1_MCU:
+    - A1.4
+    - R21.1
+    - U1.2
+  CLK1_OUT:
+    - J1.tip
+    - R11.2
+  CLK2_BUFFERED:
+    - R2.1
+    - U1.6
+  CLK2_ISO:
+    - R12.1
+    - U4.7
+  CLK2_MCU:
+    - A1.5
+    - R22.1
+    - U1.5
+  CLK2_OUT:
+    - J2.tip
+    - R12.2
+  CLK3_BUFFERED:
+    - R3.1
+    - U1.8
+  CLK3_ISO:
+    - R13.1
+    - U5.7
+  CLK3_MCU:
+    - A1.6
+    - R23.1
+    - U1.9
+  CLK3_OUT:
+    - J3.tip
+    - R13.2
+  CLK4_BUFFERED:
+    - R4.1
+    - U1.11
+  CLK4_ISO:
+    - R14.1
+    - U6.7
+  CLK4_MCU:
+    - A1.7
+    - R24.1
+    - U1.12
+  CLK4_OUT:
+    - J4.tip
+    - R14.2
+  GND:
+    - A1.13
+    - A1.18
+    - A1.23
+    - A1.28
+    - A1.3
+    - A1.33
+    - A1.38
+    - A1.8
+    - C1.2
+    - C12.2
+    - C13.2
+    - C14.2
+    - C15.2
+    - C16.2
+    - C2.2
+    - C8.2
+    - C9.2
+    - D1.k
+    - J7.2
+    - Q1.1
+    - R21.2
+    - R22.2
+    - R23.2
+    - R24.2
+    - R25.2
+    - R28.2
+    - RV1.1
+    - U1.1
+    - U1.10
+    - U1.13
+    - U1.4
+    - U1.7
+    - U10.11
+    - U10.13
+    - U10.3
+    - U10.5
+    - U10.7
+    - U10.9
+    - U2.1
+    - U2.12
+    - U2.5
+    - U2.7
+    - U2.9
+    - U3.3
+    - U4.3
+    - U5.3
+    - U6.3
+    - U7.3
+    - U8.6
+    - U9.1
+  GND_ISO:
+    - C10.2
+    - C11.2
+    - C3.2
+    - C4.2
+    - C5.2
+    - C6.2
+    - C7.2
+    - J1.sleeve
+    - J2.sleeve
+    - J3.sleeve
+    - J4.sleeve
+    - J5.sleeve
+    - R29.2
+    - U3.6
+    - U4.6
+    - U5.6
+    - U6.6
+    - U7.6
+    - U9.3
+  LED_ANODE:
+    - D1.a
+    - R8.2
+  LED_MCU:
+    - A1.9
+    - R8.1
+  MIDI_GATE:
+    - R26.1
+    - U10.2
+  MIDI_IN_LED_A:
+    - D2.k
+    - R6.2
+    - U8.1
+  MIDI_IN_PIN_4:
+    - J6.4
+    - R6.1
+  MIDI_IN_PIN_5:
+    - D2.a
+    - J6.5
+    - U8.3
+  MIDI_OUT_PIN_4:
+    - J7.4
+    - R10.2
+    - R9.2
+  MIDI_OUT_PIN_5:
+    - J7.5
+    - R7.2
+  MIDI_Q_DRAIN:
+    - Q1.3
+    - R7.1
+  MIDI_Q_GATE:
+    - Q1.2
+    - R26.2
+    - R28.1
+  MIDI_RX:
+    - A1.2
+    - U8.7
+  MIDI_TX:
+    - A1.1
+    - R27.1
+    - U10.1
+  RUN_BUFFERED:
+    - R5.1
+    - U2.3
+  RUN_ISO:
+    - R15.1
+    - U7.7
+  RUN_MCU:
+    - A1.10
+    - R25.1
+    - U2.2
+  RUN_OUT:
+    - J5.tip
+    - R15.2
+  SWING_ADC:
+    - A1.31
+    - C15.1
+    - RV1.2
+  U3_LED_A:
+    - R1.2
+    - U3.1
+  U4_LED_A:
+    - R2.2
+    - U4.1
+  U5_LED_A:
+    - R3.2
+    - U5.1
+  U6_LED_A:
+    - R4.2
+    - U6.1
+  U7_LED_A:
+    - R5.2
+    - U7.1
+  VBUS:
+    - A1.40
+    - C1.1
+    - C14.1
+    - C16.1
+    - C2.1
+    - C8.1
+    - C9.1
+    - U1.14
+    - U2.10
+    - U2.13
+    - U2.14
+    - U2.4
+    - U9.2
+unconnected:
+  - A1.11
+  - A1.12
+  - A1.14
+  - A1.15
+  - A1.16
+  - A1.17
+  - A1.19
+  - A1.20
+  - A1.21
+  - A1.22
+  - A1.24
+  - A1.25
+  - A1.26
+  - A1.27
+  - A1.29
+  - A1.30
+  - A1.32
+  - A1.34
+  - A1.35
+  - A1.37
+  - A1.39
+  - J6.1
+  - J6.2
+  - J6.3
+  - J7.1
+  - J7.3
+  - U10.10
+  - U10.12
+  - U10.4
+  - U10.6
+  - U10.8
+  - U2.11
+  - U2.6
+  - U2.8
+  - U3.2
+  - U3.4
+  - U3.5
+  - U4.2
+  - U4.4
+  - U4.5
+  - U5.2
+  - U5.4
+  - U5.5
+  - U6.2
+  - U6.4
+  - U6.5
+  - U7.2
+  - U7.4
+  - U7.5
+  - U8.2
+  - U8.4
+  - U8.5
+placement:
+  A1:
+    board: bb-mcu
+    at: 1h
+  Q1:
+    board: bb-mcu
+    at: 49g
+  RV1:
+    board: bb-mcu
+    at: 59b
+  U1:
+    board: bb-mcu
+    at: 23f
+  U10:
+    board: bb-mcu
+    at: 41f
+  U2:
+    board: bb-mcu
+    at: 32f
+  U3:
+    board: bb-iso
+    at: 10f
+  U4:
+    board: bb-iso
+    at: 20f
+  U5:
+    board: bb-iso
+    at: 30f
+  U6:
+    board: bb-iso
+    at: 40f
+  U7:
+    board: bb-iso
+    at: 50f
+  U8:
+    board: bb-mcu
+    at: 54f
+  U9:
+    board: bb-iso
+    at: 3f
+  C1:
+    board: bb-mcu
+    at:
+      - top+5
+      - top-5
+  C10:
+    board: bb-iso
+    at:
+      - top+5
+      - top-5
+  C11:
+    board: bb-iso
+    at:
+      - top+6
+      - top-6
+  C14:
+    board: bb-mcu
+    at:
+      - top+6
+      - top-6
+  C16:
+    board: bb-mcu
+    at:
+      - top+7
+      - top-7
+  C2:
+    board: bb-mcu
+    at:
+      - top+8
+      - top-8
+  C3:
+    board: bb-iso
+    at:
+      - top+7
+      - top-7
+  C4:
+    board: bb-iso
+    at:
+      - top+8
+      - top-8
+  C5:
+    board: bb-iso
+    at:
+      - top+9
+      - top-9
+  C6:
+    board: bb-iso
+    at:
+      - top+10
+      - top-10
+  C7:
+    board: bb-iso
+    at:
+      - top+11
+      - top-11
+  C8:
+    board: bb-iso
+    at:
+      - bottom+5
+      - bottom-5
+  C9:
+    board: bb-iso
+    at:
+      - bottom+6
+      - bottom-6
+  R29:
+    board: bb-iso
+    at:
+      - 30a
+      - 22a
+  C12:
+    board: bb-mcu
+    at:
+      - 41a
+      - 42a
+  C13:
+    board: bb-mcu
+    at:
+      - 41b
+      - 42b
+  C15:
+    board: bb-mcu
+    at:
+      - 10a
+      - 8a
+  D2:
+    board: bb-mcu
+    at:
+      - 56j
+      - 54j
+  R21:
+    board: bb-mcu
+    at:
+      - 24j
+      - 29j
+  R22:
+    board: bb-mcu
+    at:
+      - 27i
+      - 32i
+  R23:
+    board: bb-mcu
+    at:
+      - 28a
+      - 24a
+  R24:
+    board: bb-mcu
+    at:
+      - 25b
+      - 34b
+  R25:
+    board: bb-mcu
+    at:
+      - 33j
+      - 38j
+  R26:
+    board: bb-mcu
+    at:
+      - 42j
+      - 50j
+  R27:
+    board: bb-mcu
+    at:
+      - 41j
+      - 39g
+  R28:
+    board: bb-mcu
+    at:
+      - 50i
+      - 45i
+  D1:
+    board: bb-mcu
+    at:
+      - 31j
+      - 32j
+  R1:
+    board: bb-iso
+    at:
+      - 14j
+      - 10j
+  R10:
+    board: bb-mcu
+    at:
+      - 41d
+      - 39a
+  R11:
+    board: bb-iso
+    at:
+      - 11a
+      - 7a
+  R12:
+    board: bb-iso
+    at:
+      - 21a
+      - 17a
+  R13:
+    board: bb-iso
+    at:
+      - 31a
+      - 35a
+  R14:
+    board: bb-iso
+    at:
+      - 41a
+      - 37a
+  R15:
+    board: bb-iso
+    at:
+      - 51a
+      - 47a
+  R2:
+    board: bb-iso
+    at:
+      - 16j
+      - 20j
+  R3:
+    board: bb-iso
+    at:
+      - 26j
+      - 30j
+  R4:
+    board: bb-iso
+    at:
+      - 36j
+      - 40j
+  R5:
+    board: bb-iso
+    at:
+      - 46j
+      - 50j
+  R6:
+    board: bb-mcu
+    at:
+      - 58i
+      - 54i
+  R7:
+    board: bb-mcu
+    at:
+      - 51j
+      - 53g
+  R8:
+    board: bb-mcu
+    at:
+      - 31d
+      - 31f
+  R9:
+    board: bb-mcu
+    at:
+      - 39f
+      - 39d
+wires:
+  - - bb-mcu>top+50
+    - bb-mcu>bottom+50
+  - - bb-mcu>top-48
+    - bb-mcu>bottom-48
+  - - bb-mcu>1a
+    - bb-mcu>top+1
+  - - bb-mcu>23a
+    - bb-mcu>top+18
+  - - bb-mcu>36a
+    - bb-mcu>top+29
+  - - bb-mcu>33a
+    - bb-mcu>top+26
+  - - bb-mcu>32a
+    - bb-mcu>top+25
+  - - bb-mcu>18a
+    - bb-mcu>top-14
+  - - bb-mcu>13a
+    - bb-mcu>top-10
+  - - bb-mcu>8b
+    - bb-mcu>top-4
+  - - bb-mcu>3a
+    - bb-mcu>top-2
+  - - bb-mcu>42d
+    - bb-mcu>top-33
+  - - bb-mcu>24c
+    - bb-mcu>top-19
+  - - bb-mcu>34d
+    - bb-mcu>top-27
+  - - bb-mcu>59e
+    - bb-mcu>top-47
+  - - bb-mcu>27c
+    - bb-mcu>top-21
+  - - bb-mcu>44a
+    - bb-mcu>top-35
+  - - bb-mcu>46a
+    - bb-mcu>top-37
+  - - bb-mcu>37a
+    - bb-mcu>top-29
+  - - bb-mcu>56a
+    - bb-mcu>top-44
+  - - bb-mcu>35h
+    - bb-mcu>bottom+28
+  - - bb-mcu>13j
+    - bb-mcu>bottom-10
+  - - bb-mcu>18j
+    - bb-mcu>bottom-14
+  - - bb-mcu>3j
+    - bb-mcu>bottom-2
+  - - bb-mcu>8j
+    - bb-mcu>bottom-6
+  - - bb-mcu>32g
+    - bb-mcu>bottom-25
+  - - bb-mcu>49h
+    - bb-mcu>bottom-39
+  - - bb-mcu>29h
+    - bb-mcu>bottom-23
+  - - bb-mcu>38h
+    - bb-mcu>bottom-30
+  - - bb-mcu>45g
+    - bb-mcu>bottom-36
+  - - bb-mcu>23j
+    - bb-mcu>bottom-18
+  - - bb-mcu>26h
+    - bb-mcu>bottom-21
+  - - bb-mcu>43h
+    - bb-mcu>bottom-34
+  - - bb-mcu>47h
+    - bb-mcu>bottom-37
+  - - bb-mcu>36h
+    - bb-mcu>bottom-29
+  - - bb-iso>30c
+    - bb-iso>top+24
+  - - bb-iso>10c
+    - bb-iso>top+4
+  - - bb-iso>20c
+    - bb-iso>top+16
+  - - bb-iso>40c
+    - bb-iso>top+32
+  - - bb-iso>50c
+    - bb-iso>top+40
+  - - bb-iso>6j
+    - bb-iso>top+3
+  - - bb-iso>22c
+    - bb-iso>top-17
+  - - bb-iso>12a
+    - bb-iso>top-12
+  - - bb-iso>32c
+    - bb-iso>top-25
+  - - bb-iso>42a
+    - bb-iso>top-33
+  - - bb-iso>52a
+    - bb-iso>top-41
+  - - bb-iso>5j
+    - bb-iso>top-4
+  - - bb-iso>4j
+    - bb-iso>bottom+3
+  - - bb-iso>12h
+    - bb-iso>bottom-10
+  - - bb-iso>22j
+    - bb-iso>bottom-17
+  - - bb-iso>32j
+    - bb-iso>bottom-25
+  - - bb-iso>42j
+    - bb-iso>bottom-33
+  - - bb-iso>52j
+    - bb-iso>bottom-41
+  - - bb-iso>3j
+    - bb-iso>bottom-2
+  - - bb-mcu>41c
+    - bb-mcu>39j
+  - - bb-mcu>39i
+    - bb-mcu>5a
+  - - bb-mcu>5b
+    - bb-mcu>61e
+  - - bb-mcu>61d
+    - bb-mcu>54a
+  - - bb-iso>14f
+    - bb-mcu>25h
+  - - bb-mcu>24h
+    - bb-mcu>4j
+  - - bb-iso>7e
+    - J1.tip
+  - - bb-iso>16f
+    - bb-mcu>28h
+  - - bb-mcu>27g
+    - bb-mcu>5j
+  - - bb-iso>17e
+    - J2.tip
+  - - bb-iso>26f
+    - bb-mcu>29a
+  - - bb-mcu>28c
+    - bb-mcu>6j
+  - - bb-iso>35e
+    - J3.tip
+  - - bb-iso>36f
+    - bb-mcu>26c
+  - - bb-mcu>25d
+    - bb-mcu>7j
+  - - bb-iso>37e
+    - J4.tip
+  - - bb-mcu>top-17
+    - bb-iso>bottom-16
+  - - bb-mcu>top-50
+    - J7.2
+  - - bb-iso>top-13
+    - J1.sleeve
+  - - bb-iso>top-16
+    - J2.sleeve
+  - - bb-iso>top-24
+    - J3.sleeve
+  - - bb-iso>top-32
+    - J4.sleeve
+  - - bb-iso>top-42
+    - J5.sleeve
+  - - bb-mcu>9j
+    - bb-mcu>31a
+  - - bb-mcu>58f
+    - J6.4
+  - - bb-mcu>56h
+    - J6.5
+  - - bb-mcu>39b
+    - J7.4
+  - - bb-mcu>53j
+    - J7.5
+  - - bb-mcu>2j
+    - bb-mcu>55a
+  - - bb-mcu>41h
+    - bb-mcu>1j
+  - - bb-iso>46f
+    - bb-mcu>34h
+  - - bb-mcu>33h
+    - bb-mcu>10j
+  - - bb-iso>47e
+    - J5.tip
+  - - bb-mcu>10b
+    - bb-mcu>60e
+  - - bb-mcu>top+4
+    - bb-iso>bottom+4

@@ -1,0 +1,11 @@
+node_modules
+dist
+.claude/
+*.local
+.cache
+agent-out/
+docs/
+.env
+
+# The phone app is its own repo (qs-1/bredbord-app), checked out here so the desk can be built into it.
+mobile/

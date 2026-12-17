@@ -1,0 +1,265 @@
+name: clocker-perfboard — card B (layout)
+source: /Users/maxencerobinet/code/micro/clocker/hardware/skidl/generated/perfboard/clocker-perfboard.net
+meta:
+  project: clocker
+  board: perma1609
+  desk:
+    boards:
+      - id: card-b
+        type: perma1609
+        x: 0
+        z: 0
+board:
+  kind: perma1609
+parts:
+  C12:
+    type: cap-ceramic
+    value: 100n
+  C13:
+    type: cap-ceramic
+    value: 100n
+  C16:
+    type: cap-electrolytic
+    value: 10u/25V
+  C2:
+    type: cap-ceramic
+    value: 100n
+  D2:
+    type: diode
+    part: 1N4148-TAP
+  J6:
+    type: din5
+    terminals:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+    offBoard:
+      x: 152
+      y: 0
+      z: -14
+  J7:
+    type: din5
+    terminals:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+    offBoard:
+      x: 152
+      y: 0
+      z: 14
+  Q1:
+    type: nmos-2n7000
+    part: 2N7000
+  R10:
+    type: resistor
+    value: "68"
+  R25:
+    type: resistor
+    value: 100k
+  R26:
+    type: resistor
+    value: "100"
+  R28:
+    type: resistor
+    value: 100k
+  R6:
+    type: resistor
+    value: "220"
+  R7:
+    type: resistor
+    value: "10"
+  R9:
+    type: resistor
+    value: "68"
+  U10:
+    type: dip
+    part: SN74HC04N
+  U2:
+    type: dip
+    part: SN74AHCT125N
+  U8:
+    type: tlp-optocoupler
+    part: TLP2361
+nets:
+  3V3:
+    - C12.1
+    - C13.1
+    - R10.1
+    - R9.1
+    - U10.14
+    - U8.8
+  GND:
+    - C12.2
+    - C13.2
+    - C16.2
+    - C2.2
+    - J7.2
+    - Q1.1
+    - R25.2
+    - R28.2
+    - U10.11
+    - U10.13
+    - U10.3
+    - U10.5
+    - U10.7
+    - U10.9
+    - U2.1
+    - U2.12
+    - U2.5
+    - U2.7
+    - U2.9
+    - U8.6
+  MIDI_GATE:
+    - R26.1
+    - U10.2
+  MIDI_IN_LED_A:
+    - D2.k
+    - R6.2
+    - U8.1
+  MIDI_IN_PIN_4:
+    - J6.4
+    - R6.1
+  MIDI_IN_PIN_5:
+    - D2.a
+    - J6.5
+    - U8.3
+  MIDI_OUT_PIN_4:
+    - J7.4
+    - R10.2
+    - R9.2
+  MIDI_OUT_PIN_5:
+    - J7.5
+    - R7.2
+  MIDI_Q_DRAIN:
+    - Q1.3
+    - R7.1
+  MIDI_Q_GATE:
+    - Q1.2
+    - R26.2
+    - R28.1
+  RUN_MCU:
+    - R25.1
+    - U2.2
+  VBUS:
+    - C16.1
+    - C2.1
+    - U2.10
+    - U2.13
+    - U2.14
+    - U2.4
+unconnected:
+  - J6.1
+  - J6.2
+  - J6.3
+  - J7.1
+  - J7.3
+  - U10.1
+  - U10.10
+  - U10.12
+  - U10.4
+  - U10.6
+  - U10.8
+  - U2.11
+  - U2.3
+  - U2.6
+  - U2.8
+  - U8.2
+  - U8.4
+  - U8.5
+  - U8.7
+placement:
+  Q1: 10g
+  U10: 1f
+  U2: 21f
+  U8: 15f
+  C16:
+    - top+5
+    - top-5
+  C2:
+    - top+6
+    - top-6
+  C12:
+    - 15a
+    - 17a
+  C13:
+    - 15b
+    - 17b
+  D2:
+    - 17j
+    - 15j
+  R25:
+    - 22j
+    - 27j
+  R26:
+    - 2j
+    - 11j
+  R28:
+    - 11i
+    - 7i
+  R10:
+    - 1a
+    - 8a
+  R6:
+    - 19i
+    - 15i
+  R7:
+    - 12h
+    - 8h
+  R9:
+    - 1b
+    - 8b
+wires:
+  - - top+25
+    - bottom+25
+  - - top-23
+    - bottom-23
+  - - 25a
+    - top+21
+  - - 22a
+    - top+18
+  - - 21a
+    - top+17
+  - - 17d
+    - top-14
+  - - 4c
+    - top-3
+  - - 2c
+    - top-2
+  - - 6c
+    - top-4
+  - - 23a
+    - top-19
+  - - 26a
+    - top-22
+  - - 24h
+    - bottom+20
+  - - 10f
+    - bottom-8
+  - - 27h
+    - bottom-22
+  - - 7g
+    - bottom-6
+  - - 3h
+    - bottom-3
+  - - 5h
+    - bottom-4
+  - - 21j
+    - bottom-18
+  - - 25h
+    - bottom-21
+  - - 15d
+    - 1d
+  - - top-25
+    - J7.2
+  - - 19f
+    - J6.4
+  - - 17h
+    - J6.5
+  - - 8e
+    - J7.4
+  - - 8f
+    - J7.5

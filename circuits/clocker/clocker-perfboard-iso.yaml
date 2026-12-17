@@ -1,0 +1,378 @@
+name: clocker-perfboard — board ISO (layout)
+source: /Users/maxencerobinet/code/micro/clocker/hardware/skidl/generated/perfboard/clocker-perfboard.net
+meta:
+  project: clocker
+  board: bb400
+  desk:
+    boards:
+      - id: board-iso
+        type: bb400
+        x: 0
+        z: 0
+board:
+  kind: bb400
+parts:
+  C10:
+    type: cap-ceramic
+    value: 100n
+  C11:
+    type: cap-electrolytic
+    value: 10u/25V
+  C3:
+    type: cap-ceramic
+    value: 100n
+  C4:
+    type: cap-ceramic
+    value: 100n
+  C5:
+    type: cap-ceramic
+    value: 100n
+  C6:
+    type: cap-ceramic
+    value: 100n
+  C7:
+    type: cap-ceramic
+    value: 100n
+  C8:
+    type: cap-ceramic
+    value: 100n
+  C9:
+    type: cap-electrolytic
+    value: 4.7u/25V
+  J1:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: 16
+      y: 0
+      z: -116
+  J2:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: 32
+      y: 0
+      z: -116
+  J3:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: 48
+      y: 0
+      z: -116
+  J4:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: 64
+      y: 0
+      z: -116
+  J5:
+    type: jack-3.5mm
+    terminals:
+      - tip
+      - sleeve
+    offBoard:
+      x: 80
+      y: 0
+      z: -116
+  R1:
+    type: resistor
+    value: "680"
+  R11:
+    type: resistor
+    value: 1k
+  R12:
+    type: resistor
+    value: 1k
+  R13:
+    type: resistor
+    value: 1k
+  R14:
+    type: resistor
+    value: 1k
+  R15:
+    type: resistor
+    value: 1k
+  R2:
+    type: resistor
+    value: "680"
+  R29:
+    type: resistor
+    value: "220"
+  R3:
+    type: resistor
+    value: "680"
+  R4:
+    type: resistor
+    value: "680"
+  R5:
+    type: resistor
+    value: "680"
+  U3:
+    type: tlp-optocoupler
+    part: TLP2355
+  U4:
+    type: tlp-optocoupler
+    part: TLP2355
+  U5:
+    type: tlp-optocoupler
+    part: TLP2355
+  U6:
+    type: tlp-optocoupler
+    part: TLP2355
+  U7:
+    type: tlp-optocoupler
+    part: TLP2355
+  U9:
+    type: b0505s
+    part: B0505S-1WR3
+nets:
+  +5V_ISO:
+    - C10.1
+    - C11.1
+    - C3.1
+    - C4.1
+    - C5.1
+    - C6.1
+    - C7.1
+    - R29.1
+    - U3.8
+    - U4.8
+    - U5.8
+    - U6.8
+    - U7.8
+    - U9.4
+  CLK1_ISO:
+    - R11.1
+    - U3.7
+  CLK1_OUT:
+    - J1.tip
+    - R11.2
+  CLK2_ISO:
+    - R12.1
+    - U4.7
+  CLK2_OUT:
+    - J2.tip
+    - R12.2
+  CLK3_ISO:
+    - R13.1
+    - U5.7
+  CLK3_OUT:
+    - J3.tip
+    - R13.2
+  CLK4_ISO:
+    - R14.1
+    - U6.7
+  CLK4_OUT:
+    - J4.tip
+    - R14.2
+  GND:
+    - C8.2
+    - C9.2
+    - U3.3
+    - U4.3
+    - U5.3
+    - U6.3
+    - U7.3
+    - U9.1
+  GND_ISO:
+    - C10.2
+    - C11.2
+    - C3.2
+    - C4.2
+    - C5.2
+    - C6.2
+    - C7.2
+    - J1.sleeve
+    - J2.sleeve
+    - J3.sleeve
+    - J4.sleeve
+    - J5.sleeve
+    - R29.2
+    - U3.6
+    - U4.6
+    - U5.6
+    - U6.6
+    - U7.6
+    - U9.3
+  RUN_ISO:
+    - R15.1
+    - U7.7
+  RUN_OUT:
+    - J5.tip
+    - R15.2
+  U3_LED_A:
+    - R1.2
+    - U3.1
+  U4_LED_A:
+    - R2.2
+    - U4.1
+  U5_LED_A:
+    - R3.2
+    - U5.1
+  U6_LED_A:
+    - R4.2
+    - U6.1
+  U7_LED_A:
+    - R5.2
+    - U7.1
+  VBUS:
+    - C8.1
+    - C9.1
+    - U9.2
+unconnected:
+  - R1.1
+  - R2.1
+  - R3.1
+  - R4.1
+  - R5.1
+  - U3.2
+  - U3.4
+  - U3.5
+  - U4.2
+  - U4.4
+  - U4.5
+  - U5.2
+  - U5.4
+  - U5.5
+  - U6.2
+  - U6.4
+  - U6.5
+  - U7.2
+  - U7.4
+  - U7.5
+placement:
+  U3: 5f
+  U4: 10f
+  U5: 15f
+  U6: 20f
+  U7: 25f
+  U9: 1f
+  C10:
+    - top+5
+    - top-5
+  C11:
+    - top+6
+    - top-6
+  C3:
+    - top+7
+    - top-7
+  C4:
+    - top+8
+    - top-8
+  C5:
+    - top+9
+    - top-9
+  C6:
+    - top+10
+    - top-10
+  C7:
+    - top+11
+    - top-11
+  C8:
+    - bottom+5
+    - bottom-5
+  C9:
+    - bottom+6
+    - bottom-6
+  R29:
+    - top+12
+    - 12a
+  R1:
+    - 9j
+    - 5j
+  R11:
+    - 6a
+    - 2a
+  R12:
+    - 11a
+    - 14c
+  R13:
+    - 16a
+    - 19c
+  R14:
+    - 21a
+    - 24c
+  R15:
+    - 26a
+    - 30a
+  R2:
+    - 14j
+    - 10j
+  R3:
+    - 19j
+    - 15j
+  R4:
+    - 24j
+    - 20j
+  R5:
+    - 29j
+    - 25j
+wires:
+  - - 5c
+    - top+4
+  - - 10a
+    - top+3
+  - - 15a
+    - top+13
+  - - 20a
+    - top+17
+  - - 25a
+    - top+21
+  - - 4j
+    - top+2
+  - - 12c
+    - top-12
+  - - 7a
+    - top-4
+  - - 17a
+    - top-14
+  - - 22a
+    - top-18
+  - - 27c
+    - top-23
+  - - 3j
+    - top-3
+  - - 2j
+    - bottom+2
+  - - 7h
+    - bottom-7
+  - - 12h
+    - bottom-10
+  - - 17h
+    - bottom-14
+  - - 22h
+    - bottom-18
+  - - 27h
+    - bottom-23
+  - - 1j
+    - bottom-1
+  - - 2e
+    - J1.tip
+  - - 14a
+    - J2.tip
+  - - 19a
+    - J3.tip
+  - - 24a
+    - J4.tip
+  - - top-19
+    - J1.sleeve
+  - - top-24
+    - J2.sleeve
+  - - top-25
+    - J3.sleeve
+  - - top-22
+    - J4.sleeve
+  - - top-21
+    - J5.sleeve
+  - - 30e
+    - J5.tip

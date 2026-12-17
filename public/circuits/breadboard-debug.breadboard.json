@@ -1,0 +1,637 @@
+{
+  "version": 1,
+  "boards": [
+    {
+      "id": "b1",
+      "type": "bb830",
+      "x": 0,
+      "z": 0
+    }
+  ],
+  "wires": [
+    {
+      "id": "w2",
+      "a": {
+        "board": "b1",
+        "hole": "a2"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T+1"
+      },
+      "color": "red"
+    },
+    {
+      "id": "w3",
+      "a": {
+        "board": "b1",
+        "hole": "j4"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-2"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w4",
+      "a": {
+        "board": "b1",
+        "hole": "j9"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-6"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w5",
+      "a": {
+        "board": "b1",
+        "hole": "T+50"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B+50"
+      },
+      "color": "red"
+    },
+    {
+      "id": "w6",
+      "a": {
+        "board": "b1",
+        "hole": "T-46"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-46"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w7",
+      "a": {
+        "board": "b1",
+        "hole": "a30"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T+24"
+      },
+      "color": "red"
+    },
+    {
+      "id": "w8",
+      "a": {
+        "board": "b1",
+        "hole": "j36"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-29"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w9",
+      "a": {
+        "board": "b1",
+        "hole": "i30"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-24"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w10",
+      "a": {
+        "board": "b1",
+        "hole": "j5"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "h31"
+      },
+      "color": "yellow"
+    },
+    {
+      "id": "w11",
+      "a": {
+        "board": "b1",
+        "hole": "h33"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B+26"
+      },
+      "color": "red"
+    },
+    {
+      "id": "w12",
+      "a": {
+        "board": "b1",
+        "hole": "a34"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T+27"
+      },
+      "color": "red"
+    },
+    {
+      "id": "w13",
+      "a": {
+        "board": "b1",
+        "hole": "a31"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T+25"
+      },
+      "color": "red"
+    },
+    {
+      "id": "w14",
+      "a": {
+        "board": "b1",
+        "hole": "j34"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-27"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w15",
+      "a": {
+        "board": "b1",
+        "hole": "a35"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T-28"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w16",
+      "a": {
+        "board": "b1",
+        "hole": "a32"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T-25"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w17",
+      "a": {
+        "board": "b1",
+        "hole": "j10"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "h44"
+      },
+      "color": "green"
+    },
+    {
+      "id": "w18",
+      "a": {
+        "board": "b1",
+        "hole": "f49"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-39"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w19",
+      "a": {
+        "board": "b1",
+        "hole": "f38"
+      },
+      "b": {
+        "board": "J1",
+        "hole": "tip"
+      },
+      "color": "blue"
+    },
+    {
+      "id": "w20",
+      "a": {
+        "board": "b1",
+        "hole": "B-40"
+      },
+      "b": {
+        "board": "J1",
+        "hole": "sleeve"
+      },
+      "color": "black"
+    }
+  ],
+  "parts": [
+    {
+      "id": "PICO",
+      "def": "pico-h",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "h2"
+        },
+        {
+          "board": "b1",
+          "hole": "h3"
+        },
+        {
+          "board": "b1",
+          "hole": "h4"
+        },
+        {
+          "board": "b1",
+          "hole": "h5"
+        },
+        {
+          "board": "b1",
+          "hole": "h6"
+        },
+        {
+          "board": "b1",
+          "hole": "h7"
+        },
+        {
+          "board": "b1",
+          "hole": "h8"
+        },
+        {
+          "board": "b1",
+          "hole": "h9"
+        },
+        {
+          "board": "b1",
+          "hole": "h10"
+        },
+        {
+          "board": "b1",
+          "hole": "h11"
+        },
+        {
+          "board": "b1",
+          "hole": "h12"
+        },
+        {
+          "board": "b1",
+          "hole": "h13"
+        },
+        {
+          "board": "b1",
+          "hole": "h14"
+        },
+        {
+          "board": "b1",
+          "hole": "h15"
+        },
+        {
+          "board": "b1",
+          "hole": "h16"
+        },
+        {
+          "board": "b1",
+          "hole": "h17"
+        },
+        {
+          "board": "b1",
+          "hole": "h18"
+        },
+        {
+          "board": "b1",
+          "hole": "h19"
+        },
+        {
+          "board": "b1",
+          "hole": "h20"
+        },
+        {
+          "board": "b1",
+          "hole": "h21"
+        },
+        {
+          "board": "b1",
+          "hole": "c21"
+        },
+        {
+          "board": "b1",
+          "hole": "c20"
+        },
+        {
+          "board": "b1",
+          "hole": "c19"
+        },
+        {
+          "board": "b1",
+          "hole": "c18"
+        },
+        {
+          "board": "b1",
+          "hole": "c17"
+        },
+        {
+          "board": "b1",
+          "hole": "c16"
+        },
+        {
+          "board": "b1",
+          "hole": "c15"
+        },
+        {
+          "board": "b1",
+          "hole": "c14"
+        },
+        {
+          "board": "b1",
+          "hole": "c13"
+        },
+        {
+          "board": "b1",
+          "hole": "c12"
+        },
+        {
+          "board": "b1",
+          "hole": "c11"
+        },
+        {
+          "board": "b1",
+          "hole": "c10"
+        },
+        {
+          "board": "b1",
+          "hole": "c9"
+        },
+        {
+          "board": "b1",
+          "hole": "c8"
+        },
+        {
+          "board": "b1",
+          "hole": "c7"
+        },
+        {
+          "board": "b1",
+          "hole": "c6"
+        },
+        {
+          "board": "b1",
+          "hole": "c5"
+        },
+        {
+          "board": "b1",
+          "hole": "c4"
+        },
+        {
+          "board": "b1",
+          "hole": "c3"
+        },
+        {
+          "board": "b1",
+          "hole": "c2"
+        }
+      ]
+    },
+    {
+      "id": "U1",
+      "def": "74AHCT125",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "f30"
+        },
+        {
+          "board": "b1",
+          "hole": "f31"
+        },
+        {
+          "board": "b1",
+          "hole": "f32"
+        },
+        {
+          "board": "b1",
+          "hole": "f33"
+        },
+        {
+          "board": "b1",
+          "hole": "f34"
+        },
+        {
+          "board": "b1",
+          "hole": "f35"
+        },
+        {
+          "board": "b1",
+          "hole": "f36"
+        },
+        {
+          "board": "b1",
+          "hole": "e36"
+        },
+        {
+          "board": "b1",
+          "hole": "e35"
+        },
+        {
+          "board": "b1",
+          "hole": "e34"
+        },
+        {
+          "board": "b1",
+          "hole": "e33"
+        },
+        {
+          "board": "b1",
+          "hole": "e32"
+        },
+        {
+          "board": "b1",
+          "hole": "e31"
+        },
+        {
+          "board": "b1",
+          "hole": "e30"
+        }
+      ]
+    },
+    {
+      "id": "Rpd",
+      "def": "resistor",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "j31"
+        },
+        {
+          "board": "b1",
+          "hole": "B-21"
+        }
+      ],
+      "value": 100000
+    },
+    {
+      "id": "Rs",
+      "def": "resistor",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "i32"
+        },
+        {
+          "board": "b1",
+          "hole": "i38"
+        }
+      ],
+      "value": 1000
+    },
+    {
+      "id": "Rled",
+      "def": "resistor",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "j44"
+        },
+        {
+          "board": "b1",
+          "hole": "j48"
+        }
+      ],
+      "value": 220
+    },
+    {
+      "id": "C1",
+      "def": "cap-ceramic",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "T+23"
+        },
+        {
+          "board": "b1",
+          "hole": "T-23"
+        }
+      ],
+      "value": 1.0000000000000001e-7
+    },
+    {
+      "id": "D1",
+      "def": "led-green",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "i48"
+        },
+        {
+          "board": "b1",
+          "hole": "i49"
+        }
+      ]
+    },
+    {
+      "id": "J1",
+      "def": "jack-3.5mm",
+      "pins": [
+        {
+          "board": "J1",
+          "hole": "tip"
+        },
+        {
+          "board": "J1",
+          "hole": "sleeve"
+        }
+      ],
+      "x": 112,
+      "z": -4
+    }
+  ],
+  "nextId": 21,
+  "name": "breadboard-debug — clocker",
+  "compileMeta": {
+    "source": "~/code/micro/clocker/hardware/perfboard/breadboard-debug.md",
+    "declaredNets": [
+      {
+        "name": "VBUS",
+        "pins": [
+          "PICO.40",
+          "U1.14",
+          "U1.4",
+          "U1.10",
+          "U1.13",
+          "C1.1"
+        ]
+      },
+      {
+        "name": "GND",
+        "pins": [
+          "PICO.3",
+          "PICO.8",
+          "U1.7",
+          "U1.1",
+          "U1.5",
+          "U1.9",
+          "U1.12",
+          "C1.2",
+          "Rpd.2",
+          "D1.k",
+          "J1.sleeve"
+        ]
+      },
+      {
+        "name": "CLK1_MCU",
+        "pins": [
+          "PICO.4",
+          "U1.2",
+          "Rpd.1"
+        ]
+      },
+      {
+        "name": "CLK1_BUF",
+        "pins": [
+          "U1.3",
+          "Rs.1"
+        ]
+      },
+      {
+        "name": "TIP",
+        "pins": [
+          "Rs.2",
+          "J1.tip"
+        ]
+      },
+      {
+        "name": "LED_MCU",
+        "pins": [
+          "PICO.9",
+          "Rled.1"
+        ]
+      },
+      {
+        "name": "LED_A",
+        "pins": [
+          "Rled.2",
+          "D1.a"
+        ]
+      }
+    ],
+    "unconnected": [
+      "U1.6",
+      "U1.8",
+      "U1.11",
+      "PICO.*"
+    ]
+  }
+}

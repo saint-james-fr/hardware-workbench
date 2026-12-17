@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "name": "Example: NAND gate (pull-down inputs)",
+  "boards": [
+    {
+      "id": "b1",
+      "type": "bb830",
+      "x": 0,
+      "z": 0
+    }
+  ],
+  "wires": [
+    {
+      "id": "w9",
+      "a": {
+        "board": "b1",
+        "hole": "T+2"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B+2"
+      },
+      "color": "red"
+    },
+    {
+      "id": "w10",
+      "a": {
+        "board": "b1",
+        "hole": "T-5"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "B-5"
+      },
+      "color": "black"
+    },
+    {
+      "id": "w11",
+      "a": {
+        "board": "b1",
+        "hole": "g26"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "g40"
+      },
+      "color": "blue"
+    },
+    {
+      "id": "w12",
+      "a": {
+        "board": "b1",
+        "hole": "g17"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T+14"
+      },
+      "color": "red",
+      "points": [
+        {
+          "x": -35.56,
+          "z": 6.35
+        }
+      ]
+    },
+    {
+      "id": "w13",
+      "a": {
+        "board": "b1",
+        "hole": "g21"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T+17"
+      },
+      "color": "red",
+      "points": [
+        {
+          "x": -25.4,
+          "z": 6.35
+        }
+      ]
+    },
+    {
+      "id": "w14",
+      "a": {
+        "board": "b1",
+        "hole": "h30"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T-25"
+      },
+      "color": "black",
+      "points": [
+        {
+          "x": -2.54,
+          "z": 8.89
+        }
+      ]
+    },
+    {
+      "id": "w15",
+      "a": {
+        "board": "b1",
+        "hole": "j15"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "j24"
+      },
+      "color": "green"
+    },
+    {
+      "id": "w16",
+      "a": {
+        "board": "b1",
+        "hole": "h19"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "h25"
+      },
+      "color": "yellow"
+    },
+    {
+      "id": "w17",
+      "a": {
+        "board": "b1",
+        "hole": "a24"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "T+19"
+      },
+      "color": "red"
+    }
+  ],
+  "parts": [
+    {
+      "id": "p1",
+      "def": "power",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "T+1"
+        },
+        {
+          "board": "b1",
+          "hole": "T-1"
+        },
+        {
+          "board": "b1",
+          "hole": "B+1"
+        },
+        {
+          "board": "b1",
+          "hole": "B-1"
+        }
+      ],
+      "state": 0
+    },
+    {
+      "id": "p2",
+      "def": "74LS00",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "f24"
+        },
+        {
+          "board": "b1",
+          "hole": "f25"
+        },
+        {
+          "board": "b1",
+          "hole": "f26"
+        },
+        {
+          "board": "b1",
+          "hole": "f27"
+        },
+        {
+          "board": "b1",
+          "hole": "f28"
+        },
+        {
+          "board": "b1",
+          "hole": "f29"
+        },
+        {
+          "board": "b1",
+          "hole": "f30"
+        },
+        {
+          "board": "b1",
+          "hole": "e30"
+        },
+        {
+          "board": "b1",
+          "hole": "e29"
+        },
+        {
+          "board": "b1",
+          "hole": "e28"
+        },
+        {
+          "board": "b1",
+          "hole": "e27"
+        },
+        {
+          "board": "b1",
+          "hole": "e26"
+        },
+        {
+          "board": "b1",
+          "hole": "e25"
+        },
+        {
+          "board": "b1",
+          "hole": "e24"
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "def": "led-red",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "j40"
+        },
+        {
+          "board": "b1",
+          "hole": "j41"
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "def": "resistor",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "i41"
+        },
+        {
+          "board": "b1",
+          "hole": "B-33"
+        }
+      ],
+      "value": 220
+    },
+    {
+      "id": "p5",
+      "def": "resistor",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "a15"
+        },
+        {
+          "board": "b1",
+          "hole": "T-11"
+        }
+      ],
+      "value": 10000
+    },
+    {
+      "id": "p6",
+      "def": "button",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "e15"
+        },
+        {
+          "board": "b1",
+          "hole": "e17"
+        },
+        {
+          "board": "b1",
+          "hole": "f15"
+        },
+        {
+          "board": "b1",
+          "hole": "f17"
+        }
+      ]
+    },
+    {
+      "id": "p7",
+      "def": "resistor",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "a19"
+        },
+        {
+          "board": "b1",
+          "hole": "T-15"
+        }
+      ],
+      "value": 10000
+    },
+    {
+      "id": "p8",
+      "def": "button",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "e19"
+        },
+        {
+          "board": "b1",
+          "hole": "e21"
+        },
+        {
+          "board": "b1",
+          "hole": "f19"
+        },
+        {
+          "board": "b1",
+          "hole": "f21"
+        }
+      ]
+    }
+  ],
+  "nextId": 18
+}

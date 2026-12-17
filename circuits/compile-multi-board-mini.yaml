@@ -1,0 +1,38 @@
+name: multi-board mini
+meta:
+  desk:
+    boards:
+      - id: card-a
+        type: perma1609
+        x: 0
+        z: 0
+      - id: card-b
+        type: perma1609
+        x: 90
+        z: 0
+board:
+  kind: perma1609
+parts:
+  R1:
+    type: resistor
+    value: 1k
+  R2:
+    type: resistor
+    value: 2k2
+nets:
+  NET_A:
+    - R1.1
+    - R1.2
+  NET_B:
+    - R2.1
+    - R2.2
+placement:
+  R1:
+    board: card-a
+    at: [10a, 12a]
+  R2:
+    board: card-b
+    at: [10a, 12a]
+wires:
+  - [card-a>10a, card-a>12a]
+  - [card-b>10a, card-b>12a]

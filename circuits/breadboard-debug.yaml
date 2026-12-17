@@ -1,0 +1,78 @@
+name: breadboard-debug — clocker
+source: ~/code/micro/clocker/hardware/perfboard/breadboard-debug.md
+
+# Premier test du Clocker : Pico + un canal de buffer AHCT125 + une sortie jack.
+# Pas d'isolation, pas d'opto. Les quatre rails portent VBUS et GND.
+
+parts:
+  PICO: { type: pico-h }
+  U1: { type: dip, part: SN74AHCT125N }
+  Rpd: { type: resistor, value: 100k }
+  Rs: { type: resistor, value: 1k }
+  Rled: { type: resistor, value: 220 }
+  C1: { type: cap-ceramic, value: 100nF }
+  D1: { type: led-5mm, color: verte }
+  J1:
+    type: jack-3.5mm
+    terminals: [tip, sleeve]
+    offBoard: { x: 112, y: 0, z: -4 }
+
+# ── L'intention ───────────────────────────────────────────────────────────
+nets:
+  VBUS: [PICO.40, U1.14, U1.4, U1.10, U1.13, C1.1]
+  GND: [PICO.3, PICO.8, U1.7, U1.1, U1.5, U1.9, U1.12, C1.2, Rpd.2, D1.k, J1.sleeve]
+  CLK1_MCU: [PICO.4, U1.2, Rpd.1]
+  CLK1_BUF: [U1.3, Rs.1]
+  TIP: [Rs.2, J1.tip]
+  LED_MCU: [PICO.9, Rled.1]
+  LED_A: [Rled.2, D1.a]
+
+# Déclaré explicitement : une patte oubliée doit être une erreur, pas un silence.
+# `PICO.*` couvre les GPIO non utilisés de la carte.
+unconnected: [U1.6, U1.8, U1.11, PICO.*]
+
+# ── La réalisation ────────────────────────────────────────────────────────
+# Bloc provisoire : le placeur automatique le calculera.
+
+placement:
+  PICO: 2h # pattes 1–20 en rangée h, 21–40 en rangée c
+  U1: 30f # pattes 1–7 en rangée f, 8–14 en rangée e, à cheval sur la ravine
+  Rpd: [31j, bottom-21] # en diagonale : 5 mm tout droit n'accepte pas le corps
+  Rs: [32i, 38i]
+  Rled: [44j, 48j] # au-delà de la colonne 21 : le Pico occupe tout ce qui précède
+  C1: [top+23, top-23]
+  D1: [48i, 49i]
+
+wires:
+  # Alimentation du Pico
+  - [2a, top+1] # VBUS, Pico pin 40
+  - [4j, bottom-2] # GND, Pico pin 3
+  - [9j, bottom-6] # GND, Pico pin 8
+
+  # Liaison des deux paires de rails
+  - [top+50, bottom+50]
+  - [top-46, bottom-46]
+
+  # Alimentation et découplage du buffer
+  - [30a, top+24] # U1 pin 14, VCC
+  - [36j, bottom-29] # U1 pin 7, GND
+
+  # Canal 1 actif
+  - [30i, bottom-24] # U1 pin 1, /1OE à la masse
+  - [5j, 31h] # GP2 vers U1 pin 2
+
+  # Canaux 2 à 4 éteints : /OE au +5 V, entrées à la masse
+  - [33i, bottom+26] # U1 pin 4
+  - [34a, top+27] # U1 pin 10
+  - [31a, top+25] # U1 pin 13
+  - [34j, bottom-27] # U1 pin 5
+  - [35a, top-28] # U1 pin 9
+  - [32a, top-25] # U1 pin 12
+
+  # LED de vie
+  - [10j, 44h] # GP6 vers Rled
+  - [49j, bottom-39] # cathode D1 vers la masse
+
+  # Sortie vers le jack
+  - [38f, J1.tip] # même colonne que Rs.2 (38h) ; patte en 38h, Dupont en 38f
+  - [bottom-40, J1.sleeve]

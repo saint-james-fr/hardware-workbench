@@ -1,0 +1,142 @@
+name: clocker-perfboard — card A (MCU + clock buffer)
+source: /Users/maxencerobinet/code/micro/clocker/hardware/skidl/generated/perfboard/clocker-perfboard.net
+meta:
+  project: clocker
+  board: perma1609
+  desk:
+    boards:
+      - id: card-a
+        type: perma1609
+        x: 0
+        z: 0
+board:
+  kind: perma1609
+parts:
+  A1:
+    type: pico-h
+  C1:
+    type: cap-ceramic
+    value: 100n
+  C14:
+    type: cap-electrolytic
+    value: 10u/25V
+  C15:
+    type: cap-ceramic
+    value: 100n
+  D1:
+    type: led-5mm
+    color: verte
+  R21:
+    type: resistor
+    value: 100k
+  R22:
+    type: resistor
+    value: 100k
+  R23:
+    type: resistor
+    value: 100k
+  R24:
+    type: resistor
+    value: 100k
+  R27:
+    type: resistor
+    value: 100k
+  R8:
+    type: resistor
+    value: "220"
+  RV1:
+    type: potentiometer
+    value: 10k
+  U1:
+    type: dip
+    part: SN74AHCT125N
+nets:
+  3V3:
+    - A1.36
+    - R27.2
+    - RV1.3
+  CLK1_MCU:
+    - A1.4
+    - R21.1
+    - U1.2
+  CLK2_MCU:
+    - A1.5
+    - R22.1
+    - U1.5
+  CLK3_MCU:
+    - A1.6
+    - R23.1
+    - U1.9
+  CLK4_MCU:
+    - A1.7
+    - R24.1
+    - U1.12
+  GND:
+    - A1.13
+    - A1.18
+    - A1.23
+    - A1.28
+    - A1.3
+    - A1.33
+    - A1.38
+    - A1.8
+    - C1.2
+    - C14.2
+    - C15.2
+    - D1.k
+    - R21.2
+    - R22.2
+    - R23.2
+    - R24.2
+    - RV1.1
+    - U1.1
+    - U1.10
+    - U1.13
+    - U1.4
+    - U1.7
+  LED_ANODE:
+    - D1.a
+    - R8.2
+  LED_MCU:
+    - A1.9
+    - R8.1
+  MIDI_TX:
+    - A1.1
+    - R27.1
+  SWING_ADC:
+    - A1.31
+    - C15.1
+    - RV1.2
+  VBUS:
+    - A1.40
+    - C1.1
+    - C14.1
+    - U1.14
+unconnected:
+  - A1.10
+  - A1.11
+  - A1.12
+  - A1.14
+  - A1.15
+  - A1.16
+  - A1.17
+  - A1.19
+  - A1.2
+  - A1.20
+  - A1.21
+  - A1.22
+  - A1.24
+  - A1.25
+  - A1.26
+  - A1.27
+  - A1.29
+  - A1.30
+  - A1.32
+  - A1.34
+  - A1.35
+  - A1.37
+  - A1.39
+  - U1.11
+  - U1.3
+  - U1.6
+  - U1.8

@@ -1,0 +1,133 @@
+---
+name: bredbord-visualization
+description: >-
+  Visualize breadboard layouts and schematics from YAML netlists using bredbord-compile
+  (MCP, CLI, dev desk). Use when the user wants a schematic view, 3D breadboard preview,
+  circuit visualization, netlist compile, LVS before layout, or URLs to open the desk in a browser.
+---
+
+# Bredbord visualization (YAML → desk → browser)
+
+[bredbord-compile](https://github.com/qs-1/bredbord) fork: **YAML netlist → layout → LVS → `CircuitDoc` JSON** → 3D breadboard + schematic in the browser.
+
+**Repo layout:** `circuits/*.yaml` (source), `public/circuits/*` (URL presets), `agent-out/*.breadboard.json` (dev workspaces, gitignored).
+
+## Decide the path
+
+| Goal | Path |
+|------|------|
+| Edit netlist from another repo | **MCP** (`bredbord-compile` server) |
+| Quick check without MCP | **CLI** `npm run lvs` / `npm run compile` |
+| See 3D breadboard + run sim | **Dev server** + browser URL or workspace |
+| Schematic only (overlay) | Desk open → **Schematic** (toolbar or `S`) |
+| Shareable one-click URL | Put assets under `public/circuits/` and use `?netlist=` or `?desk=` |
+
+## MCP (from any Cursor project)
+
+1. Ensure dependencies: `npm install` in **bredbord-compile repo root** (Node ≥ 22).
+2. Register stdio server (adjust `cwd`):
+
+```json
+{
+  "mcpServers": {
+    "bredbord-compile": {
+      "command": "npm",
+      "args": ["run", "mcp"],
+      "cwd": "/absolute/path/to/bredbord-compile"
+    }
+  }
+}
+```
+
+3. Reload MCP in Cursor. Tools:
+
+| Tool | Use |
+|------|-----|
+| `circuits_list` | List `circuits/*.yaml` |
+| `circuit_read` | Read YAML (`path`: e.g. `circuits/foo.yaml`) |
+| `circuit_write` | Write under `circuits/` or `agent-out/` |
+| `netlist_lvs` | LVS on YAML string (no JSON) |
+| `netlist_compile` | Compile; optional `deskJsonPath` (e.g. `agent-out/my-board.breadboard.json`) |
+
+4. Resources: `bredbord://agents` (AGENTS.md), `bredbord://circuits/breadboard-debug.netlist.yaml`.
+
+**Typical agent loop:** `circuit_write` → `netlist_lvs` until clean → `netlist_compile` with `deskJsonPath: agent-out/<slug>.breadboard.json` → start dev server → give user browser URL (below).
+
+If MCP is unavailable, same pipeline via shell from repo root:
+
+```bash
+npm run lvs -- circuits/foo.yaml
+npm run compile -- circuits/foo.yaml -o agent-out/foo.breadboard.json
+```
+
+## Dev server and local desk
+
+From **bredbord-compile** root:
+
+```bash
+cp .env.example .env   # sets VITE_LOCAL_ONLY=true (offline desk, workspaces menu)
+npm run dev            # Vite on http://localhost:5173 (strict port)
+```
+
+Run dev in the **background**; confirm port 5173 is listening before handing the user a URL.
+
+### URLs to give the user
+
+**Workbench (3D breadboard):** `http://localhost:5173/app/`
+
+Query params (slug = basename without extension; file must live under `public/circuits/`):
+
+- Compile on load: `http://localhost:5173/app/?netlist=breadboard-debug` → `public/circuits/breadboard-debug.yaml`
+- Prebuilt JSON: `http://localhost:5173/app/?desk=breadboard-debug` → `public/circuits/breadboard-debug.breadboard.json`
+
+**Repo netlists (`circuits/`, including `circuits/clocker/`)** in dev: File → **Circuit library**, or  
+`http://localhost:5173/app/?circuit=clocker/clocker-breadboard-2x830` (compiles on load; needs `npm run dev`).
+
+**MCP output in `agent-out/`** (not in `public/`): no `?desk=` until copied, or use workspace menu:
+
+1. `netlist_compile` → `agent-out/<slug>.breadboard.json`
+2. Dev server running
+3. **File → Open workspace → `<slug>`** (lists `agent-out/*.breadboard.json` via `/api/workspaces`)
+
+Optional: copy compiled JSON to `public/circuits/<slug>.breadboard.json` (and commit if sharing) then link `?desk=<slug>`.
+
+**Landing / try:** `http://localhost:5173/`
+
+**Standalone embed desk:** `http://localhost:5173/embed/` (minimal chrome; messaging API for hosts).
+
+Use **cursor-ide-browser** (or tell the user) to open these URLs after compile + dev are ready.
+
+### Desk UI (local dev)
+
+- **File → Import netlist YAML** — same compile path as MCP (`compileFromYaml` + LVS panel).
+- **File → Open** — `.breadboard.json` from disk.
+- **File → Save to workspace…** / **Open workspace** — `agent-out/<slug>.breadboard.json` when `VITE_LOCAL_ONLY` or dev mode (`WORKSPACES`).
+- **Schematic** — toolbar button or `S`; updates with the live circuit. Menu → Schematic for full-screen sheet view.
+- **Pins** (with part selected) — net names, peers, wires (compile metadata).
+
+## Workspaces API (dev only)
+
+Vite plugin exposes (same tree as MCP `agent-out/`):
+
+- `GET /api/workspaces` — list `{ slug, name, updatedAt }`
+- `GET /api/workspaces/<slug>` — `CircuitDoc` JSON
+- `PUT /api/workspaces/<slug>` — save JSON (validates parse)
+
+Agents can verify compile output with `curl -sS http://localhost:5173/api/workspaces/<slug> | head -c 200` (shape only).
+
+## Netlist essentials (pointer)
+
+Breadborder holes (`30f`, `top+12`), `parts`, `nets`, optional `placement` / `wires`; omit placement for auto-solver. Declare `unconnected` explicitly. Full syntax: resource `bredbord://agents` or repo `AGENTS.md`.
+
+## Checklist before saying “open this URL”
+
+- [ ] `npm install` done in bredbord-compile
+- [ ] LVS clean (or user acknowledged findings)
+- [ ] Desk JSON at `agent-out/<slug>.breadboard.json` and/or `public/circuits/` for query params
+- [ ] `npm run dev` running on 5173
+- [ ] URL matches load method (`?desk=` / `?netlist=` vs workspace menu)
+- [ ] Remind: schematic is **S** or Schematic button once the circuit is on the desk
+
+## Repo path variable
+
+Replace `/absolute/path/to/bredbord-compile` with the machine path. When the user's workspace **is** bredbord-compile, use that workspace root as `cwd` for MCP and for `npm run dev`.
