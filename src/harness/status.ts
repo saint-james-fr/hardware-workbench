@@ -19,6 +19,8 @@ export type StatusOrder = {
   bom_revision: string | null;
   mapping_status: string | null;
   needs_check: boolean;
+  seeded: boolean;
+  waived: boolean;
 };
 
 export type HwbStatus = {
@@ -58,6 +60,18 @@ const readOrders = (root: string): StatusOrder[] => {
     }
     const mapping = isRecord(raw?.mapping) ? raw.mapping : null;
     const status = typeof mapping?.status === 'string' ? mapping.status : null;
+    const livePhysical = typeof mapping?.live_physical_order === 'string' ? mapping.live_physical_order : '';
+    const mappingNote = typeof mapping?.note === 'string' ? mapping.note : '';
+    const seeded =
+      raw?.seeded === true ||
+      mapping?.seeded === true ||
+      /\bseeded\b/i.test(mappingNote) ||
+      /\bseeded\b/i.test(livePhysical);
+    const waived =
+      mapping?.waived === true ||
+      /\bwaiv/i.test(livePhysical) ||
+      /\bwaiv/i.test(mappingNote) ||
+      raw?.waived === true;
     out.push({
       path: rel,
       order_id: typeof raw?.order_id === 'string' ? raw.order_id : null,
@@ -65,6 +79,8 @@ const readOrders = (root: string): StatusOrder[] => {
       bom_revision: typeof raw?.bom_revision === 'string' ? raw.bom_revision : null,
       mapping_status: status,
       needs_check: status !== null && status !== 'ok' && status !== 'matched',
+      seeded,
+      waived,
     });
   }
   return out.sort((a, b) => a.path.localeCompare(b.path));
@@ -137,10 +153,29 @@ export const buildStatus = (projectDir: string): HwbStatus => {
     {
       id: 'orders',
       done: orders.every((order) => !order.needs_check),
-      detail: `${orders.length} order(s), ${orders.filter((order) => order.needs_check).length} need mapping`,
+      detail: (() => {
+        const needMapping = orders.filter((order) => order.needs_check).length;
+        const seededOrders = orders.filter((order) => order.seeded).length;
+        const waivedOrders = orders.filter((order) => order.waived).length;
+        const bits = [`${orders.length} order(s)`, `${needMapping} need mapping`];
+        if (seededOrders > 0) bits.push(`${seededOrders} seeded`);
+        if (waivedOrders > 0) bits.push(`${waivedOrders} PO-waived (not live)`);
+        return bits.join(', ');
+      })(),
     },
     { id: 'eda', done: context.edaManifest !== null, detail: eda?.git_policy ?? 'no eda manifest' },
-    { id: 'bench', done: context.bench.length > 0, detail: `${context.bench.length} bench step(s) logged` },
+    {
+      id: 'bench',
+      done: context.bench.length > 0,
+      detail: (() => {
+        const total = context.bench.length;
+        const seeded = context.bench.filter((event) => event.seeded === true).length;
+        if (total === 0) return '0 bench step(s) logged';
+        if (seeded === total) return `${total} bench step(s) logged — seeded (PO-waived, not live)`;
+        if (seeded > 0) return `${total} bench step(s) logged (${seeded} seeded, ${total - seeded} live)`;
+        return `${total} bench step(s) logged (live)`;
+      })(),
+    },
   ];
   let next = 'No blocking gates — continue the next roadmap item.';
   const first = needsYou[0];

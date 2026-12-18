@@ -10,50 +10,66 @@ import {
   ADAPTER_INFO,
   formatAdaptersMarkdown,
   kicadNetlistToBredbordDoc,
+  parseImportMapping,
   parseKicadNetlist,
-  type ImportPartMapping,
 } from '../src/harness/adapters.ts';
 import { runBredbordAudit } from '../src/harness/audit.ts';
-import { createBomRevision, diffBomRevisions, exportBom, formatBomDiff, importBom } from '../src/harness/bom.ts';
+import {
+  assertValidBomRevisionId,
+  createBomRevision,
+  diffBomRevisions,
+  exportBom,
+  formatBomDiff,
+  importBom,
+} from '../src/harness/bom.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
 import { attachOrder } from '../src/harness/orders.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
+import { resolveProjectOutput } from '../src/harness/safe-path.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 
 const usage = `Usage:
-  npm run hwb -- project new <dir> [--name <slug>] [--full] [--visualizer <path>]
+  npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--visualizer <path>]
   npm run hwb -- validate [<project-dir>] [--json]
   npm run hwb -- context [<project-dir>] [--json]
   npm run hwb -- status [<project-dir>] [--json]
   npm run hwb -- prime [<project-dir>] [--json]
   npm run hwb -- bom new-revision --reason <text> [--from <rev>] [--id <rev>] [--since <iso>] [--project <dir>]
   npm run hwb -- bom diff <from-rev> <to-rev> [--project <dir>]
-  npm run hwb -- bom export --vendor digikey|jlcpcb [--revision <rev>] [--smt-assembly on|off] [--project <dir>]
-  npm run hwb -- bom import --file <path> --reason <text> [--id <rev>] [--dry-run] [--project <dir>]
-  npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--kind parts|pcb-fab] [--order-id <id>] [--project <dir>]
-  npm run hwb -- bredbord audit [--project <dir>] [--bom-revision <rev>] [--netlist <path>] [--out <path>] [--dry-run] [--json]
+  npm run hwb -- bom export --vendor digikey|jlcpcb [--revision <rev>] [--smt-assembly on|off] [--board <name>] [--quantity <n>] [--layers <n>] [--thickness <mm>] [--copper-oz <n>] [--color <name>] [--surface <name>] [--project <dir>]
+  npm run hwb -- bom import --file <path> --reason <text> [--id <rev>] [--since <iso>] [--dry-run] [--project <dir>]
+  npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--kind parts|pcb-fab] [--order-id <id>] [--placed <iso>] [--note <text>] [--project <dir>]
+  npm run hwb -- bredbord audit [--project <dir>] [--bom-revision <rev>] [--netlist <path>] [--out <reports/...>] [--dry-run] [--json] [--force]
   npm run hwb -- schematic plan [--project <dir>] [--json]
   npm run hwb -- schematic emit [--project <dir>] [--json]
   npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
-  npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out <yaml>] [--project <dir>] [--json]
-  npm run hwb -- datasheet fetch <mpn> --url <url> [--project <dir>] [--note <text>]
-  npm run hwb -- datasheet fetch <mpn> --file <path> [--source <label>] [--project <dir>] [--note <text>]
+  npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
+  npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--source <label>] [--note <text>] [--project <dir>]
 
 Defaults: <project-dir> is the current directory.
+Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, bom/exports/, datasheets/, orders/) and never overwrite hwb.yaml, locks/**, or eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
 `;
 
 const args = process.argv.slice(2);
 const command = args[0];
 
 const flagValue = (flag: string): string | null => {
-  const index = args.indexOf(flag);
-  return index >= 0 && args[index + 1] !== undefined ? args[index + 1]! : null;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === flag) {
+      const next = args[i + 1];
+      return next !== undefined && !next.startsWith('--') ? next : null;
+    }
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
+  }
+  return null;
 };
 
 const VALUE_FLAGS = [
   '--name',
+  '--mode',
   '--visualizer',
   '--url',
   '--file',
@@ -94,7 +110,7 @@ const positionals = (startIndex: number): string[] => {
   for (let i = startIndex; i < args.length; i++) {
     const arg = args[i]!;
     if (arg.startsWith('--')) {
-      if (VALUE_FLAGS.includes(arg)) i++;
+      if (VALUE_FLAGS.includes(arg) && !arg.includes('=')) i++;
       continue;
     }
     out.push(arg);
@@ -103,6 +119,20 @@ const positionals = (startIndex: number): string[] => {
 };
 
 const positional = (startIndex: number): string | null => positionals(startIndex)[0] ?? null;
+
+const validatedRevision = (value: string, label: string): string => {
+  try {
+    return assertValidBomRevisionId(value);
+  } catch (error) {
+    console.error(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
+};
+
+const optionalRevisionFlag = (flag: string): string | undefined => {
+  const raw = flagValue(flag);
+  return raw === null ? undefined : validatedRevision(raw, flag);
+};
 
 const formatFinding = (finding: ReturnType<typeof validateProject>['findings'][number]): string => {
   const parts = [
@@ -125,7 +155,12 @@ if (command === 'project' && args[1] === 'new') {
     console.error(usage);
     process.exit(2);
   }
-  if (args.includes('--mode') && flagValue('--mode') !== 'full') {
+  const mode = flagValue('--mode');
+  if (args.some((arg) => arg === '--mode' || arg.startsWith('--mode=')) && mode === null) {
+    console.error('hwb project new: --mode requires a value (only --mode full is supported)');
+    process.exit(2);
+  }
+  if (mode !== null && mode !== 'full') {
     console.error('hwb project new: only --mode full is supported by this thin slice');
     process.exit(2);
   }
@@ -199,6 +234,7 @@ if (command === 'bom' && args[1] === 'export') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const revision = optionalRevisionFlag('--revision');
   const smtRaw = flagValue('--smt-assembly');
   let smtAssembly = false;
   if (smtRaw !== null) {
@@ -227,7 +263,7 @@ if (command === 'bom' && args[1] === 'export') {
     const copperOz = parseNum('--copper-oz');
     const result = exportBom(projectDir, {
       vendor,
-      ...(flagValue('--revision') !== null ? { revision: flagValue('--revision')! } : {}),
+      ...(revision !== undefined ? { revision } : {}),
       smtAssembly,
       ...(flagValue('--board') !== null ? { board: flagValue('--board')! } : {}),
       ...(quantity !== undefined ? { quantity } : {}),
@@ -253,11 +289,12 @@ if (command === 'bom' && args[1] === 'import') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const revision = optionalRevisionFlag('--id');
   try {
     const result = importBom(projectDir, {
       file,
       reason,
-      ...(flagValue('--id') !== null ? { revision: flagValue('--id')! } : {}),
+      ...(revision !== undefined ? { revision } : {}),
       ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
       dryRun: args.includes('--dry-run'),
     });
@@ -278,11 +315,12 @@ if (command === 'order' && args[1] === 'attach') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const safeBomRevision = validatedRevision(bomRevision, '--bom-revision');
   try {
     const result = attachOrder(projectDir, {
       files,
       vendor,
-      bomRevision,
+      bomRevision: safeBomRevision,
       ...(flagValue('--kind') !== null ? { kind: flagValue('--kind')! } : {}),
       ...(flagValue('--order-id') !== null ? { orderId: flagValue('--order-id')! } : {}),
       ...(flagValue('--placed') !== null ? { placed: flagValue('--placed')! } : {}),
@@ -298,11 +336,13 @@ if (command === 'order' && args[1] === 'attach') {
 
 if (command === 'bredbord' && args[1] === 'audit') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const bomRevision = optionalRevisionFlag('--bom-revision');
   try {
     const result = runBredbordAudit(projectDir, {
-      ...(flagValue('--bom-revision') !== null ? { bomRevision: flagValue('--bom-revision')! } : {}),
+      ...(bomRevision !== undefined ? { bomRevision } : {}),
       ...(flagValue('--netlist') !== null ? { netlist: flagValue('--netlist')! } : {}),
       ...(flagValue('--out') !== null ? { out: flagValue('--out')! } : {}),
+      force: args.includes('--force'),
       write: !args.includes('--dry-run'),
     });
     if (args.includes('--json')) {
@@ -399,25 +439,24 @@ if (command === 'adapter' && args[1] === 'kicad-import') {
   try {
     const netText = readFileSync(resolve(file), 'utf8');
     const parsed = parseKicadNetlist(netText);
-    let mapping: Record<string, ImportPartMapping> | undefined;
+    let parsedMapping: ReturnType<typeof parseImportMapping> = {};
     const mappingFile = flagValue('--mapping');
     if (mappingFile !== null) {
-      const raw: unknown = JSON.parse(readFileSync(resolve(mappingFile), 'utf8'));
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-        throw new Error('Mapping JSON must be an object keyed by ref');
-      }
-      mapping = raw as Record<string, ImportPartMapping>;
+      parsedMapping = parseImportMapping(readFileSync(resolve(mappingFile), 'utf8'));
     }
     const name = flagValue('--name') ?? file.replace(/^.*\//, '').replace(/\.net$/, '');
     const result = kicadNetlistToBredbordDoc(parsed, {
       name,
       source: resolve(file),
-      ...(mapping !== undefined ? { mapping } : {}),
+      ...parsedMapping,
     });
     const outRaw = flagValue('--out');
     let artifact: string | null = null;
     if (outRaw !== null) {
-      const outAbs = resolve(projectDir, outRaw);
+      const outAbs = resolveProjectOutput(projectDir, outRaw, {
+        allowedDirs: ['circuits'],
+        label: '--out',
+      });
       mkdirSync(dirname(outAbs), { recursive: true });
       writeFileSync(outAbs, stringifyYaml(result.doc), 'utf8');
       artifact = outAbs;
@@ -429,6 +468,13 @@ if (command === 'adapter' && args[1] === 'kicad-import') {
         `Imported ${Object.keys(result.doc.parts).length} parts, ${Object.keys(result.doc.nets).length} nets, ${result.doc.unconnected.length} unconnected (${result.ncPinCount} NC pins)`,
       );
       for (const warning of result.warnings) console.log(`  ${warning.severity.toUpperCase()} [${warning.code}] ${warning.message}`);
+      if (result.unmappedRefs.length > 0) {
+        console.log(
+          `  Unmapped refs (skipped): ${result.unmappedRefs.join(', ')}${
+            args.includes('--allow-unmapped') ? '' : ' (pass --allow-unmapped to accept partial import)'
+          }`,
+        );
+      }
       if (artifact !== null) console.log(`Wrote ${artifact}`);
     }
     process.exit(result.unmappedRefs.length > 0 && !args.includes('--allow-unmapped') ? 1 : 0);
@@ -445,11 +491,13 @@ if (command === 'bom' && args[1] === 'new-revision') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const from = optionalRevisionFlag('--from');
+  const revision = optionalRevisionFlag('--id');
   try {
     const result = createBomRevision(projectDir, {
       reason,
-      ...(flagValue('--from') !== null ? { from: flagValue('--from')! } : {}),
-      ...(flagValue('--id') !== null ? { revision: flagValue('--id')! } : {}),
+      ...(from !== undefined ? { from } : {}),
+      ...(revision !== undefined ? { revision } : {}),
       ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
     });
     console.log(`Created BOM revision ${result.revision} from ${result.from}`);
@@ -469,8 +517,10 @@ if (command === 'bom' && args[1] === 'diff') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const fromRev = validatedRevision(revs[0]!, 'from revision');
+  const toRev = validatedRevision(revs[1]!, 'to revision');
   try {
-    console.log(formatBomDiff(diffBomRevisions(projectDir, revs[0]!, revs[1]!)));
+    console.log(formatBomDiff(diffBomRevisions(projectDir, fromRev, toRev)));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

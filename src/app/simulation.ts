@@ -9,6 +9,7 @@ import { ownUf2, setOwnUf2 } from '../engine/sim/pico/chip';
 import type { PicoProgram } from '../engine/sim/pico/program';
 import { onPicoProgram, picoProgramOf } from './pico/host';
 import type { Cpu65 } from '../engine/sim/cpu65';
+import { FlowCache, flowCacheKey } from '../engine/sim/current-flow';
 import { Simulator, type SimResult } from '../engine/sim/simulator';
 import {
   BAR_CENTER,
@@ -120,6 +121,7 @@ export class Simulation {
   wireLevels = false;
   /** Animate current-flow dots on wires from solved pin currents. */
   flowEnabled = false;
+  private readonly flowCache = new FlowCache();
   private readonly sim = new Simulator();
   /** Per net, how it switched over the last readout: null if it went high fewer than SWITCHING_RISES times. */
   private switchingNets: (Switching | null)[] = [];
@@ -182,11 +184,14 @@ export class Simulation {
 
   private updateFlow(): void {
     if (!this.flowEnabled) {
+      this.flowCache.clear();
       if (this.sync.wires.setFlow(null)) this.view.invalidate();
       return;
     }
-    const flow = this.sim.currentFlow(this.store.doc);
-    this.sync.wires.setFlow(flow.wires);
+    const key = flowCacheKey(this.sim.generation, this.sim.active, this.result.settled, this.sim.time);
+    const { flow, recomputed } = this.flowCache.resolve(key, () => this.sim.currentFlow(this.store.doc));
+    if (!recomputed) return;
+    this.sync.wires.setFlow(flow);
     this.view.invalidate();
   }
 
@@ -470,7 +475,7 @@ export class Simulation {
     this.watchScopes();
     this.watchMeters();
     this.sample();
-    this.updateFlow();
+    // `refresh` snapshots first and then updates flow, so the cache key sees the new state.
     this.refresh(true);
     this.saveWrites();
     if (!this.frame && this.clockRuns) {

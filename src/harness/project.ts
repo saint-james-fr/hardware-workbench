@@ -11,11 +11,20 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
-import { validateBomRevisions } from './bom.js';
-import { validateDatasheets } from './datasheet.js';
+import { PART_LIST } from '../engine/parts.js';
+import {
+  bomVersionPath,
+  isValidBomRevisionId,
+  validateBomRevisions,
+} from './bom.js';
+import {
+  isContainedPath,
+  parseStrictIsoTimestamp,
+  validateDatasheets,
+} from './datasheet.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
@@ -238,16 +247,121 @@ type JsonlStream = {
   validate: (record: Record<string, unknown>, ref: string, findings: Finding[]) => void;
 };
 
+const BY_VALUES = new Set(['human', 'agent', 'tool']);
+const JSONL_COMMON_NONEMPTY = ['kind'] as const;
+
+const pushJsonlType = (ref: string, key: string, expected: string, actual: unknown, findings: Finding[]): void => {
+  findings.push({
+    code: 'JSONL_FIELD_TYPE',
+    severity: 'error',
+    ref,
+    message: `Field \`${key}\` must be ${expected}`,
+    actual: JSON.stringify(actual),
+    next_action: 'See docs/conventions/schemas/jsonl-events.schema.json',
+  });
+};
+
+const pushJsonlValue = (ref: string, message: string, actual: unknown, findings: Finding[]): void => {
+  findings.push({
+    code: 'JSONL_FIELD_VALUE',
+    severity: 'error',
+    ref,
+    message,
+    actual: typeof actual === 'string' ? actual : JSON.stringify(actual),
+  });
+};
+
+const checkJsonlCommon = (record: Record<string, unknown>, ref: string, findings: Finding[]): void => {
+  for (const key of JSONL_COMMON_NONEMPTY) {
+    if (record[key] !== undefined && !isNonEmptyString(record[key])) {
+      pushJsonlType(ref, key, 'a non-empty string', record[key], findings);
+    }
+  }
+  if (record.ts !== undefined) {
+    if (record.ts === null || parseStrictIsoTimestamp(record.ts) === null) {
+      findings.push({
+        code: 'JSONL_TS_FORMAT',
+        severity: 'error',
+        ref,
+        message: '`ts` must be a strict ISO-8601 timestamp (e.g. 2026-12-19T00:49:00Z)',
+        actual: String(record.ts),
+        next_action: 'Use YYYY-MM-DDTHH:MM:SSZ (UTC) or an explicit offset',
+      });
+    }
+  }
+  if (record.scene !== undefined) {
+    if (record.scene === null || typeof record.scene !== 'number' || !Number.isInteger(record.scene)) {
+      pushJsonlType(ref, 'scene', 'an integer 1..7', record.scene, findings);
+    } else if (record.scene < 1 || record.scene > 7) {
+      pushJsonlValue(ref, '`scene` must be an integer between 1 and 7', record.scene, findings);
+    }
+  }
+  if (record.by !== undefined) {
+    if (typeof record.by !== 'string' || !BY_VALUES.has(record.by)) {
+      pushJsonlValue(ref, '`by` must be one of: human, agent, tool', record.by, findings);
+    }
+  }
+  if (record.seeded !== undefined) {
+    if (typeof record.seeded !== 'boolean') {
+      pushJsonlType(ref, 'seeded', 'a boolean', record.seeded, findings);
+    }
+  }
+};
+
+const checkStringField = (
+  record: Record<string, unknown>,
+  key: string,
+  ref: string,
+  findings: Finding[],
+): void => {
+  if (record[key] !== undefined && !isNonEmptyString(record[key])) {
+    pushJsonlType(ref, key, 'a non-empty string', record[key], findings);
+  }
+};
+
+const checkStringArrayField = (
+  record: Record<string, unknown>,
+  key: string,
+  ref: string,
+  findings: Finding[],
+): void => {
+  const value = record[key];
+  if (value === undefined) return;
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    pushJsonlType(ref, key, 'an array of strings', value, findings);
+  }
+};
+
+const checkObjectField = (
+  record: Record<string, unknown>,
+  key: string,
+  ref: string,
+  findings: Finding[],
+): void => {
+  const value = record[key];
+  if (value === undefined) return;
+  if (!isRecord(value)) pushJsonlType(ref, key, 'an object', value, findings);
+};
+
+const checkBooleanField = (
+  record: Record<string, unknown>,
+  key: string,
+  ref: string,
+  findings: Finding[],
+): void => {
+  const value = record[key];
+  if (value === undefined) return;
+  if (typeof value !== 'boolean') pushJsonlType(ref, key, 'a boolean', value, findings);
+};
+
 const checkResultEnum = (record: Record<string, unknown>, ref: string, findings: Finding[]): void => {
-  if (typeof record.result === 'string' && !BENCH_RESULTS.has(record.result)) {
-    findings.push({
-      code: 'JSONL_FIELD_VALUE',
-      severity: 'error',
-      ref,
-      message: `result must be one of: ${[...BENCH_RESULTS].join(', ')}`,
-      actual: record.result,
-      next_action: 'Use pass | fail | skip',
-    });
+  if (record.result === undefined || record.result === null) return;
+  if (typeof record.result !== 'string') {
+    pushJsonlType(ref, 'result', 'one of pass | fail | skip', record.result, findings);
+    return;
+  }
+  if (!BENCH_RESULTS.has(record.result)) {
+    pushJsonlValue(ref, `result must be one of: ${[...BENCH_RESULTS].join(', ')}`, record.result, findings);
   }
 };
 
@@ -255,22 +369,61 @@ const JSONL_STREAMS: JsonlStream[] = [
   {
     path: 'decisions/log.jsonl',
     required: ['ts', 'kind', 'topic', 'decision'],
-    validate: () => {},
+    validate: (record, ref, findings) => {
+      checkJsonlCommon(record, ref, findings);
+      checkStringField(record, 'topic', ref, findings);
+      checkStringField(record, 'decision', ref, findings);
+      checkStringArrayField(record, 'rejected', ref, findings);
+      checkStringArrayField(record, 'refs', ref, findings);
+    },
   },
   {
     path: 'events/tool.jsonl',
     required: ['ts', 'kind', 'tool'],
-    validate: () => {},
+    validate: (record, ref, findings) => {
+      checkJsonlCommon(record, ref, findings);
+      checkStringField(record, 'tool', ref, findings);
+      checkObjectField(record, 'inputs', ref, findings);
+      checkObjectField(record, 'outputs', ref, findings);
+      if (record.exit !== undefined && record.exit !== null) {
+        if (typeof record.exit !== 'number' || !Number.isInteger(record.exit)) {
+          pushJsonlType(ref, 'exit', 'an integer', record.exit, findings);
+        }
+      }
+      if (record.duration_ms !== undefined && record.duration_ms !== null) {
+        if (typeof record.duration_ms !== 'number' || !Number.isFinite(record.duration_ms)) {
+          pushJsonlType(ref, 'duration_ms', 'a number', record.duration_ms, findings);
+        }
+      }
+      checkStringField(record, 'note', ref, findings);
+    },
   },
   {
     path: 'events/session.jsonl',
     required: ['ts', 'kind', 'body'],
-    validate: () => {},
+    validate: (record, ref, findings) => {
+      checkJsonlCommon(record, ref, findings);
+      checkStringField(record, 'body', ref, findings);
+      checkBooleanField(record, 'needs_you', ref, findings);
+      checkBooleanField(record, 'resolved', ref, findings);
+    },
   },
   {
     path: 'events/bench.jsonl',
     required: ['ts', 'kind', 'step', 'result'],
-    validate: checkResultEnum,
+    validate: (record, ref, findings) => {
+      checkJsonlCommon(record, ref, findings);
+      if (record.step !== undefined && record.step !== null) {
+        const validStep =
+          (typeof record.step === 'number' && Number.isInteger(record.step)) ||
+          (typeof record.step === 'string' && record.step.trim().length > 0);
+        if (!validStep) pushJsonlType(ref, 'step', 'an integer or non-empty string', record.step, findings);
+      }
+      checkResultEnum(record, ref, findings);
+      checkObjectField(record, 'measurement', ref, findings);
+      checkStringField(record, 'note', ref, findings);
+      checkStringArrayField(record, 'selection', ref, findings);
+    },
   },
 ];
 
@@ -317,15 +470,6 @@ const validateJsonl = (projectDir: string, stream: JsonlStream, findings: Findin
         });
       }
     }
-    if (typeof parsed.ts === 'string' && !/^\d{4}-\d{2}-\d{2}T/.test(parsed.ts)) {
-      findings.push({
-        code: 'JSONL_TS_FORMAT',
-        severity: 'warning',
-        ref,
-        message: 'ts should be an ISO-8601 UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)',
-        actual: parsed.ts,
-      });
-    }
     stream.validate(parsed, ref, findings);
   });
 };
@@ -344,11 +488,25 @@ const normalizeMpn = (value: string): string => value.trim().toUpperCase();
 
 const normalizePackage = (value: string): string => value.trim().toUpperCase().replace(/[\s_-]+/g, '');
 
+const KNOWN_DIP_PACKAGES: ReadonlyMap<string, string> = new Map(
+  PART_LIST.flatMap((def) => {
+    if (def.kind !== 'dip') return [];
+    const pkg = `DIP-${def.pins}`;
+    return [def.id, def.title, def.label].map((name) => [normalizeMpn(name), pkg] as const);
+  }),
+);
+
 const deriveCircuitPackage = (spec: Record<string, unknown>): string | null => {
   if (isNonEmptyString(spec.package)) return spec.package.trim();
   if (typeof spec.type === 'string') {
-    if (spec.type === 'dip' && typeof spec.pins === 'number' && Number.isFinite(spec.pins)) {
-      return `DIP-${spec.pins}`;
+    if (spec.type === 'dip') {
+      if (typeof spec.pins === 'number' && Number.isFinite(spec.pins)) {
+        return `DIP-${spec.pins}`;
+      }
+      if (isNonEmptyString(spec.part)) {
+        const known = KNOWN_DIP_PACKAGES.get(normalizeMpn(spec.part));
+        if (known !== undefined) return known;
+      }
     }
     const dipMatch = /^dip-(\d+)$/i.exec(spec.type);
     if (dipMatch !== null) return `DIP-${dipMatch[1]}`;
@@ -356,13 +514,40 @@ const deriveCircuitPackage = (spec: Record<string, unknown>): string | null => {
   return null;
 };
 
-const isTimestampAfter = (left: string, right: string): boolean => {
-  const a = Date.parse(left);
-  const b = Date.parse(right);
-  return Number.isFinite(a) && Number.isFinite(b) ? a > b : left > right;
+const isDipCircuitPart = (spec: Record<string, unknown>): boolean =>
+  typeof spec.type === 'string' && (spec.type === 'dip' || /^dip-\d+$/i.test(spec.type));
+
+const isRelativePathInsideProject = (root: string, candidate: string): boolean => {
+  if (candidate.includes('\0') || isAbsolute(candidate)) return false;
+  const abs = resolve(root, candidate);
+  return isContainedPath(root, abs);
 };
 
-const collectCircuitParts = (projectDir: string): Map<string, CircuitPartUse[]> | null => {
+const reportCircuitParse = (
+  circuit: string,
+  error: unknown,
+  findings: Finding[] | null,
+  reported: Set<string> | null,
+): void => {
+  if (findings === null) return;
+  if (reported !== null) {
+    if (reported.has(circuit)) return;
+    reported.add(circuit);
+  }
+  findings.push({
+    code: 'CIRCUIT_YAML_PARSE',
+    severity: 'error',
+    ref: circuit,
+    message: `Circuit YAML parse error: ${error instanceof Error ? error.message : String(error)}`,
+    next_action: 'Fix the YAML syntax and re-run `hwb validate`',
+  });
+};
+
+const collectCircuitParts = (
+  projectDir: string,
+  findings: Finding[] | null = null,
+  reported: Set<string> | null = null,
+): Map<string, CircuitPartUse[]> | null => {
   const circuitsDir = join(projectDir, 'circuits');
   if (!existsSync(circuitsDir)) return null;
   const uses = new Map<string, CircuitPartUse[]>();
@@ -375,11 +560,11 @@ const collectCircuitParts = (projectDir: string): Map<string, CircuitPartUse[]> 
         continue;
       }
       if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
+      const circuit = relative(projectDir, abs).split('\\').join('/');
       try {
         const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
         if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
         sawParts = true;
-        const circuit = relative(projectDir, abs).split('\\').join('/');
         const nets = isRecord(parsed.nets) ? parsed.nets : {};
         const unconnected = Array.isArray(parsed.unconnected) ? parsed.unconnected : [];
         for (const [partRef, rawSpec] of Object.entries(parsed.parts)) {
@@ -407,8 +592,8 @@ const collectCircuitParts = (projectDir: string): Map<string, CircuitPartUse[]> 
           list.push({ circuit, spec, usedPins, allPinsUnconnected });
           uses.set(partRef, list);
         }
-      } catch {
-        /* circuit YAML validity is checked by the visualizer, not this pass */
+      } catch (error) {
+        reportCircuitParse(circuit, error, findings, reported);
       }
     }
   };
@@ -416,10 +601,128 @@ const collectCircuitParts = (projectDir: string): Map<string, CircuitPartUse[]> 
   return sawParts ? uses : null;
 };
 
-const validateLocks = (projectDir: string, findings: Finding[]): void => {
+const LOCK_EVIDENCE_SIDECAR_PATTERN = /^datasheets\/[^/\\]+\.sha256\.json$/;
+
+const validateEvidenceSidecar = (
+  projectDir: string,
+  relPath: string,
+  absPath: string,
+  lock: Record<string, unknown>,
+  entry: Record<string, unknown>,
+  entryRef: string,
+  findings: Finding[],
+): Record<string, unknown> | null => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(absPath, 'utf8'));
+  } catch (error) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_SIDECAR',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar is not valid JSON (${relPath}): ${error instanceof Error ? error.message : String(error)}`,
+      next_action: 'Write a datasheet sidecar with JSON, or re-run `hwb datasheet fetch`',
+    });
+    return null;
+  }
+  if (!isRecord(parsed)) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_SIDECAR',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar must be a JSON object (${relPath})`,
+    });
+    return null;
+  }
+  const requiredFields = ['mpn', 'file', 'sha256', 'source', 'fetched_at'] as const;
+  for (const key of requiredFields) {
+    if (!isNonEmptyString(parsed[key])) {
+      findings.push({
+        code: 'LOCK_EVIDENCE_SIDECAR_FIELD',
+        severity: 'error',
+        ref: entryRef,
+        message: `Evidence sidecar ${relPath} requires non-empty \`${key}\``,
+      });
+    }
+  }
+  if (
+    parsed.bytes === undefined ||
+    typeof parsed.bytes !== 'number' ||
+    !Number.isInteger(parsed.bytes) ||
+    parsed.bytes < 0
+  ) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_SIDECAR_FIELD',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar ${relPath} requires non-negative integer \`bytes\``,
+      actual: String(parsed.bytes),
+    });
+  }
+  if (isNonEmptyString(parsed.sha256) && !/^[0-9a-f]{64}$/i.test(parsed.sha256)) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_SIDECAR_FIELD',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar ${relPath} \`sha256\` must be a 64-character hex digest`,
+      actual: parsed.sha256,
+    });
+  }
+  if (isNonEmptyString(parsed.fetched_at) && parseStrictIsoTimestamp(parsed.fetched_at) === null) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_SIDECAR_FIELD',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar ${relPath} \`fetched_at\` must be a strict ISO-8601 timestamp`,
+      actual: parsed.fetched_at,
+    });
+  }
+  if (isNonEmptyString(parsed.file) && !isRelativePathInsideProject(projectDir, parsed.file)) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_SIDECAR_FIELD',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar ${relPath} \`file\` must stay inside the project`,
+      actual: parsed.file,
+    });
+  }
+
+  const sidecarMpn = isNonEmptyString(parsed.mpn) ? parsed.mpn : null;
+  const lockMpn = isNonEmptyString(lock.mpn) ? lock.mpn : null;
+  const evidenceMpn = isNonEmptyString(entry.mpn) ? entry.mpn : null;
+  if (sidecarMpn !== null && lockMpn !== null && normalizeMpn(sidecarMpn) !== normalizeMpn(lockMpn)) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_MPN_MISMATCH',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar MPN ${sidecarMpn} does not match lock mpn ${lockMpn}`,
+      expected: lockMpn,
+      actual: sidecarMpn,
+      next_action: 'Point the lock at the sidecar for its own MPN',
+    });
+  }
+  if (sidecarMpn !== null && evidenceMpn !== null && normalizeMpn(sidecarMpn) !== normalizeMpn(evidenceMpn)) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_MPN_MISMATCH',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence sidecar MPN ${sidecarMpn} does not match evidence mpn ${evidenceMpn}`,
+      expected: evidenceMpn,
+      actual: sidecarMpn,
+      next_action: 'Align the evidence mpn with the datasheet sidecar',
+    });
+  }
+  return parsed;
+};
+
+const validateLocks = (
+  projectDir: string,
+  findings: Finding[],
+  reportedCircuits: Set<string> = new Set(),
+): void => {
   const dir = join(projectDir, 'locks');
   if (!existsSync(dir)) return;
-  const circuitParts = collectCircuitParts(projectDir);
+  const circuitParts = collectCircuitParts(projectDir, findings, reportedCircuits);
   const files = readdirSync(dir).filter((name) => name.endsWith('.yaml') && !name.startsWith('_'));
   for (const file of files) {
     const ref = `locks/${file}`;
@@ -495,6 +798,22 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
             message: 'Lock evidence entry requires non-empty `type`',
           });
         }
+        if (entry.mpn !== undefined && !isNonEmptyString(entry.mpn)) {
+          findings.push({
+            code: 'LOCK_EVIDENCE_FIELD',
+            severity: 'error',
+            ref: entryRef,
+            message: '`mpn` must be a non-empty string when present',
+          });
+        }
+        if (entry.sha256 !== undefined && !isNonEmptyString(entry.sha256)) {
+          findings.push({
+            code: 'LOCK_EVIDENCE_FIELD',
+            severity: 'error',
+            ref: entryRef,
+            message: '`sha256` must be a non-empty string when present',
+          });
+        }
         if (entry.sha256_file !== undefined) {
           if (!isNonEmptyString(entry.sha256_file)) {
             findings.push({
@@ -504,62 +823,89 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
               message: '`sha256_file` must be a non-empty relative path',
             });
           } else {
-            const abs = resolve(projectDir, entry.sha256_file);
-            const rel = relative(projectDir, abs);
-            if (rel.startsWith('..') || rel.includes('..')) {
+            const rawPath = entry.sha256_file;
+            const abs = resolve(projectDir, rawPath);
+            if (!LOCK_EVIDENCE_SIDECAR_PATTERN.test(rawPath) || !isContainedPath(projectDir, abs)) {
               findings.push({
                 code: 'LOCK_EVIDENCE_PATH',
                 severity: 'error',
                 ref: entryRef,
-                message: '`sha256_file` must stay inside the project',
-                actual: entry.sha256_file,
+                message: '`sha256_file` must be a relative path matching datasheets/*.sha256.json inside the project',
+                actual: rawPath,
+                next_action: 'Reference `datasheets/<MPN>.sha256.json` from the evidence entry',
               });
-            } else if (!existsSync(abs)) {
+            } else if (!existsSync(abs) || !statSync(abs).isFile()) {
               findings.push({
                 code: 'LOCK_EVIDENCE_MISSING',
                 severity: 'error',
                 ref: entryRef,
-                message: `Evidence datasheet sidecar is missing: ${entry.sha256_file}`,
-                expected: entry.sha256_file,
+                message: `Evidence datasheet sidecar is missing: ${rawPath}`,
+                expected: rawPath,
                 next_action: 'Run `hwb datasheet fetch` or fix the sidecar path',
               });
-            } else if (lock.status === 'locked') {
-              let sidecar: Record<string, unknown> | null = null;
-              try {
-                const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
-                if (isRecord(parsed)) sidecar = parsed;
-              } catch {
-                sidecar = null;
-              }
-              if (sidecar !== null) {
-                if (
-                  typeof sidecar.fetched_at === 'string' &&
-                  isNonEmptyString(lock.locked_at) &&
-                  isTimestampAfter(sidecar.fetched_at, lock.locked_at)
-                ) {
+            } else {
+              const sidecar = validateEvidenceSidecar(projectDir, rawPath, abs, lock, entry, entryRef, findings);
+              if (sidecar !== null && lock.status === 'locked') {
+                if (!isNonEmptyString(entry.sha256)) {
                   findings.push({
-                    code: 'LOCK_STALE_DATASHEET',
+                    code: 'LOCK_EVIDENCE_UNBOUND',
                     severity: 'warning',
                     ref: entryRef,
-                    message: 'Datasheet sidecar was fetched after the lock timestamp — mark the lock stale for human re-lock',
-                    expected: `fetched_at <= ${lock.locked_at}`,
-                    actual: sidecar.fetched_at,
-                    next_action: 'Human reviews the refreshed datasheet, then sets status: stale and re-locks',
+                    message:
+                      'Locked evidence references a datasheet sidecar but lacks `sha256` digest binding to the sidecar',
+                    expected: isNonEmptyString(sidecar.sha256) ? sidecar.sha256 : 'sha256 from sidecar',
+                    actual: '(missing)',
+                    next_action: `Add \`sha256: <sidecar sha256>\` to the evidence entry (see ${rawPath})`,
                   });
-                }
-                if (
-                  isNonEmptyString(entry.sha256) &&
-                  typeof sidecar.sha256 === 'string' &&
-                  entry.sha256.toLowerCase() !== sidecar.sha256.toLowerCase()
+                } else if (
+                  isNonEmptyString(sidecar.sha256) &&
+                  entry.sha256.trim().toLowerCase() !== sidecar.sha256.trim().toLowerCase()
                 ) {
                   findings.push({
                     code: 'LOCK_STALE_EVIDENCE',
                     severity: 'warning',
                     ref: entryRef,
-                    message: 'Lock evidence digest differs from the datasheet sidecar — mark the lock stale for human re-lock',
+                    message:
+                      'Lock evidence digest differs from the datasheet sidecar — mark the lock stale for human re-lock',
                     expected: sidecar.sha256,
                     actual: entry.sha256,
                     next_action: 'Human reviews the datasheet evidence, then sets status: stale and re-locks',
+                  });
+                }
+                const fetchedMs = parseStrictIsoTimestamp(sidecar.fetched_at);
+                const lockedMs = parseStrictIsoTimestamp(lock.locked_at);
+                if (fetchedMs === null) {
+                  findings.push({
+                    code: 'LOCK_STALE_DATASHEET',
+                    severity: 'warning',
+                    ref: entryRef,
+                    message:
+                      'Datasheet sidecar `fetched_at` is missing or not a strict ISO timestamp — freshness cannot be verified (failing closed)',
+                    expected: `valid fetched_at <= ${String(lock.locked_at ?? '(missing locked_at)')}`,
+                    actual: String(sidecar.fetched_at ?? '(missing)'),
+                    next_action: 'Re-fetch the datasheet and have a human re-lock with valid timestamps',
+                  });
+                } else if (lockedMs === null) {
+                  findings.push({
+                    code: 'LOCK_STALE_DATASHEET',
+                    severity: 'warning',
+                    ref: entryRef,
+                    message:
+                      'Lock `locked_at` is missing or not a strict ISO timestamp — datasheet freshness cannot be verified (failing closed)',
+                    expected: `valid locked_at >= ${String(sidecar.fetched_at)}`,
+                    actual: String(lock.locked_at ?? '(missing)'),
+                    next_action: 'Fix locked_at to a strict ISO timestamp and have a human re-lock',
+                  });
+                } else if (fetchedMs > lockedMs) {
+                  findings.push({
+                    code: 'LOCK_STALE_DATASHEET',
+                    severity: 'warning',
+                    ref: entryRef,
+                    message:
+                      'Datasheet sidecar was fetched after the lock timestamp — mark the lock stale for human re-lock',
+                    expected: `fetched_at <= ${String(lock.locked_at)}`,
+                    actual: String(sidecar.fetched_at),
+                    next_action: 'Human reviews the refreshed datasheet, then sets status: stale and re-locks',
                   });
                 }
               }
@@ -654,21 +1000,31 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
             next_action: 'Align the lock mpn or the circuit part, or move the lock to the correct ref',
           });
         }
-        const circuitPackage = deriveCircuitPackage(use.spec);
-        if (
-          circuitPackage !== null &&
-          isNonEmptyString(lock.package) &&
-          normalizePackage(circuitPackage) !== normalizePackage(lock.package)
-        ) {
-          findings.push({
-            code: 'LOCK_PACKAGE_MISMATCH',
-            severity: 'error',
-            ref,
-            message: `Lock package ${lock.package} does not match ${lock.ref} package in ${use.circuit}`,
-            expected: lock.package,
-            actual: circuitPackage,
-            next_action: 'Align the lock package or the circuit part package',
-          });
+        if (isNonEmptyString(lock.package)) {
+          const circuitPackage = deriveCircuitPackage(use.spec);
+          if (circuitPackage !== null) {
+            if (normalizePackage(circuitPackage) !== normalizePackage(lock.package)) {
+              findings.push({
+                code: 'LOCK_PACKAGE_MISMATCH',
+                severity: 'error',
+                ref,
+                message: `Lock package ${lock.package} does not match ${lock.ref} package in ${use.circuit}`,
+                expected: lock.package,
+                actual: circuitPackage,
+                next_action: 'Align the lock package or the circuit part package',
+              });
+            }
+          } else if (lock.status === 'locked' && isDipCircuitPart(use.spec)) {
+            findings.push({
+              code: 'LOCK_PACKAGE_UNVERIFIED',
+              severity: 'warning',
+              ref,
+              message: `Lock package ${lock.package} could not be verified for ${lock.ref} in ${use.circuit} (DIP part has no derivable package)`,
+              expected: lock.package,
+              actual: 'unknown (add `package`, `pins`, or use a known catalog part)',
+              next_action: 'Add `pins`/`package` to the circuit part or use a known catalog part so package mismatch can be checked',
+            });
+          }
         }
       }
     }
@@ -680,12 +1036,12 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
           ref,
           message: 'A locked component requires `locked_at`',
         });
-      } else if (!/^\d{4}-\d{2}-\d{2}T/.test(lock.locked_at)) {
+      } else if (parseStrictIsoTimestamp(lock.locked_at) === null) {
         findings.push({
           code: 'LOCK_AT_FORMAT',
           severity: 'warning',
           ref,
-          message: '`locked_at` should be an ISO-8601 timestamp (YYYY-MM-DDTHH:MM:SSZ)',
+          message: '`locked_at` must be a strict ISO-8601 timestamp (YYYY-MM-DDTHH:MM:SSZ)',
           actual: lock.locked_at,
         });
       }
@@ -702,7 +1058,11 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
   }
 };
 
-const validateCircuitNetlists = (projectDir: string, findings: Finding[]): void => {
+const validateCircuitNetlists = (
+  projectDir: string,
+  findings: Finding[],
+  reportedCircuits: Set<string> = new Set(),
+): void => {
   const circuitsDir = join(projectDir, 'circuits');
   if (!existsSync(circuitsDir)) return;
   const walk = (dir: string): void => {
@@ -717,10 +1077,21 @@ const validateCircuitNetlists = (projectDir: string, findings: Finding[]): void 
       let parsed: unknown;
       try {
         parsed = parseYaml(readFileSync(abs, 'utf8'));
-      } catch {
-        continue; // circuit YAML parse errors are reported by the visualizer compile path
+      } catch (error) {
+        reportCircuitParse(circuit, error, findings, reportedCircuits);
+        continue;
       }
-      if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
+      if (!isRecord(parsed)) {
+        findings.push({
+          code: 'CIRCUIT_YAML_INVALID',
+          severity: 'error',
+          ref: circuit,
+          message: 'Circuit YAML root must be a mapping/object',
+          next_action: 'Fix the circuit YAML root object',
+        });
+        continue;
+      }
+      if (!isRecord(parsed.parts)) continue;
       const partRefs = new Set(Object.keys(parsed.parts));
       const pinToNets = new Map<string, string[]>();
       if (isRecord(parsed.nets)) {
@@ -743,7 +1114,8 @@ const validateCircuitNetlists = (projectDir: string, findings: Finding[]): void 
               continue;
             }
             const list = pinToNets.get(pin) ?? [];
-            list.push(netName);
+            // Duplicate occurrences of the same pin inside one net are harmless; count distinct nets only.
+            if (!list.includes(netName)) list.push(netName);
             pinToNets.set(pin, list);
           }
         }
@@ -780,7 +1152,22 @@ const validateCircuitNetlists = (projectDir: string, findings: Finding[]): void 
             });
             continue;
           }
-          if (!wildcard && pinToNets.has(entry)) {
+          if (wildcard) {
+            const connected = [...pinToNets.entries()]
+              .filter(([pin]) => pin.startsWith(`${partRef}.`))
+              .map(([pin, nets]) => `${pin} (${nets.join(', ')})`);
+            if (connected.length > 0) {
+              findings.push({
+                code: 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED',
+                severity: 'error',
+                ref: `${circuit}#unconnected`,
+                message: `Wildcard ${entry} declares all ${partRef} pins unconnected, but connected pin(s) exist: ${connected.join(', ')}`,
+                expected: 'Connected pins are not covered by an unconnected wildcard',
+                actual: entry,
+                next_action: `Remove ${entry} or list only genuinely unconnected ${partRef} pins`,
+              });
+            }
+          } else if (pinToNets.has(entry)) {
             findings.push({
               code: 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED',
               severity: 'error',
@@ -808,39 +1195,49 @@ const validateBom = (projectDir: string, findings: Finding[]): void => {
       message: 'Full projects need a bom/current.yaml pointer',
       next_action: 'Copy the template or create bom/current.yaml',
     });
-    return;
-  }
-  const current = parseYamlObject(currentPath, 'bom/current.yaml', 'BOM_CURRENT', findings);
-  if (current === null) return;
-  if (current.revision === null || current.revision === undefined) {
-    findings.push({
-      code: 'BOM_NOT_INITIALIZED',
-      severity: 'warning',
-      ref: 'bom/current.yaml',
-      message: 'No BOM revision selected yet (`revision: null`)',
-      next_action: 'Create bom/versions/<id>.yaml and point revision at it',
-    });
-    return;
-  }
-  if (!isNonEmptyString(current.revision)) {
-    findings.push({
-      code: 'BOM_CURRENT_FIELD',
-      severity: 'error',
-      ref: 'bom/current.yaml',
-      message: 'revision must be a string revision id or null',
-    });
-    return;
-  }
-  const versionRef = `bom/versions/${current.revision}.yaml`;
-  if (!existsSync(join(projectDir, versionRef))) {
-    findings.push({
-      code: 'BOM_VERSION_MISSING',
-      severity: 'error',
-      ref: 'bom/current.yaml',
-      message: `Current BOM revision file does not exist: ${versionRef}`,
-      actual: current.revision,
-      next_action: 'Create the revision file or fix bom/current.yaml',
-    });
+  } else {
+    const current = parseYamlObject(currentPath, 'bom/current.yaml', 'BOM_CURRENT', findings);
+    if (current !== null) {
+      if (current.revision === null || current.revision === undefined) {
+        findings.push({
+          code: 'BOM_NOT_INITIALIZED',
+          severity: 'warning',
+          ref: 'bom/current.yaml',
+          message: 'No BOM revision selected yet (`revision: null`)',
+          next_action: 'Create bom/versions/<id>.yaml and point revision at it',
+        });
+      } else if (!isNonEmptyString(current.revision)) {
+        findings.push({
+          code: 'BOM_CURRENT_FIELD',
+          severity: 'error',
+          ref: 'bom/current.yaml',
+          message: 'revision must be a string revision id or null',
+        });
+      } else if (!isValidBomRevisionId(current.revision.trim())) {
+        findings.push({
+          code: 'BOM_CURRENT_FIELD',
+          severity: 'error',
+          ref: 'bom/current.yaml',
+          message: 'revision must look like YYYY-MM-DD-<suffix>',
+          expected: 'YYYY-MM-DD-<suffix>',
+          actual: current.revision,
+          next_action: 'Point bom/current.yaml at an existing BOM revision id',
+        });
+      } else {
+        const revision = current.revision.trim();
+        const versionPath = bomVersionPath(projectDir, revision);
+        if (!existsSync(versionPath)) {
+          findings.push({
+            code: 'BOM_VERSION_MISSING',
+            severity: 'error',
+            ref: 'bom/current.yaml',
+            message: `Current BOM revision file does not exist: bom/versions/${revision}.yaml`,
+            actual: current.revision,
+            next_action: 'Create the revision file or fix bom/current.yaml',
+          });
+        }
+      }
+    }
   }
   findings.push(...validateBomRevisions(projectDir));
 };
@@ -926,8 +1323,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
         }
         if (isNonEmptyString(entry.path)) {
           const abs = resolve(projectDir, entry.path);
-          const rel = relative(projectDir, abs);
-          if (rel.startsWith('..') || rel.includes('..')) {
+          if (!isRelativePathInsideProject(projectDir, entry.path)) {
             findings.push({
               code: 'EDA_EXPORT_PATH',
               severity: 'error',
@@ -988,6 +1384,273 @@ const validateSpec = (projectDir: string, findings: Finding[]): void => {
   }
 };
 
+const ORDER_MAPPING_STATUSES = new Set(['needs-human-check', 'matched', 'ok', 'resolved', 'unresolved', 'mismatch', 'waived']);
+
+const readBomItemsByRef = (projectDir: string, revision: string): Map<string, string> | null => {
+  if (!isValidBomRevisionId(revision)) return null;
+  const path = bomVersionPath(projectDir, revision);
+  if (!existsSync(path)) return null;
+  try {
+    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
+    if (!isRecord(parsed) || !Array.isArray(parsed.items)) return null;
+    const map = new Map<string, string>();
+    for (const item of parsed.items) {
+      if (!isRecord(item) || !isNonEmptyString(item.ref)) continue;
+      map.set(item.ref.trim(), isNonEmptyString(item.mpn) ? item.mpn.trim() : '');
+    }
+    return map;
+  } catch {
+    return null;
+  }
+};
+
+const validateOrders = (projectDir: string, findings: Finding[]): void => {
+  const dir = join(projectDir, 'orders');
+  if (!existsSync(dir)) return;
+  const orderDirs = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  for (const orderDir of orderDirs) {
+    const rel = `orders/${orderDir}/index.yaml`;
+    const abs = join(projectDir, rel);
+    if (!existsSync(abs)) continue;
+    const index = parseYamlObject(abs, rel, 'ORDER_INDEX', findings);
+    if (index === null) continue;
+
+    for (const key of ['order_id', 'vendor', 'bom_revision'] as const) {
+      if (!isNonEmptyString(index[key])) {
+        findings.push({
+          code: 'ORDER_INDEX_FIELD',
+          severity: 'error',
+          ref: rel,
+          message: `Order index requires non-empty \`${key}\``,
+        });
+      }
+    }
+    if (index.placed !== undefined && index.placed !== null && parseStrictIsoTimestamp(index.placed) === null) {
+      findings.push({
+        code: 'ORDER_INDEX_FIELD',
+        severity: 'error',
+        ref: rel,
+        message: 'Order index `placed` must be a strict ISO-8601 timestamp',
+        actual: String(index.placed),
+      });
+    }
+
+    const bomRevision = isNonEmptyString(index.bom_revision) ? index.bom_revision.trim() : null;
+    let bomItems: Map<string, string> | null = null;
+    if (bomRevision !== null) {
+      if (!isValidBomRevisionId(bomRevision)) {
+        findings.push({
+          code: 'ORDER_INDEX_FIELD',
+          severity: 'error',
+          ref: rel,
+          message: 'Order `bom_revision` must look like YYYY-MM-DD-<suffix>',
+          expected: 'YYYY-MM-DD-<suffix>',
+          actual: bomRevision,
+          next_action: 'Point bom_revision at an existing BOM revision id',
+        });
+      } else {
+        const bomPath = bomVersionPath(projectDir, bomRevision);
+        if (!existsSync(bomPath)) {
+          findings.push({
+            code: 'ORDER_BOM_REVISION_MISSING',
+            severity: 'error',
+            ref: rel,
+            message: `Order references missing BOM revision: ${bomRevision}`,
+            expected: `bom/versions/${bomRevision}.yaml`,
+            actual: bomRevision,
+            next_action: 'Point bom_revision at an existing BOM revision or restore the revision file',
+          });
+        } else {
+          bomItems = readBomItemsByRef(projectDir, bomRevision);
+        }
+      }
+    }
+
+    if (index.files !== undefined) {
+      if (!Array.isArray(index.files)) {
+        findings.push({
+          code: 'ORDER_INDEX_FIELD',
+          severity: 'error',
+          ref: rel,
+          message: 'Order index `files` must be a list when present',
+        });
+      } else {
+        index.files.forEach((file, i) => {
+          if (!isRecord(file)) {
+            findings.push({
+              code: 'ORDER_INDEX_FIELD',
+              severity: 'error',
+              ref: `${rel}#files[${i}]`,
+              message: 'Order file entry must be a mapping/object',
+            });
+            return;
+          }
+          if (!isNonEmptyString(file.path)) {
+            findings.push({
+              code: 'ORDER_INDEX_FIELD',
+              severity: 'error',
+              ref: `${rel}#files[${i}]`,
+              message: 'Order file entry requires non-empty `path`',
+            });
+          } else if (!isRelativePathInsideProject(projectDir, file.path)) {
+            findings.push({
+              code: 'ORDER_FILE_PATH',
+              severity: 'error',
+              ref: `${rel}#files[${i}]`,
+              message: 'Order file path must stay inside the project',
+              actual: file.path,
+            });
+          }
+          // Missing blobs are intentionally not errors: order PDF/CSV files may be gitignored or
+          // absent from seeded/waived historical orders; the manifest stays the source of truth.
+        });
+      }
+    }
+
+    if (!Array.isArray(index.lines)) {
+      findings.push({
+        code: 'ORDER_INDEX_FIELD',
+        severity: 'error',
+        ref: rel,
+        message: 'Order index requires a `lines` list',
+      });
+    } else {
+      index.lines.forEach((line, i) => {
+        const lineRef = `${rel}#lines[${i}]`;
+        if (!isRecord(line)) {
+          findings.push({
+            code: 'ORDER_LINE_INVALID',
+            severity: 'error',
+            ref: lineRef,
+            message: 'Order line must be a mapping/object',
+          });
+          return;
+        }
+        const orderLine = line.order_line;
+        if (
+          !((typeof orderLine === 'number' && Number.isInteger(orderLine)) ||
+            isNonEmptyString(orderLine))
+        ) {
+          findings.push({
+            code: 'ORDER_LINE_FIELD',
+            severity: 'error',
+            ref: lineRef,
+            message: 'Order line requires integer/non-empty `order_line`',
+          });
+        }
+        const bomRef = isNonEmptyString(line.bom_ref) ? line.bom_ref.trim() : null;
+        const lineMpn = isNonEmptyString(line.mpn) ? line.mpn.trim() : null;
+        if (bomRef === null) {
+          findings.push({
+            code: 'ORDER_LINE_FIELD',
+            severity: 'error',
+            ref: lineRef,
+            message: 'Order line requires non-empty `bom_ref`',
+          });
+        }
+        if (lineMpn === null) {
+          findings.push({
+            code: 'ORDER_LINE_FIELD',
+            severity: 'error',
+            ref: lineRef,
+            message: 'Order line requires non-empty `mpn`',
+          });
+        }
+        if (
+          line.qty !== undefined &&
+          (typeof line.qty !== 'number' || !Number.isFinite(line.qty) || line.qty <= 0)
+        ) {
+          findings.push({
+            code: 'ORDER_LINE_FIELD',
+            severity: 'error',
+            ref: lineRef,
+            message: 'Order line `qty` must be a positive number when present',
+            actual: String(line.qty),
+          });
+        }
+        if (bomItems !== null && bomRef !== null) {
+          if (!bomItems.has(bomRef)) {
+            findings.push({
+              code: 'ORDER_LINE_REF_MISMATCH',
+              severity: 'error',
+              ref: lineRef,
+              message: `Order line ref ${bomRef} does not exist in BOM revision ${bomRevision ?? ''}`,
+              expected: [...bomItems.keys()].sort().join(', ') || '(no BOM items)',
+              actual: bomRef,
+              next_action: 'Fix the order line bom_ref or map the order to the BOM revision it actually used',
+            });
+          } else if (lineMpn !== null) {
+            const bomMpn = bomItems.get(bomRef) ?? '';
+            if (bomMpn !== '' && normalizeMpn(bomMpn) !== normalizeMpn(lineMpn)) {
+              findings.push({
+                code: 'ORDER_LINE_MPN_MISMATCH',
+                severity: 'error',
+                ref: lineRef,
+                message: `Order line MPN ${lineMpn} does not match BOM ${bomRevision} ${bomRef} MPN ${bomMpn}`,
+                expected: bomMpn,
+                actual: lineMpn,
+                next_action: 'Fix the order line mpn or map the order to the BOM revision it actually used',
+              });
+            }
+          }
+        }
+      });
+    }
+
+    if (!isRecord(index.mapping)) {
+      findings.push({
+        code: 'ORDER_INDEX_FIELD',
+        severity: 'error',
+        ref: rel,
+        message: 'Order index requires a `mapping` object with `status`',
+      });
+    } else {
+      const mapping = index.mapping;
+      if (!isNonEmptyString(mapping.status)) {
+        findings.push({
+          code: 'ORDER_MAPPING_FIELD',
+          severity: 'error',
+          ref: rel,
+          message: 'Order mapping requires non-empty `status`',
+        });
+      } else if (!ORDER_MAPPING_STATUSES.has(mapping.status)) {
+        findings.push({
+          code: 'ORDER_MAPPING_STATUS_INVALID',
+          severity: 'error',
+          ref: rel,
+          message: `Order mapping status must be one of: ${[...ORDER_MAPPING_STATUSES].join(', ')}`,
+          actual: mapping.status,
+        });
+      }
+      if (mapping.bom_revision !== undefined && mapping.bom_revision !== null) {
+        if (!isNonEmptyString(mapping.bom_revision)) {
+          findings.push({
+            code: 'ORDER_MAPPING_FIELD',
+            severity: 'error',
+            ref: rel,
+            message: 'Order mapping `bom_revision` must be a non-empty string when present',
+          });
+        } else {
+          const mappedRev = mapping.bom_revision.trim();
+          if (!isValidBomRevisionId(mappedRev) || !existsSync(bomVersionPath(projectDir, mappedRev))) {
+            findings.push({
+              code: 'ORDER_MAPPING_BOM_REVISION_MISSING',
+              severity: 'error',
+              ref: rel,
+              message: `Order mapping references missing BOM revision: ${mappedRev}`,
+              expected: `bom/versions/${mappedRev}.yaml`,
+              actual: mappedRev,
+            });
+          }
+        }
+      }
+    }
+  }
+};
+
 export const validateProject = (projectDir: string): { findings: Finding[]; manifest: HwbManifest | null } => {
   const findings: Finding[] = [];
   const root = resolve(projectDir);
@@ -1023,9 +1686,11 @@ export const validateProject = (projectDir: string): { findings: Finding[]; mani
     validateBom(root, findings);
     validateSpec(root, findings);
   }
-  validateCircuitNetlists(root, findings);
-  validateLocks(root, findings);
+  const reportedCircuits = new Set<string>();
+  validateCircuitNetlists(root, findings, reportedCircuits);
+  validateLocks(root, findings, reportedCircuits);
   validateEda(root, manifest, findings);
+  validateOrders(root, findings);
   findings.push(...validateDatasheets(root));
 
   return { findings, manifest };

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { importDatasheetFile } from '../src/harness/datasheet';
@@ -37,6 +37,15 @@ const writeLock = (project: string, overrides: Record<string, string> = {}): voi
   const shaFile = overrides.shaFile ?? 'datasheets/PT2399.sha256.json';
   const ref = overrides.ref ?? 'U2';
   const body = overrides.body;
+  let sidecarSha = '0'.repeat(64);
+  try {
+    const sidecar = JSON.parse(
+      readFileSync(join(project, 'datasheets/PT2399.sha256.json'), 'utf8'),
+    ) as { sha256?: string };
+    if (typeof sidecar.sha256 === 'string') sidecarSha = sidecar.sha256;
+  } catch {
+    /* missing sidecar case keeps a placeholder digest */
+  }
   writeFileSync(
     join(project, 'locks/u2-pt2399.yaml'),
     body ??
@@ -52,6 +61,7 @@ const writeLock = (project: string, overrides: Record<string, string> = {}): voi
         '  - type: datasheet',
         '    page: 3',
         `    sha256_file: ${shaFile}`,
+        `    sha256: "${sidecarSha}"`,
         'locked_at: "2099-01-01T00:00:00Z"',
         'locked_by: human',
         '',

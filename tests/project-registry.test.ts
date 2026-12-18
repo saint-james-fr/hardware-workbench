@@ -93,12 +93,19 @@ describe('project registry', () => {
     writeFileSync(join(dir, 'datasheets/PT2399.pdf'), pdf);
     writeFileSync(
       join(dir, 'datasheets/PT2399.sha256.json'),
-      JSON.stringify({ mpn: 'PT2399', file: 'datasheets/PT2399.pdf', sha256: sha }),
+      JSON.stringify({
+        mpn: 'PT2399',
+        file: 'datasheets/PT2399.pdf',
+        sha256: sha,
+        bytes: pdf.byteLength,
+        source: 'https://example.test/PT2399.pdf',
+        fetched_at: '2026-12-19T09:00:00Z',
+      }),
       'utf8',
     );
     writeFileSync(
       join(dir, 'locks/u2.yaml'),
-      'ref: U2\nmpn: PT2399\nstatus: draft\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\n',
+      `ref: U2\nmpn: PT2399\nstatus: draft\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\n    sha256: "${sha}"\n`,
       'utf8',
     );
     expect(() => setProjectLock(dir, 'locks/u2.yaml', { locked: true, actor: 'agent' })).toThrow(
@@ -141,18 +148,95 @@ describe('project registry', () => {
         mpn: 'PT2399',
         file: 'datasheets/PT2399.pdf',
         sha256: sha,
+        bytes: pdf.byteLength,
+        source: 'https://example.test/PT2399.pdf',
         fetched_at: '2026-12-19T11:00:00Z',
       }),
       'utf8',
     );
     writeFileSync(
       join(dir, 'locks/u2.yaml'),
-      'ref: U2\nmpn: PT2399\nstatus: locked\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\nlocked_at: "2026-12-19T10:00:00Z"\nlocked_by: human\n',
+      `ref: U2\nmpn: PT2399\nstatus: locked\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\n    sha256: "${sha}"\nlocked_at: "2026-12-19T10:00:00Z"\nlocked_by: human\n`,
       'utf8',
     );
     const summary = discoverProjects([join(dir, '..')], null)[0]!;
     expect(summary.locks[0]!.effectiveStatus).toBe('stale');
     expect(summary.locks[0]!.staleReason).toMatch(/fetched after lock timestamp/);
+  });
+
+  it('skips library.yaml in scanned variants and filters resolved session questions', () => {
+    const dir = tempProject();
+    mkdirSync(join(dir, 'circuits'), { recursive: true });
+    writeFileSync(join(dir, 'circuits/library.yaml'), 'circuits: []\n', 'utf8');
+    writeFileSync(join(dir, 'circuits/proto.yaml'), 'name: Proto\nparts: {}\nnets: {}\n', 'utf8');
+    writeFileSync(
+      join(dir, 'events/session.jsonl'),
+      [
+        '{"ts":"2026-12-18T00:00:00Z","kind":"open_question","body":"Still open?","needs_you":true}',
+        '{"ts":"2026-12-18T00:01:00Z","kind":"open_question","body":"Already resolved","needs_you":true,"resolved":true}',
+        '{"ts":"2026-12-18T00:02:00Z","kind":"open_question","body":"Not for me","needs_you":false}',
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const summary = discoverProjects([join(dir, '..')], null)[0]!;
+    expect(summary.variants.map((v) => v.path)).toEqual(['circuits/proto.yaml']);
+    expect(summary.needsYou.map((n) => n.title)).toEqual(['Still open?']);
+  });
+
+  it('surfaces invalid locked locks as findings and enforces containment/lowercase hash compare', () => {
+    const dir = tempProject();
+    const pdf = Buffer.from('fake pdf bytes');
+    const sha = createHash('sha256').update(pdf).digest('hex');
+    writeFileSync(join(dir, 'datasheets/PT2399.pdf'), pdf);
+    writeFileSync(
+      join(dir, 'datasheets/PT2399.sha256.json'),
+      JSON.stringify({
+        mpn: 'PT2399',
+        file: 'datasheets/PT2399.pdf',
+        sha256: sha.toUpperCase(),
+        bytes: pdf.byteLength,
+        source: 'https://example.test/PT2399.pdf',
+        fetched_at: '2026-12-19T09:00:00Z',
+      }),
+      'utf8',
+    );
+    // Uppercase sidecar digest and evidence digest still match (case-insensitive).
+    writeFileSync(
+      join(dir, 'locks/u2.yaml'),
+      `ref: U2\nmpn: PT2399\nstatus: locked\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\n    sha256: "${sha}"\nlocked_at: "2026-12-19T10:00:00Z"\nlocked_by: human\n`,
+      'utf8',
+    );
+    let summary = discoverProjects([join(dir, '..')], null)[0]!;
+    expect(summary.locks[0]!.effectiveStatus).toBe('locked');
+
+    // Invalid locked_by surfaces a finding and marks the lock untrusted/stale.
+    writeFileSync(
+      join(dir, 'locks/u2.yaml'),
+      `ref: U2\nmpn: PT2399\nstatus: locked\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\n    sha256: "${sha}"\nlocked_at: "2026-12-19T10:00:00Z"\nlocked_by: agent\n`,
+      'utf8',
+    );
+    summary = discoverProjects([join(dir, '..')], null)[0]!;
+    expect(summary.locks[0]!.effectiveStatus).toBe('stale');
+    expect(summary.needsYou.some((n) => n.kind === 'finding' && /Invalid locked lock/.test(n.detail))).toBe(true);
+
+    // Path escape in sidecar is rejected as stale.
+    writeFileSync(
+      join(dir, 'locks/u2.yaml'),
+      `ref: U2\nmpn: PT2399\nstatus: locked\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: ../outside.sha256.json\n    sha256: "${sha}"\nlocked_at: "2026-12-19T10:00:00Z"\nlocked_by: human\n`,
+      'utf8',
+    );
+    summary = discoverProjects([join(dir, '..')], null)[0]!;
+    expect(summary.locks[0]!.effectiveStatus).toBe('stale');
+    expect(summary.locks[0]!.staleReason).toMatch(/escapes project/);
+  });
+
+  it('populates projectDetail context from project files', () => {
+    const dir = tempProject();
+    writeFileSync(join(dir, 'spec/goals.md'), '# Goals\n', 'utf8');
+    const summary = discoverProjects([join(dir, '..')], null)[0]!;
+    const detail = projectDetail(summary);
+    expect(detail.context).not.toBeNull();
+    expect(detail.context?.specFiles).toEqual(['spec/benchmark.md', 'spec/goals.md']);
   });
 
   it('readProjectDocs includes all convention directories without throwing', () => {

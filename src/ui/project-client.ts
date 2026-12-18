@@ -102,6 +102,17 @@ export const fetchProjectFile = async (projectId: string, relPath: string): Prom
   return r;
 };
 
+const HUMAN_TOKEN_HEADER = 'X-HWB-Human-Token';
+
+// The dev server injects a per-session token meta tag into the served app page.
+// Sending it proves the request came from that page (same-origin human channel),
+// not from an arbitrary local process forging `actor: 'human'`.
+const humanChannelHeaders = (): Record<string, string> => {
+  if (typeof document === 'undefined') return {};
+  const token = document.querySelector('meta[name="hwb-human-token"]')?.getAttribute('content') ?? '';
+  return token ? { [HUMAN_TOKEN_HEADER]: token } : {};
+};
+
 export const saveProjectLock = async (
   projectId: string,
   relPath: string,
@@ -111,7 +122,7 @@ export const saveProjectLock = async (
     `/api/projects/${encodeURIComponent(projectId)}/lock?path=${encodeURIComponent(relPath)}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...humanChannelHeaders() },
       body: JSON.stringify({ locked, actor: 'human' }),
     },
   );
@@ -137,7 +148,7 @@ export const appendBenchEvent = async (
 ): Promise<{ event: Record<string, unknown> }> => {
   const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/bench`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...humanChannelHeaders() },
     body: JSON.stringify({ ...input, by: 'human' }),
   });
   if (!r.ok) {

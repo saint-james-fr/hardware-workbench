@@ -7,7 +7,7 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 | Term | Meaning |
 | --- | --- |
 | **Hardware Workbench (HWB)** | Agent-first harness + bredbord visualizer. npm / GitHub: `hardware-workbench`. |
-| **Harness** | Orchestration outside the app: `hwb` CLI (future), skills, project tree, validators, JSONL, MCP wrappers. |
+| **Harness** | Orchestration outside the app: active `hwb` CLI (`npm run hwb`), skills, project tree, validators, JSONL, MCP wrappers. |
 | **Visualizer** | This repo: YAML → layout → LVS, Three.js desk. Not upstream community/cloud. |
 | **bredbord** | Upstream lineage. Say **visualizer** in product talk unless naming code paths. |
 | **Hardware project** | A product repo (e.g. **tape-echo**): spec, BOM, circuits, EDA, observability — not the visualizer repo. |
@@ -17,7 +17,7 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 | Term | Meaning |
 | --- | --- |
 | **Full project** | Default: `hwb.yaml`, spec/BOM/orders/EDA dirs, observability from day one. |
-| **Desk experiment** | Netlist YAML + compile/MCP in visualizer only — no procurement trail. |
+| **Desk experiment** | Legacy netlist-YAML-only mode (no procurement trail). PO design feedback (2026-12-18) drops desk experiments from the visualizer shell — every circuit belongs to a full project. |
 
 ## Catalog tags (v1)
 
@@ -114,11 +114,11 @@ Optional: `.hwb/index.sqlite` — derived index, rebuild from files ( **LATER** 
 
 ## Bredbord / compile (this repo)
 
-**Intent** YAML → **Layout IR** → **Emit** desk JSON (`f30` holes). **MCP:** `circuits_*`, `netlist_lvs`, `netlist_compile`. Dev URL: `http://localhost:5173/app/?circuit=…`.
+**Intent** YAML → **Layout IR** → **Emit** desk JSON (`f30` holes). **MCP:** circuit tools `circuits_*`, `netlist_lvs`, `netlist_compile` + writable project workflow tools (`hwb_validate` stays read-only; human-only locks/gates not exposed). Dev URL: `http://localhost:5173/app/?circuit=…` or `?project=<id>&variant=<id>`.
 
 ## Visualizer (product / research)
 
-Current flow on wires, Pico sim, point multimeter, docs drawer, debug chat, lock UI — see catalog tags. **3D mesh pipeline in app = OUT** (agent suggestion only).
+Current flow on wires, Pico sim, project ▸ variant bar, docs drawer, human lock UI + evidence, bench checklist (Debug chat is external agent + copied selection context — no in-app chat/agent pipeline), imported datasheets. Point multimeter was removed after PO review (existing physical multimeter covers two-point probing). **3D mesh pipeline in app = OUT** (agent suggestion only).
 
 ## Agent skills
 

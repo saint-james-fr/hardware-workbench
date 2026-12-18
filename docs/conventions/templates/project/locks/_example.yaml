@@ -3,10 +3,25 @@ mpn: PT2399
 package: DIP-16
 status: draft
 pinout:
-  "1": VCO
-  "2": GND
+  "1": VCC
+  "2": REF
+  "3": AGND
+  "4": DGND
+  "5": CLK_O
+  "6": VCO
+  "7": CC1
+  "8": CC0
+  "9": OP1-OUT
+  "10": OP1-IN
+  "11": OP2-IN
+  "12": OP2-OUT
+  "13": LPF2-IN
+  "14": LPF2-OUT
+  "15": LPF1-OUT
+  "16": LPF1-IN
 evidence:
   - type: datasheet
     mpn: PT2399
-    page: 4
+    page: 3
+    section: PIN DESCRIPTION
     sha256_file: datasheets/PT2399.sha256.json

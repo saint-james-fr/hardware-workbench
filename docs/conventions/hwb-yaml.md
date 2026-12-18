@@ -2,7 +2,7 @@
 
 One file at the **hardware project repo root**. Agents read it before scenes 2–7.
 
-**Strictness (v0):** required keys below are **documented + enforced by convention** (agents/skills). **JSON Schema** under `schemas/hwb.project.schema.json` comes in the first implementation slice — not required for PROOF.
+**Strictness:** required keys below are enforced by convention/skills and field-by-field in `hwb validate` using the JSON Schema source `schemas/hwb.project.schema.json` (P2.2).
 
 ## Required keys
 

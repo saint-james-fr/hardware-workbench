@@ -203,18 +203,148 @@ export type KicadImportResult = {
   ncPinCount: number;
 };
 
+export type ParsedImportMapping = {
+  mapping?: Record<string, ImportPartMapping>;
+  mappingByPart?: Record<string, ImportPartMapping>;
+};
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// Reference designators are classified by their standard EDA prefix + numeric suffix (R1, RV1,
+// CN1, DC1, LED1, U3, ...), not by a loose first-letter test. Anything else in a flat mapping
+// object (PT2399, TL072, ...) and any `lib:part` key is treated as a part mapping.
+const REF_LIKE_PATTERN = /^([A-Za-z]+)\d+[A-Za-z]?$/;
+const REF_DESIGNATOR_PREFIXES = new Set([
+  'A', 'B', 'BT', 'C', 'CN', 'D', 'DC', 'F', 'FB', 'H', 'J', 'JP', 'K', 'L', 'LED', 'M', 'P',
+  'PS', 'Q', 'R', 'RN', 'RV', 'S', 'SW', 'T', 'TC', 'TP', 'U', 'V', 'VR', 'X', 'Y', 'Z',
+]);
+
+const isRefLikeMappingKey = (key: string): boolean => {
+  const match = REF_LIKE_PATTERN.exec(key);
+  return match !== null && REF_DESIGNATOR_PREFIXES.has(match[1]!.toUpperCase());
+};
+
+const assertMappingEntry = (value: unknown, label: string): ImportPartMapping => {
+  if (!isPlainRecord(value)) throw new Error(`${label} must be an object (got ${Array.isArray(value) ? 'array' : typeof value})`);
+  if (typeof value.type !== 'string' || value.type.trim() === '') {
+    throw new Error(`${label}.type must be a non-empty string`);
+  }
+  if (value.pins !== undefined) {
+    if (!isPlainRecord(value.pins)) throw new Error(`${label}.pins must be an object mapping pin -> pin`);
+    for (const [pin, target] of Object.entries(value.pins)) {
+      if (typeof target !== 'string') throw new Error(`${label}.pins.${pin} must be a string`);
+    }
+  }
+  for (const listKey of ['unconnected', 'terminals'] as const) {
+    const listValue = value[listKey];
+    if (listValue !== undefined) {
+      if (!Array.isArray(listValue) || listValue.some((entry) => typeof entry !== 'string')) {
+        throw new Error(`${label}.${listKey} must be an array of strings`);
+      }
+    }
+  }
+  if (value.offBoard !== undefined) {
+    const offBoard = value.offBoard;
+    if (!isPlainRecord(offBoard) || ['x', 'y', 'z'].some((axis) => typeof offBoard[axis] !== 'number')) {
+      throw new Error(`${label}.offBoard must be an object with numeric x, y, z`);
+    }
+  }
+  return value as unknown as ImportPartMapping;
+};
+
+const parseMappingRecord = (value: unknown, label: string): Record<string, ImportPartMapping> => {
+  if (!isPlainRecord(value)) throw new Error(`${label} must be an object keyed by ref or part/lib:part`);
+  const result: Record<string, ImportPartMapping> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (key.trim() === '') throw new Error(`${label} contains an empty key`);
+    result[key] = assertMappingEntry(entry, `${label}.${key}`);
+  }
+  return result;
+};
+
+/**
+ * Parse a KiCad/SKiDL import mapping JSON value into `{ mapping, mappingByPart }`.
+ *
+ * Accepted shapes:
+ * 1. Explicit wrapper `{ "byRef": { ... }, "byPart": { ... } }` (`byRef`/`byPart` optional;
+ *    no other top-level keys).
+ * 2. Flat object keyed by reference designator (`"U3"`, `"R1"`, `"RV1"`) and/or part keys
+ *    (`"TLP2355"`, `"clocker:TLP2355"`). Keys containing `:` go to `mappingByPart`; other keys
+ *    with a standard reference-designator prefix + digits (e.g. `R1`, `RV1`, `CN1`, `DC1`,
+ *    `LED1`, `U3`) go to `mapping`; every other key goes to `mappingByPart`.
+ *
+ * A raw JSON string is also accepted and parsed. Invalid shapes/entries throw a clear Error.
+ */
+export const parseImportMapping = (raw: unknown): ParsedImportMapping => {
+  let value: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw) as unknown;
+    } catch (error) {
+      throw new Error(`Import mapping is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (!isPlainRecord(value)) {
+    throw new Error('Import mapping must be a JSON object keyed by ref/part or `{ byRef, byPart }`');
+  }
+  const keys = Object.keys(value);
+  const wrapped = keys.some((key) => key === 'byRef' || key === 'byPart');
+  if (wrapped) {
+    const unexpected = keys.filter((key) => key !== 'byRef' && key !== 'byPart');
+    if (unexpected.length > 0) {
+      throw new Error(`Import mapping wrapper only accepts byRef/byPart (unexpected: ${unexpected.join(', ')})`);
+    }
+    const parsed: ParsedImportMapping = {};
+    if (value.byRef !== undefined) {
+      const mapping = parseMappingRecord(value.byRef, 'byRef');
+      if (Object.keys(mapping).length > 0) parsed.mapping = mapping;
+    }
+    if (value.byPart !== undefined) {
+      const mappingByPart = parseMappingRecord(value.byPart, 'byPart');
+      if (Object.keys(mappingByPart).length > 0) parsed.mappingByPart = mappingByPart;
+    }
+    return parsed;
+  }
+  const mapping: Record<string, ImportPartMapping> = {};
+  const mappingByPart: Record<string, ImportPartMapping> = {};
+  for (const key of keys) {
+    if (key.trim() === '') throw new Error('Import mapping contains an empty key');
+    const entry = assertMappingEntry(value[key], `mapping.${key}`);
+    if (key.includes(':')) {
+      const segments = key.split(':');
+      if (segments.some((segment) => segment.trim() === '')) {
+        throw new Error(`Import mapping key must be "lib:part" with non-empty segments: ${key}`);
+      }
+      mappingByPart[key] = entry;
+    } else if (isRefLikeMappingKey(key)) {
+      mapping[key] = entry;
+    } else {
+      mappingByPart[key] = entry;
+    }
+  }
+  const parsed: ParsedImportMapping = {};
+  if (Object.keys(mapping).length > 0) parsed.mapping = mapping;
+  if (Object.keys(mappingByPart).length > 0) parsed.mappingByPart = mappingByPart;
+  return parsed;
+};
+
 const normalizeCapValue = (value: string): string => value.trim().replace(/µ/g, 'u').replace(/\s+/g, '') || '1u';
 
+// Passive auto-mapping is deliberately anchored to a plain designator + digits so multi-letter
+// prefixes that merely start with R/C/D/LED (RV1 potentiometer, CN1 connector, DC1 jack, RN1
+// resistor network) stay unmapped until an explicit mapping is provided.
 const autoMapPassive = (component: KicadComponent): ImportPartMapping | null => {
-  if (/^R/i.test(component.ref)) {
+  const ref = component.ref.trim();
+  if (/^R\d+$/i.test(ref)) {
     return { type: 'resistor', value: component.value.trim() || '1k' };
   }
-  if (/^C/i.test(component.ref)) {
+  if (/^C\d+$/i.test(ref)) {
     const value = normalizeCapValue(component.value);
     return /u/i.test(value) ? { type: 'cap-electrolytic', value } : { type: 'cap-ceramic', value };
   }
-  if (/^LED/i.test(component.ref)) return { type: 'led-5mm', color: 'rouge' };
-  if (/^D/i.test(component.ref)) return { type: 'diode' };
+  if (/^LED\d+$/i.test(ref)) return { type: 'led-5mm', color: 'rouge' };
+  if (/^D\d+$/i.test(ref)) return { type: 'diode' };
   return null;
 };
 
@@ -260,6 +390,9 @@ export const kicadNetlistToBredbordDoc = (
     }
     mappedRefs.add(component.ref);
     if (mapping.pins !== undefined) pinMaps.set(component.ref, mapping.pins);
+    // `mapping.unconnected` entries are package/DIP pin numbers and are deliberately NOT remapped
+    // through `mapping.pins` (chip/SOIC pin numbers). Numeric overlap between the two maps is
+    // expected on breakouts like TLP2355 BOB-13655 (chip pins 4/5 -> DIP 6/7 while DIP 4/5 are NC).
     for (const pin of mapping.unconnected ?? []) explicitUnconnected.push({ ref: component.ref, pin });
     const spec: Record<string, unknown> = { type: mapping.type };
     if (mapping.part !== undefined) spec.part = mapping.part;

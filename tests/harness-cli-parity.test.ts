@@ -346,4 +346,66 @@ describe('P2.1 harness CLI parity', () => {
     expect(saved.report_kind).toBe('cli-audit');
     expect(saved.findings.some((finding: { code: string }) => finding.code === 'PINOUT_DRAFT_ONLY')).toBe(true);
   });
+
+  it('keeps archived audit reports immutable and reports draft procurement + spec.mpn fallback', () => {
+    const project = track(makeTempProject({ name: 'bredbord-audit-immutable' }));
+    writeFileSync(
+      join(project, 'circuits/prototype.yaml'),
+      [
+        'name: audit-mpn-fallback',
+        'parts:',
+        '  U1: { type: dip, mpn: TL072CP }',
+        'nets: {}',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      [
+        'revision: 2026-12-18-a',
+        'reason: "draft bom"',
+        'since: "2026-12-18T00:00:00Z"',
+        'status: draft',
+        'items:',
+        '  - { ref: U1, mpn: OPA2134PA, qty: 1, footprint: DIP-8 }',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(project, 'bom/current.yaml'),
+      'revision: 2026-12-18-a\nreason: "draft bom"\nsince: "2026-12-18T00:00:00Z"\n',
+    );
+    const first = runBredbordAudit(project, { now: '2026-12-18T10:00:00Z' });
+    expect(first.artifact).toBe('reports/bredbord-audit-2026-12-18.json');
+    const codes = first.report.findings.map((finding) => finding.code);
+    expect(codes).toContain('BOM_PROCUREMENT_UNVERIFIED');
+    expect(codes).toContain('MPN_MISMATCH');
+    const original = readFileSync(join(project, first.artifact!), 'utf8');
+    expect(original).toContain('"code": "BOM_PROCUREMENT_UNVERIFIED"');
+    expect(() => runBredbordAudit(project, { now: '2026-12-18T11:00:00Z' })).toThrow(/already exists|immutable/i);
+    expect(readFileSync(join(project, first.artifact!), 'utf8')).toBe(original);
+    const forced = runBredbordAudit(project, { now: '2026-12-18T11:00:00Z', force: true });
+    expect(forced.artifact).toBe('reports/bredbord-audit-2026-12-18.json');
+    expect(readFileSync(join(project, first.artifact!), 'utf8')).toContain('2026-12-18T11:00:00Z');
+    const explicit = runBredbordAudit(project, {
+      now: '2026-12-18T11:00:00Z',
+      out: 'reports/bredbord-audit-2026-12-18-cli.json',
+    });
+    expect(explicit.artifact).toBe('reports/bredbord-audit-2026-12-18-cli.json');
+    expect(() => runBredbordAudit(project, { now: '2026-12-19T00:00:00Z', out: '../escape.json' })).toThrow(
+      /relative|escapes|stay under|\.\./i,
+    );
+    expect(() => runBredbordAudit(project, { now: '2026-12-19T00:00:00Z', out: 'hwb.yaml' })).toThrow(/protected/i);
+  });
+
+  it('emits findings for missing netlist and BOM revision inputs', () => {
+    const project = track(makeTempProject({ name: 'bredbord-audit-missing' }));
+    const result = runBredbordAudit(project, { now: '2026-12-18T10:00:00Z', write: false });
+    const codes = result.report.findings.map((finding) => finding.code);
+    expect(codes).toContain('NETLIST_MISSING');
+    expect(codes).toContain('BOM_REVISION_MISSING');
+    expect(() => runBredbordAudit(project, { bomRevision: '../escape', write: false })).toThrow(
+      /BOM revision id must look like/,
+    );
+  });
 });

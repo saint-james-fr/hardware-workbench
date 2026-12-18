@@ -155,6 +155,8 @@ export class Network {
   private readonly sNet: number[] = [];
   private readonly sG: number[] = [];
   private readonly sV: number[] = [];
+  /** Reference net each slot's voltage is relative to, or -1 for the global 0 V reference. */
+  private readonly sRef: number[] = [];
   private sCluster = new Int32Array(0);
 
   private clusters: Cluster[] = [];
@@ -189,9 +191,10 @@ export class Network {
     return this.bA.length - 1;
   }
 
-  /** Current through branch `k` (amps, a to b) at the present voltages. */
-  branchCurrent(k: number): number {
-    return this.bG[k]! * (this.at(this.bA[k]!) - this.at(this.bB[k]!) - this.bV[k]!);
+  /** Current through branch `k` (amps, a to b), now or at the settled steady voltages. */
+  branchCurrent(k: number, settled = false): number {
+    const v = settled ? this.steady : this.volts;
+    return this.bG[k]! * (this.at(this.bA[k]!, v) - this.at(this.bB[k]!, v) - this.bV[k]!);
   }
 
   /** A diode from anode a to cathode b: off below `vf`, then `vf` plus a series conductance `g`. */
@@ -239,11 +242,15 @@ export class Network {
     return this.kA.length - 1;
   }
 
-  /** Somewhere a chip can pull a net towards a voltage; switched with setSlot. */
-  addSlot(net: number): number {
+  /**
+   * Somewhere a chip can pull a net towards a voltage; switched with setSlot. `ref` is the slot's
+   * own ground/return net, or -1 (default) for the global 0 V reference used by grounded chips.
+   */
+  addSlot(net: number, ref = -1): number {
     this.sNet.push(net);
     this.sG.push(0);
     this.sV.push(0);
+    this.sRef.push(ref);
     return this.sNet.length - 1;
   }
 
@@ -316,6 +323,8 @@ export class Network {
     for (let g = 0; g < nG; g++) join(this.gA[g], this.gB[g]);
     // A transistor ties its three nets together even when its base sits on a rail.
     for (let t = 0; t < this.tP.length; t++) join(this.tP[t], this.tQ[t]);
+    // A slot referenced to a chip ground net belongs to that ground's cluster too (isolated outputs).
+    for (let s = 0; s < nS; s++) if (this.sRef[s]! >= 0) join(this.sNet[s]!, this.sRef[s]!);
 
     this.clusterOf = new Int32Array(n).fill(-1);
     this.localOf = new Int32Array(n).fill(-1);
@@ -649,7 +658,8 @@ export class Network {
       if (this.tP[t] === n) i += this.transportCurrent(t, v);
       else if (this.tQ[t] === n) i -= this.transportCurrent(t, v);
     }
-    for (let k = 0; k < this.sNet.length; k++) if (this.sNet[k] === n) i += this.sG[k] * (this.at(n, v) - this.sV[k]);
+    for (let k = 0; k < this.sNet.length; k++)
+      if (this.sNet[k] === n) i += this.sG[k]! * (this.at(n, v) - this.slotTarget(k, v));
     return i;
   }
 
@@ -664,9 +674,16 @@ export class Network {
     return { base, collector: this.transportCurrent(t) - this.diodeCurrent(this.tR[t]) };
   }
 
+  /** Voltage a slot pulls its net towards: its own setting plus its reference net's voltage. */
+  private slotTarget(slot: number, v = this.volts): number {
+    const ref = this.sRef[slot]!;
+    return this.sV[slot]! + (ref >= 0 ? this.at(ref, v) : 0);
+  }
+
   /** Current a slot pushes into its net (negative when it sinks); `settled` as for outflow. */
   slotCurrent(slot: number, settled = false): number {
-    return this.sG[slot] * (this.sV[slot] - this.at(this.sNet[slot], settled ? this.steady : this.volts));
+    const v = settled ? this.steady : this.volts;
+    return this.sG[slot]! * (this.slotTarget(slot, v) - this.at(this.sNet[slot], v));
   }
 
   /** Current through a diode, amps: right now, or at the voltages `v` given. */
@@ -695,11 +712,18 @@ export class Network {
     B.fill(0);
     for (let i = 0; i < m; i++) A[i * m + i] = G_LEAK;
     for (const s of c.slots) {
-      const g = this.sG[s];
+      const g = this.sG[s]!;
       if (g === 0) continue;
-      const i = this.localOf[this.sNet[s]];
+      const i = this.localOf[this.sNet[s]!]!;
       A[i * m + i] += g;
-      B[i * cols] += g * this.sV[s];
+      const ref = this.sRef[s]!;
+      if (ref < 0) B[i * cols] += g * this.sV[s]!;
+      else if (this.clusterOf[ref]! < 0) B[i * cols] += g * (this.sV[s]! + this.fixed[ref]!);
+      else {
+        const j = this.localOf[ref]!;
+        A[i * m + j] -= g;
+        B[i * cols] += g * this.sV[s]!;
+      }
     }
     for (const k of c.branches) this.stampBranch(c, this.bA[k], this.bB[k], this.bG[k], this.bV[k]);
     for (const d of c.diodes) {
@@ -1022,11 +1046,19 @@ export class Network {
     let head = 0;
     let tail = 0;
     for (const s of c.slots) {
-      if (this.sG[s] <= G_ANCHOR) continue;
-      const i = this.localOf[this.sNet[s]];
+      if (this.sG[s]! <= G_ANCHOR) continue;
+      const i = this.localOf[this.sNet[s]!]!;
       if (fl[i]) {
         fl[i] = 0;
         q[tail++] = i;
+      }
+      const ref = this.sRef[s]!;
+      if (ref >= 0 && this.clusterOf[ref] === this.clusterOf[this.sNet[s]!]) {
+        const j = this.localOf[ref]!;
+        if (fl[j]) {
+          fl[j] = 0;
+          q[tail++] = j;
+        }
       }
     }
     for (let i = 0; i < m; i++) {

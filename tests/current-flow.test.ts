@@ -6,7 +6,10 @@ import {
   buildFlowGraph,
   computeFlowCurrents,
   FLOW_MIN_CURRENT,
+  FlowCache,
+  flowCacheKey,
   flowSpeed,
+  flowStripSegments,
   solveFlowCurrents,
 } from '../src/engine/sim/current-flow.js';
 
@@ -114,5 +117,57 @@ describe('current flow graph + Laplacian', () => {
     doc.parts.push({ id: 'r1', def: 'resistor', pins: [h('a10'), h('a14')], value: 1000 });
     const flow = computeFlowCurrents(doc, new Map());
     expect(flow.wires.size).toBe(0);
+  });
+
+  it('reports strip/rail segment currents with hole endpoints for overlays', () => {
+    const doc = createDoc();
+    doc.supplies = [{ id: 's1', x: -250, z: 0, volts: 5, limit: 1 }];
+    doc.parts.push({ id: 'r1', def: 'resistor', pins: [h('a10'), h('a14')], value: 1000 });
+    doc.wires.push(
+      { id: 'w1', a: { board: 's1', hole: '+' }, b: h('b10'), color: 'red' },
+      { id: 'w2', a: h('b14'), b: { board: 's1', hole: '-' }, color: 'black' },
+    );
+    const conn = new Connectivity(doc);
+    const sim = new Simulator();
+    sim.run(doc, conn, new Set(), true);
+    const flow = sim.currentFlow(doc);
+    // Current runs + supply -> board -> resistor -> board -> − supply.
+    expect(flow.wires.get('w1')!).toBeGreaterThan(0.004);
+    expect(flow.wires.get('w2')!).toBeGreaterThan(0.004);
+    expect(flow.strips.size).toBeGreaterThan(0);
+    const segments = flowStripSegments(flow);
+    expect(segments.length).toBeGreaterThan(0);
+    expect(segments.every((s) => s.a.board === 'b1' && s.b.board === 'b1')).toBe(true);
+    expect(segments.some((s) => Math.abs(s.current) > FLOW_MIN_CURRENT)).toBe(true);
+    // The strip from the wire hole b10 to the resistor hole a10 carries the full load current.
+    const feed = segments.find(
+      (s) =>
+        ([s.a.hole, s.b.hole].includes('a10') && [s.a.hole, s.b.hole].includes('b10')) ||
+        ([s.a.hole, s.b.hole].includes('a14') && [s.a.hole, s.b.hole].includes('b14')),
+    );
+    expect(feed).toBeDefined();
+    expect(Math.abs(feed!.current)).toBeGreaterThan(0.004);
+  });
+
+  it('caches flow solves by generation and settle/time signature', () => {
+    const cache = new FlowCache();
+    let solves = 0;
+    const compute = () => {
+      solves++;
+      return computeFlowCurrents(createDoc(), new Map());
+    };
+    const settled = flowCacheKey(1, false, true, 0);
+    expect(cache.resolve(settled, compute).recomputed).toBe(true);
+    // Time moving on with nothing active and the same generation reuses the cached solve.
+    expect(cache.resolve(flowCacheKey(1, false, true, 5), compute).recomputed).toBe(false);
+    expect(solves).toBe(1);
+    // A rebuild bumps generation and recomputes.
+    expect(cache.resolve(flowCacheKey(2, false, true, 0), compute).recomputed).toBe(true);
+    expect(solves).toBe(2);
+    // While actively changing, solves are throttled to 5 Hz buckets.
+    expect(cache.resolve(flowCacheKey(2, true, true, 0.01), compute).recomputed).toBe(true);
+    expect(cache.resolve(flowCacheKey(2, true, true, 0.1), compute).recomputed).toBe(false);
+    expect(cache.resolve(flowCacheKey(2, true, true, 0.21), compute).recomputed).toBe(true);
+    expect(solves).toBe(4);
   });
 });

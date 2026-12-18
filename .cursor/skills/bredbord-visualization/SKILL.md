@@ -24,7 +24,7 @@ description: >-
 
 ## MCP (from any Cursor project)
 
-1. Ensure dependencies: `npm install` in **bredbord-compile repo root** (Node ≥ 22).
+1. Ensure dependencies: `npm install` in **bredbord-compile repo root** (Node ≥ 24).
 2. Register stdio server (adjust `cwd`):
 
 ```json
@@ -48,6 +48,8 @@ description: >-
 | `circuit_write` | Write under `circuits/` or `agent-out/` |
 | `netlist_lvs` | LVS on YAML string (no JSON) |
 | `netlist_compile` | Compile; optional `deskJsonPath` (e.g. `agent-out/my-board.breadboard.json`) |
+
+Project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch`, `hwb_project_new`) mirror the `hwb` CLI; human-only physical-fact locks/gates are **not** exposed as agent MCP writes (`hwb_validate` stays read-only).
 
 4. Resources: `bredbord://agents` (AGENTS.md), `bredbord://circuits/breadboard-debug.netlist.yaml`.
 
@@ -80,18 +82,18 @@ Query params (slug = basename without extension; file must live under `public/ci
 - Compile on load: `http://localhost:5173/app/?netlist=breadboard-debug` → `public/circuits/breadboard-debug.yaml`
 - Prebuilt JSON: `http://localhost:5173/app/?desk=breadboard-debug` → `public/circuits/breadboard-debug.breadboard.json`
 
-**Repo netlists (`circuits/`, including `circuits/clocker/`)** in dev: File → **Circuit library**, or  
+**Repo netlists (`circuits/`, including `circuits/clocker/`)** in dev: Menu → **Circuit library**, or  
 `http://localhost:5173/app/?circuit=clocker/clocker-breadboard-2x830` (compiles on load; needs `npm run dev`).
 
 **MCP output in `agent-out/`** (not in `public/`): no `?desk=` until copied, or use workspace menu:
 
 1. `netlist_compile` → `agent-out/<slug>.breadboard.json`
 2. Dev server running
-3. **File → Open workspace → `<slug>`** (lists `agent-out/*.breadboard.json` via `/api/workspaces`)
+3. **Menu → Open workspace → `<slug>`** (lists `agent-out/*.breadboard.json` via `/api/workspaces`)
 
 Optional: copy compiled JSON to `public/circuits/<slug>.breadboard.json` (and commit if sharing) then link `?desk=<slug>`.
 
-**Landing / try:** `http://localhost:5173/`
+**Root:** `http://localhost:5173/` redirects to `/app/`.
 
 **Standalone embed desk:** `http://localhost:5173/embed/` (minimal chrome; messaging API for hosts).
 
@@ -99,11 +101,14 @@ Use **cursor-ide-browser** (or tell the user) to open these URLs after compile +
 
 ### Desk UI (local dev)
 
-- **File → Import netlist YAML** — same compile path as MCP (`compileFromYaml` + LVS panel).
-- **File → Open** — `.breadboard.json` from disk.
-- **File → Save to workspace…** / **Open workspace** — `agent-out/<slug>.breadboard.json` when `VITE_LOCAL_ONLY` or dev mode (`WORKSPACES`).
+- **Menu → Import netlist YAML** — same compile path as MCP (`compileFromYaml` + LVS panel).
+- **Menu → Open file** — `.breadboard.json` from disk; **Save to file** exports JSON.
+- **Menu → Export to workspace…** / **Open workspace** — `agent-out/<slug>.breadboard.json` when `VITE_LOCAL_ONLY` or dev mode (`WORKSPACES`).
 - **Schematic** — toolbar button or `S`; updates with the live circuit. Menu → Schematic for full-screen sheet view.
 - **Pins** (with part selected) — net names, peers, wires (compile metadata).
+- **Wire menu → Current flow** — animates Laplacian wire currents above 1 µA (the existing physical multimeter covers two-point probing; no in-app point multimeter).
+- **Linked hardware projects (dev only):** `?project=tape-echo&variant=prototype-v1` opens a project variant; `/api/projects` discovers `hwb.yaml` projects under `HWB_PROJECT_ROOTS` (default `~/code/hw`). The **project ▸ variant** bar opens **Docs** (read-only docs drawer, human lock/unlock, stale hash detection; `?panel=docs` opens it after load) and **Bench** (selection context, checklist steps, human results appended to `events/bench.jsonl`).
+- **Pico card** (inspector) — power source USB / external 5 V on VBUS (`usbPower: false`), MicroPython editor + serial output, `.uf2` session load; real RP2040 emulation via `rp2040-wasm`.
 
 ## Workspaces API (dev only)
 

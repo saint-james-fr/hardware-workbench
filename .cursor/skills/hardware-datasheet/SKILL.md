@@ -38,13 +38,14 @@ Always get the **manufacturer's own datasheet** (PDF) when possible; vendor prod
    ```
    Compute with `shasum -a 256`/`sha256sum`; never write a placeholder hash.
 5. **Extract evidence** with `pdftotext -layout datasheets/<MPN>.pdf -` (or equivalent). Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
-6. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. **Do not set `locked_by: human` / `status: locked`** — human gate G2.
+6. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. Evidence entries have `type` plus optional `mpn`, `page`, `section`, `sha256_file`, and `sha256` (no required `ref`): bind the digest with `sha256: <sidecar sha256>` so locked evidence is provenance-bound. **Do not set `locked_by: human` / `status: locked`** — human gate G2.
 7. **Log** the fetch/hash in `events/tool.jsonl` and note any stale/contradictory source.
 
 ## Checks
 
-- `hwb validate` checks lock shape (`ref`, `mpn`, `status`, non-empty pinout/evidence, human-only `locked_by` for `locked`) and validates datasheet sidecars (required fields, 64-hex sha256, on-disk PDF hash match when present).
-- If the PDF hash changes or netlist refs/nets touching a lock change, mark the lock `status: stale` in a commit until a human re-locks.
+- `hwb validate` checks lock shape (`ref`, `mpn`, `status`; non-empty `pinout`/`evidence` required for `status: locked`; strict ISO `locked_at` and human-only `locked_by` for `locked`), evidence entries (`type` required; `sha256_file` must be a relative `datasheets/*.sha256.json` path inside the project; sidecar shape/MPN must match; locked evidence without `sha256` gets `LOCK_EVIDENCE_UNBOUND`; digest mismatch gets `LOCK_STALE_EVIDENCE`; invalid/missing timestamps fail closed as stale), and lock↔circuit coverage/MPN/package (`LOCK_PINOUT_MISSING`/`EXTRA`, `LOCK_MPN_MISMATCH`, `LOCK_PACKAGE_MISMATCH`, `LOCK_PACKAGE_UNVERIFIED` for unverifiable locked DIP packages). Function labels are never inferred from net names; swapped pin functions within a covered set remain a human review risk.
+- Datasheet sidecars require `mpn`, `file`, `sha256` (64-hex, case-insensitive compare), `bytes`, `source`, strict ISO `fetched_at`; sidecar `mpn` must match `<MPN>.sha256.json`; `file` must stay inside the project; on-disk PDF hash and byte length must match when the PDF exists.
+- If the PDF hash changes or netlist refs/nets touching a lock change, mark the lock `status: stale` in a commit until a human re-locks. Agents never flip `stale`/`locked` automatically.
 
 ## Pitfalls
 

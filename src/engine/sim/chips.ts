@@ -10,7 +10,7 @@ import type { TftState } from './tft';
 export type Bit = 0 | 1;
 /** What an output pin is doing: driving low, driving high, or letting go (high impedance). */
 export type Drive = Bit | null;
-export type Family = 'LS' | 'HC' | 'CMOS' | 'NE555' | 'AVR' | 'C02' | 'RP2040';
+export type Family = 'LS' | 'HC' | 'AHCT' | 'CMOS' | 'NE555' | 'AVR' | 'C02' | 'RP2040' | 'OPTO';
 
 export interface FamilyTraits {
   /** High output level for a given supply voltage, and its source resistance. */
@@ -40,6 +40,8 @@ export const FAMILIES: Readonly<Record<Family, FamilyTraits>> = {
     pull: 20000,
   },
   HC: { voh: (vcc) => vcc, roh: 45, vol: 0, rol: 30, input: null, threshold: 2.5, pull: 20000 },
+  // 74AHCT: CMOS rail-to-rail output with TTL-compatible input thresholds (2.0 V VIH).
+  AHCT: { voh: (vcc) => vcc, roh: 45, vol: 0, rol: 30, input: null, threshold: 1.4, pull: 20000 },
   CMOS: { voh: (vcc) => vcc, roh: 100, vol: 0, rol: 50, input: null, threshold: 1.4, pull: 20000 },
   NE555: { voh: (vcc) => vcc - 1.7, roh: 12, vol: 0.1, rol: 8, input: null, threshold: 2.5, pull: 20000 },
   AVR: { voh: (vcc) => vcc, roh: 25, vol: 0, rol: 25, input: null, threshold: 2.5, pull: 35000 },
@@ -47,6 +49,8 @@ export const FAMILIES: Readonly<Record<Family, FamilyTraits>> = {
   C02: { voh: (vcc) => vcc, roh: 60, vol: 0, rol: 40, input: null, threshold: 2.5, pull: 20000 },
   // The RP2040's pads run from the Pico's own 3.3 V, whatever its supply: 4 mA drive, 50 kΩ pulls.
   RP2040: { voh: () => 3.3, roh: 75, vol: 0, rol: 60, input: null, threshold: 1.65, pull: 50000 },
+  // TLP2355/2361 logic-output optocoupler: rail-to-rail totem pole, about 350 Ω source and 36 Ω sink.
+  OPTO: { voh: (vcc) => vcc, roh: 350, vol: 0, rol: 36, input: null, threshold: 1.4, pull: 50000 },
 };
 
 export interface ChipIO {
@@ -221,6 +225,21 @@ export interface ChipModel {
   show?(s: ChipState, tft: TftState): void;
   /** A microcontroller that can hand such a bus over (it's given `io.links`). */
   taps?: boolean;
+  /**
+   * A logic-output optocoupler: its LED is a diode between `anode` and `cathode` (its current is
+   * solved in the main ground domain), and the output pin reads it to drive `outputs[0]` in the
+   * isolated domain. The simulator adds the diode and handles the transfer; `eval` is unused.
+   */
+  opto?: {
+    anode: number;
+    cathode: number;
+    /** LED knee voltage and series resistance, ohms. */
+    vf: number;
+    ohms: number;
+    /** LED current that turns the output on and off (hysteresis), amps. */
+    on: number;
+    off: number;
+  };
 }
 
 const bits = (io: ChipIO, pins: readonly number[]): number => pins.reduce((acc, p, i) => acc | (io.get(p) << i), 0);
@@ -464,6 +483,18 @@ export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
   // Quad buffer: Y follows A while its enable is low, and lets go of the line while it is high.
   '74LS125': {
     family: 'LS',
+    vcc: 14,
+    gnd: 7,
+    inputs: BUFFERS.flatMap(([g, a]) => [g, a]),
+    outputs: BUFFERS.map(([, , y]) => y),
+    eval(io) {
+      for (const [g, a, y] of BUFFERS) io.set(y, io.get(g) ? null : io.get(a));
+    },
+  },
+
+  // Same quad tri-state buffer pinout, AHCT family: the clock/RUN buffers in Clocker.
+  '74AHCT125': {
+    family: 'AHCT',
     vcc: 14,
     gnd: 7,
     inputs: BUFFERS.flatMap(([g, a]) => [g, a]),
@@ -860,4 +891,18 @@ export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
 
   // 32K × 8 static RAM. Wakes up holding whatever it likes.
   '62256': memory32k(false),
+
+  // Logic-output optocoupler on the SparkFun BOB-13655 breakout (TLP2355/2361 pinout): pins 1 A and
+  // 3 K are the LED, 6 GND, 7 VO and 8 VCC the isolated output side. TLP2355 is a buffer (LED on =>
+  // VO high); TLP2361/2358 are inverters, which the document does not distinguish yet.
+  'tlp-optocoupler': {
+    family: 'OPTO',
+    vcc: 8,
+    gnd: 6,
+    inputs: [],
+    outputs: [7],
+    minVcc: 3,
+    opto: { anode: 1, cathode: 3, vf: 1.55, ohms: 10, on: 0.0005, off: 0.00045 },
+    eval() {},
+  },
 };

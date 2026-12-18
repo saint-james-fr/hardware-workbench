@@ -24,12 +24,13 @@ npm run hwb -- bom diff 2026-12-18-d 2026-12-18-e --project ~/code/hw/my-project
 
 ## Validation (`hwb validate`)
 
-- `bom/current.yaml` must point to an existing `bom/versions/<id>.yaml`.
-- Each revision file: YAML parses to an object, `revision` matches its filename, non-empty `reason`, `items` is a list; each item has non-empty `ref` and `mpn`, positive numeric `qty` when present, and refs are unique.
+- `bom/current.yaml` must point to an existing `bom/versions/<id>.yaml` (if present, its `revision` must have the revision-id shape).
+- Every `bom/versions/*.yaml` file is validated even when `current.yaml` is missing or points at `revision: null` (the validator still walks all version files).
+- Each revision file: filename and `revision` match `YYYY-MM-DD-<suffix>`, YAML parses to an object, `revision` matches its filename, non-empty `reason`, `items` is a list; each item has non-empty `ref` and `mpn`, positive numeric `qty` when present, and refs are unique.
 
 ## Revision id
 
-Prefer `YYYY-MM-DD-<suffix>` (e.g. `2026-03-12-a`, `2026-03-18-b`); the harness enforces that shape.
+`YYYY-MM-DD-<suffix>` (e.g. `2026-03-12-a`, `2026-03-18-b`, lowercase letters/digits/hyphens after the date). The harness enforces that shape on every revision path operation (`new-revision`, `diff`, `export`, `import`, `order attach`, validation file names) and rejects separators/`..`; no unvalidated revision string is joined into a filesystem path.
 
 ## Exports / imports / orders (CLI)
 
@@ -40,7 +41,9 @@ npm run hwb -- bom import --file <supplier.csv|json> --reason <text> [--id <rev>
 npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--kind parts|pcb-fab] [--project <dir>]
 ```
 
-`bom export` writes `bom/exports/<vendor>-<revision>-<timestamp>.csv` — treat as **immutable** once written (existing path is refused); reference from `events/tool.jsonl`. DigiKey export is `ref,mpn,quantity,description,package`; JLCPCB is the fab-only profile (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`). `bom import` accepts CSV (ref/designator, mpn/manufacturer part, quantity/qty, description, package/footprint columns, common aliases) or JSON (array or `{items:[...]}`), emits duplicate/unknown-ref/missing-circuit-ref/quantity warnings, and creates a new revision with `source: import` (updates `bom/current.yaml`; `--dry-run` does not write). `order attach` copies order blobs under `orders/<id>/` and writes `index.yaml` with `mapping.status: needs-human-check` until vendor lines are mapped.
+`bom export` writes `bom/exports/<vendor>-<revision>-<timestamp>.csv` — treat as **immutable** once written (existing path is refused); reference from `events/tool.jsonl`. DigiKey export is `ref,mpn,quantity,description,package`; JLCPCB is the fab-only profile (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`), and validates `quantity`/`layers` as positive integers and `thicknessMm`/`copperOz` as positive finite numbers before writing. `bom import` accepts CSV (ref/designator, mpn/manufacturer part, quantity/qty, description, package/footprint columns, common aliases) or JSON (array or `{items:[...]}`), emits duplicate/unknown-ref/missing-circuit-ref/quantity warnings (JSON rows are numbered from 1 and non-object JSON entries emit `BOM_IMPORT_ROW_INVALID`), and creates a new revision with `source: import` (updates `bom/current.yaml`; `--dry-run` does not write).
+
+`order attach` accepts `--kind parts|pcb-fab` (default `parts`). It validates the BOM revision id/path and preflights all files (existing regular files, unique basenames) before creating `orders/<id>/`; copy failures clean up partial files. Attached files record `in_git: false` for gitignored blob types (`.pdf`, `.csv`) and `in_git: true` otherwise. If an attached vendor CSV has a recognizable header (`ref`/`designator`/`reference`/`customer reference`, `mpn`/`manufacturer part`/`part number`, `quantity`/`qty`/`count`), rows are parsed and matched to the given BOM revision by ref/MPN/quantity; `index.yaml` `lines` contains `{order_line, bom_ref, mpn, qty}` and `mapping.status` becomes `matched` only when every line resolves. Otherwise `mapping.status` stays `needs-human-check` with `mapping.unresolved` mismatch details (or the generic human-mapping note when no vendor CSV line list is recognized); matching is heuristic, so review ambiguous vendor formats.
 
 ## Supplier BOM / SBOM artifact + import
 

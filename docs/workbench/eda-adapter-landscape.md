@@ -39,7 +39,7 @@ KiCad (`kicad-cli`, MCP servers), SKiDL, import-only — [03-code-first-eda-and-
 ```yaml
 adapters:
   schematic: easyeda-mcp | kicad | skidl | import-only
-  pcb: easyeda-mcp | kicad | none
+  pcb: easyeda-mcp | kicad | skidl | import-only
 ```
 
 No `flux-mcp` in HWB adapter enum unless PO explicitly reverses.

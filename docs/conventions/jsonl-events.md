@@ -11,7 +11,8 @@ Append-only files under `decisions/` and `events/`. **One JSON object per line.*
 | `ts` | yes | ISO-8601 UTC | e.g. `2026-12-19T00:49:00Z` |
 | `kind` | yes | string | Event type within stream |
 | `scene` | no | int 1–7 | Product scene |
-| `by` | no | `human` \| `agent` \| `tool` | |
+| `by` | no | `human` \| `agent` \| `tool` |
+| `seeded` | no | bool; true for roleplay/seed rows (never claim live) | |
 
 ## `decisions/log.jsonl`
 
@@ -58,7 +59,10 @@ Example:
 | --- | --- | --- |
 | `step` | yes | int or string id |
 | `result` | yes | `pass` \| `fail` \| `skip` |
+| `by` | no | `human` \| `agent` \| `tool` (human UI writes `human`) |
 | `measurement` | no | object, e.g. `{"net":"AUDIO_R","v_dc":4.95}` |
+| `selection` | no | object; selected refs/nets/holes when logged from bench panel |
+| `seeded` | no | bool (seed rows are PO-waived, not live) |
 | `note` | no | string |
 
 Example line: `templates/project/decisions/log.example.jsonl` (rename to `log.jsonl` when bootstrapping).

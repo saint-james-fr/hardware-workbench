@@ -3,7 +3,8 @@
  * MCP server: YAML netlist ↔ compile/LVS ↔ bredbord desk JSON.
  * Wire from another project via Cursor/Claude mcpServers (stdio).
  */
-import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,11 +16,12 @@ import {
   ADAPTER_INFO,
   formatAdaptersMarkdown,
   kicadNetlistToBredbordDoc,
+  parseImportMapping,
   parseKicadNetlist,
-  type ImportPartMapping,
 } from '../src/harness/adapters.ts';
 import { runBredbordAudit } from '../src/harness/audit.ts';
 import {
+  assertValidBomRevisionId,
   createBomRevision,
   diffBomRevisions,
   exportBom,
@@ -42,28 +44,18 @@ import {
   primeProject,
 } from '../src/harness/status.ts';
 import { compileFromYaml, lvsFromYaml } from '../src/engine/compile/pipeline.ts';
+import {
+  resolveProjectInputPath,
+  resolveProjectOutput as resolveProjOutput,
+  resolveRepoFilePath,
+} from '../src/harness/safe-path.ts';
 import { listCircuitLibrary } from './circuits-library-fs.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const CIRCUITS_DIR = join(ROOT, 'circuits');
 
-const WRITE_PREFIXES = ['circuits/', 'agent-out/'] as const;
-
-const resolveRepoPath = (rel: string, { write = false } = {}): string => {
-  const normalized = rel.replaceAll('\\', '/').replace(/^\//, '');
-  if (write) {
-    const ok = WRITE_PREFIXES.some((p) => normalized === p.slice(0, -1) || normalized.startsWith(p));
-    if (!ok) {
-      throw new Error(`Write path must be under ${WRITE_PREFIXES.join(' or ')} (got ${rel})`);
-    }
-  }
-  const abs = resolve(ROOT, normalized);
-  const fromRoot = relative(ROOT, abs);
-  if (fromRoot.startsWith('..') || fromRoot.includes('..')) {
-    throw new Error('Path escapes repository root');
-  }
-  return abs;
-};
+const resolveRepoPath = (rel: string, { write = false } = {}): string =>
+  resolveRepoFilePath(ROOT, rel, { write });
 
 const resolveProjectDir = (dir: string): string => {
   const expanded =
@@ -71,19 +63,18 @@ const resolveProjectDir = (dir: string): string => {
   return isAbsolute(expanded) ? resolve(expanded) : resolve(ROOT, expanded);
 };
 
-const resolveProjectPath = (projectDir: string, file: string): string => {
-  const expanded =
-    file === '~' ? homedir() : file.startsWith('~/') ? join(homedir(), file.slice(2)) : file;
-  return isAbsolute(expanded) ? resolve(expanded) : resolve(projectDir, expanded);
-};
+const resolveProjectPath = (projectDir: string, file: string): string =>
+  resolveProjectInputPath(projectDir, file);
 
-const resolveProjectOutput = (projectDir: string, rel: string): string => {
-  const abs = resolveProjectPath(projectDir, rel);
-  const inside = relative(projectDir, abs);
-  if (inside.startsWith('..') || inside.includes('..')) {
-    throw new Error(`Output path must stay inside the project: ${rel}`);
+const resolveProjectOutput = (projectDir: string, rel: string, allowedDirs: readonly string[]): string =>
+  resolveProjOutput(projectDir, rel, { allowedDirs, label: 'Output path' });
+
+const validatedRevision = (revision: string, label: string): string => {
+  try {
+    return assertValidBomRevisionId(revision);
+  } catch (error) {
+    throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return abs;
 };
 
 const formatValidateFinding = (finding: ReturnType<typeof validateProject>['findings'][number]): string => {
@@ -108,6 +99,39 @@ const formatLvs = (findings: readonly { severity: string; code: string; ref: str
     : findings.map((f) => `${f.severity} [${f.code}] ${f.ref}: ${f.message}`).join('\n');
 
 const textResult = (text: string) => ({ content: [{ type: 'text' as const, text }] });
+
+const resultWithStructured = (
+  text: string,
+  structuredContent: Record<string, unknown>,
+  isError = false,
+) => ({
+  content: [{ type: 'text' as const, text }],
+  structuredContent,
+  ...(isError ? { isError: true } : {}),
+});
+
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false } as const;
+const WRITE = { readOnlyHint: false, destructiveHint: true } as const;
+const WRITE_OPEN_WORLD = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
+
+const readNetlistInput = (yaml: string | undefined, path: string | undefined): string => {
+  if (yaml !== undefined && path !== undefined) {
+    throw new Error('Provide either yaml or path, not both');
+  }
+  if (path !== undefined) {
+    return readFileSync(resolveRepoPath(path, { write: false }), 'utf8');
+  }
+  if (yaml !== undefined) return yaml;
+  throw new Error('Provide yaml or path');
+};
+
+const slugify = (value: string): string =>
+  value
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
 
 const server = new McpServer(
   { name: 'bredbord-compile', version: '0.1.0' },
@@ -155,17 +179,18 @@ server.registerResource(
 
 server.registerTool(
   'circuits_list',
-  { description: 'List YAML circuit files in circuits/' },
+  { description: 'List YAML circuit files in circuits/', annotations: READ_ONLY },
   async () => textResult(listYamlCircuits().join('\n') || '(no .yaml files)'),
 );
 
 server.registerTool(
   'circuit_read',
   {
-    description: 'Read a netlist YAML file (path relative to repo root, usually under circuits/)',
+    description: 'Read a netlist YAML file under circuits/ or agent-out/ (repo-relative)',
     inputSchema: {
       path: z.string().describe('e.g. circuits/breadboard-debug.netlist.yaml'),
     },
+    annotations: READ_ONLY,
   },
   async ({ path }) => {
     const abs = resolveRepoPath(path);
@@ -176,11 +201,12 @@ server.registerTool(
 server.registerTool(
   'circuit_write',
   {
-    description: 'Write netlist YAML under circuits/ or agent-out/',
+    description: 'Write netlist YAML under circuits/ or agent-out/ (overwrites an existing file in those dirs)',
     inputSchema: {
       path: z.string(),
       yaml: z.string(),
     },
+    annotations: WRITE,
   },
   async ({ path, yaml }) => {
     const abs = resolveRepoPath(path, { write: true });
@@ -193,12 +219,31 @@ server.registerTool(
 server.registerTool(
   'netlist_lvs',
   {
-    description: 'Run LVS on YAML netlist text (no desk JSON)',
-    inputSchema: { yaml: z.string() },
+    description: 'Run LVS on a netlist (yaml text or repo-relative path under circuits/ or agent-out/)',
+    inputSchema: {
+      yaml: z.string().optional().describe('YAML netlist text (alternative to path)'),
+      path: z
+        .string()
+        .optional()
+        .describe('Repo-relative netlist YAML path under circuits/ or agent-out/ (alternative to yaml)'),
+    },
+    annotations: READ_ONLY,
   },
-  async ({ yaml }) => {
-    const { findings } = lvsFromYaml(yaml);
-    return textResult(formatLvs(findings));
+  async ({ yaml, path }) => {
+    const source = readNetlistInput(yaml, path);
+    const { findings } = lvsFromYaml(source);
+    const hasError = findings.some((finding) => finding.severity === 'error');
+    const structuredFindings = findings.map((finding) => ({
+      severity: finding.severity,
+      code: finding.code,
+      ref: finding.ref,
+      message: finding.message,
+    }));
+    return resultWithStructured(
+      formatLvs(findings),
+      { ok: !hasError, findings: structuredFindings },
+      hasError,
+    );
   },
 );
 
@@ -206,30 +251,68 @@ server.registerTool(
   'netlist_compile',
   {
     description:
-      'Compile YAML to bredbord CircuitDoc JSON. Optionally write desk JSON to agent-out/ or circuits/.',
+      'Compile a netlist to bredbord CircuitDoc JSON. Always writes desk JSON to deskJsonPath or spills to agent-out/ and returns the path + summary (never the full JSON inline).',
     inputSchema: {
-      yaml: z.string(),
+      yaml: z.string().optional().describe('YAML netlist text (alternative to path)'),
+      path: z
+        .string()
+        .optional()
+        .describe('Repo-relative netlist YAML path under circuits/ or agent-out/ (alternative to yaml)'),
       deskJsonPath: z
         .string()
         .optional()
-        .describe('Repo-relative path to write CircuitDoc JSON (circuits/ or agent-out/)'),
+        .describe('Repo-relative output path for CircuitDoc JSON (circuits/ or agent-out/); default spills to agent-out/'),
     },
+    annotations: WRITE,
   },
-  async ({ yaml, deskJsonPath }) => {
-    const result = compileFromYaml(yaml);
-    const lvsText = formatLvs(result.lvs.findings);
-    let extra = '';
+  async ({ yaml, path, deskJsonPath }) => {
+    const source = readNetlistInput(yaml, path);
+    const result = compileFromYaml(source);
+    const lvsFindings = result.lvs.findings;
+    const hasError = lvsFindings.some((finding) => finding.severity === 'error');
+    const lvsText = formatLvs(lvsFindings);
+    let relOut: string;
     if (deskJsonPath !== undefined) {
       const abs = resolveRepoPath(deskJsonPath, { write: true });
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, JSON.stringify(result.doc, null, 2), 'utf8');
-      extra = `\n\nWrote desk JSON → ${relative(ROOT, abs)}`;
+      relOut = relative(ROOT, abs).split('\\').join('/');
+    } else {
+      const baseName =
+        path !== undefined
+          ? path.replaceAll('\\', '/').split('/').pop() ?? ''
+          : typeof result.doc.name === 'string'
+            ? result.doc.name
+            : '';
+      const slug = slugify(baseName.replace(/\.(ya?ml)$/i, '')) || 'circuit';
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+      const candidate = `agent-out/${slug}-${stamp}-${randomBytes(3).toString('hex')}.breadboard.json`;
+      const abs = resolveRepoPath(candidate, { write: true });
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, JSON.stringify(result.doc, null, 2), 'utf8');
+      relOut = relative(ROOT, abs).split('\\').join('/');
     }
-    const summary = `${lvsText}\n\nCircuit: ${result.doc.name ?? '(unnamed)'} — ${result.doc.parts.length} parts, ${result.doc.wires.length} wires${extra}`;
-    if (deskJsonPath !== undefined) {
-      return textResult(summary);
-    }
-    return textResult(`${summary}\n\n--- CircuitDoc JSON ---\n${JSON.stringify(result.doc, null, 2)}`);
+    const summary = `${lvsText}\n\nCircuit: ${result.doc.name ?? '(unnamed)'} — ${result.doc.parts.length} parts, ${result.doc.wires.length} wires\n\nWrote desk JSON → ${relOut}`;
+    return resultWithStructured(
+      summary,
+      {
+        ok: !hasError,
+        circuit: result.doc.name ?? null,
+        parts: result.doc.parts.length,
+        wires: result.doc.wires.length,
+        artifact: relOut,
+        lvs: {
+          ok: !hasError,
+          findings: lvsFindings.map((finding) => ({
+            severity: finding.severity,
+            code: finding.code,
+            ref: finding.ref,
+            message: finding.message,
+          })),
+        },
+      },
+      hasError,
+    );
   },
 );
 
@@ -241,6 +324,7 @@ server.registerTool(
       projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
       json: z.boolean().optional().describe('Return findings as JSON'),
     },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, json }) => {
     const dir = resolveProjectDir(projectDir);
@@ -264,6 +348,7 @@ server.registerTool(
       projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
       json: z.boolean().optional().describe('Return status as JSON'),
     },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, json }) => {
     const dir = resolveProjectDir(projectDir);
@@ -280,6 +365,7 @@ server.registerTool(
       projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
       json: z.boolean().optional().describe('Return context as JSON'),
     },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, json }) => {
     const dir = resolveProjectDir(projectDir);
@@ -296,6 +382,7 @@ server.registerTool(
       projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo'),
       json: z.boolean().optional().describe('Return skills + status as JSON'),
     },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, json }) => {
     const prime = primeProject(resolveProjectDir(projectDir));
@@ -318,13 +405,16 @@ server.registerTool(
       revision: z.string().optional().describe('Explicit revision id (YYYY-MM-DD-<suffix>)'),
       since: z.string().optional(),
     },
+    annotations: WRITE,
   },
   async ({ projectDir, reason, from, revision, since }) => {
     const dir = resolveProjectDir(projectDir);
+    const safeFrom = from !== undefined ? validatedRevision(from, 'from') : undefined;
+    const safeRevision = revision !== undefined ? validatedRevision(revision, 'revision') : undefined;
     const result = createBomRevision(dir, {
       reason,
-      ...(from !== undefined ? { from } : {}),
-      ...(revision !== undefined ? { revision } : {}),
+      ...(safeFrom !== undefined ? { from: safeFrom } : {}),
+      ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(since !== undefined ? { since } : {}),
     });
     return textResult(JSON.stringify(result, null, 2));
@@ -341,9 +431,12 @@ server.registerTool(
       to: z.string(),
       json: z.boolean().optional(),
     },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, from, to, json }) => {
-    const diff = diffBomRevisions(resolveProjectDir(projectDir), from, to);
+    const safeFrom = validatedRevision(from, 'from');
+    const safeTo = validatedRevision(to, 'to');
+    const diff = diffBomRevisions(resolveProjectDir(projectDir), safeFrom, safeTo);
     return textResult(json === true ? JSON.stringify(diff, null, 2) : formatBomDiff(diff));
   },
 );
@@ -365,11 +458,13 @@ server.registerTool(
       color: z.string().optional(),
       surface: z.string().optional(),
     },
+    annotations: WRITE,
   },
   async ({ projectDir, vendor, revision, smtAssembly, board, quantity, layers, thicknessMm, copperOz, color, surface }) => {
+    const safeRevision = revision !== undefined ? validatedRevision(revision, 'revision') : undefined;
     const result = exportBom(resolveProjectDir(projectDir), {
       vendor,
-      ...(revision !== undefined ? { revision } : {}),
+      ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(smtAssembly !== undefined ? { smtAssembly } : {}),
       ...(board !== undefined ? { board } : {}),
       ...(quantity !== undefined ? { quantity } : {}),
@@ -395,13 +490,15 @@ server.registerTool(
       since: z.string().optional(),
       dryRun: z.boolean().optional(),
     },
+    annotations: WRITE,
   },
   async ({ projectDir, file, reason, revision, since, dryRun }) => {
     const dir = resolveProjectDir(projectDir);
+    const safeRevision = revision !== undefined ? validatedRevision(revision, 'revision') : undefined;
     const result = importBom(dir, {
       file: resolveProjectPath(dir, file),
       reason,
-      ...(revision !== undefined ? { revision } : {}),
+      ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(since !== undefined ? { since } : {}),
       dryRun: dryRun === true,
     });
@@ -423,13 +520,15 @@ server.registerTool(
       placed: z.string().optional(),
       note: z.string().optional(),
     },
+    annotations: WRITE,
   },
   async ({ projectDir, files, vendor, bomRevision, kind, orderId, placed, note }) => {
     const dir = resolveProjectDir(projectDir);
+    const safeBomRevision = validatedRevision(bomRevision, 'bomRevision');
     const result = attachOrder(dir, {
       files: files.map((file) => resolveProjectPath(dir, file)),
       vendor,
-      bomRevision,
+      bomRevision: safeBomRevision,
       ...(kind !== undefined ? { kind } : {}),
       ...(orderId !== undefined ? { orderId } : {}),
       ...(placed !== undefined ? { placed } : {}),
@@ -447,17 +546,21 @@ server.registerTool(
       projectDir: z.string(),
       bomRevision: z.string().optional(),
       netlist: z.string().optional(),
-      out: z.string().optional().describe('Project-relative report path'),
+      out: z.string().optional().describe('Project-relative report path under reports/'),
       dryRun: z.boolean().optional(),
       json: z.boolean().optional(),
+      force: z.boolean().optional().describe('Allow overwriting an existing report artifact'),
     },
+    annotations: WRITE,
   },
-  async ({ projectDir, bomRevision, netlist, out, dryRun, json }) => {
+  async ({ projectDir, bomRevision, netlist, out, dryRun, json, force }) => {
     const dir = resolveProjectDir(projectDir);
+    const safeBomRevision = bomRevision !== undefined ? validatedRevision(bomRevision, 'bomRevision') : undefined;
     const result = runBredbordAudit(dir, {
-      ...(bomRevision !== undefined ? { bomRevision } : {}),
+      ...(safeBomRevision !== undefined ? { bomRevision: safeBomRevision } : {}),
       ...(netlist !== undefined ? { netlist } : {}),
       ...(out !== undefined ? { out } : {}),
+      force: force === true,
       write: dryRun !== true,
     });
     if (json === true) return textResult(JSON.stringify(result, null, 2));
@@ -475,6 +578,7 @@ server.registerTool(
   {
     description: 'Read spec/schematic-plan.md for a project (read-only)',
     inputSchema: { projectDir: z.string(), json: z.boolean().optional() },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, json }) => {
     const result = getSchematicPlan(resolveProjectDir(projectDir));
@@ -488,6 +592,7 @@ server.registerTool(
   {
     description: 'Report adapter/project/index/manifest readiness for schematic emit (read-only wrapper)',
     inputSchema: { projectDir: z.string(), json: z.boolean().optional() },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, json }) => {
     const report = schematicEmitReport(resolveProjectDir(projectDir));
@@ -512,6 +617,7 @@ server.registerTool(
       section: z.string().optional(),
       json: z.boolean().optional(),
     },
+    annotations: READ_ONLY,
   },
   async ({ projectDir, net, ref, block, datasheet, page, section, json }) => {
     const result = explainSchematic(resolveProjectDir(projectDir), {
@@ -531,6 +637,7 @@ server.registerTool(
   {
     description: 'List EDA adapter capabilities/matrix (read-only)',
     inputSchema: { json: z.boolean().optional() },
+    annotations: READ_ONLY,
   },
   async ({ json }) => textResult(json === true ? JSON.stringify(ADAPTER_INFO, null, 2) : formatAdaptersMarkdown()),
 );
@@ -538,43 +645,69 @@ server.registerTool(
 server.registerTool(
   'hwb_adapter_kicad_import',
   {
-    description: 'Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project',
+    description:
+      'Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project (writes circuits/ only). Reports warnings, unmapped refs, and allowUnmapped parity with the CLI.',
     inputSchema: {
       projectDir: z.string(),
       file: z.string(),
-      mapping: z.record(z.string(), z.any()).optional().describe('Mapping keyed by ref: {type,part,pins,...}'),
+      mapping: z
+        .record(z.string(), z.any())
+        .optional()
+        .describe('Mapping keyed by ref: {type,part,pins,...} or { byRef, byPart }'),
       mappingFile: z.string().optional(),
       name: z.string().optional(),
-      out: z.string().optional().describe('Project-relative output YAML path'),
+      out: z.string().optional().describe('Project-relative output YAML path under circuits/'),
+      allowUnmapped: z
+        .boolean()
+        .optional()
+        .describe('Accept partial import with unmapped refs (otherwise the tool result is marked isError)'),
       json: z.boolean().optional(),
     },
+    annotations: WRITE,
   },
-  async ({ projectDir, file, mapping, mappingFile, name, out, json }) => {
+  async ({ projectDir, file, mapping, mappingFile, name, out, allowUnmapped, json }) => {
     const dir = resolveProjectDir(projectDir);
-    const parsed = parseKicadNetlist(readFileSync(resolveProjectPath(dir, file), 'utf8'));
-    let map = mapping as Record<string, ImportPartMapping> | undefined;
+    const fileAbs = resolveProjectPath(dir, file);
+    const parsed = parseKicadNetlist(readFileSync(fileAbs, 'utf8'));
+    let parsedMapping: ReturnType<typeof parseImportMapping> =
+      mapping !== undefined ? parseImportMapping(mapping) : {};
     if (mappingFile !== undefined) {
-      const raw: unknown = JSON.parse(readFileSync(resolveProjectPath(dir, mappingFile), 'utf8'));
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('Mapping JSON must be an object keyed by ref');
-      map = raw as Record<string, ImportPartMapping>;
+      parsedMapping = parseImportMapping(readFileSync(resolveProjectPath(dir, mappingFile), 'utf8'));
     }
     const result = kicadNetlistToBredbordDoc(parsed, {
       name: name ?? file.replace(/^.*[\\/]/, '').replace(/\.net$/, ''),
-      source: resolveProjectPath(dir, file),
-      ...(map !== undefined ? { mapping: map } : {}),
+      source: fileAbs,
+      ...parsedMapping,
     });
     let artifact: string | null = null;
     if (out !== undefined) {
-      const abs = resolveProjectOutput(dir, out);
+      const abs = resolveProjectOutput(dir, out, ['circuits']);
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, stringifyYaml(result.doc), 'utf8');
       artifact = relative(dir, abs).split('\\').join('/');
     }
-    return textResult(
-      json === true
-        ? JSON.stringify({ ...result, artifact }, null, 2)
-        : `Imported ${Object.keys(result.doc.parts).length} parts, ${Object.keys(result.doc.nets).length} nets, ${result.doc.unconnected.length} unconnected (${result.ncPinCount} NC pins)${artifact !== null ? `\nWrote ${artifact}` : ''}`,
-    );
+    const partialFailure = result.unmappedRefs.length > 0 && allowUnmapped !== true;
+    const lines: string[] = [
+      `Imported ${Object.keys(result.doc.parts).length} parts, ${Object.keys(result.doc.nets).length} nets, ${result.doc.unconnected.length} unconnected (${result.ncPinCount} NC pins)`,
+    ];
+    for (const warning of result.warnings) {
+      lines.push(
+        `${warning.severity.toUpperCase()} [${warning.code}]${warning.ref !== undefined ? ` ${warning.ref}` : ''}: ${warning.message}`,
+      );
+    }
+    if (result.unmappedRefs.length > 0) {
+      lines.push(
+        `Unmapped refs (skipped): ${result.unmappedRefs.join(', ')}${
+          allowUnmapped === true ? '' : ' — pass allowUnmapped: true to accept a partial import'
+        }`,
+      );
+    }
+    if (artifact !== null) lines.push(`Wrote ${artifact}`);
+    const text = json === true ? JSON.stringify({ ...result, artifact }, null, 2) : lines.join('\n');
+    return {
+      content: [{ type: 'text' as const, text }],
+      ...(partialFailure ? { isError: true } : {}),
+    };
   },
 );
 
@@ -590,6 +723,7 @@ server.registerTool(
       source: z.string().optional(),
       note: z.string().optional(),
     },
+    annotations: WRITE_OPEN_WORLD,
   },
   async ({ projectDir, mpn, url, file, source, note }) => {
     const dir = resolveProjectDir(projectDir);
@@ -612,6 +746,7 @@ server.registerTool(
       name: z.string().optional(),
       visualizerRepo: z.string().optional(),
     },
+    annotations: WRITE,
   },
   async ({ dir, name, visualizerRepo }) => {
     const target = isAbsolute(dir) ? resolve(dir) : resolve(ROOT, dir);

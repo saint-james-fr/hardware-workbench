@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://bredbord.vercel.app/sitemap.xml

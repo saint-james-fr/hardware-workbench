@@ -27,7 +27,7 @@ validates: roleplay-delay-pedal-session.md
 | Capability | Tag | PROOF notes |
 | --- | --- | --- |
 | Full project kickoff (repo + `hwb.yaml` + dirs) | PROOF | `tape-echo` tree exists in git |
-| Desk-only experiment (YAML in visualizer only) | PRODUCT | Allowed; not part of PROOF |
+| Desk-only experiment (YAML in visualizer only) | PRODUCT | Superseded by PO design feedback (2026-12-18): project is the only spine; no desk-experiment path in the visualizer shell (legacy mode only), not part of PROOF |
 | `decisions/log.jsonl` | PROOF | Every major scene 1–7 choice |
 | `events/tool.jsonl` | PROOF | Every `hwb *` / MCP compile |
 | `events/session.jsonl` | PROOF | Open questions + interview |
@@ -101,8 +101,8 @@ validates: roleplay-delay-pedal-session.md
 | --- | --- | --- |
 | Checklist generation from selection | PROOF | Agent-generated steps |
 | Log measurements / outcomes | PROOF | `events/bench.jsonl` |
-| Point multimeter in visualizer | LATER | PROOF: typed values in log OK |
-| In-app debug chat | LATER | External agent + selection context |
+| Point multimeter in visualizer | OUT | Removed after PO review — existing physical multimeter covers two-point probing (PROOF: typed values in log OK) |
+| In-app debug chat | OUT | Not pursued — no in-app chat/agent pipeline; external agent + copied selection context |
 
 ---
 
@@ -154,10 +154,12 @@ validates: roleplay-delay-pedal-session.md
 ## After sign-off — guided next phase
 
 1. **Convention pack** — JSONL schemas, `hwb.yaml` template, folder layout for `tape-echo` (no full CLI). **Done v0** (`docs/conventions/`).
-2. **PROOF ledger** — one markdown table: capability → demo evidence path. **Seeded** in [proof-ledger.md](./proof-ledger.md).
+2. **PROOF ledger** — one markdown table: capability → demo evidence path. **Seeded** in [proof-ledger.md](./proof-ledger.md) (historical); as of W1.3–W1.7 close-out (2026-12-18) tape-echo PROOF is **validated** — every row live or PO-waived.
 3. **Implementation shaping** — **now sequenced** in the
    [PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md) (requested
    2026-12-18): **close tape-echo PROOF before PRODUCT breadth**; this catalog remains the tag
    source of truth, not the order. **Started**: `hwb project new --full`, `hwb validate`,
-   `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`/`diff`; tape-echo PROOF still
-   mostly seeded/partial.
+   `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`/`diff`; at the time tape-echo
+   PROOF was still mostly seeded/partial (historical). **Current:** PROOF validated 2026-12-18;
+   Phase 2 P2.1–P2.3/P2.5/P2.6 landed; P2.4 direction A-refined validated in mocks, shell
+   implementation pending; P2.7 not started.

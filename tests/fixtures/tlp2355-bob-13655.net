@@ -1,6 +1,6 @@
 (export (version "E")
   (design
-    (source "clocker-hardware/perfboard/composants.md")
+    (source "hardware/perfboard/composants.md")
     (tool "SKiDL"))
   (components
     (comp (ref "U3")

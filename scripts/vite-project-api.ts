@@ -1,5 +1,6 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Plugin } from 'vite';
+import type { IndexHtmlTransformContext, Plugin } from 'vite';
 import {
   appendBenchEvent,
   discoverProjects,
@@ -30,16 +31,53 @@ const parseBody = (body: string): Record<string, unknown> => {
   }
 };
 
+/** Header carrying the per-dev-server human-channel token injected into the served app page. */
+export const HUMAN_TOKEN_HEADER = 'x-hwb-human-token';
+
+export type ProjectApiOptions = {
+  /** Override token for tests; production generates a fresh random token per dev server process. */
+  humanToken?: string;
+};
+
+const tokenMatches = (expected: string, actual: string | string[] | undefined): boolean => {
+  const candidate = Array.isArray(actual) ? actual[0] : actual;
+  if (typeof candidate !== 'string' || candidate.length === 0) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(candidate, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
 /** Dev-only API for linked hardware projects (docs, variants, human locks, bench events). */
-export const projectApi = (root: string): Plugin => {
+export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugin => {
+  const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
   const json = (res: ServerResponse, status: number, body: unknown): void => {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(JSON.stringify(body));
   };
+  const requireHumanToken = (req: IncomingMessage, res: ServerResponse): boolean => {
+    if (tokenMatches(humanToken, req.headers[HUMAN_TOKEN_HEADER])) return true;
+    json(res, 403, {
+      error:
+        'Human-channel token required for lock/bench mutations — open the app page from the dev server so it can send the per-session token',
+    });
+    return false;
+  };
 
   return {
     name: 'hardware-project-api',
+    transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
+      const path = (ctx.path ?? '').split('?')[0] ?? '';
+      const filename = (ctx.filename ?? '').replaceAll('\\', '/');
+      const isAppPage =
+        path === '/app' ||
+        path === '/app/' ||
+        path.startsWith('/app/') ||
+        filename.endsWith('/app/index.html');
+      if (!isAppPage) return html;
+      const meta = `<meta name="hwb-human-token" content="${humanToken}" />`;
+      return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
+    },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url ?? '';
@@ -86,6 +124,7 @@ export const projectApi = (root: string): Plugin => {
 
           if (action === 'bench' && req.method === 'POST') {
             const body = parseBody(await readBody(req));
+            if (!requireHumanToken(req, res)) return;
             if (body.by !== undefined && body.by !== 'human') {
               json(res, 403, { error: 'Bench measurements are logged by a human' });
               return;
@@ -110,6 +149,7 @@ export const projectApi = (root: string): Plugin => {
               return;
             }
             const body = parseBody(await readBody(req));
+            if (!requireHumanToken(req, res)) return;
             if (body.actor !== 'human') {
               json(res, 403, { error: 'Only a human can lock or unlock physical facts' });
               return;

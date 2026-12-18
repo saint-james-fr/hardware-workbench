@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
@@ -49,16 +49,29 @@ export type SchematicPlanResult = {
   markdown: string | null;
 };
 
+export type SchematicEmitStatus =
+  | 'ready'
+  | 'missing-project'
+  | 'missing-index'
+  | 'unconfigured'
+  | 'missing-manifest'
+  | 'adapter-mismatch'
+  | 'missing-source';
+
 export type SchematicEmitReport = {
   adapter: string | null;
   projectDir: string | null;
   indexPath: string | null;
   indexExists: boolean;
+  manifestPath: string;
+  manifestExists: boolean;
+  manifestAdapter: string | null;
   schematicPage: string | null;
   revision: string | null;
   bomRevision: string | null;
   exports: number;
-  status: 'ready' | 'missing-project' | 'missing-index' | 'unconfigured';
+  status: SchematicEmitStatus;
+  message: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -85,9 +98,22 @@ const ensureProjectRoot = (projectDir: string): string => {
 
 type CircuitDoc = {
   path: string;
+  name: string | null;
+  blocks: string[];
   parts: Record<string, Record<string, unknown>>;
   nets: Record<string, string[]>;
 };
+
+const stringList = (value: unknown): string[] => {
+  if (isNonEmptyString(value)) return [value.trim()];
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is string => isNonEmptyString(entry)).map((entry) => entry.trim());
+};
+
+const partBlockLabels = (spec: Record<string, unknown>): string[] => [
+  ...stringList(spec.block),
+  ...stringList(spec.group),
+];
 
 const readCircuitDocs = (root: string): CircuitDoc[] => {
   const dir = join(root, 'circuits');
@@ -115,7 +141,21 @@ const readCircuitDocs = (root: string): CircuitDoc[] => {
           }
         }
       }
-      docs.push({ path: relative(root, abs).split('\\').join('/'), parts, nets });
+      const meta = isRecord(parsed.meta) ? parsed.meta : null;
+      const blocks = [
+        ...stringList(parsed.block),
+        ...stringList(parsed.blocks),
+        ...stringList(meta?.block),
+        ...stringList(meta?.blocks),
+      ];
+      const docName = isNonEmptyString(parsed.name) ? parsed.name.trim() : null;
+      docs.push({
+        path: relative(root, abs).split('\\').join('/'),
+        name: docName,
+        blocks: [...new Set(blocks)],
+        parts,
+        nets,
+      });
     }
   };
   walk(dir);
@@ -158,6 +198,7 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
   let foundNet = false;
   const foundRef = ref !== null && circuits.some((doc) => doc.parts[ref] !== undefined);
   const pins: SchematicNetPin[] = [];
+  const seenPins = new Set<string>();
   const citations: SchematicCitation[] = [];
   const citationKeys = new Set<string>();
   const addCitation = (citation: SchematicCitation): void => {
@@ -167,6 +208,9 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
     citations.push(citation);
   };
   const addPin = (doc: CircuitDoc, pinString: string): void => {
+    const pinKey = `${doc.path}\0${pinString}`;
+    if (seenPins.has(pinKey)) return;
+    seenPins.add(pinKey);
     const dot = pinString.indexOf('.');
     if (dot < 0) return;
     const refName = pinString.slice(0, dot);
@@ -208,12 +252,50 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
         }
       }
     } else if (block !== null) {
-      matched = true;
+      const blockKey = block.toLowerCase();
+      const matchesBlock = (label: string): boolean => label.trim().toLowerCase() === blockKey;
+      const circuitLevel =
+        doc.blocks.some(matchesBlock) || (doc.name !== null && matchesBlock(doc.name));
+      const blockParts = new Set<string>();
+      if (circuitLevel) {
+        matched = true;
+        for (const refName of Object.keys(doc.parts)) blockParts.add(refName);
+      } else {
+        for (const [refName, spec] of Object.entries(doc.parts)) {
+          if (partBlockLabels(spec).some(matchesBlock)) blockParts.add(refName);
+        }
+        if (blockParts.size > 0) matched = true;
+      }
+      if (matched) {
+        for (const netPins of Object.values(doc.nets)) {
+          for (const pinString of netPins) {
+            const dot = pinString.indexOf('.');
+            if (dot < 0) continue;
+            if (blockParts.has(pinString.slice(0, dot))) addPin(doc, pinString);
+          }
+        }
+      }
     }
     if (matched) matchedCircuits.push(doc);
   }
   if (net !== null && !foundNet) throw new Error(`Net not found in circuits: ${net}`);
   if (ref !== null && !foundRef) throw new Error(`Ref not found in circuits: ${ref}`);
+  if (block !== null && net === null && ref === null && matchedCircuits.length === 0) {
+    const known = [
+      ...new Set(
+        circuits.flatMap((doc) => [
+          ...doc.blocks,
+          ...(doc.name !== null ? [doc.name] : []),
+          ...Object.values(doc.parts).flatMap(partBlockLabels),
+        ]),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+    throw new Error(
+      known.length > 0
+        ? `Block not found in circuits: ${block} (known blocks: ${known.join(', ')})`
+        : `Block not found in circuits: ${block} (no circuit declares block/meta.block, name, or part block)`,
+    );
+  }
   if (net !== null && ref !== null && pins.length === 0) {
     throw new Error(`Ref ${ref} has no pins on net ${net}`);
   }
@@ -327,6 +409,15 @@ export const getSchematicPlan = (projectDir: string): SchematicPlanResult => {
   return { path: 'spec/schematic-plan.md', exists: true, markdown: readFileSync(path, 'utf8') };
 };
 
+const isExistingFile = (path: string): boolean => {
+  if (!existsSync(path)) return false;
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
 export const schematicEmitReport = (projectDir: string): SchematicEmitReport => {
   const root = ensureProjectRoot(projectDir);
   const hwb = readYamlObject(join(root, 'hwb.yaml'));
@@ -334,62 +425,112 @@ export const schematicEmitReport = (projectDir: string): SchematicEmitReport => 
   const adapter = isNonEmptyString(adapters?.schematic) ? adapters.schematic : null;
   const eda = isRecord(hwb?.eda) ? hwb.eda : null;
   const projectDirRel = isNonEmptyString(eda?.project_dir) ? eda.project_dir : null;
-  const manifest = readYamlObject(join(root, 'eda/manifest.yaml'));
+  const manifestRel = 'eda/manifest.yaml';
+  const manifest = readYamlObject(join(root, manifestRel));
+  const manifestExists = existsSync(join(root, manifestRel));
+  const manifestAdapter = isNonEmptyString(manifest?.adapter) ? manifest.adapter : null;
   const schematic = isRecord(manifest?.schematic) ? manifest.schematic : null;
   const exportsValue = manifest?.exports;
   const exportsCount = Array.isArray(exportsValue) ? exportsValue.length : 0;
-  if (adapter === null) {
-    return {
-      adapter: null,
-      projectDir: projectDirRel,
-      indexPath: null,
-      indexExists: false,
-      schematicPage: null,
-      revision: null,
-      bomRevision: null,
-      exports: exportsCount,
-      status: 'unconfigured',
-    };
-  }
-  if (adapter !== 'easyeda-mcp') {
-    const indexExists = projectDirRel === null ? true : existsSync(join(root, projectDirRel));
-    return {
-      adapter,
-      projectDir: projectDirRel,
-      indexPath: projectDirRel,
-      indexExists,
-      schematicPage: typeof schematic?.page === 'string' ? schematic.page : null,
-      revision: typeof schematic?.revision === 'string' ? schematic.revision : null,
-      bomRevision: typeof schematic?.bom_revision === 'string' ? schematic.bom_revision : null,
-      exports: exportsCount,
-      status: indexExists ? 'ready' : 'missing-project',
-    };
-  }
-  if (projectDirRel === null) {
-    return {
-      adapter,
-      projectDir: null,
-      indexPath: null,
-      indexExists: false,
-      schematicPage: typeof schematic?.page === 'string' ? schematic.page : null,
-      revision: typeof schematic?.revision === 'string' ? schematic.revision : null,
-      bomRevision: typeof schematic?.bom_revision === 'string' ? schematic.bom_revision : null,
-      exports: exportsCount,
-      status: 'missing-project',
-    };
-  }
-  const name = isNonEmptyString(hwb?.name) ? hwb.name : root.split('/').filter(Boolean).at(-1) ?? 'project';
-  const indexPath = `${projectDirRel}/${name}.eprj3`;
-  const indexExists = existsSync(join(root, indexPath));
-  return {
+  const schematicPage = typeof schematic?.page === 'string' ? schematic.page : null;
+  const revision = typeof schematic?.revision === 'string' ? schematic.revision : null;
+  const bomRevision = typeof schematic?.bom_revision === 'string' ? schematic.bom_revision : null;
+  const projectName = isNonEmptyString(hwb?.name) ? hwb.name : root.split('/').filter(Boolean).at(-1) ?? 'project';
+  const easyIndexPath =
+    adapter === 'easyeda-mcp' && projectDirRel !== null ? `${projectDirRel}/${projectName}.eprj3` : null;
+  const easyIndexExists = easyIndexPath !== null && existsSync(join(root, easyIndexPath));
+  const base = {
     adapter,
     projectDir: projectDirRel,
-    indexPath,
-    indexExists,
-    schematicPage: typeof schematic?.page === 'string' ? schematic.page : null,
-    revision: typeof schematic?.revision === 'string' ? schematic.revision : null,
-    bomRevision: typeof schematic?.bom_revision === 'string' ? schematic.bom_revision : null,
+    manifestPath: manifestRel,
+    manifestExists,
+    manifestAdapter,
+    schematicPage,
+    revision,
+    bomRevision,
     exports: exportsCount,
-    status: indexExists ? 'ready' : 'missing-index',
+  };
+  if (adapter === null) {
+    return {
+      ...base,
+      indexPath: easyIndexPath,
+      indexExists: easyIndexExists,
+      status: 'unconfigured',
+      message: 'hwb.yaml adapters.schematic is not configured',
+    };
+  }
+  if (manifest === null) {
+    return {
+      ...base,
+      indexPath: easyIndexPath,
+      indexExists: easyIndexExists,
+      status: 'missing-manifest',
+      message: manifestExists ? `${manifestRel} is unreadable` : `${manifestRel} is missing`,
+    };
+  }
+  if (manifestAdapter !== adapter) {
+    return {
+      ...base,
+      indexPath: easyIndexPath,
+      indexExists: easyIndexExists,
+      status: 'adapter-mismatch',
+      message:
+        manifestAdapter === null
+          ? `${manifestRel} does not declare an adapter (expected ${adapter})`
+          : `${manifestRel} declares adapter ${manifestAdapter} but hwb.yaml selects ${adapter}`,
+    };
+  }
+  if (adapter === 'easyeda-mcp') {
+    if (projectDirRel === null) {
+      return {
+        ...base,
+        indexPath: null,
+        indexExists: false,
+        status: 'missing-project',
+        message: 'hwb.yaml eda.project_dir is required for easyeda-mcp',
+      };
+    }
+    const indexPath = easyIndexPath!;
+    const indexExists = easyIndexExists;
+    return {
+      ...base,
+      indexPath,
+      indexExists,
+      status: indexExists ? 'ready' : 'missing-index',
+      message: indexExists
+        ? `${indexPath} is present and ${manifestRel} matches easyeda-mcp`
+        : `EasyEDA project index not found: ${indexPath}`,
+    };
+  }
+  // KiCad / SKiDL / import-only: there is no EasyEDA index; honesty starts at eda/manifest.yaml
+  // with a matching adapter, plus an existing declared schematic page/source when present.
+  const declaredSource = isNonEmptyString(schematic?.page)
+    ? schematic.page.trim()
+    : isNonEmptyString(schematic?.source)
+      ? schematic.source.trim()
+      : null;
+  if (declaredSource !== null) {
+    const candidates = [resolve(root, declaredSource)];
+    if (projectDirRel !== null) candidates.push(resolve(root, projectDirRel, declaredSource));
+    candidates.push(resolve(root, 'eda', declaredSource));
+    if (!candidates.some((candidate) => isExistingFile(candidate))) {
+      return {
+        ...base,
+        indexPath: null,
+        indexExists: false,
+        status: 'missing-source',
+        message: `Declared schematic source not found: ${declaredSource}`,
+      };
+    }
+  }
+  return {
+    ...base,
+    indexPath: null,
+    indexExists: false,
+    status: 'ready',
+    message:
+      declaredSource !== null
+        ? `${manifestRel} matches ${adapter} and ${declaredSource} exists`
+        : `${manifestRel} matches ${adapter} (no schematic page declared)`,
   };
 };

@@ -179,7 +179,7 @@ Agent suggestion (3D): optional task — simplified 1590B shell mesh for desk sc
   → events/session.jsonl: suggested_task 3d-enclosure-mock
 
 YOU: lock PT2399 pinout after reading PDF
-  → locks/pt2399-dip8.yaml
+  → locks/u2-pt2399.yaml
 
 hwb validate → PASS
 netlist_compile → circuits/tape-echo/prototype-v1.yaml
@@ -205,7 +205,7 @@ hwb bench session start --checklist generated
 2. Continuity J2 tip → U4 input net  
 3. Cold solder on stereo sleeve ground  
 
-**You:** answer measurements in UI (mock) or paste values in chat → stored:
+**You:** answer measurements in the bench panel (mock) or paste values from your external agent conversation → stored:
 
 ```text
 events/bench.jsonl: step 1 PASS, step 2 FAIL → reflow J2 sleeve
@@ -214,7 +214,7 @@ decisions/log.jsonl: "right channel fix = jack ground"
 
 **NEEDS YOU:** measurements on anything &gt; 12 V or mains — N/A here (9 V box).
 
-**Gaps:** checklist schema, `events/bench.jsonl`, selection→context for chat skill, point multimeter UX (visualizer), no in-app agent pipeline (external agent + store answers).
+**Gaps:** checklist schema, `events/bench.jsonl`, selection→context for external agent skill, no in-app agent chat/pipeline (external agent reads copied selection context + human answers stored); point multimeter removed after PO review (physical multimeter covers it).
 
 ---
 
@@ -271,7 +271,7 @@ events/session.jsonl: firmware deferred; PCB v1 analog-only shipped
 | 2 | BOM revisions, diff, DigiKey export, **order attach** |
 | 3 | schematic plan/emit/explain, revision linkage |
 | 4 | datasheet fetch, bredbord audit, locks, validate, 3D **suggestion** event |
-| 5 | bench checklist, bench events, multimeter/selection UX |
+| 5 | bench checklist, bench events, selection context for external agent (no in-app chat/multimeter) |
 | 6 | EasyEDA MCP emit/diff (PROOF), JLC export, PCB order attach |
 | 7 | firmware link + rev2 decision (scope boundary) |
 

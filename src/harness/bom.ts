@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import type { Finding } from './project';
 
@@ -92,7 +92,15 @@ export type BomDiff = {
   entries: BomDiffEntry[];
 };
 
-const REVISION_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/;
+export const BOM_REVISION_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/;
+export const isValidBomRevisionId = (value: unknown): value is string =>
+  typeof value === 'string' && BOM_REVISION_ID.test(value);
+export const assertValidBomRevisionId = (revision: unknown): string => {
+  if (!isValidBomRevisionId(revision)) {
+    throw new Error(`BOM revision id must look like YYYY-MM-DD-<suffix>: ${String(revision)}`);
+  }
+  return revision;
+};
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
@@ -123,13 +131,24 @@ const parseVersionFile = (path: string, ref: string): BomVersion => {
   return { ...parsed, revision: parsed.revision, items };
 };
 
-const versionOf = (projectDir: string, revision: string): string =>
-  join(projectDir, 'bom/versions', `${revision}.yaml`);
+/** Safe path for a BOM revision file: rejects malformed ids and path escapes. */
+export const bomVersionPath = (projectDir: string, revision: string): string => {
+  const id = assertValidBomRevisionId(revision);
+  const dir = resolve(projectDir, 'bom/versions');
+  const path = resolve(dir, `${id}.yaml`);
+  if (!path.startsWith(`${dir}${sep}`)) {
+    throw new Error(`BOM revision path escapes bom/versions: ${String(revision)}`);
+  }
+  return path;
+};
 
-const readVersion = (projectDir: string, revision: string): BomVersion => {
-  const path = versionOf(projectDir, revision);
-  if (!existsSync(path)) throw new Error(`BOM revision file not found: bom/versions/${revision}.yaml`);
-  return parseVersionFile(path, `bom/versions/${revision}.yaml`);
+const versionOf = (projectDir: string, revision: string): string => bomVersionPath(projectDir, revision);
+
+export const readBomVersion = (projectDir: string, revision: string): BomVersion => {
+  const id = assertValidBomRevisionId(revision);
+  const path = versionOf(projectDir, id);
+  if (!existsSync(path)) throw new Error(`BOM revision file not found: bom/versions/${id}.yaml`);
+  return parseVersionFile(path, `bom/versions/${id}.yaml`);
 };
 
 const nextRevisionId = (projectDir: string): string => {
@@ -163,11 +182,9 @@ export const createBomRevision = (projectDir: string, options: BomRevisionOption
     }
     fromId = currentRaw.revision;
   }
-  const source = readVersion(root, fromId);
+  const source = readBomVersion(root, fromId);
   const revision = options.revision ?? nextRevisionId(root);
-  if (!REVISION_ID.test(revision)) {
-    throw new Error(`BOM revision id must look like YYYY-MM-DD-<suffix>: ${revision}`);
-  }
+  assertValidBomRevisionId(revision);
   const versionPath = versionOf(root, revision);
   if (existsSync(versionPath)) throw new Error(`BOM revision already exists: bom/versions/${revision}.yaml`);
   if (revision === fromId) throw new Error('New BOM revision id must differ from its source revision');
@@ -209,8 +226,8 @@ const describeItem = (item: Record<string, unknown>): string => {
 /** Compare two BOM revisions by item ref and field values. */
 export const diffBomRevisions = (projectDir: string, from: string, to: string): BomDiff => {
   const root = ensureProjectRoot(projectDir);
-  const a = readVersion(root, from);
-  const b = readVersion(root, to);
+  const a = readBomVersion(root, from);
+  const b = readBomVersion(root, to);
   const aByRef = new Map<string, BomItem>();
   for (const item of a.items) {
     if (aByRef.has(item.ref)) throw new Error(`Duplicate ref ${item.ref} in bom/versions/${from}.yaml`);
@@ -291,6 +308,17 @@ export const validateBomRevisions = (projectDir: string): Finding[] => {
   for (const file of files) {
     const ref = `bom/versions/${file}`;
     const expectedId = file.slice(0, -5);
+    if (!isValidBomRevisionId(expectedId)) {
+      findings.push({
+        code: 'BOM_REVISION_ID',
+        severity: 'error',
+        ref,
+        message: 'BOM version filename must look like YYYY-MM-DD-<suffix>.yaml',
+        expected: 'YYYY-MM-DD-<suffix>',
+        actual: expectedId,
+        next_action: 'Rename the revision file to a valid revision id and update its revision field',
+      });
+    }
     let raw: unknown;
     try {
       raw = parseYaml(readFileSync(join(dir, file), 'utf8'));
@@ -432,6 +460,20 @@ const currentRevisionOf = (root: string): string | null => {
   }
 };
 
+const assertPositiveInteger = (field: string, value: unknown): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value) || value <= 0) {
+    throw new Error(`JLC export ${field} must be a positive integer (got: ${String(value)})`);
+  }
+  return value;
+};
+
+const assertPositiveNumber = (field: string, value: unknown): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`JLC export ${field} must be a positive finite number (got: ${String(value)})`);
+  }
+  return value;
+};
+
 /** Export an immutable vendor CSV from a BOM revision (DigiKey normalized proof format or JLC PCB fab-only CSV). */
 export const exportBom = (projectDir: string, options: BomExportOptions): BomExportResult => {
   const root = ensureProjectRoot(projectDir);
@@ -443,7 +485,13 @@ export const exportBom = (projectDir: string, options: BomExportOptions): BomExp
   if (!isNonEmptyString(revision)) {
     throw new Error('No BOM revision selected; pass --revision <rev> or initialize bom/current.yaml');
   }
-  const version = readVersion(root, revision);
+  if (vendor === 'jlcpcb') {
+    assertPositiveInteger('quantity', options.quantity ?? 1);
+    assertPositiveInteger('layers', options.layers ?? 2);
+    assertPositiveNumber('thicknessMm', options.thicknessMm ?? 1.6);
+    assertPositiveNumber('copperOz', options.copperOz ?? 1);
+  }
+  const version = readBomVersion(root, revision);
   const now = normalizeIso(options.now);
   const stamp = fileStampOf(now);
   let relPath: string;
@@ -499,7 +547,7 @@ export const exportBom = (projectDir: string, options: BomExportOptions): BomExp
   };
 };
 
-const parseCsvRows = (text: string): string[][] => {
+export const parseCsvRows = (text: string, delimiter = ','): string[][] => {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -521,7 +569,7 @@ const parseCsvRows = (text: string): string[][] => {
     }
     if (ch === '"') {
       quoted = true;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       row.push(cell);
       cell = '';
     } else if (ch === '\n' || ch === '\r') {
@@ -541,7 +589,11 @@ const parseCsvRows = (text: string): string[][] => {
   return rows;
 };
 
-const headerKey = (value: string): string => value.trim().toLowerCase().replace(/[\s_-]+/g, '');
+const headerKey = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
 
 const pickField = (record: Record<string, unknown>, aliases: string[]): unknown => {
   const normalized = new Map<string, unknown>();
@@ -583,7 +635,27 @@ const collectCircuitRefs = (root: string): Set<string> | null => {
   return sawParts ? refs : null;
 };
 
-const readSupplierRows = (filePath: string): { rawRows: Record<string, unknown>[]; warnings: BomImportWarning[] } => {
+type SupplierRow = { row: Record<string, unknown>; rowNo: number };
+
+const collectJsonRows = (list: unknown[], warnings: BomImportWarning[]): SupplierRow[] => {
+  const rawRows: SupplierRow[] = [];
+  list.forEach((entry, index) => {
+    const rowNo = index + 1;
+    if (!isRecord(entry)) {
+      warnings.push({
+        code: 'BOM_IMPORT_ROW_INVALID',
+        severity: 'warning',
+        row: rowNo,
+        message: 'JSON row is not an object; skipped',
+      });
+      return;
+    }
+    rawRows.push({ row: entry, rowNo });
+  });
+  return rawRows;
+};
+
+const readSupplierRows = (filePath: string): { rawRows: SupplierRow[]; warnings: BomImportWarning[] } => {
   const text = readFileSync(filePath, 'utf8');
   const trimmed = text.trimStart();
   const warnings: BomImportWarning[] = [];
@@ -594,9 +666,9 @@ const readSupplierRows = (filePath: string): { rawRows: Record<string, unknown>[
     } catch (error) {
       throw new Error(`SBOM JSON parse error: ${error instanceof Error ? error.message : String(error)}`);
     }
-    if (Array.isArray(parsed)) return { rawRows: parsed.filter(isRecord), warnings };
+    if (Array.isArray(parsed)) return { rawRows: collectJsonRows(parsed, warnings), warnings };
     if (isRecord(parsed) && Array.isArray(parsed.items)) {
-      return { rawRows: parsed.items.filter(isRecord), warnings };
+      return { rawRows: collectJsonRows(parsed.items, warnings), warnings };
     }
     throw new Error('SBOM JSON must be an array of items or an object with an items list');
   }
@@ -605,14 +677,20 @@ const readSupplierRows = (filePath: string): { rawRows: Record<string, unknown>[
   const header = rows[0]!.map(headerKey);
   const find = (aliases: string[]): number => header.findIndex((key) => aliases.map(headerKey).includes(key));
   const refIdx = find(['ref', 'designator', 'reference', 'customer reference']);
-  const mpnIdx = find(['mpn', 'manufacturer part', 'manufacturer_part_number', 'manufacturer part number', 'part number']);
+  const mpnIdx = find([
+    'mpn',
+    'manufacturer part',
+    'manufacturer_part_number',
+    'manufacturer part number',
+    'part number',
+  ]);
   if (refIdx < 0 || mpnIdx < 0) {
     throw new Error('SBOM CSV requires a ref/designator column and an mpn/manufacturer part column');
   }
   const qtyIdx = find(['quantity', 'qty', 'count']);
   const descIdx = find(['description', 'desc', 'comment']);
   const pkgIdx = find(['package', 'footprint', 'supplier footprint']);
-  const rawRows: Record<string, unknown>[] = [];
+  const rawRows: SupplierRow[] = [];
   for (let i = 1; i < rows.length; i++) {
     const cells = rows[i]!;
     const record: Record<string, unknown> = {};
@@ -621,7 +699,7 @@ const readSupplierRows = (filePath: string): { rawRows: Record<string, unknown>[
     if (qtyIdx >= 0) record.quantity = cells[qtyIdx] ?? '';
     if (descIdx >= 0) record.description = cells[descIdx] ?? '';
     if (pkgIdx >= 0) record.package = cells[pkgIdx] ?? '';
-    rawRows.push(record);
+    rawRows.push({ row: record, rowNo: i + 1 });
   }
   return { rawRows, warnings };
 };
@@ -636,11 +714,16 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
   const { rawRows, warnings } = readSupplierRows(sourcePath);
   const items: BomItem[] = [];
   const seen = new Set<string>();
-  rawRows.forEach((row, index) => {
-    const rowNo = index + 2;
+  rawRows.forEach(({ row, rowNo }) => {
     const ref = asTrimmedString(pickField(row, ['ref', 'designator', 'reference', 'customer reference']));
     const mpn = asTrimmedString(
-      pickField(row, ['mpn', 'manufacturer part', 'manufacturer_part_number', 'manufacturer part number', 'part number']),
+      pickField(row, [
+        'mpn',
+        'manufacturer part',
+        'manufacturer_part_number',
+        'manufacturer part number',
+        'part number',
+      ]),
     );
     if (!ref || !mpn) {
       warnings.push({
@@ -726,9 +809,7 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
     };
   }
   const revision = options.revision ?? nextRevisionId(root);
-  if (!REVISION_ID.test(revision)) {
-    throw new Error(`BOM revision id must look like YYYY-MM-DD-<suffix>: ${revision}`);
-  }
+  assertValidBomRevisionId(revision);
   const versionPath = versionOf(root, revision);
   if (existsSync(versionPath)) throw new Error(`BOM revision already exists: bom/versions/${revision}.yaml`);
   const since = options.since ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');

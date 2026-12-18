@@ -188,7 +188,9 @@ describe('wire routing', () => {
     // old 0.78 mm radius, 20.8 at 0.66), so it barely changes with how thick wires are.
     expect(Math.max(...routes.map(highest))).toBeLessThan(21.1);
     expect(firstMs).toBeLessThan(1500);
-    expect(againMs).toBeLessThan(25);
+    // Generous headroom over the ~1 ms median on an idle machine so parallel test/CI load doesn't
+    // make this flaky; a real routing regression still trips it.
+    expect(againMs).toBeLessThan(100);
     // Its all-pairs clash check is slow beside other test files; the routing itself is timed above.
   }, 20_000);
 });

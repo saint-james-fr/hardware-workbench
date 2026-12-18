@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { assertValidBomRevisionId, bomVersionPath, isValidBomRevisionId } from './bom';
 import { buildContext } from './project';
+import { resolveInsideRoot, resolveProjectOutput } from './safe-path';
 
 export type AuditFinding = {
   severity: 'error' | 'warning' | 'info';
@@ -29,6 +31,8 @@ export type BredbordAuditOptions = {
   netlist?: string;
   out?: string;
   write?: boolean;
+  /** Explicit overwrite permission for an existing report artifact (default: refuse). */
+  force?: boolean;
   now?: string;
 };
 
@@ -54,7 +58,7 @@ const readYamlObject = (path: string): Record<string, unknown> | null => {
 
 const findNetlistFile = (root: string, explicit?: string): string | null => {
   if (explicit !== undefined) {
-    const abs = resolve(root, explicit);
+    const abs = resolveInsideRoot(root, explicit, { label: 'Netlist path' });
     if (!existsSync(abs)) throw new Error(`Netlist file not found: ${explicit}`);
     return abs;
   }
@@ -85,14 +89,17 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
   if (!existsSync(join(root, 'hwb.yaml'))) throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
   const context = buildContext(root);
   const ts = (options.now ?? new Date().toISOString()).replace(/\.\d+Z$/, 'Z');
+  const explicitBomRevision =
+    options.bomRevision === undefined ? null : assertValidBomRevisionId(options.bomRevision);
   const netlistAbs = findNetlistFile(root, options.netlist);
   const circuit = netlistAbs === null ? null : relative(root, netlistAbs).split('\\').join('/');
   const circuitDoc = netlistAbs === null ? null : readYamlObject(netlistAbs);
   const circuitParts = circuitDoc !== null && isRecord(circuitDoc.parts) ? circuitDoc.parts : {};
   const circuitRefs = new Set(Object.keys(circuitParts));
-  const bomRevision = options.bomRevision ?? context.bom.revision;
+  const bomRevision = explicitBomRevision ?? context.bom.revision;
+  const bomRevisionValid = bomRevision === null || isValidBomRevisionId(bomRevision);
   const bomDoc =
-    bomRevision === null ? null : readYamlObject(join(root, `bom/versions/${bomRevision}.yaml`));
+    bomRevision === null || !bomRevisionValid ? null : readYamlObject(bomVersionPath(root, bomRevision));
   const bomItems =
     bomDoc !== null && Array.isArray(bomDoc.items)
       ? bomDoc.items.filter((item): item is Record<string, unknown> => isRecord(item))
@@ -101,6 +108,56 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
   const add = (finding: AuditFinding): void => {
     findings.push(finding);
   };
+
+  if (netlistAbs === null) {
+    add({
+      severity: 'error',
+      code: 'NETLIST_MISSING',
+      ref: 'circuits/',
+      expected: 'At least one circuit netlist YAML with parts under circuits/',
+      actual: 'No netlist with parts found',
+      next_action: 'Add circuits/<name>.yaml or pass --netlist <project-relative path>',
+    });
+  }
+  if (bomRevision === null) {
+    add({
+      severity: 'error',
+      code: 'BOM_REVISION_MISSING',
+      ref: 'bom/current.yaml',
+      expected: 'Current BOM revision recorded in bom/current.yaml',
+      actual: 'No current BOM revision',
+      next_action: 'Record a BOM revision in bom/current.yaml (`hwb bom new-revision`)',
+    });
+  } else if (!bomRevisionValid) {
+    add({
+      severity: 'error',
+      code: 'BOM_REVISION_MISSING',
+      ref: 'bom/current.yaml',
+      expected: 'BOM revision id shaped like YYYY-MM-DD-<suffix>',
+      actual: `Invalid BOM revision id: ${bomRevision}`,
+      next_action: 'Fix bom/current.yaml revision or pass a valid --bom-revision',
+    });
+  } else if (bomDoc === null) {
+    add({
+      severity: 'error',
+      code: 'BOM_REVISION_MISSING',
+      ref: `bom/versions/${bomRevision}.yaml`,
+      expected: `BOM revision file bom/versions/${bomRevision}.yaml`,
+      actual: 'BOM revision file missing or unreadable',
+      next_action: 'Create the BOM revision file or fix bom/current.yaml / --bom-revision',
+    });
+  }
+
+  if (bomDoc !== null && String(bomDoc.status ?? '') === 'draft') {
+    add({
+      severity: 'warning',
+      code: 'BOM_PROCUREMENT_UNVERIFIED',
+      ref: `bom/versions/${bomRevision}.yaml`,
+      expected: 'Vendor-verified orderable MPNs/SKUs with pricing when ordering physically',
+      actual: `BOM ${bomRevision} is status draft (${bomItems?.length ?? 0} item(s)); MPNs may be generic/unverified`,
+      next_action: 'Replace generic MPNs with vendor-verified orderable parts before any physical order',
+    });
+  }
 
   for (const finding of context.findings) {
     add({
@@ -170,16 +227,18 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     }
     for (const ref of [...circuitRefs].sort()) {
       const spec = circuitParts[ref];
-      if (!isRecord(spec) || !isNonEmptyString(spec.part)) continue;
+      if (!isRecord(spec)) continue;
+      const specMpn = isNonEmptyString(spec.part) ? spec.part : isNonEmptyString(spec.mpn) ? spec.mpn : null;
+      if (specMpn === null) continue;
       const bomItem = bomByRef.get(ref);
       const bomMpn = bomItem !== undefined && isNonEmptyString(bomItem.mpn) ? bomItem.mpn : null;
-      if (bomMpn !== null && normalizeToken(bomMpn) !== normalizeToken(spec.part)) {
+      if (bomMpn !== null && normalizeToken(bomMpn) !== normalizeToken(specMpn)) {
         add({
           severity: 'warning',
           code: 'MPN_MISMATCH',
           ref,
           expected: `BOM ${bomRevision ?? ''} MPN ${bomMpn}`,
-          actual: `${circuit ?? 'circuit'} part ${spec.part}`,
+          actual: `${circuit ?? 'circuit'} part ${specMpn}`,
           next_action: 'Reconcile netlist and BOM MPN (or document an accepted equivalent in a new BOM revision)',
         });
       }
@@ -288,17 +347,19 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
   };
   if (options.write === false) return { report, artifact: null, sha256: null };
   const relOut = options.out ?? `reports/bredbord-audit-${ts.slice(0, 10)}.json`;
-  const absOut = resolve(root, relOut);
-  const relCheck = relative(root, absOut);
-  if (relCheck.startsWith('..') || relCheck.includes('..')) {
-    throw new Error('Audit output path must stay inside the project');
+  const absOut = resolveProjectOutput(root, relOut, { allowedDirs: ['reports'], label: 'Audit output path' });
+  const artifact = relative(root, absOut).split('\\').join('/');
+  if (existsSync(absOut) && options.force !== true) {
+    throw new Error(
+      `Audit report already exists (immutable): ${artifact}. Pass --out reports/<new-file>.json or --force to overwrite.`,
+    );
   }
   mkdirSync(dirname(absOut), { recursive: true });
   const text = `${JSON.stringify(report, null, 2)}\n`;
   writeFileSync(absOut, text, 'utf8');
   return {
     report,
-    artifact: relOut.split('\\').join('/'),
+    artifact,
     sha256: createHash('sha256').update(text).digest('hex'),
   };
 };

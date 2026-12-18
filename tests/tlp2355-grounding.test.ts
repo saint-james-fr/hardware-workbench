@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -29,6 +30,36 @@ const correctLock = (pinout: Record<string, string>): string =>
     pinout,
     evidence: [],
   });
+
+const FULL_PINOUT = {
+  '1': 'A (chip pin 1)',
+  '2': 'NC (BOB pad 2)',
+  '3': 'K (chip pin 3)',
+  '4': 'NC (BOB pad 4)',
+  '5': 'NC (BOB pad 5)',
+  '6': 'GND_ISO (chip pin 4)',
+  '7': 'VO (chip pin 5)',
+  '8': 'VCC / +5V_ISO (chip pin 6)',
+};
+
+const seedDatasheet = (project: string, mpn: string): string => {
+  const pdf = Buffer.from('%PDF-1.4\n% TLP2355 breakout datasheet\n');
+  const sha = createHash('sha256').update(pdf).digest('hex');
+  writeFileSync(join(project, `datasheets/${mpn}.pdf`), pdf);
+  writeFileSync(
+    join(project, `datasheets/${mpn}.sha256.json`),
+    JSON.stringify({
+      mpn,
+      file: `datasheets/${mpn}.pdf`,
+      sha256: sha,
+      bytes: pdf.byteLength,
+      source: 'https://example.test/TLP2355.pdf',
+      fetched_at: '2026-12-18T09:00:00Z',
+    }),
+    'utf8',
+  );
+  return sha;
+};
 
 describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () => {
   it('maps SO-6 chip pins through the SparkFun BOB-13655 pads to DIP 1/3/6/7/8, not chip numbers', () => {
@@ -98,5 +129,120 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
     expect(missing?.expected).toContain('7');
     expect(missing?.expected).toContain('8');
     expect(missing?.expected).toContain('2');
+  });
+
+  it('accepts a locked breakout-layer lock with a valid sidecar and digest binding', () => {
+    const netText = readFileSync(join(FIXTURES, 'tlp2355-bob-13655.net'), 'utf8');
+    const mapping = JSON.parse(
+      readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8'),
+    ) as Record<string, ImportPartMapping>;
+    const converted = kicadNetlistToBredbordDoc(parseKicadNetlist(netText), {
+      name: 'clocker-tlp2355-locked',
+      mapping,
+    });
+    const project = track(makeTempProject({ name: 'tlp2355-locked' }));
+    writeFileSync(join(project, 'circuits/clocker-optos.yaml'), stringifyYaml(converted.doc));
+    const sha = seedDatasheet(project, 'TLP2355');
+    writeFileSync(
+      join(project, 'locks/u3-tlp2355.yaml'),
+      stringifyYaml({
+        ref: 'U3',
+        mpn: 'TLP2355',
+        package: 'BOB-13655 (SO-6 on DIP-8)',
+        status: 'locked',
+        pinout: FULL_PINOUT,
+        evidence: [
+          {
+            type: 'datasheet',
+            mpn: 'TLP2355',
+            page: 1,
+            section: 'BOB-13655 pin mapping',
+            sha256_file: 'datasheets/TLP2355.sha256.json',
+            sha256: sha,
+          },
+        ],
+        locked_at: '2026-12-19T10:00:00Z',
+        locked_by: 'human',
+      }),
+    );
+    const findings = validateProject(project).findings.filter(
+      (finding) => finding.code.startsWith('LOCK_') || finding.code.startsWith('CIRCUIT_'),
+    );
+    expect(findings).toEqual([]);
+
+    // Residual limitation: validate checks coverage/MPN/package, not function labels — swapping
+    // functions between two already-covered pins would still pass and remains a human/datasheet risk.
+    writeFileSync(
+      join(project, 'locks/u3-tlp2355.yaml'),
+      stringifyYaml({
+        ref: 'U3',
+        mpn: 'TLP2355',
+        package: 'BOB-13655 (SO-6 on DIP-8)',
+        status: 'locked',
+        pinout: { ...FULL_PINOUT, '1': 'K (swapped)', '3': 'A (swapped)' },
+        evidence: [
+          {
+            type: 'datasheet',
+            mpn: 'TLP2355',
+            page: 1,
+            sha256_file: 'datasheets/TLP2355.sha256.json',
+            sha256: sha,
+          },
+        ],
+        locked_at: '2026-12-19T10:00:00Z',
+        locked_by: 'human',
+      }),
+    );
+    expect(
+      validateProject(project).findings.filter((finding) => finding.code.startsWith('LOCK_')),
+    ).toEqual([]);
+  });
+
+  it('catches a package mismatch against an explicit package on the breakout part', () => {
+    const netText = readFileSync(join(FIXTURES, 'tlp2355-bob-13655.net'), 'utf8');
+    const mapping = JSON.parse(
+      readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8'),
+    ) as Record<string, ImportPartMapping>;
+    const converted = kicadNetlistToBredbordDoc(parseKicadNetlist(netText), {
+      name: 'clocker-tlp2355-package',
+      mapping,
+    });
+    const project = track(makeTempProject({ name: 'tlp2355-package-mismatch' }));
+    const mismatchedDoc = {
+      ...converted.doc,
+      parts: {
+        ...converted.doc.parts,
+        U3: { ...converted.doc.parts.U3, package: 'SO-6' },
+      },
+    };
+    writeFileSync(join(project, 'circuits/clocker-optos.yaml'), stringifyYaml(mismatchedDoc));
+    const sha = seedDatasheet(project, 'TLP2355');
+    writeFileSync(
+      join(project, 'locks/u3-tlp2355.yaml'),
+      stringifyYaml({
+        ref: 'U3',
+        mpn: 'TLP2355',
+        package: 'BOB-13655 (SO-6 on DIP-8)',
+        status: 'locked',
+        pinout: FULL_PINOUT,
+        evidence: [
+          {
+            type: 'datasheet',
+            mpn: 'TLP2355',
+            page: 1,
+            sha256_file: 'datasheets/TLP2355.sha256.json',
+            sha256: sha,
+          },
+        ],
+        locked_at: '2026-12-19T10:00:00Z',
+        locked_by: 'human',
+      }),
+    );
+    const mismatch = validateProject(project).findings.find(
+      (finding) => finding.code === 'LOCK_PACKAGE_MISMATCH',
+    );
+    expect(mismatch).toBeDefined();
+    expect(mismatch?.expected).toBe('BOB-13655 (SO-6 on DIP-8)');
+    expect(mismatch?.actual).toBe('SO-6');
   });
 });

@@ -25,9 +25,9 @@ You asked what “A vs D” meant — only two ways people start:
 | Mode | What you mean | What HWB does |
 | --- | --- | --- |
 | **Full project** | “I have a new product idea; track the whole journey.” | New repo or branch, `hwb.yaml`, spec/BOM/orders/schematic dirs, **observability log** from day one. This is the **default product**. |
-| **Desk experiment** | “Skip paperwork; just try a layout on the breadboard.” | Netlist YAML + compile/MCP in the visualizer repo only — **no** procurement trail. Valid shortcut; not the full HWB story. |
+| **Desk experiment** | “Skip paperwork; just try a layout on the breadboard.” | Legacy netlist YAML + compile/MCP in the visualizer repo only — **no** procurement trail; not the full HWB story. |
 
-**Your direction:** default **full project** + **full observability** (decisions, tool runs, human approvals, exports, locks). Desk experiment remains allowed but does not replace the project record.
+**Your direction:** default **full project** + **full observability** (decisions, tool runs, human approvals, exports, locks). **PO design feedback (2026-12-18):** project is the only spine — desk experiments are dropped from the visualizer shell (legacy mode only) and never replace the project record.
 
 ---
 
@@ -59,7 +59,7 @@ Projects **evolve**. BOMs and schematics are **versioned in time**, not overwrit
 | **BOM lineage** | `bom/versions/` or `bom/v2026-03-12T1430Z.yaml` + `bom/current` pointer (symlink or manifest field). Agent **creates new BOM revision** when spec/schematic changes; diffs vs previous. |
 | **Exports** | `bom/exports/digikey-<bomRev>-<timestamp>.csv` — immutable once generated. |
 | **Orders** | `orders/<timestamp>-<vendor>/` — attach PDF/CSV; index links **order line → BOM rev + ref** (may differ from latest BOM if you ordered an older rev). |
-| **Schematic** | Same pattern: `schematic/versions/` tied to adapter (SKiDL, KiCad). Emit **before** explain is the usual flow; explain can target any revision. |
+| **Schematic** | Same pattern: `schematic/versions/` tied to adapter (EasyEDA, SKiDL, KiCad, import-only). Emit **before** explain is the usual flow; explain can target any revision. |
 
 **Product capability:** `hwb bom new-revision --reason "added PT2399"` · `hwb bom diff` · `hwb order attach` references explicit BOM rev.
 
@@ -104,8 +104,8 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 - [x] `hwb project new` (full project mode)
 - [ ] Guided brainstorm / interview skill (open questions → spec files)
-- [ ] **Circuit/parts reference benchmark** (`spec/circuit-benchmark.md`) before BOM/parts selection — named designs, brands, sourcing risk, rejected alternatives ([conventions/benchmark.md](../conventions/benchmark.md))
-- [ ] `decisions/log.jsonl` append on every material choice
+- [x] **Circuit/parts reference benchmark** (`spec/circuit-benchmark.md`) before BOM/parts selection — named designs, brands, sourcing risk, rejected alternatives ([conventions/benchmark.md](../conventions/benchmark.md)); live on tape-echo, `hwb validate` warns `BENCHMARK_MISSING`
+- [x] `decisions/log.jsonl` append on every material choice (live on tape-echo; convention + skills)
 - [x] `hwb status` — gates + open questions + **no Clocker assumptions**
 - [x] `hwb prime` — session primer (skills + project state)
 - [x] `hwb context` — agent resume pack
@@ -122,26 +122,26 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 ### Scene 3 — Schematic
 
-- [x] Pluggable schematic adapter (`skidl` | `kicad` | `import-only` in `hwb.yaml`)
+- [x] Pluggable schematic adapter (`easyeda-mcp` | `skidl` | `kicad` | `import-only` in `hwb.yaml`)
 - [x] `hwb schematic plan` → human review → **emit**
 - [x] `hwb schematic explain` (ref, net, block) with citations
-- [ ] Schematic revision lineage + link to BOM revision
+- [x] Schematic revision lineage + link to BOM revision (`eda/manifest.yaml` links schematic revision ↔ BOM rev + export hashes on tape-echo)
 
 ### Scene 4 — Bredbord & verification
 
 - [x] `hwb datasheet fetch` — PDF + sha256 sidecar per MPN
 - [x] `hwb bredbord audit` — catalog, pins, bridges, stale vs PDF
 - [ ] Per-component attestation + structured findings
-- [ ] Human **lock** on physical facts
+- [x] Human **lock** on physical facts (human-only `locks/*.yaml` + visualizer lock UI; tape-echo `locks/u2-pt2399.yaml` locked by human)
 - [x] `hwb validate` before `netlist_compile` / LVS (policy)
-- [ ] 3D gap report → agent task suggestion (not automatic mesh pipeline)
+- [x] 3D gap report → agent task suggestion (not automatic mesh pipeline; audit `3D_GAP` + session suggestion logged on tape-echo)
 - [ ] Open desk JSON / circuit library URL from project
 
 ### Cross-cutting
 
 - [x] MCP + CLI parity for read/write classes (circuit tools + writable project workflow tools mirror the CLI; physical-fact locks and human gates remain human-only and are not exposed as agent MCP writes; `hwb_validate` stays read-only)
 - [x] Skills package (`hardware-workbench`, datasheet, BOM, bredbord viz, …)
-- [ ] No in-app agent pipelines (orchestration outside visualizer)
+- [x] No in-app agent pipelines (orchestration outside visualizer; agents drive via CLI/MCP/skills)
 - [ ] Optional SQLite index rebuilt from JSONL + git
 
 ### Scenes 5–7 (product — see role-play)

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Finding } from './project';
 
 export type DatasheetSidecar = {
@@ -23,6 +23,31 @@ const MPN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+
+/** Strict ISO-8601 timestamp parse used by sidecars, locks and JSONL events. */
+export const parseStrictIsoTimestamp = (value: unknown): number | null => {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (match === null) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (month < 1 || month > 12 || day < 1) return null;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day > daysInMonth || hour > 23 || minute > 59 || second > 59) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+/** True when `abs` resolves to a path strictly inside `root` (no `..` false positives). */
+export const isContainedPath = (root: string, abs: string): boolean => {
+  const rel = relative(resolve(root), abs);
+  if (rel === '' || isAbsolute(rel)) return false;
+  return rel !== '..' && !rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`);
+};
 
 const ensureProjectRoot = (projectDir: string): string => {
   const root = resolve(projectDir);
@@ -93,7 +118,7 @@ export const fetchDatasheetUrl = async (
   return writeSidecarAndPdf(projectDir, mpn, bytes, options.source ?? url, options.note);
 };
 
-/** Validate datasheet sidecars (shape + optional on-disk PDF hash match). */
+/** Validate datasheet sidecars (shape + containment + bytes + optional on-disk PDF hash match). */
 export const validateDatasheets = (projectDir: string): Finding[] => {
   const findings: Finding[] = [];
   const root = resolve(projectDir);
@@ -104,6 +129,7 @@ export const validateDatasheets = (projectDir: string): Finding[] => {
     .sort();
   for (const name of sidecars) {
     const ref = `datasheets/${name}`;
+    const expectedMpn = name.slice(0, -'.sha256.json'.length);
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileSync(join(dir, name), 'utf8'));
@@ -113,7 +139,7 @@ export const validateDatasheets = (projectDir: string): Finding[] => {
         severity: 'error',
         ref,
         message: error instanceof Error ? error.message : String(error),
-        next_action: 'Write valid JSON sidecar (mpn, file, sha256, source, fetched_at)',
+        next_action: 'Write valid JSON sidecar (mpn, file, sha256, bytes, source, fetched_at)',
       });
       continue;
     }
@@ -127,16 +153,28 @@ export const validateDatasheets = (projectDir: string): Finding[] => {
       continue;
     }
     const record = parsed as Record<string, unknown>;
-    for (const key of ['mpn', 'file', 'sha256', 'source'] as const) {
-      if (!isNonEmptyString(record[key])) {
+    for (const key of ['mpn', 'file', 'sha256', 'bytes', 'source', 'fetched_at'] as const) {
+      const value = record[key];
+      const missing = key === 'bytes' ? value === undefined || value === null : !isNonEmptyString(value);
+      if (missing) {
         findings.push({
           code: 'DATASHEET_SIDECAR_FIELD',
           severity: 'error',
           ref,
-          message: `Datasheet sidecar requires non-empty \`${key}\``,
+          message: `Datasheet sidecar requires ${key === 'bytes' ? 'numeric `bytes`' : `non-empty \`${key}\``}`,
           next_action: 'See docs/conventions/hwb-yaml.md / hwb datasheet fetch',
         });
       }
+    }
+    if (isNonEmptyString(record.mpn) && record.mpn !== expectedMpn) {
+      findings.push({
+        code: 'DATASHEET_MPN_FILENAME_MISMATCH',
+        severity: 'error',
+        ref,
+        message: 'Datasheet sidecar `mpn` must match its filename (`<MPN>.sha256.json`)',
+        expected: expectedMpn,
+        actual: record.mpn,
+      });
     }
     if (typeof record.sha256 === 'string' && !/^[0-9a-f]{64}$/i.test(record.sha256)) {
       findings.push({
@@ -147,20 +185,76 @@ export const validateDatasheets = (projectDir: string): Finding[] => {
         actual: record.sha256,
       });
     }
-    if (typeof record.file === 'string' && isNonEmptyString(record.file)) {
-      const pdfPath = join(root, record.file);
-      if (existsSync(pdfPath)) {
-        const actual = sha256Hex(readFileSync(pdfPath));
-        if (typeof record.sha256 === 'string' && actual.toLowerCase() !== record.sha256.toLowerCase()) {
+    if (
+      record.bytes !== undefined &&
+      (typeof record.bytes !== 'number' || !Number.isInteger(record.bytes) || record.bytes < 0)
+    ) {
+      findings.push({
+        code: 'DATASHEET_SIDECAR_FIELD',
+        severity: 'error',
+        ref,
+        message: '`bytes` must be a non-negative integer',
+        actual: String(record.bytes),
+      });
+    }
+    if (record.fetched_at !== undefined && record.fetched_at !== null && parseStrictIsoTimestamp(record.fetched_at) === null) {
+      findings.push({
+        code: 'DATASHEET_FETCHED_AT_FORMAT',
+        severity: 'error',
+        ref,
+        message: '`fetched_at` must be a strict ISO-8601 timestamp (e.g. 2026-12-19T00:49:00Z)',
+        actual: String(record.fetched_at),
+      });
+    }
+    if (isNonEmptyString(record.file)) {
+      const rawFile = record.file;
+      const absFile = resolve(root, rawFile);
+      const relFile = relative(root, absFile);
+      const outside =
+        isAbsolute(rawFile) ||
+        relFile === '' ||
+        relFile === '..' ||
+        relFile.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) ||
+        isAbsolute(relFile);
+      if (outside) {
+        findings.push({
+          code: 'DATASHEET_FILE_PATH',
+          severity: 'error',
+          ref,
+          message: '`file` must be a relative path inside the project',
+          actual: rawFile,
+        });
+      } else if (existsSync(absFile) && statSync(absFile).isFile()) {
+        const pdfBytes = readFileSync(absFile);
+        if (
+          typeof record.bytes === 'number' &&
+          Number.isInteger(record.bytes) &&
+          record.bytes >= 0 &&
+          pdfBytes.byteLength !== record.bytes
+        ) {
           findings.push({
-            code: 'DATASHEET_HASH_MISMATCH',
+            code: 'DATASHEET_BYTES_MISMATCH',
             severity: 'error',
             ref,
-            message: `On-disk PDF hash does not match sidecar for ${record.file}`,
-            expected: record.sha256,
-            actual,
+            message: `On-disk PDF byte length does not match sidecar \`bytes\` for ${rawFile}`,
+            expected: String(record.bytes),
+            actual: String(pdfBytes.byteLength),
             next_action: 'Re-fetch the official datasheet or update the sidecar deliberately',
           });
+        }
+        if (typeof record.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(record.sha256)) {
+          const actual = sha256Hex(pdfBytes);
+          if (actual.toLowerCase() !== record.sha256.toLowerCase()) {
+            findings.push({
+              code: 'DATASHEET_HASH_MISMATCH',
+              severity: 'error',
+              ref,
+              message: `On-disk PDF hash does not match sidecar for ${rawFile}`,
+              expected: record.sha256,
+              actual,
+              next_action: 'Re-fetch the official datasheet or update the sidecar deliberately',
+            });
+          }
         }
       }
     }

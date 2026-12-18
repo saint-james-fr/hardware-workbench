@@ -81,11 +81,15 @@ pushed.
 - **G2 closed (PO human action, 2026-12-18 08:56:23Z):** `locks/u2-pt2399.yaml` = `status: locked`,
   `locked_by: human`, `locked_at`; audit `PINOUT_DRAFT_ONLY` → `PINOUT_HUMAN_LOCKED`; validate green.
   Remaining honest non-blocking warning: `BOM_PROCUREMENT_UNVERIFIED` (BOM rev D draft/generic MPNs;
-  no physical order in v1 PROOF). Next: Phase 2 PRODUCT hardening per §3.4 (start P2.1).
-- **Phase 2 progress (P2.1/P2.2/P2.3/P2.5/P2.6 landed; MCP project workflow write-parity + second-pass done):** P2.1 harness CLI parity (`bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `status`, `prime`; `tests/harness-cli-parity.test.ts`); P2.2 JSON schemas + stale-lock detection (`LOCK_STALE_DATASHEET`/`LOCK_STALE_EVIDENCE`) + circuit netlist sanity checks (`CIRCUIT_*`; tests); P2.3 MCP project workflow tools mirror CLI read+write (`hwb_validate`/`status`/`context`/`prime`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch`, `hwb_project_new`; stdio integration tests); human-only physical-fact locks/gates remain human-only and are NOT exposed as agent MCP writes; Cursor registration docs + golden agent loop + template sync; P2.5 `hwb adapter list`/`kicad-import` generic KiCad/SKiDL import-only path with `docs/conventions/adapters.md` + tests; P2.4 still needs PO shell direction A–E (design-lab mocks under PO review); P2.6 Clocker reference lane committed + TLP2355 grounding fixture landed; P2.7 LATER/OUT not started.
-- **Frontend:** Pico option c landed earlier via PO reorder; design-lab mocks are input only under
-  PO review — no visualizer feature breadth touched in this chain.
-- **Clocker reference lane:** separate uncommitted work untouched (do not mix into HWB commits).
+  no physical order in v1 PROOF). Phase 2 PRODUCT hardening: P2.1/P2.2/P2.3/P2.5/P2.6 landed;
+  P2.4 direction A-refined validated in mocks (shell implementation pending); P2.7 not started.
+- **Phase 2 progress (P2.1/P2.2/P2.3/P2.5/P2.6 landed; MCP project workflow write-parity + second-pass done):** P2.1 harness CLI parity (`bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `status`, `prime`; `tests/harness-cli-parity.test.ts`); P2.2 JSON schemas + stale-lock detection (`LOCK_STALE_DATASHEET`/`LOCK_STALE_EVIDENCE`) + circuit netlist sanity checks (`CIRCUIT_*`; tests); P2.3 MCP project workflow tools mirror CLI read+write (`hwb_validate`/`status`/`context`/`prime`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch`, `hwb_project_new`; stdio integration tests); human-only physical-fact locks/gates remain human-only and are NOT exposed as agent MCP writes; Cursor registration docs + golden agent loop + template sync; P2.5 `hwb adapter list`/`kicad-import` generic KiCad/SKiDL import-only path with `docs/conventions/adapters.md` + tests; P2.4 direction A-refined validated in `docs/workbench/mock/` (`DESIGN-BRIEF.md` / `FEEDBACK-SYNTHESIS-2026-12-18.md`), real shell implementation pending; P2.6 Clocker reference lane committed (`ead4958`/`8272272`/`5bfa519`) + TLP2355 grounding fixture landed; P2.7 LATER/OUT not started.
+- **Frontend:** Pico option c landed earlier via PO reorder; design-lab direction A-refined is
+  validated in mocks (`DESIGN-BRIEF.md`), real shell implementation pending (P2.4) — no visualizer
+  feature breadth touched in this chain.
+- **Clocker reference lane:** committed (`ead4958` TLP2355 pinout fix docs, `8272272` bring-up/HTML
+  pages, `5bfa519` vendored BOM assets); unrelated `.vscode/settings.json` + untracked
+  `docs/brainstorms/` left untouched (do not mix into HWB commits).
 - Strong adherence throughout: canon/conventions, benchmark-before-BOM, EasyEDA-only PROOF adapter,
   evidence honesty (seeds labeled, PO waivers explicit, G2 human lock closed by PO then validated),
   Git-files source of truth, human-only locks, tests/typecheck gate.
@@ -94,10 +98,10 @@ pushed.
 
 | Repo / workspace | State at snapshot | Notes |
 | --- | --- | --- |
-| `~/code/apps/bredbord-compile` (hardware-workbench) | `e52c717` + this P2.6 fixture commit on top; pushed/origin synced | `npm run typecheck` pass; `npm test` pass (**67 passed / 1 skipped files; 579 passed / 2 skipped tests** in working tree incl. concurrent lane tests); `hwb validate ~/code/hw/tape-echo` **0 errors / 0 warnings**; `hwb context` 0 findings, no open NEEDS YOU; `npm run lvs -- circuits/tape-echo/prototype-v1.yaml` **LVS: OK**. |
-| `~/code/hw/tape-echo` | `d6a8e95` + G2 close-out commit on top; pushed/origin synced; tag `hwb/proof/v1` → `d710f3a` | 25 decisions (11 seeded origin + 14 live incl. G2 human lock), 51 tool lines (8 seeded + 43 live), 31 session lines (14 seeded + 17 live), 5 bench lines seeded/PO-waived; BOM rev A→D current D (draft); EasyEDA P1 proof-only 28 symbols/83 net labels/25 nets + netlist export parity + schematic DRC 0 errors/1 expected warning; PCB routed proof-only 28 footprints/215 segments/DRC clean; tracked `eda/tape-echo/`; 7 hashed manifest exports; audit `seeded:false` BOM D + `PINOUT_HUMAN_LOCKED`; SBOM/DigiKey/validation summary; **U2 lock locked/human/2026-12-18T08:56:23Z (G2 closed)**. |
+| `~/code/apps/bredbord-compile` (hardware-workbench) | `94e8fa5` + this audit-remediation commit on top; pushed/origin synced | `npm run typecheck` pass; `npm test` pass (**72 passed / 1 skipped files; 637 passed / 2 skipped tests** in working tree incl. concurrent lane tests); `hwb validate ~/code/hw/tape-echo` **0 errors / 0 warnings**; `hwb context` 0 findings, no open NEEDS YOU; `npm run lvs -- circuits/tape-echo/prototype-v1.yaml` **LVS: OK**. |
+| `~/code/hw/tape-echo` | `052dd58` (post-G2 audit remediation: lock digest binding, seeded labels, audit/datasheet verification logs, stale docs sync); pushed/origin synced; tag `hwb/proof/v1` → `d710f3a` | 25 decisions (11 seeded origin labeled `seeded:true` + 14 live incl. G2 human lock), 54 tool lines (8 seeded + 46 live incl. post-G2 audit hash/datasheet/hash-binding verification), 31 session lines (14 seeded + 17 live), 5 bench lines seeded/PO-waived; BOM rev A→D current D (draft); EasyEDA P1 proof-only 28 symbols/83 net labels/25 nets + netlist export parity + schematic DRC 0 errors/1 expected warning; PCB routed proof-only 28 footprints/215 segments/DRC clean; tracked `eda/tape-echo/`; 7 hashed manifest exports; audit `seeded:false` BOM D + `PINOUT_HUMAN_LOCKED`; SBOM/DigiKey/validation summary; **U2 lock locked/human/2026-12-18T08:56:23Z (G2 closed), evidence digest-bound**; validate 0/0. |
 | `~/code/micro/clocker` (reference only) | `5bfa519` (P2.6 commits `ead4958`, `8272272`, `5bfa519`); local-only repo (no remote configured); unrelated `.vscode/settings.json` + untracked `docs/brainstorms/` left untouched | Reference project, not HWB product; TLP2355 BOB-13655 lesson regression-pinned in workbench fixture. |
-| Agent lanes | **Serial PROOF chain W1.3–W1.7 complete; HWB v1 PROOF validated (G2 closed).** Next: Phase 2 PRODUCT hardening (P2.1); design mocks under PO review (P2.4 needs PO direction); no active implementation lanes. | |
+| Agent lanes | **Serial PROOF chain W1.3–W1.7 complete; HWB v1 PROOF validated (G2 closed).** Phase 2 P2.1/P2.2/P2.3/P2.5/P2.6 landed; post-P2 audit remediation landed (path sandbox, audit immutability/procurement warning, lock digest binding, validation/schema/order depth, CSV order mapping, engine sim models/current-flow cache); P2.4 direction A-refined validated in mocks, shell implementation pending; P2.7 not started. | |
 
 Landed during the session: W1.3 lock↔circuit gate (`c6c5d36`/`e622b27`); W1.4 schematic
 netlist/DRC/live explain (`0bca0c3`/`1045dab`); W1.5 PCB/fab + tracked snapshot/tag
@@ -108,7 +112,7 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 
 | Area | State now | Remaining to be `live` |
 | --- | --- | --- |
-| Cross-cutting observability | **Live:** scaffold; decisions 25 lines (11 seeded origin + 14 live incl. DS-1/2/3 + net-label + explain + G2 lock); tool 51 (8 seeded + 43 live); session 31 (14 seeded + 17 live); bench 5 seeded/PO-waived; `hwb context` live + cold-agent resume #2 fresh process logged; seeds explicitly labeled | None |
+| Cross-cutting observability | **Live:** scaffold; decisions 25 lines (11 seeded origin labeled `seeded:true` + 14 live incl. DS-1/2/3 + net-label + explain + G2 lock); tool 54 (8 seeded + 46 live incl. audit/datasheet/hash-binding verification); session 31 (14 seeded + 17 live); bench 5 seeded/PO-waived; `hwb context` live + cold-agent resume #2 fresh process logged; seeds explicitly labeled | None |
 | Scene 1 — Kickoff/spec | Specs **live** (PO-synced 2026-12-18: DS-1 proof-only topology, 3PDT, 1590B, TL072CP default, rev-2 STM32 confirmed; seeded origin noted); benchmark live; interview skill present; project scaffold live (`hwb project new` tested) | None |
 | Scene 2 — BOM/orders | BOM rev A–D (current D, procurement-draft) with `hwb bom new-revision`/`diff` live/tested + real C→D diff logged; **real DigiKey CSV from rev D live** (`bom/exports/digikey-2026-12-18-d-20261218T084631Z.csv`, 38 rows, seeded A/B preserved); **normalized SBOM live** (`bom/sbom/tape-echo-sbom-2026-12-18-d.json`, 0 unresolved, 5 warnings, `hwb bom import` follow-up logged); order historical seed/PO-waived with **mapping status matched** to BOM rev B | None (P2.1 `hwb bom export/import` CLI implemented; no live physical order by DS-2a) |
 | Scene 3 — Schematic | **Live (proof-only):** EasyEDA P1 28 symbols + 83 net labels/25 nets exact parity corroborated by JLCEDA netlist export; schematic DRC 0 errors/1 expected warning; format validate 0 errors; live `CLK_O` explain cites PT2399 p.3; manifest rev↔BOM D + 3 export hashes; tracked snapshot/tag | None |
@@ -125,7 +129,7 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 | No in-app agent pipelines | **Followed** | Visualizer has no agent chat/pipeline; agents drive via CLI/MCP/skills; bench UI records human actions. |
 | Emit before explain (scene 3) | **Followed** | Proof-only schematic emitted + netlist-export/DRC verified; live `CLK_O` explain with datasheet p.3 citation logged. |
 | Three-layer grounding never collapses | **Followed; G2 closed** | Datasheets + sidecars, human-locked U2 pinout (`locked_at 2026-12-18T08:56:23Z`), DS-3 Option B deterministic lock↔circuit validate gate with tests, schematic netlist-export parity + DRC; no pin-function↔net-name inference; Clocker TLP2355 lesson preserved. |
-| Catalog tags / PROOF-first | **Followed** | All work maps to roadmap W1.3–W1.7; visualizer feature breadth stayed parked; design mocks input only. |
+| Catalog tags / PROOF-first | **Followed** | All work maps to roadmap W1.3–W1.7; visualizer feature breadth stayed parked; design mocks stayed input only during the PROOF chain (direction A-refined validated after, shell implementation pending). |
 | EasyEDA sole PROOF adapter (ADR-0001) | **Followed** | EasyEDA Pro 4.1.128 used for schematic + PCB + netlist/DRC/Gerber/pick-place; no KiCad fallback in tape-echo. |
 | Bredbord/LVS YAML-first | **Followed** | `circuits/prototype-v1.yaml` + mirror byte-identical (TL072CP), compile 28 parts/55 wires 0 findings + LVS OK + MCP round-trip. |
 | Fork trim | **Followed** | Visualizer rework item 2 + `tests/rework-trim.test.ts`; no new visualizer features. |
@@ -133,15 +137,15 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 | Human-only locks / first power | **Followed; G2 closed** | `locks/u2-pt2399.yaml` locked by human (`locked_at: 2026-12-18T08:56:23Z`) after PO explicit confirmation; `hwb validate` rejects non-human locked_by and passes cleanly; audit `PINOUT_HUMAN_LOCKED`; first power remains human-only. |
 | Evidence honesty (`seeded` ≠ live) | **Followed** | Seeded order/bench stay labeled/PO-waived; audit refreshed `seeded:false`; BOM procurement draft warning explicit; no seeded row claimed live; G2 human lock closed by PO with real fields before marking “HWB v1 PROOF validated”. |
 | Observability / cold-agent resume | **Live** | `hwb context` cold-agent resume #2 fresh process logged (0 findings; G2 was only then-open NEEDS YOU and is now closed); all stream counts synced in proof-ledger. |
-| Workspace/scope discipline | **Followed** | Serial PROOF lane only; Clocker reference lane untouched; design mocks under PO review; explicit-path commits per item in both repos. |
+| Workspace/scope discipline | **Followed** | Serial PROOF lane only; Clocker reference lane committed separately; design direction A-refined validated in mocks (shell impl pending); explicit-path commits per item in both repos. |
 
 ### 1.5 Remaining caveats / open items
 
 1. **G2 human lock closed:** `locks/u2-pt2399.yaml` = `status: locked`, `locked_by: human`, `locked_at: 2026-12-18T08:56:23Z`; **HWB v1 PROOF validated**; all rows live or PO-waived.
 2. **BOM rev D is procurement-draft:** 38 items, generic proof MPNs, no supplier SKUs/stock/price; DigiKey CSV is a proof export, not orderable vendor data (`BOM_PROCUREMENT_UNVERIFIED`). Ten BOM-only items (D1/D2/LED1/DC1/RLED/FSW/XU1–XU4) are not in the accepted proof-only netlist/schematic.
 3. **Proof-only vs production:** DS-1 keeps EasyEDA/prototype on proof-only `prototype-v1.yaml`; production pedal topology/filters/optional LED/final values are PRODUCT/rev-2.
-4. **Phase 2 progress (P2.1/P2.2/P2.3/P2.5 landed):** CLI parity, schemas/validation depth, MCP project tools/skills docs, generic KiCad/SKiDL import + adapter matrix. Remaining: **P2.4 visualizer shell direction A–E needs PO choice**; **P2.6 Clocker separate lane**; P2.7 LATER/OUT not started.
-5. **Design mocks + Clocker:** design-lab mocks stay input only under PO review; Clocker reference lane stays separate/uncommitted.
+4. **Phase 2 progress (P2.1/P2.2/P2.3/P2.5/P2.6 landed):** CLI parity, schemas/validation depth, MCP writable project workflow tools/skills docs, generic KiCad/SKiDL import + adapter matrix, Clocker reference lane + TLP2355 grounding fixture. **P2.4:** direction A-refined validated in design-lab mocks (`DESIGN-BRIEF.md` / `FEEDBACK-SYNTHESIS-2026-12-18.md`); real visualizer shell implementation pending. P2.7 LATER/OUT not started.
+5. **Design mocks + Clocker:** design direction A-refined validated in mocks (implementation pending); Clocker reference lane committed (`ead4958`/`8272272`/`5bfa519`).
 
 ### 1.6 Poll window & close-out commits
 
@@ -157,7 +161,8 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 | 09:48–09:50 | workbench / tape-echo | W1.7 close-out commits (this snapshot + tape-echo cold-resume/verification logs + validation summary) | W1.7 agent close-out done; typecheck/tests/validate/LVS pass; cold resume #2 logged; G2 remains PO-only open; tag pushed. |
 | 09:56 | tape-echo / workbench | PO-confirmed G2 human lock (`locks/u2-pt2399.yaml` locked/human/08:56:23Z), audit `PINOUT_HUMAN_LOCKED`, validation summary/ledger/roadmap updated | **HWB v1 PROOF validated** — all rows live/PO-waived; next Phase 2 P2.1. |
 | 10:00 | tape-echo / workbench | `1d930fc`/`33ed0d2` G2 + validation docs; `c889cdd` stale session open-question cleanup; P2.1 CLI parity commit (code/tests/docs/skills) | PROOF validated, cold resume has no open NEEDS YOU; Phase 2 P2.1 landed. |
-| 14:36–14:38 | workbench | `d71f810` P2.2 schemas/stale/circuit gate; `4eee489` P2.3 MCP project tools/skills/template; P2.5 adapter import commit (this commit) | Phase 2 P2.2/P2.3/P2.5 landed; P2.4 needs PO direction; P2.6 separate. |
+| 14:36–14:38 | workbench | `d71f810` P2.2 schemas/stale/circuit gate; `4eee489` P2.3 MCP project tools/skills/template; P2.5 adapter import commit (this commit) | Phase 2 P2.2/P2.3/P2.5 landed; P2.4 direction A-refined validated in mocks (shell implementation pending); P2.6 Clocker reference lane landed separately (`ead4958`/`8272272`/`5bfa519`). |
+| 15:20–15:35 | workbench + tape-echo | workbench audit-remediation commit (security/path sandbox, audit immutability, validation/grounding, adapters/schematic, BOM/orders, docs/cleanup, engine sim); tape-echo `052dd58` evidence/docs sync | All 6 audit lanes remediated; tests/typecheck/validate/LVS green. |
 
 ---
 
@@ -240,10 +245,10 @@ items below are executable.
 | P2.1 | **Done:** Harness CLI parity — `hwb bom export` (DigiKey/JLC immutable CSV), `hwb bom import` (supplier CSV/JSON normalize + warnings + `source: import` revision), `hwb order attach`, `hwb bredbord audit`, `hwb schematic plan/emit/explain` wrappers, `hwb status`, `hwb prime`; tests in `tests/harness-cli-parity.test.ts`; conventions/skills/product checkboxes updated | PRODUCT/PROOF-adjacent; fill after PROOF proves the workflow. Each slice: tests + conventions/skills updates. |
 | P2.2 | **Done:** Schemas + validation depth — JSON Schema sources `docs/conventions/schemas/{hwb.project,jsonl-events}.schema.json` + README; stale-lock detection (`LOCK_STALE_DATASHEET`, `LOCK_STALE_EVIDENCE`; registry effectiveStatus stale); circuit netlist sanity (`CIRCUIT_PIN_UNKNOWN_PART`, `CIRCUIT_PIN_MULTI_NET`, `CIRCUIT_UNCONNECTED_UNKNOWN_PART`, `CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED`); tests in `harness-hardening`/`harness-conventions`/`project-registry`; docs/skills updated | PRODUCT; reduces drift; no schema framework until PROOF is green. |
 | P2.3 | **Done (write parity follow-through):** MCP + skills — `bredbord-mcp` adds project workflow tools: read/analyze (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`, `hwb_schematic_plan/explain/emit`, `hwb_adapter_list`) and writable (`hwb_bom_new_revision/export/import`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`, `hwb_datasheet_fetch`, `hwb_project_new`) mirroring the CLI; physical-fact locks and human gates remain human-only and are NOT exposed as agent MCP writes; stdio integration tests in `tests/mcp-roundtrip.test.ts`; Cursor registration snippet + skills review in `mcp-proof.md`; golden agent loop in `docs/workbench/agent-loop.md`; template project AGENTS synced; global `~/.cursor` install remains user-side documented | PRODUCT; update `mcp-proof.md`. |
-| P2.4 | Visualizer design-lab direction decision (A–E) + shell/pages implementation (**only after PROOF or PO explicit reorder**; mocks under PO review, input only); browser polish on new panels/docs drawer/lock/bench after PROOF; fix issues found; Pico follow-ups (TFT/amp/Doom extras not ported) only if PO wants | PRODUCT; no real-code changes until direction chosen & PROOF closed. |
+| P2.4 | **Direction validated; shell implementation pending:** design-lab direction **A-refined** validated in mocks (`DESIGN-BRIEF.md` / `FEEDBACK-SYNTHESIS-2026-12-18.md`: project spine, stage tokens, real 3D desk embed); shell/pages implementation not started. Browser polish on new panels/docs drawer/lock/bench; fix issues found; Pico follow-ups (TFT/amp/Doom extras not ported) only if PO wants | PRODUCT; real-code shell implementation pending PO go-ahead from validated mocks. |
 | P2.5 | **Done:** Adapter depth — `hwb adapter list` matrix + `hwb adapter kicad-import` generic KiCad/SKiDL netlist importer (SKiDL NC nets → `unconnected`, passive auto-map, ref/part mapping + pin maps, unmapped warnings/exit); `schematic emit` ready-reader handling for `kicad`/`skidl`/`import-only`; docs in `docs/conventions/adapters.md`; Clocker project-specific script stays reference; tests in `tests/harness-adapters.test.ts`; never force one EDA | PRODUCT. |
 | P2.6 | **Done:** Clocker reference lane — committed TLP2355 BOB-13655 pinout fix docs (`ead4958`), bring-up/HTML pages (`8272272`: bringup.html, bom-illustrated.html, opto-bob-3d.html, README/bom links), and vendored BOM assets (`5bfa519`); TLP2355 trio-layer lesson pinned as grounding regression fixture (`tests/fixtures/tlp2355-bob-13655.{net,mapping.json}`, `tests/tlp2355-grounding.test.ts`: chip SO-6 pins 4/5/6 → BOB DIP 6/7/8; chip-number lock collapse caught by `LOCK_PINOUT_MISSING`); adapter importer gains explicit `unconnected` pads. Unrelated `.vscode/settings.json` and `docs/brainstorms/` untracked files left untouched | Reference only; does not replace tape-echo PROOF. |
-| P2.7 | LATER/OUT guardrails: SQLite derived index, external URL/PDF index, JLCPCB parts CSV, in-app debug chat, full SBOM import tooling beyond the minimal W1.6 slice, etc. are LATER; in-app agent pipelines, Flux MCP, firmware build in HWB, custom mesh pipeline, community/phone/cloud are OUT | Do not start now; revisit only after PROOF + PO direction. |
+| P2.7 | LATER/OUT guardrails: SQLite derived index, external URL/PDF index, JLCPCB parts CSV, full SBOM import tooling beyond the minimal W1.6 slice, etc. are LATER; in-app debug chat / in-app agent pipelines (external agent + copied selection context only), Flux MCP, firmware build in HWB, custom mesh pipeline, community/phone/cloud are OUT; point multimeter removed after PO review (physical multimeter covers it) | Do not start now; revisit only after PO direction. |
 
 ---
 
@@ -255,23 +260,23 @@ items below are executable.
 | **DS-2** reality/waiver + `.eprj3` track + rev-2 confirm | PO | **RESOLVED 2026-12-18** — live physical order/bench waived; seeds stay seeds; real DigiKey export from BOM D + SBOM create/resolve remain W1.6 work items; `eda.git_policy: track` for PROOF snapshot (W1.5); rev-2 confirmed. Recorded. |
 | **DS-3** grounding gate depth | PO + agent | **RESOLVED 2026-12-18** — Option B minimal deterministic lock↔circuit check accepted; W1.3 implements (fallback Option A + Phase 2 if it grows). Recorded. |
 | **G2** human lock | **PO only** | **RESOLVED 2026-12-18 08:56:23Z** — PO explicitly confirmed; `locks/u2-pt2399.yaml` = `status: locked`, `locked_by: human`, `locked_at: 2026-12-18T08:56:23Z`; validate green; **HWB v1 PROOF validated**. |
-| Frontend design direction | PO | Under PO review of design-lab mocks; implementation parked (P2.4) until chosen + PROOF closed or PO explicit reorder. |
+| Frontend design direction | PO | **Direction A-refined validated** in design-lab mocks (`DESIGN-BRIEF.md` / `FEEDBACK-SYNTHESIS-2026-12-18.md`); real visualizer shell implementation pending (P2.4). |
 
 ---
 
 ## 5. Do not do now
 
-- No new visualizer feature breadth, browser polish, Pico merge, or UI redesign until PROOF closes
-  (unless it directly blocks W1.4–W1.6). Design-lab mocks are input only — do not implement a shell
-  direction before it is chosen and PROOF closes (unless PO explicitly reorders).
+- PROOF is closed; do not start new visualizer feature breadth or the P2.4 shell implementation
+  until PO gives the go-ahead from the validated direction A-refined mocks. Design-lab mocks remain
+  the design reference; browser polish/Pico follow-ups wait on PO priority.
 - DS-1/DS-2/DS-3 are closed; no new brainstorms unless a genuinely new fork appears during
-  W1.3–W1.7 — log `NEEDS YOU` and stop instead of silently deciding.
+  subsequent Phase 2 work — log `NEEDS YOU` and stop instead of silently deciding.
 - No SQLite index, full SBOM import tooling beyond the minimal W1.6 slice, Flux MCP, in-app agent
   pipelines, firmware build in HWB, custom mesh pipeline, new project templates/demo expansion, or
   KiCad work for tape-echo.
 - No new seeded artifacts without explicit seed/roleplay labeling and a planned live replacement.
-- No edits to another lane's uncommitted files (especially Clocker reference and harness lane
-  files); commit explicit paths only.
+- No edits to another lane's uncommitted files (e.g. harness lane files); Clocker reference lane
+  is committed separately; commit explicit paths only.
 - No "validated" claim while any PROOF row is still seeded/partial/open without a PO waiver.
 
 ---

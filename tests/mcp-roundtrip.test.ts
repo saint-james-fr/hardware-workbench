@@ -26,17 +26,28 @@ describe('bredbord MCP stdio round-trip', () => {
     });
     const client = new Client({ name: 'hwb-mcp-smoke', version: '0.0.1' });
     await client.connect(transport);
+    const spillFiles: string[] = [];
     try {
       const tools = await client.listTools();
       expect(tools.tools.map((tool) => tool.name)).toEqual(
-        expect.arrayContaining(['circuits_list', 'netlist_lvs', 'netlist_compile']),
+        expect.arrayContaining(['circuits_list', 'circuit_read', 'circuit_write', 'netlist_lvs', 'netlist_compile']),
       );
+      expect(tools.tools.find((tool) => tool.name === 'circuits_list')?.annotations?.readOnlyHint).toBe(true);
+      expect(tools.tools.find((tool) => tool.name === 'circuit_read')?.annotations?.readOnlyHint).toBe(true);
+      expect(tools.tools.find((tool) => tool.name === 'circuit_write')?.annotations?.destructiveHint).toBe(true);
+      expect(tools.tools.find((tool) => tool.name === 'circuit_write')?.annotations?.readOnlyHint).toBe(false);
 
       const lvs = await client.callTool({
         name: 'netlist_lvs',
         arguments: { yaml: prototypeYaml },
       });
       expect(textOf(lvs)).toBe('LVS: OK');
+
+      const lvsByPath = await client.callTool({
+        name: 'netlist_lvs',
+        arguments: { path: 'circuits/tape-echo/prototype-v1.yaml' },
+      });
+      expect(textOf(lvsByPath)).toBe('LVS: OK');
 
       const compiled = await client.callTool({
         name: 'netlist_compile',
@@ -45,9 +56,57 @@ describe('bredbord MCP stdio round-trip', () => {
       const compiledText = textOf(compiled);
       expect(compiledText).toContain('LVS: OK');
       expect(compiledText).toContain('Circuit: tape-echo');
-      expect(compiledText).toContain('"def": "PT2399"');
-      expect(compiledText).toContain('"def": "jack-6.35mm"');
+      expect(compiledText).not.toContain('--- CircuitDoc JSON ---');
+      const spillMatch = /Wrote desk JSON → (agent-out\/[^\s]+)/.exec(compiledText);
+      expect(spillMatch).not.toBeNull();
+      const spillAbs = join(ROOT, spillMatch![1]!);
+      spillFiles.push(spillAbs);
+      expect(spillAbs.startsWith(join(ROOT, 'agent-out/'))).toBe(true);
+      const spilledRaw = readFileSync(spillAbs, 'utf8');
+      expect(spilledRaw).toContain('"def": "PT2399"');
+      expect(spilledRaw).toContain('"def": "jack-6.35mm"');
+
+      const explicitRel = `agent-out/mcp-roundtrip-${process.pid}-${Date.now()}.breadboard.json`;
+      const explicitAbs = join(ROOT, explicitRel);
+      spillFiles.push(explicitAbs);
+      const compiledExplicit = await client.callTool({
+        name: 'netlist_compile',
+        arguments: { path: 'circuits/tape-echo/prototype-v1.yaml', deskJsonPath: explicitRel },
+      });
+      expect(textOf(compiledExplicit)).toContain(`Wrote desk JSON → ${explicitRel}`);
+      expect(textOf(compiledExplicit)).not.toContain('--- CircuitDoc JSON ---');
+      expect(readFileSync(explicitAbs, 'utf8')).toContain('"def": "PT2399"');
+
+      const protectedTarget = join(ROOT, 'src/harness/audit.ts');
+      const protectedBefore = readFileSync(protectedTarget, 'utf8');
+      const rejected = [
+        { name: 'circuit_read', arguments: { path: 'circuits/../src/harness/audit.ts' } },
+        { name: 'circuit_read', arguments: { path: '/etc/passwd' } },
+        { name: 'circuit_write', arguments: { path: 'src/harness/audit.ts', yaml: 'name: hack\n' } },
+        { name: 'netlist_lvs', arguments: { path: '../package.json' } },
+        {
+          name: 'netlist_compile',
+          arguments: { yaml: prototypeYaml, deskJsonPath: 'circuits/../src/harness/audit.ts' },
+        },
+      ];
+      for (const call of rejected) {
+        const result = await client.callTool(call);
+        expect((result as { isError?: boolean }).isError).toBe(true);
+        expect(textOf(result)).toMatch(/\.\.|relative|escapes|must be under|not contain/i);
+      }
+      expect(readFileSync(protectedTarget, 'utf8')).toBe(protectedBefore);
+
+      const badLvs = await client.callTool({
+        name: 'netlist_lvs',
+        arguments: {
+          yaml: 'name: bad\nparts:\n  U1: { type: resistor, value: 1k }\nnets:\n  A: [U1.1]\n  B: [U1.1]\n',
+        },
+      });
+      expect((badLvs as { isError?: boolean }).isError).toBe(true);
+      expect(textOf(badLvs)).toContain('error');
+      expect((badLvs as { structuredContent?: { ok?: boolean } }).structuredContent?.ok).toBe(false);
     } finally {
+      for (const file of spillFiles) rmSync(file, { force: true });
       await client.close();
       await transport.close();
     }
@@ -195,6 +254,27 @@ describe('bredbord MCP stdio round-trip', () => {
       });
       expect((audit.report as { seeded: boolean }).seeded).toBe(false);
 
+      const hwbBeforeAudit = readFileSync(join(project, 'hwb.yaml'), 'utf8');
+      const blockedAudit = await client.callTool({
+        name: 'hwb_bredbord_audit',
+        arguments: { projectDir: project, out: 'hwb.yaml' },
+      });
+      expect((blockedAudit as { isError?: boolean }).isError).toBe(true);
+      expect(textOf(blockedAudit)).toMatch(/protected|must stay under/i);
+      expect(readFileSync(join(project, 'hwb.yaml'), 'utf8')).toBe(hwbBeforeAudit);
+
+      const firstAudit = await client.callTool({
+        name: 'hwb_bredbord_audit',
+        arguments: { projectDir: project, out: 'reports/mcp-audit.json', json: true },
+      });
+      expect((firstAudit as { isError?: boolean }).isError).not.toBe(true);
+      const secondAudit = await client.callTool({
+        name: 'hwb_bredbord_audit',
+        arguments: { projectDir: project, out: 'reports/mcp-audit.json', json: true },
+      });
+      expect((secondAudit as { isError?: boolean }).isError).toBe(true);
+      expect(textOf(secondAudit)).toMatch(/already exists|immutable/i);
+
       expect(textOf(await client.callTool({ name: 'hwb_schematic_plan', arguments: { projectDir: project } }))).toContain('mcp plan');
       const emit = await callJson('hwb_schematic_emit', { projectDir: project, json: true });
       expect(emit.adapter).toBe('easyeda-mcp');
@@ -208,6 +288,46 @@ describe('bredbord MCP stdio round-trip', () => {
         json: true,
       });
       expect(kicad.artifact).toBe('circuits/mcp-kicad.yaml');
+
+      // Output safety: protected files and escapes are rejected in MCP too.
+      for (const out of ['hwb.yaml', 'locks/u1.yaml', 'eda/manifest.yaml', '../escape.yaml', 'reports/x.yaml']) {
+        const blocked = await client.callTool({
+          name: 'hwb_adapter_kicad_import',
+          arguments: { projectDir: project, file: 'board.net', out, json: true },
+        });
+        expect((blocked as { isError?: boolean }).isError).toBe(true);
+        expect(textOf(blocked)).toMatch(/protected|must stay under|relative|escapes|\.\./i);
+      }
+
+      // Unmapped refs are surfaced in non-JSON output and fail unless allowUnmapped is true.
+      writeFileSync(
+        join(project, 'unmapped.net'),
+        '(export (components (comp (ref "R1") (value "1k")) (comp (ref "X1") (value "MYSTERY") (libsource (lib "demo") (part "MYSTERY")))) (nets (net (code 1) (name "SIG") (node (ref "R1") (pin "1")) (node (ref "X1") (pin "1")))))',
+      );
+      const partial = await client.callTool({
+        name: 'hwb_adapter_kicad_import',
+        arguments: { projectDir: project, file: 'unmapped.net' },
+      });
+      expect((partial as { isError?: boolean }).isError).toBe(true);
+      expect(textOf(partial)).toContain('KICAD_PART_UNMAPPED');
+      expect(textOf(partial)).toContain('Unmapped refs (skipped): X1');
+      const partialAllowed = await client.callTool({
+        name: 'hwb_adapter_kicad_import',
+        arguments: { projectDir: project, file: 'unmapped.net', allowUnmapped: true, json: true },
+      });
+      expect((partialAllowed as { isError?: boolean }).isError).not.toBe(true);
+      expect(JSON.parse(textOf(partialAllowed)).unmappedRefs).toEqual(['X1']);
+      const mappedByPart = await client.callTool({
+        name: 'hwb_adapter_kicad_import',
+        arguments: {
+          projectDir: project,
+          file: 'unmapped.net',
+          mapping: { byPart: { MYSTERY: { type: 'dip', part: 'PT2399' } } },
+          json: true,
+        },
+      });
+      expect((mappedByPart as { isError?: boolean }).isError).not.toBe(true);
+      expect(JSON.parse(textOf(mappedByPart)).unmappedRefs).toEqual([]);
       expect(textOf(await client.callTool({ name: 'hwb_schematic_explain', arguments: { projectDir: project, net: 'PWR_5V' } }))).toContain('net PWR_5V');
 
       const datasheet = await callJson('hwb_datasheet_fetch', {

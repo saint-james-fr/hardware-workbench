@@ -1,8 +1,16 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { createBomRevision, diffBomRevisions, formatBomDiff } from '../src/harness/bom';
+import {
+  createBomRevision,
+  diffBomRevisions,
+  exportBom,
+  formatBomDiff,
+  importBom,
+  isValidBomRevisionId,
+  validateBomRevisions,
+} from '../src/harness/bom';
 import { makeTempProject, validateProject } from '../src/harness/project';
 
 const temps: string[] = [];
@@ -122,5 +130,156 @@ describe('hwb bom slice', () => {
 
     writeFileSync(join(project, 'bom/versions/2026-12-18-y.yaml'), '- not-an-object\n');
     expect(validateProject(project).findings.some((f) => f.code === 'BOM_VERSION_INVALID')).toBe(true);
+  });
+
+  it('rejects malformed/traversal revision ids on every path and keeps valid ids working', () => {
+    const project = seedProject('bom-revision-ids');
+    expect(isValidBomRevisionId('2026-12-18-a')).toBe(true);
+    expect(isValidBomRevisionId('2026-12-18-a2')).toBe(true);
+    expect(isValidBomRevisionId('../2026-12-18-a')).toBe(false);
+    expect(isValidBomRevisionId('2026-12-18-a/../../x')).toBe(false);
+    expect(isValidBomRevisionId('2026-12-18-a\\..\\x')).toBe(false);
+    expect(isValidBomRevisionId('not-a-revision')).toBe(false);
+    // A valid-looking file outside versions/ must never be reached by a traversal id.
+    writeFileSync(
+      join(project, 'bom/outside.yaml'),
+      'revision: outside\nreason: "sentinel"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
+    );
+    const supplier = join(project, 'supplier.csv');
+    writeFileSync(supplier, 'ref,mpn,quantity\nU1,TL072CP,1\n');
+    const badIds = ['../outside', '2026-12-18-a/../../outside', 'not-a-revision', '2026-12-18-A'];
+    for (const bad of badIds) {
+      expect(() => exportBom(project, { vendor: 'digikey', revision: bad })).toThrow(/YYYY-MM-DD/);
+      expect(() => diffBomRevisions(project, bad, '2026-12-18-a')).toThrow(/YYYY-MM-DD/);
+      expect(() => diffBomRevisions(project, '2026-12-18-a', bad)).toThrow(/YYYY-MM-DD/);
+      expect(() => createBomRevision(project, { reason: 'x', from: bad, revision: '2026-12-18-b' })).toThrow(
+        /YYYY-MM-DD/,
+      );
+      expect(() => importBom(project, { file: supplier, reason: 'x', revision: bad })).toThrow(/YYYY-MM-DD/);
+    }
+    expect(existsSync(join(project, 'bom/outside.yaml'))).toBe(true);
+    expect(existsSync(join(project, 'bom/versions/2026-12-18-b.yaml'))).toBe(false);
+    const exportsDir = join(project, 'bom/exports');
+    expect(readdirSync(exportsDir).filter((name) => name.endsWith('.csv'))).toEqual([]);
+  });
+
+  it('validates every version file and filename shape even when current is null or missing', () => {
+    const project = seedProject('bom-validate-all');
+    writeFileSync(
+      join(project, 'bom/versions/not-a-revision.yaml'),
+      'revision: not-a-revision\nreason: "bad filename"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
+    );
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-18-b.yaml'),
+      [
+        'revision: 2026-12-18-b',
+        'reason: "duplicate refs"',
+        'since: "2026-12-18T03:00:00Z"',
+        'items:',
+        '  - { ref: U1, mpn: TL072CP, qty: 1 }',
+        '  - { ref: U1, mpn: TL072CP, qty: 1 }',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(join(project, 'bom/current.yaml'), 'revision: null\nreason: "not initialized"\nsince: null\n');
+    let findings = validateBomRevisions(project);
+    expect(
+      findings.some(
+        (finding) => finding.code === 'BOM_REVISION_ID' && finding.ref === 'bom/versions/not-a-revision.yaml',
+      ),
+    ).toBe(true);
+    expect(
+      findings.some(
+        (finding) => finding.code === 'BOM_DUPLICATE_REF' && finding.ref === 'bom/versions/2026-12-18-b.yaml',
+      ),
+    ).toBe(true);
+
+    rmSync(join(project, 'bom/current.yaml'));
+    findings = validateBomRevisions(project);
+    expect(findings.some((finding) => finding.code === 'BOM_REVISION_ID')).toBe(true);
+    expect(findings.some((finding) => finding.code === 'BOM_DUPLICATE_REF')).toBe(true);
+  });
+
+  it('rejects non-positive/non-finite/non-integer JLC export numeric options before writing', () => {
+    const project = seedProject('bom-jlc-numeric');
+    const base = { vendor: 'jlcpcb', revision: '2026-12-18-a', now: '2026-12-18T09:00:00Z' };
+    const badOptions: Record<string, number>[] = [
+      { quantity: 0 },
+      { quantity: -1 },
+      { quantity: 1.5 },
+      { quantity: Number.NaN },
+      { quantity: Number.POSITIVE_INFINITY },
+      { layers: 0 },
+      { layers: 2.5 },
+      { layers: Number.NaN },
+      { thicknessMm: 0 },
+      { thicknessMm: -1.6 },
+      { thicknessMm: Number.POSITIVE_INFINITY },
+      { thicknessMm: Number.NaN },
+      { copperOz: 0 },
+      { copperOz: -1 },
+      { copperOz: Number.NaN },
+      { copperOz: Number.POSITIVE_INFINITY },
+    ];
+    for (const option of badOptions) {
+      expect(() => exportBom(project, { ...base, ...option })).toThrow(/JLC export/);
+    }
+    const exportsDir = join(project, 'bom/exports');
+    const artifacts = existsSync(exportsDir) ? readdirSync(exportsDir).filter((name) => name.includes('jlcpcb')) : [];
+    expect(artifacts).toEqual([]);
+
+    const valid = exportBom(project, { ...base, quantity: 5, layers: 4, thicknessMm: 1.6, copperOz: 2 });
+    expect(valid.rows).toBe(1);
+    expect(readFileSync(join(project, valid.artifact), 'utf8')).toContain('2026-12-18-a,5,4,1.6,2,green,HASL,off');
+  });
+
+  it('numbers JSON import rows from 1 and warns instead of dropping non-object rows', () => {
+    const project = seedProject('bom-import-rows');
+    const jsonFile = join(project, 'supplier.json');
+    writeFileSync(
+      jsonFile,
+      JSON.stringify([
+        { ref: 'U1', mpn: 'TL072CP', quantity: 1 },
+        null,
+        'not-an-object',
+        { ref: 'U1', mpn: 'TL072CP', quantity: 1 },
+        { mpn: 'NO-REF', quantity: 1 },
+      ]),
+    );
+    const result = importBom(project, { file: jsonFile, reason: 'json rows', revision: '2026-12-18-b', dryRun: true });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ ref: 'U1', mpn: 'TL072CP', qty: 1 });
+    expect(
+      result.warnings
+        .filter((warning) => warning.code === 'BOM_IMPORT_ROW_INVALID' && /not an object/.test(warning.message))
+        .map((warning) => warning.row),
+    ).toEqual([2, 3]);
+    expect(result.warnings.find((warning) => warning.code === 'BOM_IMPORT_DUPLICATE_REF')?.row).toBe(4);
+    expect(
+      result.warnings.find(
+        (warning) => warning.code === 'BOM_IMPORT_ROW_INVALID' && /missing ref or mpn/.test(warning.message),
+      )?.row,
+    ).toBe(5);
+
+    const csvFile = join(project, 'supplier.csv');
+    writeFileSync(csvFile, 'ref,mpn,quantity\nU1,TL072CP,1\nR2,,1\n');
+    const csvResult = importBom(project, {
+      file: csvFile,
+      reason: 'csv rows',
+      revision: '2026-12-18-c',
+      dryRun: true,
+    });
+    expect(csvResult.warnings.find((warning) => warning.code === 'BOM_IMPORT_ROW_INVALID')?.row).toBe(3);
+
+    const objectFile = join(project, 'supplier-object.json');
+    writeFileSync(objectFile, JSON.stringify({ items: [null, { ref: 'U1', mpn: 'TL072CP', quantity: 1 }] }));
+    const objectResult = importBom(project, {
+      file: objectFile,
+      reason: 'json items rows',
+      revision: '2026-12-18-d',
+      dryRun: true,
+    });
+    expect(objectResult.items).toHaveLength(1);
+    expect(objectResult.warnings.find((warning) => warning.code === 'BOM_IMPORT_ROW_INVALID')?.row).toBe(1);
   });
 });

@@ -35,6 +35,47 @@ export type FlowCurrents = {
   graph: FlowGraph;
 };
 
+/** A solved internal strip/rail segment with its hole endpoints, for overlay rendering. */
+export interface FlowStripSegment {
+  id: string;
+  a: HoleRef;
+  b: HoleRef;
+  current: number;
+}
+
+/** Caches expensive Laplacian flow solves; a new key means something relevant changed. */
+export class FlowCache {
+  private key = '';
+  private cached: FlowCurrents | null = null;
+  /** Number of solves actually run (useful for tests and perf checks). */
+  solves = 0;
+
+  resolve(key: string, compute: () => FlowCurrents): { flow: FlowCurrents; recomputed: boolean } {
+    if (this.cached && this.key === key) return { flow: this.cached, recomputed: false };
+    const flow = compute();
+    this.cached = flow;
+    this.key = key;
+    this.solves++;
+    return { flow, recomputed: true };
+  }
+
+  clear(): void {
+    this.key = '';
+    this.cached = null;
+  }
+}
+
+/**
+ * Cache key for current-flow solves: recompute on any rebuild (`generation`), when the circuit
+ * settles, and at most 5 Hz while it is actively changing (time bucket).
+ */
+export const flowCacheKey = (
+  generation: number,
+  active: boolean,
+  settled: boolean,
+  time: number,
+): string => `${generation}:${active ? 1 : 0}:${settled ? 1 : 0}:${active ? Math.floor(time * 5) : 0}`;
+
 /** Currents below this (1 µA) are hidden from the flow animation. */
 export const FLOW_MIN_CURRENT = 1e-6;
 
@@ -222,6 +263,25 @@ export const computeFlowCurrents = (
     else if (edge.kind === 'strip') strips.set(edge.id, value);
   }
   return { wires, strips, edges, graph };
+};
+
+/** Internal strip/rail segments with solved current and hole endpoints, for flow overlay rendering. */
+export const flowStripSegments = (flow: FlowCurrents): FlowStripSegment[] => {
+  const out: FlowStripSegment[] = [];
+  for (const edge of flow.graph.edges) {
+    if (edge.kind !== 'strip') continue;
+    const cut = edge.a.indexOf(':');
+    const cutB = edge.b.indexOf(':');
+    if (cut <= 0 || cutB <= 0) continue;
+    const current = flow.edges.get(edge.id) ?? flow.strips.get(edge.id) ?? 0;
+    out.push({
+      id: edge.id,
+      a: { board: edge.a.slice(0, cut), hole: edge.a.slice(cut + 1) },
+      b: { board: edge.b.slice(0, cutB), hole: edge.b.slice(cutB + 1) },
+      current,
+    });
+  }
+  return out;
 };
 
 /** Build a plain wire list matching the current map (for tests). */

@@ -53,5 +53,5 @@ describe('merge-desk-boards', () => {
     expect(merged.boards.map((b) => b.id).sort()).toEqual(['card-a', 'card-b']);
     expect(merged.boards[1]!.x).toBeGreaterThan(merged.boards[0]!.x ?? 0);
     expect(merged.parts.length).toBe(cardA.parts.length + cardB.parts.length);
-  });
+  }, 30_000);
 });

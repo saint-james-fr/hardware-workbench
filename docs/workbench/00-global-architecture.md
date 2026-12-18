@@ -16,7 +16,7 @@ This is the **big picture** after your review comments and the five research lan
 An **agent-first harness** for **any** hardware project: idea → spec → parts & datasheets → BOM / order → breadboard or perfboard prototype in 3D → optional KiCad / EasyEDA PCB. You iterate in language with agents; the system materializes **typed artifacts** and **checks**; you keep authority at verification steps.
 
 - **We do not build agent pipelines inside the app.** We ship **tools** (CLI + MCP), **skills**, **rules**, and a **project tree** agents follow.
-- The **only substantial UI** is a **bredbord fork**: 3D desk, schematic lens, instruments, documents panel, lock/unlock on facts, optional chat with selection context (BYO API keys).
+- The **only substantial UI** is a **bredbord fork**: 3D desk, schematic lens, instruments, documents panel, lock/unlock on facts, bench checklist. Debug chat is an **external agent + copied selection context** — no in-app agent chat or pipeline.
 - **Clocker** is a **reference project** (consult anytime); new ideas start **blank** — see [roleplay-product-scenes.md](./roleplay-product-scenes.md).
 
 ## Two halves
@@ -31,7 +31,7 @@ An **agent-first harness** for **any** hardware project: idea → spec → parts
 ┌───────────────────────────▼─────────────────────────────────┐
 │  Visualizer — bredbord-compile fork (Three.js desk + sim)   │
 │  enrich simulation · trim upstream social/phone/community   │
-│  lock UI · docs drawer · debug checklists · point multimeter │
+│  lock UI · docs drawer · bench checklist · current flow     │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -61,7 +61,7 @@ One **`hwb`** CLI; thin **MCP** wrapper (`workbench-mcp` or extend `bredbord-mcp
 
 Checks return **structured findings** (`code`, `ref`, expected, actual, `next_action`) — not prose-only LVS. Grounding lesson from TLP2355: **chip pinout**, **breakout map**, and **netlist** are **separate artifacts**; `validate` compares them and datasheet evidence.
 
-MCP today (`bredbord-mcp`): **stdio works**; serves 5 circuit tools + read-only project tools (`hwb_validate`, `hwb_status`, `hwb_context`); covered by stdio integration tests (`tests/mcp-roundtrip.test.ts`). User-side Cursor registration snippet is in [mcp-proof.md](./mcp-proof.md) (not auto-installed).
+MCP today (`bredbord-mcp`): **stdio works**; serves 5 circuit tools + 17 project workflow tools mirroring the `hwb` CLI — read/analyze (`hwb_validate` read-only, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`, `hwb_schematic_plan/explain/emit`, `hwb_adapter_list`) and writable workflow tools (`hwb_bom_new_revision/export/import`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`, `hwb_datasheet_fetch`, `hwb_project_new`). Human-only physical-fact locks and gates are **not** exposed as agent MCP writes. Covered by stdio integration tests (`tests/mcp-roundtrip.test.ts`). User-side Cursor registration snippet is in [mcp-proof.md](./mcp-proof.md) (not auto-installed).
 
 ## Refined gates (G0–G7, aligned to harness)
 
@@ -95,12 +95,12 @@ Start by **listing what we remove** from upstream — [bredbord-fork-trim-list.m
 **Killers you asked for:**
 
 - **Current flow** on wires (new render; upstream lacks it — see research 04).
-- **Pico actually simulating**: merge **upstream qs-1/bredbord** Pico (`rp2040-wasm`) — fork is behind; Clocker firmware loadable as UF2.
-- **Point multimeter**: select two holes → continuity / Ω / V (much exists in engine; wire UX).
+- **Pico actually simulating (landed, option c)**: real RP2040 emulation via `rp2040-wasm` — MicroPython or `.uf2`, real GPIO/ADC/serial, explicit MCU power (USB default / external 5 V on VBUS).
+- **Point multimeter — removed after PO review**: the existing physical multimeter covers two-point probing; no in-app probe UX.
 - **Imported docs**: datasheet PDF, BOM, order recap in a drawer.
-- **Debug chat**: selection → parts context; agent generates checklist → you answer in multimeter panel; stored in SQLite/JSONL.
+- **External agent + copied selection context**: selection context is copied for an external agent that generates a checklist; the human answers in the bench panel and results append to `events/bench.jsonl`. **No in-app agent chat or pipeline.**
 
-Shell UX: mock in **HTML pages** against real bredbord chrome before ripping `ui.ts` — per your shell-detail comment.
+Shell UX: design-lab mocks validated **direction A-refined** (project spine, stage tokens, real 3D desk embed; see `docs/workbench/mock/DESIGN-BRIEF.md`); real shell implementation is pending (P2.4).
 
 ## EDA adapters (pluggable — user picks the tool)
 
@@ -123,16 +123,16 @@ Package as installable **Agent Skills** + `AGENTS.md` sections:
 
 Hooks (Claude/Codex) call `hwb validate` after netlist edits — **accelerator only**, not the gate.
 
-## Modules to delegate later (no sequencing yet)
+## Modules (original delegation list — current status)
 
-1. `hwb` CLI v0 + project tree template  
-2. Pinout / breakout validators + TLP regression fixture  
-3. MCP registration + CI smoke  
-4. bredbord trim + merge upstream Pico  
-5. Lock UI + event log  
-6. Current-flow render  
-7. Point multimeter UX  
-8. Per-adapter EDA POCs  
+1. `hwb` CLI v0 + project tree template — **landed** (P2.1/P2.2/P2.5; active `npm run hwb`)
+2. Pinout / breakout validators + TLP regression fixture — **landed** (DS-3 Option B + P2.6 fixture)
+3. MCP registration + CI smoke — **landed** (stdio integration tests)
+4. bredbord trim + merge upstream Pico — **landed** (trim + Pico option c via `rp2040-wasm`)
+5. Lock UI + event log — **landed** (human lock UI/evidence + JSONL events)
+6. Current-flow render — **landed**
+7. Point multimeter UX — **removed after PO review** (physical multimeter covers it)
+8. Per-adapter EDA POCs — **EasyEDA PROOF landed**; KiCad/SKiDL import-only adapter landed (P2.5); PRODUCT depth later
 
 ## Documents map
 

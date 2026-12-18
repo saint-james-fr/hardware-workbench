@@ -10,7 +10,7 @@ import type { HoleRef, Id, WireColor, WireDoc } from '../engine/circuit';
 import { owned, ribbon, roundCorners, tube } from './geometry';
 import { ghostify, palette, ribbonDepthMaterial, themed, tinMaterial, wireMaterial, WIRE_HEX } from './materials';
 import { BASE_HEIGHT, heightAt, Router, WIRE_RADIUS, type Obstacle, type Route } from './routing';
-import { FLOW_MIN_CURRENT, flowSpeed } from '../engine/sim/current-flow';
+import { FLOW_MIN_CURRENT, flowSpeed, flowStripSegments, type FlowCurrents } from '../engine/sim/current-flow';
 
 export { WIRE_RADIUS, type Obstacle } from './routing';
 
@@ -441,9 +441,11 @@ export class WireLayer {
    */
   private levels: { mesh: THREE.Mesh; ranges: Map<Id, [number, number]>; shown: Map<Id, WireLevel> } | null = null;
   private levelsOn = false;
-  /** Current-flow dots along wires (amps per wire, positive wire.a -> wire.b). */
-  private flowCurrents: Map<Id, number> | null = null;
+  /** Current-flow dots along wires and board strips/rails from the solved flow graph. */
+  private flowCurrents: FlowCurrents | null = null;
   private flow: FlowVisual | null = null;
+  /** Resolves a hole to a world position, for drawing flow dots over board strips. */
+  private resolveHole: ((ref: HoleRef) => V | null) | null = null;
   /** What the wires were last laid out from: their ends, bends and colours in order, and the parts in their way. */
   private signature = '';
 
@@ -505,6 +507,7 @@ export class WireLayer {
   }
 
   update(wires: readonly WireDoc[], resolve: (r: HoleRef) => V | null, obstacles: readonly Obstacle[]): void {
+    this.resolveHole = resolve;
     this.placed = [];
     for (const doc of wires) {
       const a = resolve(doc.a);
@@ -722,17 +725,17 @@ export class WireLayer {
   }
 
   /**
-   * Shows current-flow dots for the given wire currents (amps, positive = wire.a → wire.b),
-   * or hides them (null / empty). Dots stay hidden below 1 µA.
+   * Shows current-flow dots for the solved wire and strip/rail currents, or hides them (null).
+   * Wire currents are amps, positive = wire.a → wire.b. Dots stay hidden below 1 µA.
    */
-  setFlow(currents: Map<Id, number> | null): boolean {
-    if (!currents || currents.size === 0) {
+  setFlow(flow: FlowCurrents | null): boolean {
+    if (!flow || (flow.wires.size === 0 && flow.strips.size === 0)) {
       const had = this.flow !== null || this.flowCurrents !== null;
       this.flowCurrents = null;
       this.disposeFlow();
       return had;
     }
-    this.flowCurrents = new Map(currents);
+    this.flowCurrents = flow;
     this.rebuildFlow();
     return true;
   }
@@ -765,31 +768,40 @@ export class WireLayer {
 
   private rebuildFlow(): void {
     this.disposeFlow();
-    const currents = this.flowCurrents;
-    if (!currents) return;
+    const flow = this.flowCurrents;
+    if (!flow) return;
     const dots: FlowDot[] = [];
-    for (const e of this.entries.values()) {
-      if (e.doc.solder) continue;
-      const current = currents.get(e.doc.id) ?? 0;
-      if (Math.abs(current) < FLOW_MIN_CURRENT) continue;
-      const path = e.shape.insulation;
-      if (path.length < 2) continue;
+    const addPath = (path: readonly V[], current: number): void => {
+      if (Math.abs(current) < FLOW_MIN_CURRENT || path.length < 2) return;
       const cum = [0];
       let length = 0;
       for (let i = 1; i < path.length; i++) {
         length += path[i]!.distanceTo(path[i - 1]!);
         cum.push(length);
       }
-      if (length < 0.1) continue;
+      if (length < 0.1) return;
       const count = Math.min(36, Math.max(2, Math.round(length / FLOW_DOT_SPACING)));
       for (let k = 0; k < count; k++) {
         dots.push({
-          path,
+          path: path as V[],
           cum,
           length,
           baseU: (k / count) * length,
           current,
         });
+      }
+    };
+    for (const e of this.entries.values()) {
+      if (e.doc.solder) continue;
+      addPath(e.shape.insulation, flow.wires.get(e.doc.id) ?? 0);
+    }
+    // Board strips and rails: draw dots along the occupied-hole segment between two holes.
+    if (this.resolveHole) {
+      for (const segment of flowStripSegments(flow)) {
+        if (Math.abs(segment.current) < FLOW_MIN_CURRENT) continue;
+        const a = this.resolveHole(segment.a);
+        const b = this.resolveHole(segment.b);
+        if (a && b) addPath([a, b], segment.current);
       }
     }
     if (!dots.length) return;

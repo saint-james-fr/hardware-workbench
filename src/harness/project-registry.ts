@@ -8,6 +8,8 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, type Di
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { isContainedPath, parseStrictIsoTimestamp } from './datasheet.js';
+import { buildContext, type HwbContext } from './project.js';
 
 export type ProjectVariant = {
   id: string;
@@ -66,7 +68,7 @@ export type ProjectSummary = {
 
 export type ProjectDetail = ProjectSummary & {
   docs: ProjectDocEntry[];
-  context: Record<string, unknown> | null;
+  context: HwbContext | null;
   edaManifest: Record<string, unknown> | null;
 };
 
@@ -162,6 +164,7 @@ const scanVariants = (dir: string, projectId: string, repoRoot: string | null, c
         continue;
       }
       if (!/\.ya?ml$/i.test(ent.name)) continue;
+      if (/^library\.ya?ml$/i.test(ent.name)) continue;
       const id = relPath.replace(/\.ya?ml$/i, '');
       const raw = readYamlObject(abs);
       const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
@@ -176,26 +179,46 @@ const scanVariants = (dir: string, projectId: string, repoRoot: string | null, c
   return out.sort((a, b) => a.id.localeCompare(b.id));
 };
 
-const isTimestampAfter = (left: string, right: string): boolean => {
-  const a = Date.parse(left);
-  const b = Date.parse(right);
-  return Number.isFinite(a) && Number.isFinite(b) ? a > b : left > right;
-};
-
 const sha256File = (file: string): string => {
   const hash = createHash('sha256');
   hash.update(readFileSync(file));
   return hash.digest('hex');
 };
 
-/** Check lock evidence sidecars against PDFs on disk; returns stale reason or null. */
+const normalizeHash = (value: string): string => value.trim().toLowerCase();
+
+const lockedLockInvalidReason = (lock: ProjectLock): string | null => {
+  if (lock.ref.trim() === '' || lock.mpn.trim() === '') {
+    return 'Invalid locked lock: `ref` and `mpn` are required';
+  }
+  if (lock.locked_by !== 'human') {
+    return 'Invalid locked lock: only a human can lock physical facts (`locked_by: human`)';
+  }
+  if (lock.locked_at === null || parseStrictIsoTimestamp(lock.locked_at) === null) {
+    return 'Invalid locked lock: `locked_at` must be a strict ISO-8601 timestamp';
+  }
+  if (Object.keys(lock.pinout).length === 0) {
+    return 'Invalid locked lock: non-empty `pinout` mapping is required';
+  }
+  if (lock.evidence.length === 0) {
+    return 'Invalid locked lock: at least one evidence entry is required';
+  }
+  return null;
+};
+
+/** Check lock fields and evidence sidecars/PDFs; returns stale/invalid reason or null. */
 export const staleReasonForLock = (projectDir: string, lock: ProjectLock): string | null => {
   if (lock.status === 'stale') return 'Lock status is stale — human re-lock needed';
   if (lock.status !== 'locked') return null;
+  const invalid = lockedLockInvalidReason(lock);
+  if (invalid !== null) return invalid;
   for (const ev of lock.evidence) {
     const shaFile = typeof ev.sha256_file === 'string' ? ev.sha256_file : null;
-    if (!shaFile) continue;
-    const sidecarPath = path.join(projectDir, shaFile);
+    if (!shaFile) return 'Invalid locked lock: evidence lacks `sha256_file` datasheet sidecar';
+    const sidecarPath = path.resolve(projectDir, shaFile);
+    if (!/^datasheets\/[^/\\]+\.sha256\.json$/.test(shaFile) || !isContainedPath(projectDir, sidecarPath)) {
+      return `Evidence sidecar path escapes project or is not datasheets/*.sha256.json: ${shaFile}`;
+    }
     if (!existsSync(sidecarPath)) return `Evidence sidecar missing: ${shaFile}`;
     let sidecar: Record<string, unknown> | null = null;
     try {
@@ -204,21 +227,38 @@ export const staleReasonForLock = (projectDir: string, lock: ProjectLock): strin
     } catch {
       return `Evidence sidecar unreadable: ${shaFile}`;
     }
-    const pdfRel = typeof sidecar?.file === 'string' ? sidecar.file : null;
-    const expected = typeof sidecar?.sha256 === 'string' ? sidecar.sha256 : null;
+    if (sidecar === null) return `Evidence sidecar invalid: ${shaFile}`;
+    const pdfRel = typeof sidecar.file === 'string' && sidecar.file.trim() ? sidecar.file : null;
+    const expected = typeof sidecar.sha256 === 'string' && sidecar.sha256.trim() ? sidecar.sha256 : null;
+    const fetchedAt = typeof sidecar.fetched_at === 'string' && sidecar.fetched_at.trim() ? sidecar.fetched_at : null;
     if (!pdfRel || !expected) return `Evidence sidecar incomplete: ${shaFile}`;
-    const fetchedAt = typeof sidecar?.fetched_at === 'string' ? sidecar.fetched_at : null;
-    if (fetchedAt !== null && lock.locked_at !== null && isTimestampAfter(fetchedAt, lock.locked_at)) {
+    if (typeof sidecar.mpn === 'string' && sidecar.mpn.trim() && lock.mpn.trim() && sidecar.mpn.trim().toUpperCase() !== lock.mpn.trim().toUpperCase()) {
+      return `Evidence sidecar MPN ${sidecar.mpn} differs from lock MPN ${lock.mpn}`;
+    }
+    if (fetchedAt === null) return `Evidence sidecar incomplete (missing fetched_at): ${shaFile}`;
+    const fetchedMs = parseStrictIsoTimestamp(fetchedAt);
+    if (fetchedMs === null) return `Evidence sidecar has invalid fetched_at: ${shaFile}`;
+    const lockedMs = lock.locked_at === null ? null : parseStrictIsoTimestamp(lock.locked_at);
+    if (lockedMs === null) return 'Lock timestamp is missing or invalid — cannot verify datasheet freshness';
+    if (fetchedMs > lockedMs) {
       return `Datasheet sidecar ${shaFile} was fetched after lock timestamp`;
     }
-    const evidenceDigest = typeof ev.sha256 === 'string' ? ev.sha256 : null;
-    if (evidenceDigest !== null && evidenceDigest.toLowerCase() !== expected.toLowerCase()) {
+    const evidenceDigest = typeof ev.sha256 === 'string' && ev.sha256.trim() ? ev.sha256 : null;
+    if (evidenceDigest === null) {
+      return `Locked evidence lacks sha256 digest binding: ${shaFile}`;
+    }
+    if (normalizeHash(evidenceDigest) !== normalizeHash(expected)) {
       return `Lock evidence digest differs from ${shaFile}`;
     }
-    const pdfPath = path.join(projectDir, pdfRel);
+    const pdfPath = path.resolve(projectDir, pdfRel);
+    if (path.isAbsolute(pdfRel) || !isContainedPath(projectDir, pdfPath)) {
+      return `Evidence PDF path escapes project or is absolute: ${pdfRel}`;
+    }
     if (!existsSync(pdfPath)) continue; // PDF may be gitignored/absent: sidecar still matches
     try {
-      if (sha256File(pdfPath) !== expected) return `PDF hash differs from ${shaFile}`;
+      if (normalizeHash(sha256File(pdfPath)) !== normalizeHash(expected)) {
+        return `PDF hash differs from ${shaFile}`;
+      }
     } catch {
       return `Cannot hash ${pdfRel}`;
     }
@@ -362,9 +402,24 @@ const readOrderMappingNeeds = (projectDir: string): NeedsYouItem[] => {
 const collectNeedsYou = (
   projectDir: string,
   locks: ProjectLock[],
-  docs: ProjectDocEntry[],
 ): NeedsYouItem[] => {
   const items: NeedsYouItem[] = [];
+  const locksDir = path.join(projectDir, 'locks');
+  if (existsSync(locksDir)) {
+    const parsedPaths = new Set(locks.map((lock) => lock.path));
+    for (const file of readdirSync(locksDir)) {
+      if (!file.endsWith('.yaml') || file.startsWith('_')) continue;
+      const rel = `locks/${file}`;
+      if (parsedPaths.has(rel)) continue;
+      items.push({
+        id: `lock:${rel}`,
+        kind: 'finding',
+        title: `Invalid lock file — ${rel}`,
+        detail: 'Lock YAML could not be parsed as a mapping/object',
+        target: rel,
+      });
+    }
+  }
   for (const lock of locks) {
     if (lock.effectiveStatus === 'draft') {
       items.push({
@@ -375,17 +430,18 @@ const collectNeedsYou = (
         target: lock.path,
       });
     } else if (lock.effectiveStatus === 'stale') {
+      const invalid = lock.staleReason?.startsWith('Invalid locked lock:') === true;
       items.push({
         id: `lock:${lock.path}`,
-        kind: 'lock',
-        title: `Stale lock ${lock.ref} ${lock.mpn} — ${lock.path}`,
+        kind: invalid ? 'finding' : 'lock',
+        title: `${invalid ? 'Invalid locked lock' : 'Stale lock'} ${lock.ref} ${lock.mpn} — ${lock.path}`,
         detail: lock.staleReason ?? 'Evidence changed since approval',
         target: lock.path,
       });
     }
   }
   for (const ev of readJsonl(path.join(projectDir, 'events/session.jsonl'))) {
-    if (ev.needs_you === true) {
+    if (ev.needs_you === true && ev.resolved !== true) {
       items.push({
         id: `session:${String(ev.ts ?? '')}:${String(ev.body ?? '').slice(0, 24)}`,
         kind: 'open_question',
@@ -396,8 +452,6 @@ const collectNeedsYou = (
     }
   }
   items.push(...readOrderMappingNeeds(projectDir));
-  // Surface docs groups so callers can tell this came from files.
-  void docs;
   return items;
 };
 
@@ -417,7 +471,6 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
   const variants = scanVariants(dir, id, repoRoot, circuitsDir);
   const locks = readProjectLocks(dir);
   const bomCurrent = readYamlObject(path.join(dir, 'bom/current.yaml'));
-  const docs = readProjectDocs(dir);
   return {
     id,
     name: id,
@@ -431,7 +484,7 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
     variants,
     bomRevision: typeof bomCurrent?.revision === 'string' ? bomCurrent.revision : null,
     locks,
-    needsYou: collectNeedsYou(dir, locks, docs),
+    needsYou: collectNeedsYou(dir, locks),
   };
 };
 
@@ -472,7 +525,7 @@ export const projectDetail = (summary: ProjectSummary): ProjectDetail => {
   return {
     ...summary,
     docs,
-    context: null,
+    context: buildContext(summary.dir),
     edaManifest: readYamlObject(path.join(summary.dir, 'eda/manifest.yaml')),
   };
 };

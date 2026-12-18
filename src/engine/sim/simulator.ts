@@ -196,6 +196,39 @@ function addPassive(
   }
 }
 
+/** Whether the simulator has a model for this part (or it is a pure connector). */
+function isPartModelled(def: PartDef | undefined): boolean {
+  if (!def) return false;
+  switch (def.kind) {
+    case 'resistor':
+    case 'led':
+    case 'diode':
+    case 'pot':
+    case 'slide':
+    case 'pushswitch':
+    case 'button':
+    case 'dipswitch':
+    case 'display':
+    case 'bargraph':
+    case 'network':
+    case 'transistor':
+    case 'capacitor':
+    case 'power':
+    case 'nano':
+    case 'pico':
+    case 'lcd':
+    // Jacks are connectors: their terminals are separate nets by design and need no model.
+    case 'jack':
+      return true;
+    case 'dip':
+      return CHIP_MODELS[def.id] !== undefined;
+    case 'sip':
+      return def.id === 'b0505s';
+    default:
+      return false;
+  }
+}
+
 /**
  * What a meter on resistance, diode test or continuity sees across its leads: the volts from V to
  * COM with the meter driving V from `volts` through `ohms` and nothing else powered. Chips and
@@ -267,15 +300,60 @@ const POT_END = 0.002;
 /** Electrolytic capacitors complain past this much reverse voltage. */
 const REVERSE_LIMIT = 1;
 /** Supply voltage past which each family is damaged (absolute maximum ratings). */
-const MAX_VCC: Record<Family, number> = { LS: 7, HC: 7, CMOS: 6.25, NE555: 18, AVR: 6, C02: 7, RP2040: 5.5 };
+const MAX_VCC: Record<Family, number> = {
+  LS: 7,
+  HC: 7,
+  AHCT: 7,
+  CMOS: 6.25,
+  NE555: 18,
+  AVR: 6,
+  C02: 7,
+  RP2040: 5.5,
+  OPTO: 20,
+};
 /**
  * Current one output pin can take before it's damaged (absolute maximum ratings). 74LS, the memories and
  * the 65C02 give no figure, so they get 100 mA, the top of a 74LS's short-circuit current: an LED straight
  * on one of their outputs is fine, as people often wire them.
  */
-const MAX_OUT_AMPS: Record<Family, number> = { LS: 0.1, HC: 0.025, CMOS: 0.1, NE555: 0.2, AVR: 0.04, C02: 0.1, RP2040: 0.012 };
+const MAX_OUT_AMPS: Record<Family, number> = {
+  LS: 0.1,
+  HC: 0.025,
+  AHCT: 0.025,
+  CMOS: 0.1,
+  NE555: 0.2,
+  AVR: 0.04,
+  C02: 0.1,
+  RP2040: 0.012,
+  OPTO: 0.025,
+};
 /** What a chip draws from its supply just being powered, amps. */
-const IDLE_AMPS: Record<Family, number> = { LS: 0.008, HC: 0.00005, CMOS: 0.03, NE555: 0.003, AVR: 0.02, C02: 0.004, RP2040: 0.02 };
+const IDLE_AMPS: Record<Family, number> = {
+  LS: 0.008,
+  HC: 0.00005,
+  AHCT: 0.00005,
+  CMOS: 0.03,
+  NE555: 0.003,
+  AVR: 0.02,
+  C02: 0.004,
+  RP2040: 0.02,
+  // The opto's ICC flows through its own VCC–GND branch (see OPTO_ICC_G), not this table.
+  OPTO: 0,
+};
+/** Opto output-side supply current (ICCL/ICCH typ, datasheet), amps; modelled as a load across VCC–GND. */
+const OPTO_ICC_A = 0.0017;
+const OPTO_ICC_G = OPTO_ICC_A / 5;
+/** B0505S isolated DC-DC: Thevenin output, input load, and a tiny reference leak to the input ground. */
+const B0505S_VOC = 5.4;
+const B0505S_ROUT = 2;
+const B0505S_INPUT_G = 0.006 / 5;
+const B0505S_MAX_A = 0.2;
+const B0505S_MIN_A = 0.02;
+/**
+ * Numerical anchor only (~10 MΩ), so the isolated domain solves relative to the input ground instead
+ * of going floating/NaN. It draws ~0.5 µA at 5 V, far below real signal currents.
+ */
+const B0505S_LEAK_G = 1.01e-7;
 /** What a Nano's 3.3 V pin puts out. */
 const NANO_3V3 = 3.3;
 /** A Pico's pins that take 3.3 V at most: its GPIOs and RUN. */
@@ -310,6 +388,8 @@ export interface Problem {
    * if it only happens while a blinking output is high.
    */
   keep?: number;
+  /** Machine-readable diagnostic kind, e.g. 'unmodelled_part' or 'floating_ground_domain'. */
+  code?: string;
 }
 
 export interface SupplyReading {
@@ -388,6 +468,8 @@ class ChipRun implements ChipIO {
   dirty = false;
   vcc = 0;
   gnd = 0;
+  /** Index of an optocoupler's LED diode in the network, -1 for none. */
+  led = -1;
   /** Per pin: 0 or 1 when driving, -1 when letting go. */
   readonly drives: Int8Array;
   readonly levels: Uint8Array;
@@ -423,9 +505,11 @@ class ChipRun implements ChipIO {
     this.pulldowns = new Uint8Array(size);
     for (const p of model.inputs) this.isInput[p] = 1;
     for (const b of model.bias ?? []) this.bias[b.pin] = b;
+    // An opto's output is referenced to its own isolated ground pin, not the global 0 V reference.
+    const slotRef = model.opto ? nets[model.gnd]! : -1;
     for (let pin = 1; pin < size; pin++) {
       const pulls = this.isInput[pin] || model.outputs.includes(pin) || this.bias[pin];
-      if (pulls && nets[pin] >= 0) this.slots[pin] = network.addSlot(nets[pin]);
+      if (pulls && nets[pin] >= 0) this.slots[pin] = network.addSlot(nets[pin], slotRef);
     }
   }
 
@@ -550,6 +634,8 @@ export class Simulator {
   private nvram = new Map<Id, { bytes: Uint8Array; source: string | undefined }>();
   /** Solved component refs per part, for current-flow distribution on wires. */
   private flowParts: { part: PartDoc; refs: FlowRef[] }[] = [];
+  /** Active B0505S isolated converters: their output Thevenin branch, for load diagnostics. */
+  private b0505s: { id: Id; branch: number }[] = [];
   private written = new Set<Id>();
 
   /**
@@ -695,6 +781,40 @@ export class Simulator {
         }
       });
     }
+    // B0505S isolated converters: active when their input side is powered (4–6 V). Their output is a
+    // Thevenin source across the isolated rails with a tiny reference leak to the input ground.
+    const b0505sRuns = new Map<Id, { active: boolean; voc: number }>();
+    if (on !== false) {
+      doc.parts.forEach((part, k) => {
+        if (PARTS[part.def]?.id !== 'b0505s') return;
+        const nets = partNets[k]!;
+        if (nets.some((n) => n < 0)) return;
+        const vinPlus = fixed.get(nets[1]!);
+        const vinMinus = fixed.get(nets[0]!);
+        const vin = vinPlus !== undefined && vinMinus !== undefined ? vinPlus - vinMinus : NaN;
+        const active = Number.isFinite(vin) && vin >= 4 && vin <= 6;
+        b0505sRuns.set(part.id, { active, voc: active ? (B0505S_VOC * vin) / 5 : 0 });
+        if (active) {
+          problems.push({
+            partId: part.id,
+            code: 'floating_ground_domain',
+            message: `${part.id}: isolated output ground floats relative to GND; readings across the isolation barrier are meaningless.`,
+          });
+        }
+      });
+    }
+    // Parts with no simulation model must not look like a solved circuit: say what is inert.
+    for (const part of doc.parts) {
+      const def = PARTS[part.def];
+      if (isPartModelled(def)) continue;
+      const type = def ? def.id : part.def;
+      const kind = def ? def.kind : 'unknown';
+      problems.push({
+        partId: part.id,
+        code: 'unmodelled_part',
+        message: `${part.id}: ${type} (${kind}) has no simulation model; readings may float/inert.`,
+      });
+    }
     this.fixed = fixed;
     this.live = live;
     this.staticProblems = problems;
@@ -706,6 +826,7 @@ export class Simulator {
     this.caps = [];
     this.transistors = [];
     this.flowParts = [];
+    this.b0505s = [];
     for (const id of this.nvram.keys()) if (!doc.parts.some((p) => p.id === id)) this.nvram.delete(id);
 
     if (!live) {
@@ -746,7 +867,31 @@ export class Simulator {
           break;
         case 'dip': {
           const model = CHIP_MODELS[def.id];
-          if (model) this.addChip(part, model, nets);
+          if (model?.opto) {
+            const o = model.opto;
+            const led = net.addDiode(nets[o.anode - 1]!, nets[o.cathode - 1]!, o.vf, 1 / o.ohms);
+            refs.push({ kind: 'diode', index: led, pins: [o.anode - 1, o.cathode - 1] });
+            // Output-side quiescent supply current (ICC) as a load across VCC–GND.
+            const icc = net.addBranch(nets[model.vcc - 1]!, nets[model.gnd - 1]!, OPTO_ICC_G);
+            refs.push({ kind: 'branch', index: icc, pins: [model.vcc - 1, model.gnd - 1] });
+            this.addChip(part, model, nets, led);
+          } else if (model) this.addChip(part, model, nets);
+          break;
+        }
+        case 'sip': {
+          if (def.id !== 'b0505s') break;
+          // Input load (no-load 6 mA at 5 V), a weak reference leak to the input ground, and when the
+          // input side is powered the isolated output as a Thevenin source across -VOUT/+VOUT.
+          const inputLoad = net.addBranch(nets[1], nets[0], B0505S_INPUT_G);
+          refs.push({ kind: 'branch', index: inputLoad, pins: [1, 0] });
+          const leak = net.addBranch(nets[2], nets[0], B0505S_LEAK_G);
+          refs.push({ kind: 'branch', index: leak, pins: [2, 0] });
+          const run = b0505sRuns.get(part.id);
+          if (run?.active) {
+            const out = net.addBranch(nets[3], nets[2], 1 / B0505S_ROUT, run.voc);
+            refs.push({ kind: 'branch', index: out, pins: [3, 2] });
+            this.b0505s.push({ id: part.id, branch: out });
+          }
           break;
         }
         case 'nano':
@@ -1006,7 +1151,7 @@ export class Simulator {
     for (const part of doc.parts) {
       const def = PARTS[part.def];
       if (!def) continue;
-      if (def.kind === 'power') {
+      if (def.kind === 'power' || def.id === 'b0505s') {
         for (const pin of part.pins) consider(pin);
       } else if (def.kind === 'pico') {
         consider(part.pins[PICO_POWER.vbus - 1]!);
@@ -1100,6 +1245,24 @@ export class Simulator {
         capacitors.set(c.id, v);
         if (c.polarised && v < -REVERSE_LIMIT) {
           problems.push({ partId: c.id, message: `Reversed: − is ${(-v).toFixed(1)} V above +.`, keep: -v });
+        }
+      }
+      for (const b of this.b0505s) {
+        // Steady current, so charging output capacitors at switch-on isn't mistaken for an overload.
+        const load = -net.branchCurrent(b.branch, true);
+        if (load > B0505S_MAX_A) {
+          problems.push({
+            partId: b.id,
+            code: 'b0505s_overload',
+            message: `Too much output current: ${(load * 1000).toFixed(0)} mA, limit ${B0505S_MAX_A * 1000} mA.`,
+            keep: load,
+          });
+        } else if (load >= 0 && load < B0505S_MIN_A) {
+          problems.push({
+            partId: b.id,
+            code: 'b0505s_min_load',
+            message: `Output load ${(load * 1000).toFixed(1)} mA is below the ${B0505S_MIN_A * 1000} mA minimum; add a dummy load.`,
+          });
         }
       }
       for (const chip of this.chips) chips.set(chip.part.id, { powered: chip.powered, problems: [] });
@@ -1420,6 +1583,9 @@ export class Simulator {
     const chipIds = new Set(this.chips.map((c) => c.part.id));
     doc.parts.forEach((part, k) => {
       if (chipIds.has(part.id)) return;
+      const def = PARTS[part.def];
+      // Isolated converters, connectors and unmodelled parts don't conduct between their pins.
+      if (!def || def.id === 'b0505s' || def.kind === 'jack' || !isPartModelled(def)) return;
       const nets = partNets[k]!.filter((n) => n >= 0 && !this.fixed.has(n));
       for (let i = 1; i < nets.length; i++) group[root(nets[i]!)] = root(nets[0]!);
     });
@@ -1443,7 +1609,7 @@ export class Simulator {
       ?.some((m) => (m.chip === chip ? m.pin !== pin : m.chip.model.outputs.length > 0));
   }
 
-  private addChip(part: PartDoc, model: ChipModel, nets: number[]): void {
+  private addChip(part: PartDoc, model: ChipModel, nets: number[], led = -1): void {
     const net = this.net!;
     const chip = new ChipRun(
       part,
@@ -1457,6 +1623,7 @@ export class Simulator {
       (c) => this.nextWake(c),
       (c, pin) => this.answers(c, pin),
     );
+    chip.led = led;
     const remembered = this.memory.get(part.id);
     if (remembered) {
       chip.powered = true;
@@ -1475,6 +1642,11 @@ export class Simulator {
     for (const pin of model.inputs) watch(pin, true);
     watch(model.vcc, true);
     watch(model.gnd, false);
+    // An opto's LED pins aren't logic inputs, but their nets must re-run the transfer when they move.
+    if (model.opto) {
+      watch(model.opto.anode, false);
+      watch(model.opto.cathode, false);
+    }
     this.chips.push(chip);
     if (model.clocked) this.clocked.push(chip);
     // Start from what it was driving, so the first solve already has its outputs in.
@@ -1654,6 +1826,13 @@ export class Simulator {
     }
     // Log the cycle that has just ended, before eval lets the CPU advance and drive the next address.
     if (model.bus && chip.fell(model.bus.clock)) this.logBus(chip, model.bus);
+    if (model.opto) {
+      const o = model.opto;
+      const ifLed = chip.led >= 0 ? net.diodeCurrent(chip.led) : 0;
+      if (ifLed >= o.on) chip.state.q = 1;
+      else if (ifLed <= o.off) chip.state.q = 0;
+      chip.set(model.outputs[0]!, chip.state.q ? 1 : 0);
+    }
     model.eval(chip, chip.state);
     this.applySlots(chip, vcc, gnd);
     this.rewatch(chip);
@@ -1672,22 +1851,24 @@ export class Simulator {
     const net = this.net!;
     const { fam } = chip;
     const on = chip.powered && Number.isFinite(vcc) && Number.isFinite(gnd);
+    // Slots referenced to the chip's own ground take relative voltages; grounded chips add gnd here.
+    const base = chip.model.opto ? 0 : gnd;
     for (let pin = 1; pin < chip.slots.length; pin++) {
       const s = chip.slots[pin];
       if (s < 0) continue;
       const d = chip.drives[pin];
       const bias = chip.bias[pin];
       if (!on) net.setSlot(s, 0, 0);
-      else if (d === 1) net.setSlot(s, 1 / fam.roh, gnd + fam.voh(vcc));
-      else if (d === 0) net.setSlot(s, 1 / fam.rol, gnd + fam.vol);
+      else if (d === 1) net.setSlot(s, 1 / fam.roh, base + fam.voh(vcc));
+      else if (d === 0) net.setSlot(s, 1 / fam.rol, base + fam.vol);
       else if (chip.pullups[pin] || (chip as unknown as { pulldowns: Uint8Array }).pulldowns[pin]) {
         const downs = (chip as unknown as { pulldowns: Uint8Array }).pulldowns;
         const up = downs[pin] ? chip.pullups[pin] && chip.levels[pin] : 1;
-        net.setSlot(s, 1 / fam.pull, up ? gnd + fam.voh(vcc) : gnd);
+        net.setSlot(s, 1 / fam.pull, up ? base + fam.voh(vcc) : base);
       } else if (chip.isInput[pin] && fam.input) {
-        const knee = gnd + fam.input.volts;
+        const knee = base + fam.input.volts;
         net.setSlot(s, chip.volts(pin) > knee ? fam.input.leak : fam.input.g, knee);
-      } else if (bias) net.setSlot(s, bias.g, gnd + bias.volts(vcc));
+      } else if (bias) net.setSlot(s, bias.g, base + bias.volts(vcc));
       else net.setSlot(s, 0, 0);
     }
   }
