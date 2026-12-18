@@ -35,6 +35,7 @@ import {
   diodeTexture,
   dipSwitchTexture,
   electrolyticTexture,
+  bobTopTexture,
   nanoTopTexture,
   picoTopTexture,
   networkTexture,
@@ -188,6 +189,122 @@ function chipPieces(def: DipDef, pins: readonly V[]): Piece[] {
     },
     { key: `chip-legs-${def.pins}-${def.wide}`, geometry: chipLegs(def), material: tinMaterial, matrix },
     contactShadow(length, width, matrix),
+  ];
+}
+
+// ---- TLP optocoupler on SparkFun BOB-13655 (SOIC-8 → DIP rework) ----
+// The Clocker boards carry a Toshiba TLP2355/TLP2361 on a red SparkFun SOIC-8-to-DIP adapter:
+// red PCB with eight silver pads, header pins below, and a small 5-lead SOIC opto chip on top.
+
+const BOB = { length: 10.4, width: 9.8, pcb: 1.2, bottom: 2.2, chipLen: 4.4, chipWid: 3.4, chipH: 1.3 };
+const BOB_TOP = BOB.bottom + BOB.pcb;
+const bobPcbMaterial = new THREE.MeshStandardMaterial({ color: 0xce2e2a, roughness: 0.55 });
+let bobTopMaterial: THREE.Material | null = null;
+let bobChipMaterial: THREE.Material | null = null;
+
+function bobPins(): { x: number; z: number; name: string }[] {
+  return Array.from({ length: 8 }, (_, i) => ({
+    x: (i < 4 ? i - 1.5 : 1.5 - (i - 4)) * PITCH,
+    z: (i < 4 ? 1 : -1) * 1.5 * PITCH,
+    name: String(i + 1),
+  }));
+}
+
+function bobLegs(): THREE.BufferGeometry {
+  return cached('bob-legs', () => {
+    const pins = bobPins();
+    return mergeGeometries(
+      pins.map((p) =>
+        new THREE.BoxGeometry(0.64, BOB.bottom + HOLE_DEPTH, 0.64).translate(
+          p.x,
+          (BOB.bottom - HOLE_DEPTH) / 2,
+          p.z,
+        ),
+      ),
+    )!;
+  });
+}
+
+function bobChipLeads(): THREE.BufferGeometry {
+  return cached('bob-chip-leads', () => {
+    const half = BOB.chipLen / 2;
+    const leads: THREE.BufferGeometry[] = [];
+    const add = (x: number, z: number): void => {
+      leads.push(new THREE.BoxGeometry(1.1, 0.16, 0.32).translate(x, BOB_TOP + 0.32, z));
+      leads.push(new THREE.BoxGeometry(0.3, 0.5, 0.32).translate(x + Math.sign(x) * 0.5, BOB_TOP + 0.06, z));
+    };
+    // TLP2355 pinout: two leads on one side (1, 3), three on the other (6, 5, 4).
+    for (const z of [-0.9, 0.9]) add(-half - 0.45, z);
+    for (const z of [-1.15, 0, 1.15]) add(half + 0.45, z);
+    return mergeGeometries(leads)!;
+  });
+}
+
+function bobPieces(_def: DipDef, pins: readonly V[]): Piece[] {
+  const matrix = placement(pins[0], pins[3], centroid(pins));
+  const chipTop = BOB_TOP + BOB.chipH;
+  bobTopMaterial ??= new THREE.MeshStandardMaterial({
+    map: bobTopTexture(BOB.length, BOB.width, bobPins()),
+    roughness: 0.5,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  bobChipMaterial ??= new THREE.MeshStandardMaterial({
+    map: chipTopTexture('TLP2355', BOB.chipLen - 0.5, BOB.chipWid - 0.5),
+    roughness: 0.55,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  return [
+    {
+      key: 'bob-pcb',
+      geometry: cached('bob-pcb', () =>
+        new RoundedBoxGeometry(BOB.length, BOB.pcb, BOB.width, 2, 0.4).translate(
+          0,
+          BOB.bottom + BOB.pcb / 2,
+          0,
+        ),
+      ),
+      material: bobPcbMaterial,
+      matrix,
+    },
+    {
+      key: 'bob-top',
+      geometry: cached('bob-top', () =>
+        new THREE.PlaneGeometry(BOB.length - 0.3, BOB.width - 0.3)
+          .rotateX(-Math.PI / 2)
+          .translate(0, BOB_TOP + 0.012, 0),
+      ),
+      material: bobTopMaterial,
+      matrix,
+    },
+    { key: 'bob-legs', geometry: bobLegs(), material: tinMaterial, matrix },
+    {
+      key: 'bob-chip',
+      geometry: cached('bob-chip', () =>
+        new RoundedBoxGeometry(BOB.chipLen, BOB.chipH, BOB.chipWid, 2, 0.25).translate(
+          0,
+          BOB_TOP + BOB.chipH / 2,
+          0,
+        ),
+      ),
+      material: epoxyMaterial,
+      matrix,
+    },
+    {
+      key: 'bob-chip-top',
+      geometry: cached('bob-chip-top', () =>
+        new THREE.PlaneGeometry(BOB.chipLen - 0.5, BOB.chipWid - 0.5)
+          .rotateX(-Math.PI / 2)
+          .translate(0, chipTop + 0.012, 0),
+      ),
+      material: bobChipMaterial,
+      matrix,
+    },
+    { key: 'bob-chip-leads', geometry: bobChipLeads(), material: tinMaterial, matrix },
+    contactShadow(BOB.length, BOB.width, matrix),
   ];
 }
 
@@ -2014,7 +2131,7 @@ export interface PartOptions {
 export function partPieces(def: PartDef, pins: readonly V[], options: PartOptions = {}): Piece[] {
   switch (def.kind) {
     case 'dip':
-      return chipPieces(def, pins);
+      return def.id === 'tlp-optocoupler' ? bobPieces(def, pins) : chipPieces(def, pins);
     case 'led':
       return ledPieces(def, pins, options.value ?? 5);
     case 'resistor':
@@ -2094,7 +2211,8 @@ function axialObstacles(pins: readonly V[], half: number, radius: number, axis: 
 export function partObstacles(def: PartDef, pins: readonly V[], options: PartOptions = {}): Obstacle[] {
   switch (def.kind) {
     case 'dip': {
-      const { length, width, span } = chipSize(def);
+      const size = def.id === 'tlp-optocoupler' ? { ...chipSize(def), length: BOB.length, width: BOB.width } : chipSize(def);
+      const { length, width, span } = size;
       const c = centroid(pins);
       // The body and the legs coming down from its sides.
       const half = Math.max(width, span + 0.7) / 2;

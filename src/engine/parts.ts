@@ -947,8 +947,8 @@ export const PART_LIST: readonly PartDef[] = [
   },
   dip(
     'tlp-optocoupler',
-    'TLP2355 module',
-    'TLP on SparkFun BOB-13655 (8-pin DIP)',
+    'TLP opto (BOB-13655)',
+    'TLP2355/2361 on SparkFun BOB-13655',
     ['A', 'NC', 'K', 'NC', 'NC', 'GND', 'VO', 'VCC'],
     'logic',
     false,

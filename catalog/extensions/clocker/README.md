@@ -53,11 +53,11 @@ Menu → **Open workspace** (or Import JSON).
 | --- | --- |
 | `pico-h`, `dip` + `SN74AHCT125N` / `SN74HC04N` | DIP across ravine `e/f` |
 | `b0505s` | Isolated 5 V DC-DC SIP-4 (Mornsun B0505S-1WR3: pins 1–4 in one row on MCU half; isolation inside package) |
-| `tlp-optocoupler` | TLP2355 / TLP2361 on BOB-13655: **1=A, 3=K, 6=GND, 7=VO, 8=VCC**; **2, 4, 5** NC |
-
-If you built from an older Clocker layout or imported an older desk JSON, its DIP 6 and 8 power wiring is reversed. Reload the corrected circuit; for hardware, verify the empty socket with black on 6 and red on 8 before adding an optocoupler.
+| `tlp-optocoupler` | TLP2355 / TLP2361 on SparkFun BOB-13655 (red SOIC-8→DIP adapter rework): **1=A, 3=K, 6=GND, 7=VO, 8=VCC**; **2, 4, 5** NC |
 | `potentiometer`, `nmos-2n7000` | Single-row 3-pin parts |
 | `cap-electrolytic`, `diode`, `din5`, `jack-3.5mm` | Panel jacks (`J1`–`J7`) are off-board |
+
+If you built from an older Clocker layout or imported an older desk JSON, its DIP 6 and 8 power wiring is reversed. Reload the corrected circuit; for hardware, verify the empty socket with black on 6 and red on 8 before adding an optocoupler.
 
 ## Board profile
 

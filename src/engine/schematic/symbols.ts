@@ -440,7 +440,10 @@ function chip(def: PartDef & { kind: 'dip' }): Sym {
   }
   // Physical order down each side, as on the datasheet, with counted runs put in order.
   const rightSorted = [...right].sort((a, b) => physical(a.pins[0], n) - physical(b.pins[0], n));
-  return box({ left: orderRuns(left), right: orderRuns(rightSorted), top, bottom }, def.id);
+  return box(
+    { left: orderRuns(left), right: orderRuns(rightSorted), top, bottom },
+    def.id === 'tlp-optocoupler' ? 'TLP / BOB-13655' : def.id,
+  );
 }
 
 /** Where a DIP pin comes going down the left side then down the right (pin 1 top left). */

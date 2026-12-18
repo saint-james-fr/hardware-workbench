@@ -176,6 +176,15 @@ export const PICTURES = {
   pico:
     `<rect x="4" y="14" width="56" height="20" rx="1.5" fill="#2a8a4a"/><rect x="1" y="20" width="7" height="8" rx="1" fill="#c6c3bd" stroke="#9c988f" stroke-width=".5"/><rect x="27" y="19" width="10" height="10" rx=".8" fill="#262422"/>` +
     many(20, (i) => sq(8 + i * 2.6, 15.6, 1.1, '#e5c86b') + sq(8 + i * 2.6, 31.2, 1.1, '#e5c86b')),
+  // TLP optocoupler on a red SparkFun BOB-13655 SOIC-8-to-DIP adapter: silver pads and a small 5-lead chip.
+  opto:
+    `<rect x="6" y="12" width="52" height="28" rx="2" fill="#ce2e2a" stroke="#9f1f1c" stroke-width=".8"/>` +
+    `<rect x="11" y="16" width="6" height="6" fill="#e3e1db"/>` +
+    `<circle cx="21" cy="19" r="2.6" fill="#e3e1db"/><circle cx="45" cy="19" r="2.6" fill="#e3e1db"/><circle cx="53" cy="19" r="2.6" fill="#e3e1db"/>` +
+    `<circle cx="11" cy="34" r="2.6" fill="#e3e1db"/><circle cx="21" cy="34" r="2.6" fill="#e3e1db"/><circle cx="45" cy="34" r="2.6" fill="#e3e1db"/><circle cx="53" cy="34" r="2.6" fill="#e3e1db"/>` +
+    `<rect x="24" y="19" width="16" height="14" rx="1" fill="#1c1c20"/>` +
+    `<path d="M22 22h2M22 27h2M22 32h2M40 21h2M40 26h2M40 31h2" stroke="#c8c6bf" stroke-width="1.2"/>` +
+    `<text x="32" y="27" text-anchor="middle" font-family="${MONO}" font-size="3.4" fill="#d6d3cd">TLP</text>`,
 } as const;
 
 export type PictureName = keyof typeof PICTURES;

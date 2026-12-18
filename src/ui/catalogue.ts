@@ -144,8 +144,13 @@ function build(): CatalogueEntry[] {
   part('lcd-1602', 'LCD', '16 × 2 characters', 'Switches and displays', 'lcd', 'character display 1602 hd44780');
 
   const chips = PART_LIST.filter((d): d is Extract<PartDef, { kind: 'dip' }> => d.kind === 'dip');
-  for (const d of chips.filter((c) => !MEMORY_ORDER.includes(c.id)))
+  for (const d of chips.filter((c) => !MEMORY_ORDER.includes(c.id))) {
+    if (d.id === 'tlp-optocoupler') {
+      part(d.id, 'TLP opto', 'on SparkFun BOB-13655', 'Logic chips', 'opto', 'TLP2355 TLP2361 optocoupler BOB rework');
+      continue;
+    }
     part(d.id, d.id, CHIP_SUB[d.id] ?? d.subtitle, 'Logic chips', { chip: d.id, pins: d.pins }, d.subtitle);
+  }
   for (const id of MEMORY_ORDER) {
     const d = PARTS[id];
     if (d?.kind === 'dip')

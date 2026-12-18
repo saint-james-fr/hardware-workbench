@@ -137,7 +137,7 @@ const capacitorValues = (def: CapacitorDef): readonly number[] =>
 function partTitle(def: PartDef): string {
   switch (def.kind) {
     case 'dip':
-      return def.id;
+      return def.id === 'tlp-optocoupler' ? 'TLP opto (BOB-13655)' : def.id;
     case 'led':
       return 'LED';
     case 'capacitor':

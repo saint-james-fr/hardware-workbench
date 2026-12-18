@@ -36,6 +36,7 @@ export function partPictureBody(id: string): string {
   if (!d) return '';
   switch (d.kind) {
     case 'dip':
+      if (d.id === 'tlp-optocoupler') return PICTURES.opto;
       return chipPicture(d.id === 'W65C02S' ? '65C02' : d.id.replace(/^AT/, ''), d.pins);
     case 'led': {
       const [body, rim] = LED_COLOURS[d.id.slice(4)] ?? LED_COLOURS.red;
@@ -62,6 +63,7 @@ const NAMES: Record<string, string> = {
   'lcd-1602': 'LCD',
   '2N3904': 'NPN transistor',
   '2N3906': 'PNP transistor',
+  'tlp-optocoupler': 'TLP opto on SparkFun BOB-13655',
 };
 
 /** A short name for a parts list: chips by number, the rest in words. */

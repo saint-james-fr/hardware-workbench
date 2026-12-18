@@ -701,3 +701,61 @@ export function picoTopTexture(
   picoTexture = toTexture(canvas);
   return picoTexture;
 }
+
+
+let bobTexture: THREE.CanvasTexture | null = null;
+
+/** The top of a SparkFun BOB-13655 SOIC-8→DIP adapter carrying a TLP optocoupler: red board, silver pads, chip. */
+export function bobTopTexture(
+  lengthMm: number,
+  widthMm: number,
+  pins: readonly { x: number; z: number; name: string }[],
+): THREE.CanvasTexture {
+  if (bobTexture) return bobTexture;
+  const PX = 42;
+  const [canvas, g] = canvas2d(lengthMm * PX, widthMm * PX);
+  const X = (x: number): number => (x + lengthMm / 2) * PX;
+  const Z = (z: number): number => (z + widthMm / 2) * PX;
+  g.fillStyle = '#ce2e2a';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  speckle(g, canvas.width, canvas.height, 2200, 'rgba(90, 8, 8, 0.18)', 'rgba(255, 170, 160, 0.08)');
+  // White silkscreen border and name along the top/bottom edge.
+  g.strokeStyle = 'rgba(245, 245, 240, 0.55)';
+  g.lineWidth = 1.2;
+  g.strokeRect(1.4, 1.4, canvas.width - 2.8, canvas.height - 2.8);
+  g.fillStyle = '#f5f1e8';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = canvasFont('mono', 700, 0.4 * PX);
+  g.fillText('SparkFun', X(0), Z(-2.28));
+  g.fillText('BOB-13655', X(0), Z(2.28));
+  // Eight silver pads, one square for pin 1.
+  g.textAlign = 'center';
+  for (const pin of pins) {
+    const x = X(pin.x);
+    const z = Z(pin.z);
+    g.fillStyle = '#e3e1db';
+    if (pin.name === '1') {
+      const r = 1.18 * PX;
+      g.fillRect(x - r, z - r, r * 2, r * 2);
+    } else {
+      g.beginPath();
+      g.arc(x, z, 1.16 * PX, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#c9c6be';
+    g.beginPath();
+    g.arc(x, z, 0.85 * PX, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#1e1c19';
+    g.beginPath();
+    g.arc(x, z, 0.3 * PX, 0, Math.PI * 2);
+    g.fill();
+    // Tiny pad number next to each pad, inward from the edge.
+    g.fillStyle = '#fff4e8';
+    g.font = canvasFont('mono', 700, 0.42 * PX);
+    g.fillText(pin.name, x, z - Math.sign(z) * 1.65 * PX);
+  }
+  bobTexture = toTexture(canvas);
+  return bobTexture;
+}
