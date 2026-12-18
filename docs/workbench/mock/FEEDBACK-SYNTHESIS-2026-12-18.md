@@ -191,3 +191,30 @@ Candidate tokens: **Kickoff / Idea**, **Spec & Decisions**, **BOM & Orders**, **
 **Bredbord & Bench**, **PCB & Fab**, **Release / Proof**. Open question: keep all seven, or fold
 Kickoff into Spec and Release into PCB/Fab (five core workflow tokens)? Stage tokens are labels, not
 gates: they never force linear order, and G0–G7 pips are removed.
+
+
+## 7. Mock v2 implementation (Option A approved)
+
+PO approved **Option A (seven stage tokens)** and the proposal; mock v2 now implements the
+validated direction:
+
+- `projects.html`: structured project cards (tape-echo + Clocker normal project), New project
+  top-right, no palette, no desk experiments/circuit library.
+- `kickoff.html`: directory file picker + Will-create scaffold + agent kickoff prompt; interview
+  form and gate strip removed.
+- `project-home.html`: seven-row stage status table, reworked Needs-you icons, global variant top
+  bar selector, compact activity with full timestamps, structured project card.
+- `spec.html`: spec files vs central decision items; contenteditable document, inline comment
+  thread + composer, Edited state, interactive lock/unlock-to-edit.
+- `bom.html`: duplicate in-card actions removed, top-right action cluster, optional component
+  thumbnails/hover, subtle highlight legend.
+- `schematic.html`: thin EDA handoff (artifact table, netlist excerpt, Open in EasyEDA, Data
+  sources); explain notes / tool runs / embedded schematic removed.
+- `bredbord.html`: **live iframe of the real visualizer** on `tape-echo`/`prototype-v1`, inspector
+  + per-component datasheets + audit findings, and Bench folded into an Operate tab.
+- `bench.html` → redirect to `bredbord.html#operate`; `history.html` compact full-date rows;
+  `artifacts.html` plain file index; `pcb.html` accepted content carried over with stage labels.
+- `index.html` / `DESIGN-BRIEF.md` updated; mock-suite tests extended to lock the v2 decisions.
+
+Stage token proposal is now the implementation spec (see mock.css `.stage-token` and the v2
+section). Design doc freeze remains semantically distinct from physical-fact evidence locks.

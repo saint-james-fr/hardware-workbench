@@ -3,136 +3,150 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Spec & decisions — Hardware Workbench mock</title>
+<title>Spec & decisions — Hardware Workbench mock v2</title>
 <link rel="stylesheet" href="./mock.css" />
-
 </head>
 <body>
 <div class="shell">
   <aside class="sidebar">
     <a class="brand" href="projects.html" data-annotatable>
       <span class="brand-mark">HW</span>
-      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
-    <a class="project-switch" href="projects.html" data-annotatable>
-      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
-      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
-      <span class="ps-meta">variant prototype-v1</span>
+    <a class="project-card" href="projects.html" data-annotatable title="Switch project">
+      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
+      <span class="pc-grid">
+        <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
+      </span>
+      <span class="pc-more">Switch project ▾</span>
     </a>
     <nav class="snav" aria-label="Project">
       <div class="snav-label">Project</div>
-      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
-<a class="nav-item on" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
-<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
-<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
-<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
-<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
-<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
-<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
-<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
-
+        <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+        <a class="nav-item on" href="spec.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>Spec &amp; decisions</span></a>
+        <a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM &amp; orders</span></a>
+        <a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic / EDA</span></a>
+        <a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord &amp; bench</span></a>
+        <a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB &amp; fab</span></a>
+        <a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+        <a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
     </nav>
-    <div class="sidebar-foot">
-      <div class="path">git root<br>~/code/hw/tape-echo</div>
-      <a href="artifacts.html">Project files &amp; docs ↗</a>
-      <a href="index.html">Design lab home</a>
-    </div>
+    <div class="sidebar-foot"><div class="path">Files are the source of truth · events/*.jsonl</div><div class="row wrap" style="gap:8px"><a href="index.html">Design lab</a><a href="index.html#pages">Brief</a></div></div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="projects.html">Projects</a><span class="sep">/</span>
-        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
-        <strong>spec</strong>
-      </nav>
-      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
-      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>Spec &amp; decisions</strong></nav>
+      <label class="variant-picker" title="Global variant scope — changes every page">Variant
+        <select data-variant-select aria-label="Global variant scope">
+          <option value="prototype-v1">prototype-v1</option>
+          <option value="pcb-v1">pcb-v1</option>
+        </select>
+      </label>
       <div class="top-actions">
-        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
-        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+        <a class="needs-pill" href="project-home.html#needs"><span class="needs-dot"></span>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump</button>
       </div>
     </header>
-    <main class="content ">
+    <main class="content">
       <header class="page-head" data-annotatable>
-  <div class="grow">
-    <div class="eyebrow">SCENE 1 · SPEC & DECISIONS</div>
-    <h1>Spec & decisions</h1>
-    <p class="lead">Spec markdown is the narrative; the decisions log records why. Open questions stay visible without turning the app into a chat client.</p>
-  </div>
-  
-</header>
-      
-<div class="doc-shell">
-  <nav class="doc-nav" data-annotatable>
-    <div class="dn-label">Spec files</div>
-    <a class="on" href="spec.html">goals.md</a>
-    <a href="spec.html">signal-chain.md</a>
-    <a href="spec.html">power.md</a>
-    <a href="spec.html">open-questions.md</a>
-    <a href="spec.html">circuit-benchmark.md</a>
-    <a href="spec.html">schematic-plan.md</a>
-    <div class="dn-label" style="margin-top:10px">Flow</div>
-    <a href="kickoff.html">Kickoff interview</a>
-    <a href="history.html">Decisions log</a>
-  </nav>
+        <div class="grow"><div class="eyebrow">WORKFLOW · SPEC &amp; DECISIONS</div><h1>Spec &amp; decisions</h1><p class="lead">Spec files and decision items live separately. Both stay editable and commentable in place; locking freezes a document for agents while physical-fact locks remain a separate evidence gate.</p></div>
+        <div class="actions"><button type="button" class="btn" data-toast="Mock: new spec file">New spec file</button><button type="button" class="btn primary" data-copy="Read spec/*, decisions/log.jsonl and open-questions; edits are marked Edited and locked docs are frozen.">Copy agent handoff</button></div>
+      </header>
+      <div class="doc-shell">
+        <nav class="doc-nav" aria-label="Docs" data-annotatable>
+          <div class="dn-label">Spec files</div>
+          <a class="on" href="#spec-goals">goals.md <span class="mut" title="edited">✎</span></a>
+          <a href="#spec-signal">signal-chain.md</a>
+          <a href="#spec-bench">circuit-benchmark.md</a>
+          <a href="#spec-plan">schematic-plan.md</a>
+          <div class="dn-label" style="margin-top:14px">Decision items <span class="mut" style="font-weight:400;text-transform:none;letter-spacing:0">· separate</span></div>
+          <a href="#decisions">architecture.delay <span class="status-chip locked sm">locked</span></a>
+          <a href="#decisions">io.stepped <span class="status-chip locked sm">locked</span></a>
+          <a href="#decisions">rev2.tap-tempo <span class="status-chip edited sm">edited</span></a>
+          <div class="dn-label" style="margin-top:14px">Other</div>
+          <a href="#questions">Open questions <span class="mut">1</span></a>
+        </nav>
 
-  <article class="prose" data-annotatable>
-    <div class="row" style="margin-bottom:10px"><span class="badge ok">G1 approved</span><span class="badge">scene 1</span><span class="mut small">updated 2026-12-18</span></div>
-    <h1>tape-echo — goals &amp; kickoff</h1>
-    <p>Warm analog guitar delay pedal with stereo output, tap tempo deferred to rev 2, and a breadboard-first audio path. Built as the golden-path validation project for Hardware Workbench.</p>
+        <div class="stack">
+          <article class="card" id="spec-goals" data-doc data-annotatable>
+            <div class="card-h">
+              <div class="row wrap"><h2 class="mono" style="font-size:12px">spec/goals.md</h2><span class="status-chip edited" data-doc-state>Edited</span><span class="actor-chip">file · source of truth</span></div>
+              <div class="actions"><button type="button" class="btn sm ghost" data-toast="Mock: comment mode">Comment</button><button type="button" class="btn sm" data-doc-lock aria-pressed="false">Lock document</button></div>
+            </div>
+            <div class="card-b stack">
+              <div class="prose doc-edit" contenteditable="true" spellcheck="false" data-doc-body>
+                <h1>tape-echo — goals</h1>
+                <p>An analog-voiced delay pedal: guitar in, PT2399 delay, stereo dry/wet mix, true bypass, 9 V center-negative, 1590B enclosure. This is the proof-first v1 circuit; production topology refinements are deferred to rev 2.</p>
+                <h2>Kickoff summary</h2>
+                <p>Discussed with the agent in chat: single PT2399 delay line, <span class="doc-hl">160 ms–340 ms delay range with PT2399<span class="cm-ref" title="Comment 1">1</span></span>, stepped I/O and 3PDT bypass. The harness recorded the outcome here and in <code>decisions/log.jsonl</code>; no form was filled in the app.</p>
+                <h2>Success criteria</h2>
+                <ul>
+                  <li>LVS-clean breadboard-prototype circuit at <code>circuits/prototype-v1.yaml</code>.</li>
+                  <li>Human facts locked with datasheet evidence before bench/PCB use.</li>
+                  <li>Every artifact reproducible from files + <code>hwb</code> commands.</li>
+                </ul>
+              </div>
+              <div class="doc-meta"><span>✎ Edited by human · 2026-12-18 12:45:14</span><span>·</span><span>2 comments</span><span class="grow"></span><span class="mono">unlock to edit · lock freezes for agents</span></div>
+              <div class="comment-thread" data-comment-list>
+                <div class="comment">
+                  <span class="c-avatar">H</span>
+                  <div><div class="c-head"><strong>Human</strong><span>2026-12-18 12:41:02</span><span class="actor-chip">comment</span></div><div class="c-body">Keep the 160–340 ms range explicit; PT2399 VCO tolerances are wide. Agent should verify the RC values before schematic emit.</div></div>
+                </div>
+                <div class="comment">
+                  <span class="c-avatar">A</span>
+                  <div><div class="c-head"><strong>Agent</strong><span>2026-12-18 12:44:10</span><span class="actor-chip">reply</span></div><div class="c-body">VCO RC set in circuit-benchmark.md; CLK_O decoupling C1 = 1 nF checked. Ready for human lock.</div></div>
+                </div>
+              </div>
+              <div class="comment-compose">
+                <input data-comment-input placeholder="Add a comment for the agent…" aria-label="Add a comment" />
+                <button type="button" class="btn sm" data-comment-add>Add comment</button>
+              </div>
+            </div>
+          </article>
 
-    <h2>Kickoff interview (captured in events/session.jsonl)</h2>
-    <table>
-      <thead><tr><th>Topic</th><th>Question</th><th>Answer</th></tr></thead>
-      <tbody>
-        <tr><td>Architecture</td><td>BBD (PT2399-family) vs digital DSP?</td><td><strong>PT2399 echo IC for v1 tone</strong>; MCU only for tap tempo later (rev 2 decision).</td></tr>
-        <tr><td>I/O</td><td>Mono or stereo?</td><td><strong>Stereo TRS in + dual out</strong>; dry path shares ground rules.</td></tr>
-        <tr><td>Bypass</td><td>True bypass or buffered?</td><td><strong>3PDT true bypass</strong> (PO resolved cost-aware; no relay).</td></tr>
-        <tr><td>Power</td><td>9 V DC, current budget?</td><td><strong>Center-negative barrel</strong>, target &lt; 100 mA.</td></tr>
-        <tr><td>Controls</td><td>Knobs / switches</td><td>Time, feedback, mix; tap tempo switch; modulation out of v1.</td></tr>
-        <tr><td>Enclosure</td><td>Known box?</td><td><strong>1590B</strong> rough target.</td></tr>
-        <tr><td>Firmware</td><td>Language?</td><td><strong>No firmware v1</strong>; tap tempo → rev 2 STM32 candidate.</td></tr>
-        <tr><td>Prototype</td><td>Breadboard vs perfboard?</td><td><strong>Breadboard</strong> for audio path; power from 9→5 V regulator.</td></tr>
-      </tbody>
-    </table>
+          <section class="card" id="decisions" data-annotatable>
+            <div class="card-h"><div class="row wrap"><h2>Decisions</h2><span class="mut small mono">decisions/log.jsonl</span></div><span class="mut small">separate items · linked to stage + state</span></div>
+            <div class="decision-list">
+              <div class="decision-item">
+                <div class="decision-head"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="decision-id">architecture.delay</span><span class="status-chip locked sm">locked</span><span class="decision-when">2026-12-18 12:45:14</span></div>
+                <div class="decision-body"><strong>PT2399 delay for v1; DSP rejected.</strong> 160–340 ms range, 50 kB pots; rev 2 tap-tempo candidate deferred. Rationale and alternatives are attached to this item so an agent can revisit the decision without chat history.</div>
+                <div class="decision-links"><span class="chip">spec/goals.md</span><span class="chip">spec/circuit-benchmark.md</span><span class="actor-chip">human</span></div>
+              </div>
+              <div class="decision-item">
+                <div class="decision-head"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="decision-id">io.stepped</span><span class="status-chip locked sm">locked</span><span class="decision-when">2026-12-18 12:43:02</span></div>
+                <div class="decision-body"><strong>1/4 in mono input, stereo 1/4 in outputs, 3PDT true bypass, 9 V center-negative.</strong> Enclosure 1590B confirmed; relay bypass rejected.</div>
+                <div class="decision-links"><span class="chip">spec/goals.md</span><span class="actor-chip">human</span></div>
+              </div>
+              <div class="decision-item">
+                <div class="decision-head"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="decision-id">rev2.tap-tempo</span><span class="status-chip edited sm">edited</span><span class="decision-when">2026-12-18 12:44:10</span></div>
+                <div class="decision-body"><strong>Rev 2 candidate: STM32 + tap tempo (deferred).</strong> Keep out of v1 scope; leave a comment or edit before the rev 2 decision is locked.</div>
+                <div class="decision-links"><span class="chip">spec/open-questions.md</span><span class="actor-chip">agent</span></div>
+              </div>
+            </div>
+            <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Decisions sit in the middle column as their own artifact type; spec files are on the left. Locking a doc freezes it for agents until a human unlocks it.</p></div>
+          </section>
+        </div>
 
-    <h2>Signal chain</h2>
-    <blockquote>guitar in → input buffer (U1 TL072CP) → delay cell (U2 PT2399) → mix (RV3) → stereo output buffers (U3/U4) → J2/J3.</blockquote>
-    <p>Reference pass is recorded in <code>spec/circuit-benchmark.md</code> (Aion Vector / Deep Blue Delay, Circuit Salad, Electric Druid, Pedal Zone) before BOM revision C/D.</p>
-
-    <h2>Open questions</h2>
-    <ul>
-      <li>Confirm enclosure 125B/1590N1 vs <strong>1590B</strong> (resolved in PO review; keep in decision log).</li>
-      <li>Optional green clip-guard LED + improved anti-aliasing filter — deferred to schematic review.</li>
-      <li>EasyEDA schematic still needs live emit before scene 3 explain is fully live.</li>
-    </ul>
-
-    <h2>Linked artifacts</h2>
-    <p>Spec sections cite BOM revisions and circuits: <code>bom/current.yaml → 2026-12-18-d</code>, <code>circuits/prototype-v1.yaml</code>, <code>datasheets/PT2399.pdf</code> + sha256 sidecar.</p>
-    <div class="row wrap"><a class="btn sm" href="bom.html">Open BOM rev D</a><a class="btn sm" href="schematic.html">Open schematic plan</a><a class="btn sm" href="bench.html">Open bench checklist</a></div>
-  </article>
-
-  <aside class="rail">
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Decisions</h2><span class="mut small">decisions/log.jsonl</span></div>
-      <div class="kv">
-        <div class="r"><span class="k">architecture.delay</span><span>PT2399 v1 · DSP rejected</span></div>
-        <div class="r"><span class="k">io.stereo</span><span>TRS in + dual out</span></div>
-        <div class="r"><span class="k">bypass</span><span>3PDT true bypass</span></div>
-        <div class="r"><span class="k">enclosure</span><span>1590B</span></div>
-        <div class="r"><span class="k">rev2.tap-tempo</span><span>STM32 candidate (deferred)</span></div>
+        <aside class="rail">
+          <div class="card pad stack-sm" id="questions" data-annotatable>
+            <div class="section-title"><h2>Open — needs you</h2><span class="badge warn">1</span></div>
+            <p class="small">Optional green current-control LED and improved anti-aliasing filter: decide before the PCB pass.</p>
+            <div class="actions"><button type="button" class="btn sm" data-copy="New question in tape-echo: decide optional green current-control LED and improved MFB/switched-cap anti-aliasing filter before PCB pass.">Copy prompt for agent</button></div>
+          </div>
+          <div class="card pad stack-sm" data-annotatable>
+            <div class="section-title"><h2>How collaboration works</h2></div>
+            <div class="list">
+              <div class="list-row"><span class="status-chip edited sm">Edited</span><span class="grow"><span class="sub" style="margin-top:0">Human/agent edit; agents see it and can look up how to implement or revise.</span></span></div>
+              <div class="list-row"><span class="status-chip locked sm">Locked</span><span class="grow"><span class="sub" style="margin-top:0">Frozen prose/decision; unlock to edit. Separate from hardware fact locks in Bredbord.</span></span></div>
+              <div class="list-row"><span class="actor-chip">comment</span><span class="grow"><span class="sub" style="margin-top:0">Inline comments stay attached to the highlighted text.</span></span></div>
+            </div>
+          </div>
+          <div class="callout info"><div><strong>No in-app agent chat.</strong> Files and comments are the handoff; copy prompts or let the agent read the files directly.</div></div>
+        </aside>
       </div>
-      <a class="btn sm" href="history.html">Open timeline</a>
-    </div>
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Open — NEEDS YOU</h2><span class="badge warn">1</span></div>
-      <p class="small">Optional green current-control LED and improved anti-aliasing filter: decide before the PCB pass.</p>
-      <div class="actions"><button type="button" class="btn sm" data-copy="New question in tape-echo: decide optional green current-control LED and improved MFB/switched-cap anti-aliasing filter before PCB pass.">Copy prompt for agent</button></div>
-    </div>
-    <div class="callout info"><div><strong>No in-app agent chat.</strong> Agents drive files via CLI/MCP/skills. Use the copy buttons or the command palette to hand work off.</div></div>
-  </aside>
-</div>
-
     </main>
   </div>
 </div>

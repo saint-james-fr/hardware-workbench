@@ -45,6 +45,19 @@
     });
   });
 
+  // cross-tab links inside a page (e.g. inspector → bench operate)
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-goto-tab]');
+    if (!go) return;
+    const value = go.getAttribute('data-goto-tab');
+    const group = go.closest('[data-tabs]') || document.querySelector('[data-tabs]');
+    if (!group) return;
+    const btn = group.querySelector(`[data-tab="${value}"]`);
+    if (!btn) return;
+    btn.click();
+    group.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
   // ---- copy buttons ----
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-copy]');
@@ -78,27 +91,26 @@
 
   // ---- command palette ----
   const commands = [
-    { label: 'Projects', sub: 'S0 · all hardware projects', href: 'projects.html', group: 'Navigate' },
-    { label: 'Project home', sub: 'S1 · tape-echo', href: 'project-home.html', group: 'Navigate' },
-    { label: 'Spec & decisions', sub: 'Scene 1', href: 'spec.html', group: 'Scene pages' },
-    { label: 'BOM & orders', sub: 'Scene 2 · rev D', href: 'bom.html', group: 'Scene pages' },
-    { label: 'Schematic & EDA', sub: 'Scene 3 · EasyEDA Pro MCP', href: 'schematic.html', group: 'Scene pages' },
-    { label: 'Bredbord & verification', sub: 'Scene 4 · desk lens', href: 'bredbord.html', group: 'Scene pages' },
-    { label: 'Bench & operate', sub: 'Scene 5 · checklist', href: 'bench.html', group: 'Scene pages' },
-    { label: 'PCB & fabrication', sub: 'Scene 6 · JLC export', href: 'pcb.html', group: 'Scene pages' },
-    { label: 'History', sub: 'Decisions, tools, bench, session', href: 'history.html', group: 'Cross-cutting' },
-    { label: 'Artifacts & docs', sub: 'Files, datasheets, locks, reports', href: 'artifacts.html', group: 'Cross-cutting' },
-    { label: 'New project', sub: 'Kickoff wizard', href: 'kickoff.html', group: 'Cross-cutting' },
-    { label: 'Design directions', sub: 'A–E shell variants', href: 'directions.html', group: 'Design lab' },
-    { label: 'Design brief', sub: 'IA, user stories, constraints', href: 'index.html', group: 'Design lab' },
+    { label: 'Projects', sub: 'all hardware projects', href: 'projects.html', group: 'Navigate' },
+    { label: 'Project home', sub: 'tape-echo', href: 'project-home.html', group: 'Project' },
+    { label: 'Spec & decisions', sub: 'specs · decisions · comments', href: 'spec.html', group: 'Project' },
+    { label: 'BOM & orders', sub: 'rev D', href: 'bom.html', group: 'Project' },
+    { label: 'Schematic / EDA', sub: 'EasyEDA Pro MCP handoff', href: 'schematic.html', group: 'Project' },
+    { label: 'Bredbord & bench', sub: 'real 3D desk · verify / operate', href: 'bredbord.html', group: 'Project' },
+    { label: 'PCB & fab', sub: 'JLC export', href: 'pcb.html', group: 'Project' },
+    { label: 'History', sub: 'stage timeline · cold resume', href: 'history.html', group: 'Cross-cutting' },
+    { label: 'Artifacts', sub: 'files · docs · datasheets', href: 'artifacts.html', group: 'Cross-cutting' },
+    { label: 'New project', sub: 'directory + scaffold', href: 'kickoff.html', group: 'Cross-cutting' },
+    { label: 'Design brief', sub: 'validated direction v2', href: 'index.html', group: 'Design lab' },
   ];
   let palette = null;
   const closePalette = () => {
     palette?.remove();
     palette = null;
   };
+  const paletteEnabled = page !== 'projects.html' && !document.body.hasAttribute('data-no-palette');
   const openPalette = () => {
-    if (palette) return;
+    if (!paletteEnabled || palette) return;
     palette = document.createElement('div');
     palette.className = 'palette-backdrop';
     palette.innerHTML =
@@ -141,12 +153,53 @@
     }
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && paletteEnabled) {
       e.preventDefault();
       if (palette) closePalette();
       else openPalette();
     }
     if (e.key === 'Escape') closePalette();
+  });
+
+  // ---- docs collaboration prototype: editable + lock/unlock ----
+  document.addEventListener('click', (e) => {
+    const lock = e.target.closest('[data-doc-lock]');
+    if (lock) {
+      const wrap = lock.closest('[data-doc]');
+      const body = wrap?.querySelector('[data-doc-body]');
+      const state = wrap?.querySelector('[data-doc-state]');
+      if (!body || !wrap) return;
+      const nowLocked = body.getAttribute('contenteditable') !== 'false';
+      body.setAttribute('contenteditable', nowLocked ? 'false' : 'true');
+      lock.textContent = nowLocked ? 'Unlock to edit' : 'Lock document';
+      lock.setAttribute('aria-pressed', String(nowLocked));
+      wrap.classList.toggle('is-locked', nowLocked);
+      if (state) {
+        state.className = `status-chip ${nowLocked ? 'locked' : 'edited'}`;
+        state.textContent = nowLocked ? 'Locked' : 'Edited';
+      }
+      toast(nowLocked ? 'Document locked — agents read it as frozen until unlocked' : 'Document unlocked — edits mark it Edited');
+    }
+    const add = e.target.closest('[data-comment-add]');
+    if (add) {
+      const wrap = add.closest('[data-doc]');
+      const input = wrap?.querySelector('[data-comment-input]');
+      const list = wrap?.querySelector('[data-comment-list]');
+      if (!input || !list) return;
+      const text = input.value.trim();
+      if (!text) return;
+      const item = document.createElement('div');
+      item.className = 'comment';
+      item.innerHTML = '<span class="c-avatar">H</span><div><div class="c-head"><strong>Human</strong><span>just now</span><span class="actor-chip">edited</span></div><div class="c-body"></div></div>';
+      item.querySelector('.c-body').textContent = text;
+      list.appendChild(item);
+      input.value = '';
+      toast('Comment added — visible to agents on next read');
+    }
+  });
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-variant-select]');
+    if (sel) toast(`Global variant scope → ${sel.value} (applies to every page)`);
   });
 
   // ---- feedback overlay ----
@@ -312,4 +365,14 @@
     }
   });
   renderFeedback();
+
+  // deep link to folded bench operate tab
+  if (location.hash === '#operate') {
+    const group = document.querySelector('[data-tabs]');
+    const btn = group?.querySelector('[data-tab="operate"]');
+    if (btn) {
+      btn.click();
+      group.scrollIntoView({ block: 'start' });
+    }
+  }
 })();

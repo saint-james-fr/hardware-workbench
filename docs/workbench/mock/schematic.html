@@ -3,162 +3,132 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Schematic & EDA — Hardware Workbench mock</title>
+<title>Schematic & EDA — Hardware Workbench mock v2</title>
 <link rel="stylesheet" href="./mock.css" />
-
 </head>
 <body>
 <div class="shell">
   <aside class="sidebar">
     <a class="brand" href="projects.html" data-annotatable>
       <span class="brand-mark">HW</span>
-      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
-    <a class="project-switch" href="projects.html" data-annotatable>
-      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
-      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
-      <span class="ps-meta">variant prototype-v1</span>
+    <a class="project-card" href="projects.html" data-annotatable title="Switch project">
+      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
+      <span class="pc-grid">
+        <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
+      </span>
+      <span class="pc-more">Switch project ▾</span>
     </a>
     <nav class="snav" aria-label="Project">
       <div class="snav-label">Project</div>
-      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
-<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
-<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
-<a class="nav-item on" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
-<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
-<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
-<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
-<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
-<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
-
+        <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+        <a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>Spec &amp; decisions</span></a>
+        <a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM &amp; orders</span></a>
+        <a class="nav-item on" href="schematic.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic / EDA</span></a>
+        <a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord &amp; bench</span></a>
+        <a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB &amp; fab</span></a>
+        <a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+        <a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
     </nav>
-    <div class="sidebar-foot">
-      <div class="path">git root<br>~/code/hw/tape-echo</div>
-      <a href="artifacts.html">Project files &amp; docs ↗</a>
-      <a href="index.html">Design lab home</a>
-    </div>
+    <div class="sidebar-foot"><div class="path">Files are the source of truth · events/*.jsonl</div><div class="row wrap" style="gap:8px"><a href="index.html">Design lab</a><a href="index.html#pages">Brief</a></div></div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="projects.html">Projects</a><span class="sep">/</span>
-        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
-        <strong>schematic</strong>
-      </nav>
-      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
-      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>Schematic / EDA</strong></nav>
+      <label class="variant-picker" title="Global variant scope — changes every page">Variant
+        <select data-variant-select aria-label="Global variant scope">
+          <option value="prototype-v1">prototype-v1</option>
+          <option value="pcb-v1">pcb-v1</option>
+        </select>
+      </label>
       <div class="top-actions">
-        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
-        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+        <a class="needs-pill" href="project-home.html#needs"><span class="needs-dot"></span>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump</button>
       </div>
     </header>
-    <main class="content ">
+    <main class="content">
       <header class="page-head" data-annotatable>
-  <div class="grow">
-    <div class="eyebrow">SCENE 3 · SCHEMATIC & EXPLAIN</div>
-    <h1>Schematic & EDA</h1>
-    <p class="lead">Emit and explain are first-class. The visualizer shows the lens and citations; EasyEDA/KiCad owns the schematic artifact.</p>
-  </div>
-  
-</header>
-      
-<div class="cols-2">
-  <div class="stack">
-    <section class="card" data-annotatable>
-      <div class="card-h">
-        <div class="row wrap"><h2>Schematic lens — v1 block plan</h2><span class="badge outline">EasyEDA Pro MCP</span><span class="badge warn">emit pending</span></div>
-        <div class="actions"><button type="button" class="btn sm" data-toast="Mock: explain net CLK_O">Explain a net…</button><button type="button" class="btn sm primary" data-toast="Mock: EasyEDA Pro MCP emit">Open in EasyEDA</button></div>
-      </div>
-      <div class="card-b">
-        <div class="schematic-canvas">
-          <div>
-            <div class="block-diagram">
-              <div class="block"><div class="bt">J1 input</div><div class="bs">TRS jack</div></div>
-              <span class="arrow">→</span>
-              <div class="block"><div class="bt">U1 buffer</div><div class="bs">TL072CP</div></div>
-              <span class="arrow">→</span>
-              <div class="block accent"><div class="bt">U2 PT2399</div><div class="bs">delay cell · VCO</div></div>
-              <span class="arrow">→</span>
-              <div class="block"><div class="bt">RV3 mix</div><div class="bs">50 kB</div></div>
-              <span class="arrow">→</span>
-              <div class="block"><div class="bt">U3 / U4</div><div class="bs">L / R buffers</div></div>
-              <span class="arrow">→</span>
-              <div class="block"><div class="bt">J2 / J3</div><div class="bs">dual mono out</div></div>
+        <div class="grow"><div class="eyebrow">WORKFLOW · SCHEMATIC / EDA</div><h1>Schematic &amp; EDA</h1><p class="lead">The schematic and netlist artifacts are emitted and parity-checked here; editing and final schematic work happen in EasyEDA. The 3D desk lives on Bredbord.</p></div>
+        <div class="actions"><a class="btn primary" href="https://easyeda.com" target="_blank" rel="noopener">Open in EasyEDA ↗</a><button type="button" class="btn" data-copy="hwb schematic emit tape-echo --adapter easyeda-mcp --check-parity">Copy emit command</button></div>
+      </header>
+      <div class="cols-2">
+        <div class="stack">
+          <section class="card" data-annotatable>
+            <div class="card-h">
+              <div class="row wrap"><h2>Schematic / netlist handoff</h2><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic / EDA</span><span class="badge outline">EasyEDA Pro MCP</span><span class="status-chip done">✓ parity exact</span><span class="status-chip done">✓ DRC clean</span></div>
+              <span class="mut small">emitted 2026-12-18 13:19:37</span>
             </div>
-            <div class="branch-note">Feedback loop: RV2 → R4 → U2.16 · schematic authority = EasyEDA `.eprj3`; bredbord/LVS authority = YAML netlist.</div>
+            <div class="card-b stack">
+              <div class="meta-grid">
+                <div class="meta-cell"><span class="k">Project artifact</span><span class="mono">eda/tape-echo.eprj3</span></div>
+                <div class="meta-cell"><span class="k">Netlist</span><span>28 symbols · 83 net labels · 25 nets</span></div>
+                <div class="meta-cell"><span class="k">Parity</span><span><span class="status-chip done">✓ exact</span> <span class="mut small">vs prototype-v1.yaml</span></span></div>
+                <div class="meta-cell"><span class="k">DRC</span><span>0 errors · 1 expected warning</span></div>
+              </div>
+              <div class="callout info"><div><strong>Schematic rendering lives in EasyEDA.</strong> This page owns the emitted artifact, netlist parity, DRC and adapter handoff. Opening in EasyEDA opens the real project for inspection or edits.</div></div>
+              <div class="table-wrap">
+                <table class="data" aria-label="Schematic artifacts">
+                  <thead><tr><th>Artifact</th><th>Kind</th><th>State</th><th>Updated</th></tr></thead>
+                  <tbody>
+                    <tr><td class="mono">eda/tape-echo.eprj3</td><td>EasyEDA Pro project</td><td><span class="status-chip done">linked</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
+                    <tr><td class="mono">eda/manifest.yaml</td><td>artifact manifest</td><td><span class="status-chip done">hashed</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
+                    <tr class="hl"><td class="mono">reports/schematic/tape-echo-netlist-2026-12-18.json</td><td>netlist export</td><td><span class="status-chip done">25 nets</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
+                    <tr><td class="mono">reports/schematic/tape-echo-netlist-parity-2026-12-18.json</td><td>parity report</td><td><span class="status-chip done">✓ exact</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
+                    <tr><td class="mono">reports/schematic/tape-echo-drc-2026-12-18.json</td><td>DRC report</td><td><span class="status-chip done">0 errors</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
+                    <tr><td class="mono">spec/schematic-plan.md</td><td>plan / notes</td><td><span class="status-chip edited">edited</span></td><td class="mono small mut">2026-12-18 12:58:10</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" data-annotatable>
+            <div class="card-h"><h2>Netlist excerpt</h2><span class="mut small">25 nets · from reports/schematic/tape-echo-netlist-2026-12-18.json</span></div>
+            <div class="table-wrap">
+              <table class="data" aria-label="Key nets">
+                <thead><tr><th>Net</th><th>Pins</th><th>Declared</th><th>Parity</th></tr></thead>
+                <tbody>
+                  <tr><td class="mono"><strong>PWR_9V</strong></td><td class="mono small">U5.3, C5.1, U1.8, U3.8, U4.8</td><td>5 pins</td><td><span class="status-chip done sm">match</span></td></tr>
+                  <tr><td class="mono"><strong>PWR_5V</strong></td><td class="mono small">U5.1, U2.1, C3.1, C4.1</td><td>4 pins</td><td><span class="status-chip done sm">match</span></td></tr>
+                  <tr><td class="mono"><strong>GND</strong></td><td class="mono small">J1.ring, J1.sleeve, J2.sleeve, J3.sleeve, U1.4, U2.3, U2.4, U3.4, U4.4, U5.2, C1.2, C2.2, C3.2, C4.2, C5.2, C8.2, C9.2, C10.2, RV1.2, RV2.3</td><td>20 pins</td><td><span class="status-chip done sm">match</span></td></tr>
+                  <tr class="hl"><td class="mono"><strong>CLK_O</strong></td><td class="mono small">U2.5, C1.1</td><td>2 pins · PT2399 p.3</td><td><span class="status-chip done sm">match</span></td></tr>
+                  <tr><td class="mono"><strong>DELAY_IN_AC</strong></td><td class="mono small">C7.2, U2.16, R4.2</td><td>3 pins</td><td><span class="status-chip done sm">match</span></td></tr>
+                  <tr><td class="mono"><strong>AUDIO_L</strong></td><td class="mono small">U3.1, U3.2, J2.tip</td><td>3 pins</td><td><span class="status-chip done sm">match</span></td></tr>
+                  <tr><td class="mono"><strong>AUDIO_R</strong></td><td class="mono small">U4.1, U4.2, J3.tip</td><td>3 pins</td><td><span class="status-chip done sm">match</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Netlist diff and full manifest stay as files under <code>reports/schematic/</code> and <code>eda/</code>; no embedded schematic drawing or explain-notes panel.</p></div>
+          </section>
+        </div>
+
+        <aside class="rail">
+          <div class="card pad stack-sm" data-annotatable>
+            <div class="section-title"><h2>EDA adapter</h2><span class="badge outline">EasyEDA Pro MCP</span></div>
+            <div class="kv">
+              <div class="r"><span class="k">Project</span><span class="mono">eda/tape-echo.eprj3</span></div>
+              <div class="r"><span class="k">Git policy</span><span class="mono">track + tag</span></div>
+              <div class="r"><span class="k">Last emit</span><span>2026-12-18 13:19:37</span></div>
+              <div class="r"><span class="k">Open</span><span><a class="datasheet-link" href="https://easyeda.com" target="_blank" rel="noopener">Open EasyEDA ↗</a></span></div>
+            </div>
+            <p class="meta-line">Adapter-native project owns layout and schematic edits; HWB owns emit, parity, manifest and audit trail.</p>
           </div>
-        </div>
-        <div class="row wrap" style="margin-top:10px"><span class="chip">adapters.schematic: easyeda-mcp</span><span class="chip">spec/schematic-plan.md</span><span class="chip">eda/manifest.yaml</span><span class="mut small">schematic emit is open on the PROOF ledger</span></div>
+          <div class="card pad stack-sm" data-annotatable>
+            <div class="section-title"><h2>Data sources</h2><span class="badge ok">verified</span></div>
+            <div class="list">
+              <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">PDF</span><span class="grow"><span class="title">PT2399.pdf</span><span class="sub">p.3, p.10 · 16 pages · sha256 56c6…6d43</span></span><span class="mut small">open ↗</span></div>
+              <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">DOC</span><span class="grow"><span class="title">spec/signal-chain.md</span><span class="sub">guitar in → buffer → PT2399 delay → mix → stereo out</span></span></div>
+              <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">LOC</span><span class="grow"><span class="title">locks/u2-pt2399.yaml</span><span class="sub">draft · human lock required</span></span></div>
+            </div>
+            <a class="btn sm" href="artifacts.html">Open artifacts</a>
+          </div>
+          <div class="callout info"><div><strong>Need the board?</strong> The real 3D visualizer and bench checklist are on <a href="bredbord.html">Bredbord &amp; bench</a>.</div></div>
+        </aside>
       </div>
-    </section>
-
-    <section class="card" data-tabs data-annotatable>
-      <div class="tabs" role="tablist">
-        <button class="tab on" role="tab" data-tab="plan">Block plan</button>
-        <button class="tab" role="tab" data-tab="explain">Explain notes</button>
-        <button class="tab" role="tab" data-tab="diff">Netlist diff</button>
-        <button class="tab" role="tab" data-tab="manifest">Manifest</button>
-      </div>
-      <div class="card-b" data-panel="plan">
-        <div class="prose">
-          <h2>Plan from spec + BOM rev D</h2>
-          <p>Emit is the usual first step; explain targets any revision. Block plan groups the audio path into buffer, delay cell, mix and stereo output stages while keeping the isolated 9 V supply simple for v1.</p>
-          <ul>
-            <li><strong>BOM rev D</strong> → TL072CP defaults, PT2399, 3PDT true bypass, 1590B.</li>
-            <li><strong>Not reviewed yet:</strong> optional clip-guard LED and anti-aliasing filter variants.</li>
-            <li>Prototype netlist is simplified: verify analog topology against the PT2399 datasheet application circuit before build.</li>
-          </ul>
-        </div>
-      </div>
-      <div class="card-b" data-panel="explain" hidden>
-        <div class="prose">
-          <h2>Why is CLK_O routed through a separate 1 nF cap to GND?</h2>
-          <blockquote>“PT2399 VCO pin needs local decoupling and isolation from audio output swing.” — <code>spec/notes/clk-isolation.md</code>, datasheet PT2399 p.5, p.10.</blockquote>
-          <p>Decision logged in <code>decisions/log.jsonl</code> as accepted annotation; lock pending until human reviews the pinout evidence.</p>
-        </div>
-      </div>
-      <div class="card-b" data-panel="diff" hidden>
-        <div class="callout warn"><div><strong>Not run yet.</strong> Netlist diff compares logical intent (EasyEDA export / IR) against bredbord YAML; it gates PCB order, not merge.</div></div>
-        <div class="actions" style="margin-top:10px"><button type="button" class="btn sm" data-toast="Mock: netlist diff requires live EasyEDA export">Run netlist diff…</button></div>
-      </div>
-      <div class="card-b" data-panel="manifest" hidden>
-        <pre class="mono" style="margin:0;padding:10px;background:var(--raised);border-radius:8px;overflow:auto;font-size:11px">project_dir: eda/tape-echo.eprj3
-git_policy: ignore          # track | ignore | manifest_only
-last_opened_session: null
-exports: []                 # empty — live EasyEDA emit pending</pre>
-        <p class="meta-line" style="margin-top:8px">eda/manifest.yaml always stays in git even when `.eprj3` is ignored. PROOF snapshot needs track + tag or explicit PO waiver.</p>
-      </div>
-    </section>
-  </div>
-
-  <aside class="rail">
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Revision ↔ BOM link</h2><span class="badge warn">open</span></div>
-      <div class="kv">
-        <div class="r"><span class="k">Schematic plan</span><span>spec/schematic-plan.md</span></div>
-        <div class="r"><span class="k">Targets BOM</span><span><a href="bom.html">2026-12-18-d</a></span></div>
-        <div class="r"><span class="k">Manifest exports</span><span>[]</span></div>
-        <div class="r"><span class="k">Last session</span><span>null</span></div>
-      </div>
-      <div class="callout info"><div><strong>Emit before explain</strong> in the typical flow, but both are first-class. Live explain follows the populated schematic.</div></div>
-    </div>
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Evidence</h2><span class="mut small">PT2399 p.5, p.10</span></div>
-      <div class="list card">
-        <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">PDF</span><span class="grow"><span class="title">PT2399.pdf</span><span class="sub">sha256 56c6…6d43 · 16 pages</span></span></div>
-      </div>
-      <a class="btn sm" href="artifacts.html">Open datasheet artifacts</a>
-    </div>
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Recent tool runs</h2><a href="history.html">History</a></div>
-      <div class="list">
-        <div class="list-row"><span class="ev-ico tool">T</span><span class="grow"><span class="title">npm run lvs</span><span class="sub">exit 0 · 0 findings</span></span></div>
-        <div class="list-row"><span class="ev-ico agent">A</span><span class="grow"><span class="title">schematic plan drafted</span><span class="sub">spec/schematic-plan.md</span></span></div>
-      </div>
-    </div>
-  </aside>
-</div>
-
     </main>
   </div>
 </div>

@@ -47,6 +47,63 @@ describe('design-lab mock suite', () => {
     }
   });
 
+  it('implements the validated v2 design direction', () => {
+    const read = (name: string) => readFileSync(join(MOCK_DIR, name), 'utf8');
+    const projects = read('projects.html');
+    expect(projects).not.toContain('Desk experiments');
+    expect(projects).not.toContain('Circuit library');
+    expect(projects).not.toContain('data-palette');
+    expect(projects).toContain('New project');
+    expect(projects).toContain('clocker');
+
+    const kickoff = read('kickoff.html');
+    expect(kickoff).not.toContain('Guided kickoff interview');
+    expect(kickoff).not.toContain('Gates after scaffold');
+    expect(kickoff).toContain('Choose a folder');
+    expect(kickoff).toContain('Will create');
+
+    const home = read('project-home.html');
+    expect(home).not.toContain('gate-strip');
+    expect(home).not.toContain('Variants</h2>');
+    expect(home).toContain('Project status');
+    expect(home).toContain('data-variant-select');
+    expect(home).toContain('2026-12-18 13:27:03');
+
+    const spec = read('spec.html');
+    expect(spec).toContain('data-doc-lock');
+    expect(spec).toContain('contenteditable="true"');
+    expect(spec).toContain('decision-item');
+    expect(spec).toContain('data-comment-add');
+
+    const bom = read('bom.html');
+    expect(bom).toContain('part-thumb');
+    expect(bom.match(/>New revision…<\/button>/g)?.length).toBe(1);
+    expect(bom.match(/>Export DigiKey CSV<\/button>/g)?.length).toBe(1);
+
+    const schematic = read('schematic.html');
+    expect(schematic).not.toContain('Recent tool runs');
+    expect(schematic).not.toContain('Explain notes');
+    expect(schematic).not.toContain('schematic-canvas');
+    expect(schematic).toContain('Open in EasyEDA');
+    expect(schematic).toContain('Data sources');
+
+    const bredbord = read('bredbord.html');
+    expect(bredbord).toContain('<iframe');
+    expect(bredbord).toContain('project=tape-echo&amp;variant=prototype-v1');
+    expect(bredbord).toContain('Operate · bench checklist');
+    expect(bredbord).toContain('Datasheets per component');
+    expect(bredbord).not.toContain('gate-strip');
+    expect(read('bench.html')).toContain('bredbord.html#operate');
+
+    const history = read('history.html');
+    expect(history).toContain('2026-12-18 13:27:03');
+    expect(history).not.toContain('02:00 UTC');
+
+    const artifacts = read('artifacts.html');
+    expect(artifacts).toContain('file-item');
+    expect(artifacts).not.toContain('id="preview"');
+  });
+
   it('keeps the removed virtual point-multimeter tool out of the desk UI', () => {
     const html = readFileSync(join(import.meta.dirname, '../app/index.html'), 'utf8');
     expect(html).not.toContain('id="t-measure"');

@@ -3,125 +3,85 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>New project — kickoff — Hardware Workbench mock</title>
+<title>New project — Hardware Workbench mock v2</title>
 <link rel="stylesheet" href="./mock.css" />
-
 </head>
 <body>
 <div class="shell">
   <aside class="sidebar">
     <a class="brand" href="projects.html" data-annotatable>
       <span class="brand-mark">HW</span>
-      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
-    <a class="project-switch" href="projects.html" data-annotatable>
-      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
-      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
-      <span class="ps-meta">variant prototype-v1</span>
-    </a>
+    <div class="projects-mini"><div class="ps-name">Workspace</div><div class="ps-meta">Every circuit lives in a project</div></div>
     <nav class="snav" aria-label="Project">
-      <div class="snav-label">Project</div>
-      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
-<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
-<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
-<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
-<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
-<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
-<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
-<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
-<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
-
+      <div class="snav-label">Workspace</div>
+        <a class="nav-item" href="projects.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span><span>Projects</span></a>
+        <a class="nav-item on" href="kickoff.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>New project</span></a>
     </nav>
-    <div class="sidebar-foot">
-      <div class="path">git root<br>~/code/hw/tape-echo</div>
-      <a href="artifacts.html">Project files &amp; docs ↗</a>
-      <a href="index.html">Design lab home</a>
-    </div>
+    <div class="sidebar-foot"><div class="path">Project-first workspace</div><div class="row wrap" style="gap:8px"><a href="index.html">Design lab</a><a href="index.html#pages">Brief</a></div></div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="projects.html">Projects</a><span class="sep">/</span>
-        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
-        <strong>projects</strong>
-      </nav>
-      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
-      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
-      <div class="top-actions">
-        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
-        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
-      </div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><strong>New project</strong></nav>
+      <div class="top-actions"><button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump</button></div>
     </header>
-    <main class="content ">
+    <main class="content">
       <header class="page-head" data-annotatable>
-  <div class="grow">
-    <div class="eyebrow">SCENE 1 · KICKOFF</div>
-    <h1>New project — kickoff</h1>
-    <p class="lead">Scaffold a full project from a blank page. Guided questions become spec markdown + decisions JSONL.</p>
-  </div>
-  
-</header>
-      
-<div class="cols-2">
-  <form class="stack" onsubmit="return false" data-annotatable>
-    <section class="card pad stack">
-      <div><div class="eyebrow">NEW PROJECT</div><h2 style="font-size:16px">Start from a blank page</h2><p class="mut small" style="margin-top:3px">Two kickoff modes. Full project is the default; desk experiment skips paperwork on purpose.</p></div>
-      <div class="cols-2 even" style="gap:10px">
-        <label class="card pad stack-sm" style="cursor:pointer;border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)">
-          <div class="row"><input type="radio" name="mode" checked /><strong>Full project</strong><span class="badge ok">default</span></div>
-          <p class="mut small">Creates <code>hwb.yaml</code>, spec/BOM/circuits/datasheets/events/locks, gitignored blobs and observability from day one.</p>
-        </label>
-        <label class="card pad stack-sm" style="cursor:pointer">
-          <div class="row"><input type="radio" name="mode" /><strong>Desk experiment</strong></div>
-          <p class="mut small">YAML netlist + compile/MCP only in visualizer. Valid shortcut, not the full HWB story.</p>
-        </label>
+        <div class="grow"><div class="eyebrow">NEW PROJECT</div><h1>Start a new project</h1><p class="lead">Choose a folder, scaffold the project structure, then run the kickoff conversation with your agent. HWB structures what the conversation decides into spec, decisions and events.</p></div>
+        
+      </header>
+      <div class="cols-2">
+        <section class="stack" data-annotatable>
+          <div class="card">
+            <div class="card-h"><h2>Project folder</h2><span class="badge outline">normal project</span></div>
+            <div class="card-b stack">
+              <div class="folder-pick card pad">
+                <span class="folder-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span>
+                <div class="grow"><div class="title">Choose a folder</div><div class="sub mono">~/code/hw/new-pedal</div></div>
+                <button type="button" class="btn primary sm" data-toast="Mock: native folder picker">Choose folder…</button>
+              </div>
+              <div class="row wrap">
+                <span class="chip">project name: new-pedal</span>
+                <span class="chip">git root = project folder</span>
+                <span class="chip">mode: normal project</span>
+              </div>
+            </div>
+          </div>
+          <div class="card pad stack-sm" data-annotatable>
+            <div class="section-title"><h2>Will create</h2><span class="mut small">from conventions template</span></div>
+            <div class="file-tree">
+              <div class="file-row"><span class="fi">YML</span><span><span class="name">hwb.yaml</span><span class="fd">project manifest, adapters and conventions</span></span></div>
+              <div class="file-row"><span class="fi">DIR</span><span><span class="name">spec/</span><span class="fd">goals.md · signal-chain.md · circuit-benchmark.md · open-questions.md</span></span></div>
+              <div class="file-row"><span class="fi">DIR</span><span><span class="name">bom/ · orders/ · datasheets/</span><span class="fd">versioned BOM, exports, sidecars</span></span></div>
+              <div class="file-row"><span class="fi">DIR</span><span><span class="name">circuits/ · eda/ · pcb/</span><span class="fd">netlist, EDA project, fab artifacts</span></span></div>
+              <div class="file-row"><span class="fi">DIR</span><span><span class="name">events/ · reports/ · locks/</span><span class="fd">observability from day one</span></span></div>
+            </div>
+          </div>
+        </section>
+        <aside class="stack">
+          <div class="card pad stack-sm" data-annotatable>
+            <div class="section-title"><h2>Kickoff happens with your agent</h2></div>
+            <p class="small" style="color:var(--ink-2)">Discuss scope, architecture, I/O, power and open questions in chat with your agent. HWB does not simulate that conversation as a form — it structures the outcomes into files.</p>
+            <div class="steps-list">
+              <div class="kstep">Choose the project folder and scaffold the template.</div>
+              <div class="kstep">Copy the kickoff prompt into your agent.</div>
+              <div class="kstep">The agent interviews you and writes spec, decisions and session events.</div>
+              <div class="kstep">HWB status and pages pick up the files automatically.</div>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn sm primary" data-copy="Kickoff tape-echo: choose project folder, run hwb project new, then interview me on goals, I/O, power and open questions; write spec/decisions/events.">Copy kickoff prompt</button>
+              <button type="button" class="btn sm" data-toast="Mock: scaffold project at chosen folder">Create project</button>
+            </div>
+          </div>
+          <div class="callout info"><div><strong>Agent-led kickoff:</strong> the folder is chosen with a file picker; the scaffold preview shows what will be created. Discussion and decisions come from your agent conversation.</div></div>
+          <div class="card pad stack-sm">
+            <div class="section-title"><h2>Next after scaffold</h2></div>
+            <div class="row wrap"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="stage-token st-bom"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM &amp; Orders</span><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic / EDA</span><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span><span class="stage-token st-pcb"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span>PCB &amp; Fab</span><span class="stage-token st-release"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M10.5 2.5v3h3M5 9l2 2 4-4"/></svg></span>Release / Proof</span></div>
+            <p class="meta-line">Stage tokens label the project pages; they never force linear order.</p>
+          </div>
+        </aside>
       </div>
-      <div class="two-fields">
-        <div class="field"><label for="k-name">Project name</label><input id="k-name" value="my-pedal" /></div>
-        <div class="field"><label for="k-dir">Directory</label><input id="k-dir" value="~/code/hw/my-pedal" /></div>
-      </div>
-      <div class="field"><label for="k-brief">Idea / brief</label><textarea id="k-brief" placeholder="What are you building?">Analog delay pedal with warm repeats, stereo out, 9 V.</textarea></div>
-    </section>
-
-    <section class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Guided kickoff interview</h2><span class="badge">draft — human approves G1</span></div>
-      <div class="field"><label>Architecture</label><input value="PT2399 echo IC for v1 tone; MCU only for tap tempo later (rev 2)" /></div>
-      <div class="two-fields">
-        <div class="field"><label>I/O</label><input value="Stereo TRS in + dual out" /></div>
-        <div class="field"><label>Bypass</label><input value="3PDT true bypass (relay rejected)" /></div>
-      </div>
-      <div class="two-fields">
-        <div class="field"><label>Power</label><input value="9 V DC center-negative, < 100 mA" /></div>
-        <div class="field"><label>Enclosure</label><input value="1590B rough target" /></div>
-      </div>
-      <div class="field"><label>Prototype surface</label><input value="Breadboard audio path; 9→5 V regulator module" /></div>
-      <div class="field"><label>Open questions</label><textarea placeholder="Bypass implementation, LFO modulation deferred…">Bypass implementation — decide in schematic; modulation deferred out of v1.</textarea></div>
-      <div class="actions"><button type="button" class="btn primary" data-toast="Mock: hwb project new my-pedal --full">Create project</button><button type="button" class="btn" data-toast="Mock: saved session draft">Save draft</button><span class="mut small">NEEDS YOU: approve open questions before scene 3</span></div>
-    </section>
-  </form>
-
-  <aside class="rail">
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Will create</h2><span class="mut small">from conventions template</span></div>
-      <div class="file-tree">
-        <div class="file-row"><span class="fi">YML</span><span><span class="name">hwb.yaml</span></span></div>
-        <div class="file-row"><span class="fi">DIR</span><span><span class="name">spec/</span><span class="meta">goals, signal-chain, power, open-questions</span></span></div>
-        <div class="file-row"><span class="fi">DIR</span><span><span class="name">bom/versions · exports</span></span></div>
-        <div class="file-row"><span class="fi">DIR</span><span><span class="name">circuits/</span><span class="meta">YAML netlist source of truth</span></span></div>
-        <div class="file-row"><span class="fi">DIR</span><span><span class="name">datasheets/ · locks/</span></span></div>
-        <div class="file-row"><span class="fi">DIR</span><span><span class="name">decisions/ · events/</span><span class="meta">JSONL observability from day one</span></span></div>
-        <div class="file-row"><span class="fi">DIR</span><span><span class="name">eda/ · pcb/versions/ · orders/ · reports/</span></span></div>
-      </div>
-    </div>
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Gates after scaffold</h2><span class="mut small">G0–G7</span></div>
-      <div class="gate-strip"><span class="pip done">0</span><span class="pip">1</span><span class="pip">2</span><span class="pip">3</span><span class="pip">4</span><span class="pip">5</span><span class="pip blocked">6</span><span class="pip">7</span></div>
-      <p class="meta-line">G1 = spec drafted + human approves. G2 = pinout + breakout maps; human locks. Nothing auto-powers.</p>
-    </div>
-    <div class="callout info"><div>Agents drive via <code>hwb</code> CLI / MCP / skills; no Clocker assumptions and no in-app agent pipeline.</div></div>
-  </aside>
-</div>
-
     </main>
   </div>
 </div>

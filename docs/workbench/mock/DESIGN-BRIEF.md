@@ -1,88 +1,69 @@
-# Hardware Workbench visualizer — design brief & mock map
+# Hardware Workbench visualizer — design brief & mock map (v2)
 
-**Status:** design iteration (mocks only). Implementation follows PO decisions.
-**Date:** 2026-12-19
+**Status:** validated direction implemented in static mocks (mock v2, 2026-12-18); real-code
+implementation follows PO review. Feedback synthesis:
+[`FEEDBACK-SYNTHESIS-2026-12-18.md`](./FEEDBACK-SYNTHESIS-2026-12-18.md) · raw round-1 annotations:
+[`feedback-2026-12-18.json`](./feedback-2026-12-18.json).
 
-## Goal
+## Validated direction (PO, 2026-12-18)
 
-Give Hardware Workbench a **project-centered multi-page experience** instead of putting project
-management, docs, BOM, schematic, bench and PCB on the breadboard canvas. The 3D desk stays the
-**verification/operate lens**; everything else gets its own page in a shared shell.
+- **Project is the only spine.** Clocker is a normal project. Drop desk experiments, the orphaned
+  original circuit library and related docs/roadmap paths.
+- **One coherent design system.** Existing visualizer tokens + `src/ui` primitives, extended with
+  seven **workflow stage tokens (Option A)**: Kickoff/Brief, Spec & Decisions, BOM & Orders,
+  Schematic/EDA, Bredbord & Bench, PCB & Fab, Release/Proof.
+  Stage (icon + hue + label), state (done/needs/blank/edited/locked/stale) and actor
+  (human/agent/tool/compiler) are separate visual channels. Tokens are labels, not gates; G0–G7
+  pips are removed everywhere.
+- **Projects:** compact structured project cards; `New project` top-right of the page header; no
+  command palette on Projects (it stays on other pages); no circuit library/desk experiments.
+- **Kickoff is agent-led:** directory file picker + “Will create” scaffold preview + kickoff prompt;
+  no guided interview form, no gate strip, no desk-experiment path. Agent conversation writes
+  spec/decisions/events; the app structures them.
+- **Global variant scope:** structured project card in the sidebar; variant selector in the top
+  bar applies to every page (replaces the variants card).
+- **Project home:** seven-row status table (stage, state, latest artifact, full updated time)
+  replaces badge piles; reworked Needs you queue icons; compact recent activity with stage tokens
+  and full date/time.
+- **Spec & Decisions:** spec files and decision items are separate; decisions live centrally as
+  their own item type. Inline edit/comments, `Edited` provenance, and lock/unlock-to-edit are
+  prototyped. Document freeze stays distinct from physical-fact evidence locks.
+- **BOM:** overall design accepted; single top-right action cluster (no duplicate actions in the
+  card); subtle changed-row highlight; optional agent-populated component thumbnails with hover.
+- **Schematic/EAD:** schematic rendering is not embedded; the page owns emitted artifact + netlist
+  handoff + `Open in EasyEDA`; “Evidence” renamed to “Data sources”; no explain-notes or recent
+  tool-run clutter. The 3D desk lives on Bredbord.
+- **Bredbord & Bench:** embeds the **real existing 3D visualizer** (live iframe of the app on
+  `tape-echo` / `prototype-v1`), inspector/evidence + per-component datasheet links, and Bench
+  folded into an Operate tab in the same page (no separate Bench nav/page).
+- **History:** compact rows with stage token + neutral actor + full date (`day hh:mm:ss`).
+- **Artifacts:** plain file index with links to open files/pages/visualizer; no duplicated rich
+  preview layout.
+- **PCB/Fab:** accepted as-is (scene labels cleaned; stage vocabulary aligned).
+- **Palette:** stays on non-Projects pages; removed on Projects.
 
-## User stories → pages
+## Pages
 
-| Story / scene | Mock page | What it proves |
-| --- | --- | --- |
-| S0 Projects | `projects.html` | full projects vs desk experiments; git roots visible once; needs-you count |
-| S1 Kickoff | `kickoff.html` | full-project vs desk-experiment choice; guided interview → spec + decisions; scaffold preview |
-| S1 Spec & decisions | `spec.html` | spec corpus, captured interview, decisions log, open questions rail, copy prompt for agent |
-| S1 Project home | `project-home.html` | ranked **Needs you** queue, variants + G0–G7 gate strip, activity, project links |
-| S2 BOM & orders | `bom.html` | versioned revisions (A–D), diff, immutable exports, order attach + mapping warning |
-| S3 Schematic & EDA | `schematic.html` | emit-before-explain, adapter status, block plan, explain citation, netlist diff, manifest |
-| S4 Bredbord & verification | `bredbord.html` | desk lens + inspector zones + lock evidence + structured audit findings; docs link out |
-| S5 Bench | `bench.html` | read-only operate mode, checklist steps, typed measurement log, mismatch hand-off, G5/G6 |
-| S6 PCB & fab | `pcb.html` | adapter-native PCB tree, DRC/diff checklist, JLC fab CSV, order attach |
-| Cross-cutting History | `history.html` | merged timeline (decisions/tools/bench/session/locks) + cold-agent resume pack |
-| Cross-cutting Artifacts | `artifacts.html` | read-only file tree + preview (audit report, locks, datasheet sidecar) |
-| Design lab | `index.html`, `directions.html` | brief, page map, 5 shell direction variants (A–E), feedback overlay |
-
-## View architecture
-
-```text
-Global shell (persistent)
-├── Projects switcher · project ▸ variant · G0–G7 gates · Needs you · ⌘K palette
-├── Project pages (deep-linkable URL state)
-│   ├── Home (queue) · Spec · BOM · Schematic · Bredbord · Bench · PCB
-│   └── Cross-cutting: History · Artifacts · (Kickoff from Projects)
-└── Contextual surfaces
-    ├── Desk canvas only in scene 4 (verify) + scene 5 (operate, read-only)
-    └── Inspectors/rails show evidence, lock state, provenance and prompts
-```
-
-Principles applied:
-- **Needs you queue** is the home page, not a dashboard.
-- **One primary action per page**; docs/artifacts/history have their own pages.
-- **Every state deep-linkable**; `⌘K` as escape hatch.
-- **Human gates visible everywhere** (gate pips, draft/stale/locked badges, G6 never auto).
-- **No in-app agent chat**; copy-selection / copy-prompt affordances hand off to external agents.
-- **Files are the source of truth**; paths shown where relevant, no silent workspace SoT.
-
-## Existing components / reuse (don't reinvent)
-
-- Visual tokens come from `src/styles.css` (`--ink*`, `--bar`, `--card`, `--raised`, radii, shadows,
-  semantic ok/warn/bad). `mock.css` mirrors these so prototypes look like the visualizer.
-- Component classes map to existing primitives in `src/ui/`: `dom.ts` (`el`, `setText`), `card.ts`
-  (Card rows/folds), `menus.ts` (menus/palette), `px.ts` (icons), `refs.ts`, drawers/panels.
-- Implementation should factor reusable page-level components (shell, page-header, queue row,
-  artifact list, timeline row, form field) on top of those helpers; **no new UI framework required**
-  for the first slice. If a library is chosen later, keep the same token layer and DOM semantics.
-- Real page routing can reuse existing Vite app entry with either hash routes or small server-side
-  page paths; all project data already comes from `/api/projects` (see `project-registry.ts`).
-
-## Shell directions to decide (`directions.html`)
-
-- **A — Project hub + sidebar** (implemented in full prototype): persistent left nav + project
-  switcher; best discoverability and deep links.
-- **B — Command-first workspace**: top tabs + `⌘K` primary; minimal chrome, expert speed.
-- **C — Scene journey**: scenes 1–7 as left stepper with gates; strongest onboarding, less flexible.
-- **D — Split library / canvas**: file tree | doc/desk | inspector; best for docs/evidence, densest.
-- **E — Mode-based workspaces**: Design / Verify / Operate / Ship modes; task-focused, risk of hiding
-  page locations.
-
-Recommended hybrid: **A shell + B palette + C scene grouping + E’s operate guardrails** (see
-`directions.html` for comparison table).
+| Page | Purpose |
+| --- | --- |
+| `index.html`, `directions.html` | design-lab home + historical A–E exploration (A refined) |
+| `projects.html` | project list, structured cards, New project top-right |
+| `kickoff.html` | directory picker + scaffold preview + agent kickoff prompt |
+| `project-home.html` | stage status table, Needs you queue, compact activity, project card |
+| `spec.html` | spec file editor/comments/lock prototype + central decision items |
+| `bom.html` | revisions, exports/orders, single top action cluster, optional thumbs |
+| `schematic.html` | EDA handoff: artifact table, netlist excerpt, data sources |
+| `bredbord.html` | real 3D visualizer embed + Verify/Operate (bench) tabs |
+| `pcb.html` | PCB revision path, fab checklist, exports/orders |
+| `history.html` | compact stage-token timeline + cold agent resume |
+| `artifacts.html` | plain file list + open/visualize links |
+| `bench.html`, `bench-multimeter.html` | redirects into `bredbord.html#operate` |
 
 ## Review protocol
 
-1. Open `index.html` or `directions.html`.
-2. Use **✎ Feedback** (bottom-right) to annotate any element, save comments and copy markdown.
-3. Pick a direction (A–E) and note page-level changes. We iterate mocks first, then implement into
-   the real app only after the design is chosen.
-
-## Constraints
-
-- Desktop-first workbench; responsive fallback for narrow screens.
-- Light theme only (matches visualizer); existing font stack tokens.
-- Accessibility basics: semantic headings/links/buttons, visible focus ring, 44px touch targets
-  where feasible, reduced-motion support.
-- Touch, phone community/social/landing surfaces are trimmed; no dashboard/settings page in v1.
+- All pages deep-linkable; feedback overlay (✎ Feedback) stores comments in browser
+  `localStorage` key `hwb-mock-feedback-v1`; copy markdown per page or extract the JSON directly.
+- Stage tokens are not enforced order; human-only guardrails remain explicit in Needs you / locks.
+- No in-app agent chat, no kickoff questionnaire, no in-app pipelines.
+- Real-code implementation starts after mock v2 review; reuse tokens/primitives, no new UI framework
+  unless justified.

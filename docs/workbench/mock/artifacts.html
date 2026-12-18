@@ -3,115 +3,119 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Artifacts & docs — Hardware Workbench mock</title>
+<title>Artifacts & files — Hardware Workbench mock v2</title>
 <link rel="stylesheet" href="./mock.css" />
-
 </head>
 <body>
 <div class="shell">
   <aside class="sidebar">
     <a class="brand" href="projects.html" data-annotatable>
       <span class="brand-mark">HW</span>
-      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
-    <a class="project-switch" href="projects.html" data-annotatable>
-      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
-      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
-      <span class="ps-meta">variant prototype-v1</span>
+    <a class="project-card" href="projects.html" data-annotatable title="Switch project">
+      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
+      <span class="pc-grid">
+        <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
+      </span>
+      <span class="pc-more">Switch project ▾</span>
     </a>
     <nav class="snav" aria-label="Project">
       <div class="snav-label">Project</div>
-      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
-<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
-<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
-<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
-<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
-<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
-<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
-<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
-<a class="nav-item on" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
-
+        <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+        <a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>Spec &amp; decisions</span></a>
+        <a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM &amp; orders</span></a>
+        <a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic / EDA</span></a>
+        <a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord &amp; bench</span></a>
+        <a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB &amp; fab</span></a>
+        <a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+        <a class="nav-item on" href="artifacts.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
     </nav>
-    <div class="sidebar-foot">
-      <div class="path">git root<br>~/code/hw/tape-echo</div>
-      <a href="artifacts.html">Project files &amp; docs ↗</a>
-      <a href="index.html">Design lab home</a>
-    </div>
+    <div class="sidebar-foot"><div class="path">Files are the source of truth · events/*.jsonl</div><div class="row wrap" style="gap:8px"><a href="index.html">Design lab</a><a href="index.html#pages">Brief</a></div></div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="projects.html">Projects</a><span class="sep">/</span>
-        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
-        <strong>artifacts</strong>
-      </nav>
-      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
-      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>Artifacts</strong></nav>
+      <label class="variant-picker" title="Global variant scope — changes every page">Variant
+        <select data-variant-select aria-label="Global variant scope">
+          <option value="prototype-v1">prototype-v1</option>
+          <option value="pcb-v1">pcb-v1</option>
+        </select>
+      </label>
       <div class="top-actions">
-        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
-        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+        <a class="needs-pill" href="project-home.html#needs"><span class="needs-dot"></span>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump</button>
       </div>
     </header>
-    <main class="content ">
+    <main class="content">
       <header class="page-head" data-annotatable>
-  <div class="grow">
-    <div class="eyebrow">CROSS-CUTTING · DOCS & ARTIFACTS</div>
-    <h1>Artifacts & docs</h1>
-    <p class="lead">Read-only project files: spec, BOM, locks, reports, datasheets, circuits, orders and EDA manifest. Git is the source of truth.</p>
-  </div>
-  
-</header>
-      
-<div class="card pad" data-annotatable>
-  <div class="row wrap"><span class="badge">read-only project files</span><span class="chip">35 docs indexed</span><span class="chip">datasheets sha256 checked</span><span class="chip">locks: 1 draft</span><span class="grow"></span><button type="button" class="btn sm" data-toast="Mock: export desk JSON to agent-out/">Export desk JSON…</button></div>
-</div>
-<div class="doc-shell" style="grid-template-columns: 215px minmax(0, 1fr) 260px;">
-  <aside class="card pad tight" style="position:sticky;top:68px;max-height:calc(100vh - 92px);overflow:auto" data-annotatable>
-    <div class="file-tree"><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">Spec</div><a class="file-row" href="#preview"><span class="fi">MD</span><span><span class="name">spec/goals.md</span></span></a><a class="file-row" href="#preview"><span class="fi">MD</span><span><span class="name">spec/signal-chain.md</span></span></a><a class="file-row" href="#preview"><span class="fi">MD</span><span><span class="name">spec/circuit-benchmark.md</span></span></a><a class="file-row" href="#preview"><span class="fi">MD</span><span><span class="name">spec/open-questions.md</span></span></a><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">BOM</div><a class="file-row" href="#preview"><span class="fi">YAM</span><span><span class="name">bom/current.yaml</span></span></a><a class="file-row" href="#preview"><span class="fi">YAM</span><span><span class="name">bom/versions/2026-12-18-d.yaml</span></span></a><a class="file-row" href="#preview"><span class="fi">CSV</span><span><span class="name">bom/exports/digikey-2026-12-18-b-….csv</span></span></a><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">Locks</div><a class="file-row" href="#preview"><span class="fi">YAM</span><span><span class="name">locks/u2-pt2399.yaml</span></span></a><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">Reports</div><a class="file-row on" href="#preview"><span class="fi">JSO</span><span><span class="name">reports/bredbord-audit-2026-12-18.json</span></span></a><a class="file-row" href="#preview"><span class="fi">MD</span><span><span class="name">reports/bench-checklist-2026-12-18.md</span></span></a><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">Datasheets</div><a class="file-row" href="#preview"><span class="fi">PDF</span><span><span class="name">datasheets/PT2399.pdf</span></span></a><a class="file-row" href="#preview"><span class="fi">JSO</span><span><span class="name">datasheets/PT2399.sha256.json</span></span></a><a class="file-row" href="#preview"><span class="fi">PDF</span><span><span class="name">datasheets/OPA2134PA.pdf</span></span></a><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">Circuits</div><a class="file-row" href="#preview"><span class="fi">YAM</span><span><span class="name">circuits/prototype-v1.yaml</span></span></a><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">Orders</div><a class="file-row" href="#preview"><span class="fi">YAM</span><span><span class="name">orders/2026-12-18-digikey/index.yaml</span></span></a><div class="dn-label" style="padding:8px 8px 3px;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:600">EDA</div><a class="file-row" href="#preview"><span class="fi">YAM</span><span><span class="name">eda/manifest.yaml</span></span></a></div>
-  </aside>
-  <section class="card pad" id="preview" data-annotatable>
-    <div class="row" style="margin-bottom:10px"><span class="badge warn">report</span><span class="mut mono small">reports/bredbord-audit-2026-12-18.json</span></div>
-    <div class="prose">
-      <h1>Bredbord audit — tape-echo</h1>
-      <p>Structured findings use <code>code</code>, <code>ref</code>, <code>expected</code>, <code>actual</code>, <code>next_action</code> (same shape as harness validators). Report targets BOM rev <code>2026-12-18-b</code>; refresh against current rev D before treating as PROOF.</p>
-      <table>
-        <thead><tr><th>Code</th><th>Ref</th><th>Expected</th><th>Actual</th><th>Next action</th></tr></thead>
-        <tbody>
-          <tr><td><code>PINOUT_DRAFT_ONLY</code></td><td>U2 PT2399</td><td>status: locked</td><td>status: draft</td><td>Human reads datasheet p.3 and locks G2</td></tr>
-          <tr><td><code>OFFBOARD_OK</code></td><td>J1/J2/J3</td><td>1/4 in jack part</td><td>jack-6.35mm tip/ring/sleeve</td><td>—</td></tr>
-          <tr><td><code>3D_GAP</code></td><td>1590B enclosure</td><td>optional mesh</td><td>N/A on desk</td><td>Suggested agent task; not blocking</td></tr>
-          <tr><td><code>ANALOG_TOPOLOGY_PROOF_ONLY</code></td><td>prototype-v1</td><td>application circuit match</td><td>simplified block netlist</td><td>Review against PT2399 datasheet before assembly</td></tr>
-        </tbody>
-      </table>
-      <h2>Audit inputs</h2>
-      <ul><li>BOM revision: <code>2026-12-18-b</code> — refresh needed</li><li>Netlist YAML: <code>circuits/prototype-v1.yaml</code></li><li>Datasheets: <code>PT2399.pdf</code>, <code>OPA2134PA.pdf</code>, <code>LM78L05.pdf</code> + sidecars</li></ul>
-    </div>
-    <div class="callout warn" style="margin-top:12px"><div>This page is the full docs/artifacts view. The desk lens links here instead of cramming file trees into the 3D canvas.</div></div>
-  </section>
-  <aside class="rail">
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Lock — U2 PT2399</h2><span class="badge warn">draft</span></div>
-      <div class="kv">
-        <div class="r"><span class="k">File</span><span class="mono">locks/u2-pt2399.yaml</span></div>
-        <div class="r"><span class="k">Package</span><span>DIP-16</span></div>
-        <div class="r"><span class="k">Evidence</span><span>datasheet p.3 · PIN DESCRIPTION</span></div>
-        <div class="r"><span class="k">Sidecar</span><span class="mono">PT2399.sha256.json ✓</span></div>
-      </div>
-      <div class="callout warn"><div>Draft only — human must set <code>status: locked</code>, <code>locked_by: human</code>, <code>locked_at</code>.</div></div>
-      <a class="btn sm primary" href="bredbord.html#inspector">Open in desk inspector</a>
-    </div>
-    <div class="card pad stack-sm" data-annotatable>
-      <div class="section-title"><h2>Datasheet sidecar</h2><span class="badge ok">verified</span></div>
-      <pre class="mono" style="margin:0;padding:8px;background:var(--raised);border-radius:7px;font-size:10px;overflow:auto;white-space:pre-wrap">mpn: PT2399
-file: datasheets/PT2399.pdf
-sha256: 56c613df…16d43
-bytes: 727622
-source: princeton.com.tw
-fetched_at: 2026-12-18T01:03:25Z</pre>
-    </div>
-  </aside>
-</div>
-
+        <div class="grow"><div class="eyebrow">CROSS-CUTTING · ARTIFACTS</div><h1>Artifacts &amp; files</h1><p class="lead">A plain file index for the project. Open files in the app or jump to the page that renders them; no duplicated rich previews.</p></div>
+        <div class="actions"><button type="button" class="btn" data-toast="Mock: reveal project folder">Reveal folder</button><button type="button" class="btn primary" data-copy="tape-echo files: spec/goals.md, spec/signal-chain.md, spec/circuit-benchmark.md, spec/schematic-plan.md, decisions/log.jsonl, bom/versions/2026-12-18-d.yaml, circuits/tape-echo/prototype-v1.yaml, eda/tape-echo.eprj3, locks/u2-pt2399.yaml, reports/bredbord-audit-2026-12-18.json, datasheets/PT2399.pdf, orders/2026-12-18-digikey/index.yaml">Copy file list</button></div>
+      </header>
+      <section class="card" data-annotatable>
+        <div class="card-h"><h2>Files</h2><span class="mut small mono">~/code/hw/tape-echo</span></div>
+        <div class="file-list">
+          <a class="file-item" href="spec.html">
+            <span class="fi">MD</span>
+            <span><span class="name">spec/goals.md</span><span class="meta">goals, kickoff summary, success criteria · edited</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="spec.html">
+            <span class="fi">MD</span>
+            <span><span class="name">spec/signal-chain.md</span><span class="meta">guitar in → buffer → PT2399 delay → mix → stereo out</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="spec.html">
+            <span class="fi">MD</span>
+            <span><span class="name">spec/circuit-benchmark.md</span><span class="meta">reference part series + benchmark notes</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="spec.html#decisions">
+            <span class="fi">JSONL</span>
+            <span><span class="name">decisions/log.jsonl</span><span class="meta">3 decision items · architecture.delay, io.stepped, rev2.tap-tempo</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="bom.html">
+            <span class="fi">YAML</span>
+            <span><span class="name">bom/versions/2026-12-18-d.yaml</span><span class="meta">current BOM revision · 37 lines</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-bom"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="../../../app/index.html?project=tape-echo&amp;variant=prototype-v1" target="_blank" rel="noopener">
+            <span class="fi">YAML</span>
+            <span><span class="name">circuits/tape-echo/prototype-v1.yaml</span><span class="meta">netlist + desk JSON · LVS clean</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span><span class="open">Visualize ↗</span></span>
+          </a>
+          <a class="file-item" href="schematic.html">
+            <span class="fi">EPRJ3</span>
+            <span><span class="name">eda/tape-echo.eprj3</span><span class="meta">EasyEDA Pro project · parity exact</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="bredbord.html#inspector">
+            <span class="fi">LOCK</span>
+            <span><span class="name">locks/u2-pt2399.yaml</span><span class="meta">status: draft · human lock required</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="bredbord.html">
+            <span class="fi">JSON</span>
+            <span><span class="name">reports/bredbord-audit-2026-12-18.json</span><span class="meta">LVS clean · PINOUT_DRAFT_ONLY · 3D_GAP</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="https://www.ti.com/lit/ds/symlink/pt2399.pdf" target="_blank" rel="noopener">
+            <span class="fi">PDF</span>
+            <span><span class="name">datasheets/PT2399.pdf</span><span class="meta">16 pages · sha256 56c6…6d43 · sidecar verified</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span><span class="open">Open ↗</span></span>
+          </a>
+          <a class="file-item" href="bom.html#orders">
+            <span class="fi">YAML</span>
+            <span><span class="name">orders/2026-12-18-digikey/index.yaml</span><span class="meta">mapping.status: needs-human-check · line 3 R7 unresolved</span></span>
+            <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="stage-token st-bom"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM</span><span class="open">Open ↗</span></span>
+          </a>
+        </div>
+        <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Links open the page that renders the file or the real visualizer/EasyEDA when the file lives in an external app. No embedded document preview here.</p></div>
+      </section>
     </main>
   </div>
 </div>

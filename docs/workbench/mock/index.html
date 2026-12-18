@@ -1,68 +1,68 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Hardware Workbench — design lab</title><link rel="stylesheet" href="./mock.css" /></head><body>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hardware Workbench — design lab</title>
+<link rel="stylesheet" href="./mock.css" />
+</head><body>
 <header class="topbar" style="position:sticky"><a class="brand" style="padding:0" href="index.html"><span class="brand-mark">HW</span><span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">design lab</span></span></a><div class="top-actions"><a class="btn sm primary" href="index.html">Brief</a><a class="btn sm" href="directions.html">Directions</a><a class="btn sm" href="projects.html">Prototype</a><a class="btn sm" href="index.html#pages">Pages</a><button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump</button></div></header>
 <main class="content wide">
 
 <div class="lab-hero" data-annotatable>
-  <div class="eyebrow">DESIGN LAB · EXPERIENCE PROTOTYPE</div>
-  <h1>One app, project pages — not one giant breadboard screen</h1>
-  <p>Hardware Workbench is an agent-first harness plus a visualizer. The desk stays the place for breadboard verification and bench operate, but project management, BOM, schematic, PCB, history and artifacts need their own pages. These interactive mocks cover the scenes 1–7 user stories with realistic tape-echo data so we can decide the shell and page design from evidence.</p>
-  <div class="actions"><a class="btn primary" href="project-home.html">Open project prototype</a><a class="btn" href="directions.html">Compare 5 direction variants</a><a class="btn" href="projects.html">Start from Projects</a></div>
+  <div class="eyebrow">DESIGN LAB · VALIDATED DIRECTION V2</div>
+  <h1>Project workspace, stage tokens, real desk</h1>
+  <p>Mock v2 implements the PO-validated direction: the project is the only spine; Clocker is a normal project; spec/decisions are collaborative and lockable; Schematic is an EDA handoff; Bredbord hosts the real existing 3D visualizer with Bench folded in; stage tokens (Option A, seven tokens) replace gate pips and badge piles.</p>
+  <div class="actions"><a class="btn primary" href="project-home.html">Open project prototype</a><a class="btn" href="projects.html">Start from Projects</a><a class="btn" href="directions.html">Direction A history</a></div>
 </div>
 
 <section class="stack" data-annotatable>
-  <div class="section-title"><h2>View architecture — shared shell + scene pages</h2><span class="mut small">all pages deep-linkable · URL state</span></div>
+  <div class="section-title"><h2>View architecture — shared shell + stage pages</h2><span class="mut small">all pages deep-linkable · files are source of truth</span></div>
   <div class="card pad">
     <div class="block-diagram" style="justify-content:flex-start;align-items:stretch;flex-wrap:wrap">
-      <div class="block" style="min-width:130px"><div class="bt">Global shell</div><div class="bs">Projects switcher · project ▸ variant · G0–G7 gates · Needs you · ⌘K</div></div>
+      <div class="block" style="min-width:150px"><div class="bt">Global shell</div><div class="bs">structured project card · global variant selector · Needs you · ⌘K (not on Projects)</div></div>
       <span class="arrow">→</span>
-      <div class="block" style="min-width:130px"><div class="bt">Project home</div><div class="bs">ranked queue · variants · recent activity</div></div>
+      <div class="block" style="min-width:150px"><div class="bt">Project home</div><div class="bs">status table by stage · Needs you queue · compact activity</div></div>
       <span class="arrow">→</span>
-      <div class="block accent" style="min-width:170px"><div class="bt">Scene pages</div><div class="bs">Spec · BOM · Schematic · Bredbord · Bench · PCB</div></div>
+      <div class="block accent" style="min-width:190px"><div class="bt">Stage pages</div><div class="bs">Spec &amp; decisions · BOM · Schematic/EDA · Bredbord &amp; bench (real 3D) · PCB/fab</div></div>
       <span class="arrow">→</span>
-      <div class="block" style="min-width:130px"><div class="bt">Cross-cutting</div><div class="bs">History timeline · Artifacts &amp; docs · Kickoff</div></div>
+      <div class="block" style="min-width:140px"><div class="bt">Cross-cutting</div><div class="bs">History · Artifacts · Kickoff (agent-led)</div></div>
     </div>
-    <div class="branch-note">Bredbord desk is a lens inside scene 4 (verify) and scene 5 (operate) — never the global navigation. Existing tokens from <code>src/styles.css</code> and primitives (<code>ui/dom.ts</code>, <code>card.ts</code>, <code>menus.ts</code>) are reused in mocks; implementation should factor page components, not add another design system.</div>
+    <div class="branch-note">Seven workflow stage tokens (Option A): Kickoff/Brief · Spec &amp; Decisions · BOM &amp; Orders · Schematic/EDA · Bredbord &amp; Bench · PCB &amp; Fab · Release/Proof. Stage, state and actor are separate channels; no G0–G7 pips, no desk experiments, no orphan circuit library.</div>
   </div>
 </section>
 
 <section class="stack" id="pages" data-annotatable>
-  <div class="section-title"><h2>Pages built — 11 experiences</h2><span class="mut small">click through them; annotate anything with Feedback</span></div>
-  <div class="map-grid"><a class="map-card" href="projects.html" data-annotatable><div class="mc-top"><span class="mc-title">Projects</span><span class="badge outline">S0</span></div><span class="mc-desc">Project list + git roots + desk experiments.</span><span class="mc-meta">start</span></a><a class="map-card" href="kickoff.html" data-annotatable><div class="mc-top"><span class="mc-title">New project — kickoff</span><span class="badge outline">S1</span></div><span class="mc-desc">Full project vs desk experiment, guided interview → spec + decisions.</span><span class="mc-meta">scene 1</span></a><a class="map-card" href="project-home.html" data-annotatable><div class="mc-top"><span class="mc-title">Project home</span><span class="badge outline">S1</span></div><span class="mc-desc">Ranked Needs you queue, variants + gates, recent activity, project links.</span><span class="mc-meta">start</span></a><a class="map-card" href="spec.html" data-annotatable><div class="mc-top"><span class="mc-title">Spec & decisions</span><span class="badge outline">S1</span></div><span class="mc-desc">Spec markdown corpus, kickoff answers, decisions log, open questions rail.</span><span class="mc-meta">scene 1</span></a><a class="map-card" href="bom.html" data-annotatable><div class="mc-top"><span class="mc-title">BOM & orders</span><span class="badge outline">S2</span></div><span class="mc-desc">Versioned revisions, diff, immutable DigiKey exports, order mapping.</span><span class="mc-meta">scene 2</span></a><a class="map-card" href="schematic.html" data-annotatable><div class="mc-top"><span class="mc-title">Schematic & EDA</span><span class="badge outline">S3</span></div><span class="mc-desc">Emit before explain: block plan, citations, netlist diff, manifest.</span><span class="mc-meta">scene 3</span></a><a class="map-card" href="bredbord.html" data-annotatable><div class="mc-top"><span class="mc-title">Bredbord & verification</span><span class="badge outline">S4</span></div><span class="mc-desc">Desk lens + inspector lock/evidence + pin trace; docs live elsewhere.</span><span class="mc-meta">scene 4</span></a><a class="map-card" href="bench.html" data-annotatable><div class="mc-top"><span class="mc-title">Bench & operate</span><span class="badge outline">S5</span></div><span class="mc-desc">Guided read-only checklist, measurement log, mismatch hand-off, G5/G6 gates.</span><span class="mc-meta">scene 5</span></a><a class="map-card" href="pcb.html" data-annotatable><div class="mc-top"><span class="mc-title">PCB & fabrication</span><span class="badge outline">S6</span></div><span class="mc-desc">Versioned adapter-native PCB tree, fabrication CSV, order attach.</span><span class="mc-meta">scene 6</span></a><a class="map-card" href="history.html" data-annotatable><div class="mc-top"><span class="mc-title">History & observability</span><span class="badge outline">—</span></div><span class="mc-desc">Decisions, tool runs, bench/session events; resume pack for cold agents.</span><span class="mc-meta">cross</span></a><a class="map-card" href="artifacts.html" data-annotatable><div class="mc-top"><span class="mc-title">Artifacts & docs</span><span class="badge outline">—</span></div><span class="mc-desc">File tree + preview of reports, locks, datasheets and sidecars.</span><span class="mc-meta">cross</span></a></div>
+  <div class="section-title"><h2>Pages built — mock v2</h2><span class="mut small">click through; annotate anything with Feedback</span></div>
+  <div class="map-grid">
+    <a class="map-card" href="projects.html" data-annotatable><div class="mc-top"><span class="mc-title">Projects</span><span class="badge outline">normal projects</span></div><span class="mc-desc">Structured project cards, New project top-right, no palette, no desk experiments.</span><span class="mc-meta">spine</span></a>
+    <a class="map-card" href="kickoff.html" data-annotatable><div class="mc-top"><span class="mc-title">New project</span><span class="badge outline">file picker</span></div><span class="mc-desc">Directory picker + Will create scaffold + agent-led kickoff prompt; no form/gates.</span><span class="mc-meta">start</span></a>
+    <a class="map-card" href="project-home.html" data-annotatable><div class="mc-top"><span class="mc-title">Project home</span><span class="badge outline">status table</span></div><span class="mc-desc">Seven-stage status table, reworked Needs you icons, global variant top, compact activity.</span><span class="mc-meta">project</span></a>
+    <a class="map-card" href="spec.html" data-annotatable><div class="mc-top"><span class="mc-title">Spec &amp; decisions</span><span class="badge outline">collab</span></div><span class="mc-desc">Separate spec files and central decisions; inline edit, comments, Edited, lock/unlock to edit.</span><span class="mc-meta">stage</span></a>
+    <a class="map-card" href="bom.html" data-annotatable><div class="mc-top"><span class="mc-title">BOM &amp; orders</span><span class="badge outline">single actions</span></div><span class="mc-desc">Top-right actions only, subtle highlight, optional component thumbs/hover.</span><span class="mc-meta">stage</span></a>
+    <a class="map-card" href="schematic.html" data-annotatable><div class="mc-top"><span class="mc-title">Schematic / EDA</span><span class="badge outline">EasyEDA</span></div><span class="mc-desc">Artifact/netlist handoff + Open in EasyEDA; data sources renamed; no tool-run clutter.</span><span class="mc-meta">stage</span></a>
+    <a class="map-card" href="bredbord.html" data-annotatable><div class="mc-top"><span class="mc-title">Bredbord &amp; bench</span><span class="badge outline">real 3D</span></div><span class="mc-desc">Live embed of the real visualizer; inspector/datasheets + folded Operate bench tab.</span><span class="mc-meta">stage</span></a>
+    <a class="map-card" href="pcb.html" data-annotatable><div class="mc-top"><span class="mc-title">PCB &amp; fab</span><span class="badge outline">accepted</span></div><span class="mc-desc">Adapter-native artifacts, fab checklist and orders; accepted direction.</span><span class="mc-meta">stage</span></a>
+    <a class="map-card" href="history.html" data-annotatable><div class="mc-top"><span class="mc-title">History</span><span class="badge outline">compact</span></div><span class="mc-desc">Stage tokens + actor + full day/hh:mm:ss; cold agent resume.</span><span class="mc-meta">lens</span></a>
+    <a class="map-card" href="artifacts.html" data-annotatable><div class="mc-top"><span class="mc-title">Artifacts</span><span class="badge outline">file list</span></div><span class="mc-desc">Plain files + links to open in app/visualizer; no rich preview duplication.</span><span class="mc-meta">lens</span></a>
+  </div>
 </section>
 
-<section class="cols-2" data-annotatable>
-  <div class="stack">
-    <div class="section-title"><h2>User stories covered</h2><span class="mut small">scenes 1–7 + cross-cutting</span></div>
-    <div class="card">
-      <table class="data">
-        <thead><tr><th>Story</th><th>Page / experience</th><th>Decision surfaced</th></tr></thead>
-        <tbody>
-          <tr><td><strong>1 · Kickoff &amp; spec</strong></td><td><a href="kickoff.html">kickoff</a> → <a href="spec.html">spec</a></td><td>full project vs desk experiment; guided interview writes spec + decisions</td></tr>
-          <tr><td><strong>2 · BOM &amp; procurement</strong></td><td><a href="bom.html">bom</a></td><td>revisions, diff, immutable export, order attach mapping</td></tr>
-          <tr><td><strong>3 · Schematic</strong></td><td><a href="schematic.html">schematic</a></td><td>emit before explain; EasyEDA adapter; revision ↔ BOM link</td></tr>
-          <tr><td><strong>4 · Bredbord proof</strong></td><td><a href="bredbord.html">bredbord</a></td><td>desk lens + locks/evidence; docs/audit link out instead of cluttering</td></tr>
-          <tr><td><strong>5 · Bench</strong></td><td><a href="bench.html">bench</a></td><td>read-only operate mode, typed measurements, mismatch stops progress</td></tr>
-          <tr><td><strong>6 · PCB / fab</strong></td><td><a href="pcb.html">pcb</a></td><td>adapter-native tree, DRC/diff, JLC CSV, order attach</td></tr>
-          <tr><td><strong>7 · Firmware / rev 2</strong></td><td><a href="spec.html">spec</a> + <a href="history.html">history</a></td><td>decision only; no firmware build in HWB</td></tr>
-          <tr><td><strong>Cross-cutting</strong></td><td><a href="projects.html">projects</a> · <a href="history.html">history</a> · <a href="artifacts.html">artifacts</a></td><td>files are SoT; event narrative; hwb context resume pack</td></tr>
-        </tbody>
-      </table>
+<section class="stack" data-annotatable>
+  <div class="section-title"><h2>How to review</h2></div>
+  <div class="grid-2">
+    <div class="card pad stack-sm">
+      <div class="section-title"><h2>Feedback overlay</h2></div>
+      <p class="small">Click <strong>✎ Feedback</strong> on any page, select an element, write a comment, then <strong>Copy feedback markdown</strong> into chat (per page). The overlay stores all comments in <code>localStorage</code> under <code>hwb-mock-feedback-v1</code>; the full extraction from the first round is archived in <code>feedback-2026-12-18.json</code> and synthesized in <code>FEEDBACK-SYNTHESIS-2026-12-18.md</code>.</p>
+      <div class="callout info"><div><strong>Mock only.</strong> Buttons show intent; no backend writes. Static files under <code>docs/workbench/mock/</code>; real visualizer implementation follows after mock validation.</div></div>
     </div>
-  </div>
-  <div class="stack">
-    <div class="section-title"><h2>How to review &amp; iterate</h2></div>
-    <div class="card pad stack-sm" data-annotatable>
-      <p class="small"><strong>1. Pick a shell direction.</strong> Open <a href="directions.html">Directions A–E</a> and choose or comment.</p>
-      <p class="small"><strong>2. Walk the stories.</strong> Start at Projects → project home → scene pages → bench. Use <span class="kbd">⌘K</span> to jump.</p>
-      <p class="small"><strong>3. Annotate.</strong> Click <strong>✎ Feedback</strong> bottom-right, turn on annotating, click any element, save a comment, then copy feedback markdown back into chat.</p>
-      <div class="callout info"><div><strong>Mock only.</strong> Buttons show intent; no backend writes. Static files under <code>docs/workbench/mock/</code>; implementation follows only after design decisions.</div></div>
-    </div>
-    <div class="card pad stack-sm" data-annotatable>
+    <div class="card pad stack-sm">
       <div class="section-title"><h2>Implementation notes</h2></div>
       <ul class="small" style="margin:0;padding-left:18px;color:var(--ink-2);display:grid;gap:4px">
-        <li>Reuse existing visualizer tokens + primitives — no new framework required; pages can be routes in <code>app/</code> reusing <code>Store</code>/project API.</li>
-        <li>Desk canvas keeps 3D/schematic/measure/current-flow; pages own docs, BOM, schematic artifacts, bench, history.</li>
-        <li>Human-only gates stay visible everywhere via gates strip + Needs you; no in-app agent chat.</li>
+        <li>Reuse existing visualizer tokens + <code>src/ui</code> primitives; add only the stage-token layer.</li>
+        <li>Bredbord embeds the existing 3D visualizer; no second desk implementation.</li>
+        <li>Stage tokens are labels, not gates; human-only guardrails remain in Needs you and evidence locks.</li>
+        <li>No in-app agent chat or kickoff questionnaire; files + agent prompts are the handoff.</li>
       </ul>
     </div>
   </div>
