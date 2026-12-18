@@ -13,7 +13,7 @@ npm run hwb -- context ~/code/hw/tape-echo        # cold-agent resume pack
 npm run hwb -- context ~/code/hw/tape-echo --json
 ```
 
-`validate` checks `hwb.yaml`, required dirs, JSONL required fields/values, `bom/current.yaml` → version file, lock fields (including human-only `locked_by`), and EDA manifest consistency. It does **not** yet check circuit netlists, datasheets, or pin locks against LVS — that remains a thin-vertical follow-up.
+`validate` checks `hwb.yaml`, required dirs, JSONL required fields/values, `bom/current.yaml` → version file, lock fields (including human-only `locked_by`), EDA manifest consistency, and warns when no `spec/*benchmark*.md` reference pass exists. It does **not** yet check circuit netlists, datasheets, or pin locks against LVS — that remains a thin-vertical follow-up.
 
 ## Doc index
 
@@ -22,6 +22,7 @@ npm run hwb -- context ~/code/hw/tape-echo --json
 | [hwb-yaml.md](./hwb-yaml.md) | Project manifest, required keys, **EDA git policy** (`track` \| `ignore` \| `manifest_only`) |
 | [jsonl-events.md](./jsonl-events.md) | Required fields per `decisions/` / `events/` stream |
 | [bom.md](./bom.md) | YAML revisions + `bom/current.yaml` |
+| [benchmark.md](./benchmark.md) | **Reference/parts benchmark before BOM** (named designs, trade-offs, sourcing) |
 | [locks.md](./locks.md) | One YAML per ref |
 | [eda-storage.md](./eda-storage.md) | `.eprj3` in git vs ignored + `eda/manifest.yaml` |
 | [templates/project/](./templates/project/) | Copyable tree |
@@ -43,6 +44,7 @@ npm run hwb -- context ~/code/hw/tape-echo --json
 2. Bulky blobs on disk under known dirs; gitignore + **scan** + hashes in `events/tool.jsonl`.
 3. Directory shells: `.gitkeep` until scene fills them.
 4. One schematic+PCB adapter pair per project in `hwb.yaml`.
+5. **Benchmark before BOM**: named reference designs + part trade-offs in `spec/circuit-benchmark.md`; never pick generic placeholders by default, especially when the PO asks for “best/exceptional” (even for cheap parts).
 
 ## Workspace scan
 

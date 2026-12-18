@@ -508,6 +508,16 @@ const validateSpec = (projectDir: string, findings: Finding[]): void => {
       next_action: 'Draft spec/goals.md and spec/open-questions.md',
     });
   }
+  const hasBenchmark = files.some((name) => /benchmark/i.test(name));
+  if (!hasBenchmark) {
+    findings.push({
+      code: 'BENCHMARK_MISSING',
+      severity: 'warning',
+      ref: 'spec/',
+      message: 'No circuit/parts benchmark found — reference pass is required before BOM/parts selection',
+      next_action: 'Draft spec/circuit-benchmark.md (see docs/conventions/benchmark.md)',
+    });
+  }
 };
 
 export const validateProject = (projectDir: string): { findings: Finding[]; manifest: HwbManifest | null } => {

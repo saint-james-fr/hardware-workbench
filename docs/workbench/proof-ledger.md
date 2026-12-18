@@ -51,6 +51,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 | --- | --- | --- |
 | `hwb project new --full` | `npm run hwb -- project new <dir>` copies `docs/conventions/templates/project`, creates dirs, substitutes name/paths; tests in `tests/harness-conventions.test.ts` | **implemented** |
 | Guided interview skill → `spec/*.md` | `spec/goals.md`, `spec/signal-chain.md`, `spec/power.md`, `spec/open-questions.md` | **seeded** (skill package still **open**) |
+| Circuit/parts reference benchmark | `spec/circuit-benchmark.md` (PT2399 reference pass: Aion Vector/Deep Blue Delay, Circuit Salad, Electric Druid, Pedal Zone); `hwb validate` warns `BENCHMARK_MISSING`; rule in `docs/conventions/benchmark.md` | **live** |
 
 ---
 
@@ -58,7 +59,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
-| BOM revision create + `current` pointer | `bom/versions/2026-12-18-a.yaml`, `bom/versions/2026-12-18-b.yaml`, `bom/current.yaml`; `hwb validate` checks pointer resolves | **seeded** (manual/agent; no `hwb bom` CLI yet) |
+| BOM revision create + `current` pointer | `bom/versions/2026-12-18-a.yaml`, `bom/versions/2026-12-18-b.yaml`, draft benchmark-aligned `bom/versions/2026-12-18-c.yaml`, `bom/current.yaml`; `hwb validate` checks pointer resolves | **seeded** (manual/agent; no `hwb bom` CLI yet) |
 | Export DigiKey CSV | `bom/exports/digikey-2026-12-18-a-20261218T0015Z.csv`, `bom/exports/digikey-2026-12-18-b-20261218T0030Z.csv` | **seeded** |
 | `hwb order attach` (parts) | `orders/2026-12-18-digikey/index.yaml` (files stay on disk, gitignored) | **seeded** |
 | Order line ↔ BOM rev ↔ ref | mapping in `orders/2026-12-18-digikey/index.yaml` (`mapping.status: needs-human-check`) | **seeded / NEEDS YOU** |
@@ -143,7 +144,8 @@ No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard sess
 
 - PT2399 is **DIP-16** (`locks/u2-pt2399.yaml`), not `pt2399-dip8.yaml` as the role-play chat line said.
 - 1/4 in pedal jacks are supported now via `jack-6.35mm` (tip/ring/sleeve); J1 is stereo TRS in the YAML but ring is tied to GND in prototype v1.
-- BOM rev `2026-12-18-b` is documented as the OPA2134PA + tone-network swap and its items/export are aligned with `circuits/prototype-v1.yaml`; rev A remains the older mock breadboard prototype BOM.
+- BOM rev `2026-12-18-b` was the first mock rev B; benchmark-aligned draft rev `2026-12-18-c` is now `bom/current.yaml` (real reference part series, 50 kB pots, protection/mechanical parts marked draft). `circuits/prototype-v1.yaml` mirrors rev C pod values (50 kB).
+- The first pass picked generic placeholder parts without a reference check; the rule is now normative (`docs/conventions/benchmark.md`, `BENCHMARK_MISSING` warning in `hwb validate`) and tape-echo has `spec/circuit-benchmark.md`.
 - The datasheet filenames follow the BOM MPNs (`OPA2134PA.pdf` is the TI OPA2134 datasheet; `LM78L05.pdf` is the TI UA78L05 datasheet covering the standard 78L05 TO-92 pinout).
 - `orders/2026-12-18-digikey/` PDF/CSV blobs are gitignored and intentionally not seeded; only the manifest is in git.
 

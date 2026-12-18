@@ -145,5 +145,6 @@ Matt Pocock engineering skills (`triage`, `to-tickets`, …) use `docs/agents/` 
 | Term | Meaning |
 | --- | --- |
 | **Convention pack** | Cross-project layout + `hwb.yaml` + JSONL shapes (`docs/conventions/`) |
+| **Circuit benchmark (reference pass)** | Pre-BOM research of named reference designs/builders + documented part trade-offs; required before BOM/parts selection, especially for “best/exceptional” asks. Output `spec/circuit-benchmark.md`; see `docs/conventions/benchmark.md` |
 | **PROOF ledger** | Capability → evidence in tape-echo |
 | **Workspace scan** | Harness reads on-disk project tree; git tracks text, gitignore holds bulky blobs (see conventions) |

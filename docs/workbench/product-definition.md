@@ -104,6 +104,7 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 - [ ] `hwb project new` (full project mode)
 - [ ] Guided brainstorm / interview skill (open questions → spec files)
+- [ ] **Circuit/parts reference benchmark** (`spec/circuit-benchmark.md`) before BOM/parts selection — named designs, brands, sourcing risk, rejected alternatives ([conventions/benchmark.md](../conventions/benchmark.md))
 - [ ] `decisions/log.jsonl` append on every material choice
 - [ ] `hwb status` — gates + open questions + **no Clocker assumptions**
 - [ ] `hwb context` — agent resume pack

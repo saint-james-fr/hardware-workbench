@@ -29,7 +29,8 @@ describe('hwb conventions v0', () => {
     expect(manifest?.mode).toBe('full');
     expect(manifest?.adapters).toEqual({ schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' });
     expect(existsSync(join(project, 'decisions/log.jsonl'))).toBe(true);
-    expect(existsSync(join(project, 'spec/.gitkeep'))).toBe(true);
+    expect(existsSync(join(project, 'spec/benchmark.md'))).toBe(true);
+    expect(existsSync(join(project, 'circuits/.gitkeep'))).toBe(true);
     expect(readFileSync(join(project, 'hwb.yaml'), 'utf8')).toContain('name: test-pedal');
     expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toContain('# test-pedal');
     expect(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')).toContain('eda/test-pedal.eprj3');
@@ -74,6 +75,14 @@ describe('hwb conventions v0', () => {
     expect(findings.some((f) => f.code === 'JSONL_FIELD_VALUE' && f.ref === 'events/bench.jsonl:1')).toBe(true);
   });
 
+  it('warns when no circuit/parts benchmark exists', () => {
+    const base = track(makeTempProject({ name: 'no-benchmark' }));
+    expect(validateProject(base).findings.some((f) => f.code === 'BENCHMARK_MISSING')).toBe(false);
+    rmSync(join(base, 'spec/benchmark.md'));
+    const findings = validateProject(base).findings;
+    expect(findings.some((f) => f.code === 'BENCHMARK_MISSING' && f.severity === 'warning')).toBe(true);
+  });
+
   it('checks BOM current pointer resolves to a version file', () => {
     const base = track(makeTempProject({ name: 'bad-bom' }));
     writeFileSync(
@@ -112,7 +121,7 @@ describe('hwb conventions v0', () => {
       '{"ts":"2026-12-18T00:00:00Z","kind":"open_question","scene":1,"body":"Bypass topology?","needs_you":true}\n',
     );
     const context = buildContext(base);
-    expect(context.specFiles).toEqual(['spec/goals.md']);
+    expect(context.specFiles).toEqual(['spec/benchmark.md', 'spec/goals.md']);
     expect(context.decisions).toHaveLength(1);
     expect(context.openQuestions).toHaveLength(1);
     const markdown = formatContextMarkdown(context);

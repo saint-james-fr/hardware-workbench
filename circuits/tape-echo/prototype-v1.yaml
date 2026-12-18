@@ -39,10 +39,10 @@ parts:
     value: 50k
   RV2:
     type: potentiometer
-    value: 10k
+    value: 50k
   RV3:
     type: potentiometer
-    value: 10k
+    value: 50k
   R1: { type: resistor, value: 1M }
   R2: { type: resistor, value: 4.7k }
   R3: { type: resistor, value: 4.7k }
