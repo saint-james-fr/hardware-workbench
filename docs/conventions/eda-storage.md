@@ -51,4 +51,4 @@ Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
 
 ## tape-echo default
 
-`ignore` + manifest — switch to `track` for a tagged PROOF snapshot when you want a reproducible `.eprj3` commit.
+`ignore` + manifest — switch to `track` for a tagged PROOF snapshot when you want a reproducible `.eprj3` commit. **tape-echo DS-2(b) (2026-12-18): `track` accepted for the tagged PROOF snapshot `hwb/proof/v1` (apply during W1.5).**

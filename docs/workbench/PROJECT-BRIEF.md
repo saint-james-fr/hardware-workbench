@@ -35,18 +35,22 @@ agent can resume. See [product-definition.md](./product-definition.md),
 | `/Users/maxencerobinet/code/hw/tape-echo` | Golden-path hardware project (delay pedal) — harness artifacts |
 | `/Users/maxencerobinet/code/micro/clocker` | Reference project only (not cloned/templated for new ideas) |
 
-**Current state & order (2026-12-18 02:27 CET):** read the
+**Current state & order (2026-12-18 09:27 CET):** read the
 **[PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md)** first — it holds
-the live snapshot, the execution order, decision gates (DS-1/2/3) and parked work. In short:
-another agent lane is advancing harness items and the **tape-echo** PROOF project (currently BOM
-CLI → validation hardening → populated EasyEDA schematic); most PROOF rows are still seeded or
-partial. The **visualizer** rework
+the live snapshot, the execution order, decision status and parked work. In short: PO decision
+session **DS-1/DS-2/DS-3 recorded 2026-12-18** in `~/code/hw/tape-echo/decisions/log.jsonl` (DS-1
+proof-only topology accepted; DS-2 live physical order/bench waived + real DigiKey export/SBOM
+work items + `eda.git_policy: track` tagged PROOF snapshot + rev-2 confirmed; DS-3 Option B
+minimal lock↔circuit gate accepted). All agents finished current lanes; next is a **single
+hardware PROOF chain W1.3 → W1.7**; the only PO human action left is PT2399 lock **G2**. The
+**visualizer** rework
 ([../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md))
 landed all 10 items; **new feature breadth is parked** until tape-echo PROOF closes or the PO
 reorders. The PO reordered **Pico option c** ahead of the park: real RP2040 emulation via
 `rp2040-wasm` now runs MicroPython or a `.uf2` with real pins/ADC/serial, and MCU power is explicit
 (USB by default; per-part external 5 V on VBUS in the inspector). Static `sim.pins` was removed.
-Next visualizer follow-ups (browser polish, TFT/amp/Doom Pico extras) are Phase 2.
+Design-lab mocks are under PO review (input only; implementation parked). Next visualizer
+follow-ups (browser polish, TFT/amp/Doom Pico extras) are Phase 2.
 
 ## Canonical docs (read in this order)
 
@@ -71,10 +75,11 @@ Next visualizer follow-ups (browser polish, TFT/amp/Doom Pico extras) are Phase 
      (background; newer canon keeps lock UI over permanent Compare wall and files-first source of truth)
    - [../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md)
      — visualizer rework, **all 10 items landed**; follow-ups parked behind PROOF.
-8. Research (non-normative unless cited): [research/](./research/) — especially lane 04
+8. Missing-component playbook: [pico-option-c-case-study.md](./pico-option-c-case-study.md) — how far to go when bredbord lacks a component (Pico option c example: footprint → static → real emulation, explicit MCU power).
+9. Research (non-normative unless cited): [research/](./research/) — especially lane 04
    (simulation/instruments/current flow/Pico options) and lane 05 (lock UI).
-9. Conventions (hardware projects): [../conventions/README.md](../conventions/README.md).
-10. Agent routing: [../agents/agent-routing.md](../agents/agent-routing.md).
+10. Conventions (hardware projects): [../conventions/README.md](../conventions/README.md).
+11. Agent routing: [../agents/agent-routing.md](../agents/agent-routing.md).
 
 ## Locked principles / decisions
 

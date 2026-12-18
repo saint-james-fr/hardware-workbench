@@ -29,13 +29,23 @@ under `src/engine/compile/` and a 3D breadboard desk.
 8. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
    catalog review, or product doc.
 
-## Current state (snapshot 2026-12-19 02:55 CET — see roadmap §1)
+## Current state (snapshot 2026-12-18 09:27 CET — see roadmap §1)
 
+- **PO decisions recorded (2026-12-18):** DS-1 accepted proof-only `prototype-v1.yaml` topology for
+  tape-echo PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
+  order/bench waived while real DigiKey export from BOM rev D + SBOM create/resolve remain work
+  items; DS-2(b) `eda.git_policy: track` for tagged PROOF snapshot; DS-2(c) rev-2 tap-tempo
+  confirmed; DS-3 Option B minimal lock↔circuit validation check accepted. Recorded in
+  `~/code/hw/tape-echo/decisions/log.jsonl`; all agents finished current lanes.
+- **Next work:** one hardware PROOF lane runs roadmap **W1.3 → W1.4 → W1.5 → W1.6 → W1.7** serially
+  (grounding gate; EasyEDA netlist export/DRC + live explain; PCB layout/DRC + exports + tracked
+  `hwb/proof/v1` snapshot; DigiKey export + SBOM create/resolve + audit/desk evidence with bench
+  waived; proof-ledger close-out + cold-agent resume #2). Only PO human action left: **G2** PT2399
+  lock (`locks/u2-pt2399.yaml` → `status: locked`, `locked_by: human`, `locked_at`).
 - **Execution order:** [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)
-  is the live snapshot + order: **close tape-echo PROOF first, then PRODUCT**. New visualizer feature
-  breadth is parked until PROOF closes or the PO reorders. Decision sessions DS-1 (circuit scope),
-  DS-2 (order/bench reality + `.eprj3` track policy + rev-2 confirm), DS-3 (grounding gate depth)
-  and human lock G2 block PROOF closure.
+  is the live snapshot + order: **close tape-echo PROOF first, then PRODUCT**. Visualizer design-lab
+  mocks are under PO review; implementation stays parked until a direction is chosen and PROOF
+  closes (unless the PO explicitly reorders).
 - **Product canon** is `docs/workbench/` (2026-12-18 synthesis + signed catalog review). Older
   brainstorms under `~/code/micro/clocker/docs/brainstorms/` are background; newer canon supersedes
   their DB/ops/Compare-wall model (files-first source of truth, optional SQLite, lock UI not Compare).
@@ -45,16 +55,15 @@ under `src/engine/compile/` and a 3D breadboard desk.
   + evidence, bench checklist events, pin-trace edge cases, current-flow dots. The point multimeter
   item was removed after PO review (existing physical multimeter covers two-point probing). A fuller
   **design-lab mock suite** now lives in `docs/workbench/mock/` (multi-page experience prototype +
-  5 shell directions A–E + feedback overlay; see `DESIGN-BRIEF.md`).
+  5 shell directions A–E + feedback overlay; see `DESIGN-BRIEF.md`); under PO review, input only.
 - **Pico full emulation (option c) landed:** real RP2040 emulation via `rp2040-wasm@0.1.2`
   (`src/engine/sim/pico/`, `src/app/pico/host.ts`): MicroPython `main.py` from the inspector
   textarea, bundled `public/pico/micropython.uf2`, user-loaded `.uf2` (session only), real GPIO,
   ADC, serial, overvoltage checks and per-part `usbPower` (default USB; `false` = external 5 V on
   VBUS). Static option-a `sim.pins` plumbing is gone. TFT/amp/Doom extras were not ported.
-- **Harness + tape-echo delay-pedal example:** owned by another agent lane (currently advancing
-  BOM CLI, validation hardening, then populated EasyEDA schematic). Do not duplicate or revert that
-  work; this repo's harness commands/pages are shared surface. Most tape-echo PROOF rows are still
-  seeded/partial/open; proof-ledger is the evidence truth.
+- **Harness + tape-echo delay-pedal example:** all agents finished current lanes; next is the single
+  hardware PROOF chain above. Do not duplicate or revert another lane's work; proof-ledger is the
+  evidence truth (seeds/waivers labeled per DS-2).
 - **Future / background:** upstream Pico TFT/amp/Doom extras (not ported), SQLite index (LATER),
   in-app agent pipelines (OUT), custom mesh pipeline (OUT), Flux MCP (OUT).
 
@@ -131,7 +140,12 @@ existing physical multimeter handles two-point probing. `?panel=docs` opens the 
 **Workspace menu:** **Export to workspace…** / **Open workspace** writes `agent-out/<slug>.breadboard.json`
 via `/api/workspaces` (export only; local mirror in preview builds).
 
-## Adding a component type
+## Adding or replacing a component
+
+**Missing component in bredbord?** Start with the worked example:
+[docs/workbench/pico-option-c-case-study.md](docs/workbench/pico-option-c-case-study.md) — when to
+stop at footprint/static/scripted modelling, how the real Pico (option c) was ported, and how MCU
+power was made explicit. Then follow the compile steps:
 
 1. Footprint in `src/engine/compile/layout/parts-catalog.ts` (rigid/flexible).
 2. YAML type handling in `src/engine/compile/intent/parts-from-spec.ts`.
