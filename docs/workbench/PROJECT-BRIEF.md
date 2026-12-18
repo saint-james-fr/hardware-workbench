@@ -35,7 +35,7 @@ agent can resume. See [product-definition.md](./product-definition.md),
 | `/Users/maxencerobinet/code/hw/tape-echo` | Golden-path hardware project (delay pedal) — harness artifacts |
 | `/Users/maxencerobinet/code/micro/clocker` | Reference project only (not cloned/templated for new ideas) |
 
-**Current state & order (2026-12-18 09:56 CET):** read the
+**Current state & order (2026-12-18 14:38 CET):** read the
 **[PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md)** first — it holds
 the live snapshot, execution order, decision status and parked work. In short: **agent-side
 tape-echo PROOF close-out is complete (W1.3–W1.7 landed)** — DS-1 proof-only topology; DS-2(a) live
@@ -51,7 +51,7 @@ artifacts and JLC fab CSV. `hwb validate` 0/0, typecheck/tests/LVS pass, cold-ag
 logged. **G2 PT2399 human lock is CLOSED** (`locks/u2-pt2399.yaml`: `status: locked`,
 `locked_by: human`, `locked_at: 2026-12-18T08:56:23Z`; PO confirmed; audit `PINOUT_HUMAN_LOCKED`;
 validate 0/0) — **HWB v1 PROOF is VALIDATED**; every PROOF row is live or explicitly PO-waived.
-Next: Phase 2 PRODUCT hardening — **P2.1 harness CLI parity landed** (`bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `status`, `prime`). BOM rev D stays procurement-draft (generic MPNs warning); P2.1 CLI parity (`bom export/import`, `order attach`, `bredbord audit`, `schematic wrappers`, `status`, `prime`) landed. The **visualizer** rework
+Next: Phase 2 PRODUCT hardening — **P2.1/P2.2/P2.3/P2.5 landed** (CLI parity; JSON schemas + stale-lock/circuit validation depth; MCP project tools + skills/docs; generic KiCad/SKiDL import-only adapter). Remaining: **P2.4 visualizer shell direction A–E (PO choice)**, P2.6 Clocker separate lane, P2.7 LATER/OUT not started. BOM rev D stays procurement-draft (generic MPNs warning); P2.1–P2.3/P2.5 landed (CLI parity, schemas/validation depth, MCP project tools, KiCad/SKiDL import-only adapter). The **visualizer** rework
 ([../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md))
 landed all 10 items; **PROOF is now validated** — next is Phase 2 PRODUCT hardening (start P2.1); visualizer shell direction still needs PO choice A–E (P2.4). The PO reordered **Pico option c** ahead of the park: real RP2040 emulation via
 `rp2040-wasm` now runs MicroPython or a `.uf2` with real pins/ADC/serial, and MCU power is explicit

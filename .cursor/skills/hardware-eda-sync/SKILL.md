@@ -37,5 +37,6 @@ description: >-
 
 ## KiCad / SKiDL alternates
 
+- **P2.5 adapter depth:** `hwb adapter list` shows the matrix (`easyeda-mcp` PROOF; `kicad`/`skidl` PRODUCT; `import-only` reader). Generic KiCad/SKiDL import: `hwb adapter kicad-import --file board.net --mapping mapping.json --out circuits/board.yaml` (SKiDL `N$N` NC nets → `unconnected`, auto-map passives, warn/skip unmapped parts; `pins` map handles adapter/breakout pin numbers). Clocker's `scripts/kicad-net-to-bredbord-yaml.mts` stays the project-specific mapping example. `schematic emit` does not require an EasyEDA `.eprj3` for kicad/skidl/import-only.
 - Keep them adapter-driven (PRODUCT: Clocker-style). Don't force KiCad on EasyEDA-first projects or vice versa.
 - Commit exports/artifacts per platform conventions; keep human gates on order URLs and DRC/sign-off.

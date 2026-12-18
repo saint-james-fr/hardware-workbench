@@ -25,6 +25,8 @@ npm run hwb -- bredbord audit --project ~/code/hw/tape-echo [--dry-run] [--json]
 npm run hwb -- schematic plan --project ~/code/hw/tape-echo
 npm run hwb -- schematic emit --project ~/code/hw/tape-echo       # adapter/project readiness wrapper
 npm run hwb -- schematic explain --net CLK_O --ref U2 --project ~/code/hw/tape-echo
+npm run hwb -- adapter list
+npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --out circuits/board.yaml --project ~/code/hw/my-project
 ```
 
 `bom export` writes immutable vendor CSVs under `bom/exports/`; `bom import` normalizes a supplier CSV/JSON into a new `bom/versions/<rev>.yaml` with `source: import` and mapping warnings (`--dry-run` previews). `order attach` copies order blobs under `orders/<id>/` and writes the index manifest (`mapping.status: needs-human-check`). `schematic explain` is file-based over circuits/locks/datasheets; `schematic emit` is a thin readiness wrapper over `hwb.yaml`/`eda/manifest.yaml` (actual emit uses the configured adapter CLI/MCP).
@@ -59,7 +61,7 @@ npm run hwb -- schematic explain --net CLK_O --ref U2 --project ~/code/hw/tape-e
 1. Git tracks intent, trace, YAML, JSONL, locks, manifests, `circuits/*.yaml`.
 2. Bulky blobs on disk under known dirs; gitignore + **scan** + hashes in `events/tool.jsonl`.
 3. Directory shells: `.gitkeep` until scene fills them.
-4. One schematic+PCB adapter pair per project in `hwb.yaml`.
+4. One schematic+PCB adapter pair per project in `hwb.yaml`; never force one EDA across projects ([adapters.md](./adapters.md)).
 5. **Benchmark before BOM**: named reference designs + part trade-offs in `spec/circuit-benchmark.md`; never pick generic placeholders by default, especially when the PO asks for “best/exceptional” (even for cheap parts).
 6. **Net labels always**: wire schematics with named nets/net labels (short pin stubs / flags), never long point-to-point wire runs; one canonical net name matching the YAML netlist (PO decision).
 

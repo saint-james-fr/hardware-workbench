@@ -3,7 +3,16 @@
  * hwb — Hardware Workbench harness CLI (v0 thin vertical).
  * Commands: project new, validate, context.
  */
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { stringify as stringifyYaml } from 'yaml';
+import {
+  ADAPTER_INFO,
+  formatAdaptersMarkdown,
+  kicadNetlistToBredbordDoc,
+  parseKicadNetlist,
+  type ImportPartMapping,
+} from '../src/harness/adapters.ts';
 import { runBredbordAudit } from '../src/harness/audit.ts';
 import { createBomRevision, diffBomRevisions, exportBom, formatBomDiff, importBom } from '../src/harness/bom.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
@@ -27,6 +36,8 @@ const usage = `Usage:
   npm run hwb -- schematic plan [--project <dir>] [--json]
   npm run hwb -- schematic emit [--project <dir>] [--json]
   npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
+  npm run hwb -- adapter list [--json]
+  npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out <yaml>] [--project <dir>] [--json]
   npm run hwb -- datasheet fetch <mpn> --url <url> [--project <dir>] [--note <text>]
   npm run hwb -- datasheet fetch <mpn> --file <path> [--source <label>] [--project <dir>] [--note <text>]
 
@@ -75,6 +86,7 @@ const VALUE_FLAGS = [
   '--surface',
   '--quantity',
   '--board',
+  '--mapping',
 ];
 
 const positionals = (startIndex: number): string[] => {
@@ -366,6 +378,60 @@ if (command === 'schematic' && args[1] === 'explain') {
     process.exit(1);
   }
   process.exit(0);
+}
+
+if (command === 'adapter' && args[1] === 'list') {
+  console.log(args.includes('--json') ? JSON.stringify(ADAPTER_INFO, null, 2) : formatAdaptersMarkdown());
+  process.exit(0);
+}
+
+if (command === 'adapter' && args[1] === 'kicad-import') {
+  const file = flagValue('--file');
+  if (file === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const netText = readFileSync(resolve(file), 'utf8');
+    const parsed = parseKicadNetlist(netText);
+    let mapping: Record<string, ImportPartMapping> | undefined;
+    const mappingFile = flagValue('--mapping');
+    if (mappingFile !== null) {
+      const raw: unknown = JSON.parse(readFileSync(resolve(mappingFile), 'utf8'));
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        throw new Error('Mapping JSON must be an object keyed by ref');
+      }
+      mapping = raw as Record<string, ImportPartMapping>;
+    }
+    const name = flagValue('--name') ?? file.replace(/^.*\//, '').replace(/\.net$/, '');
+    const result = kicadNetlistToBredbordDoc(parsed, {
+      name,
+      source: resolve(file),
+      ...(mapping !== undefined ? { mapping } : {}),
+    });
+    const outRaw = flagValue('--out');
+    let artifact: string | null = null;
+    if (outRaw !== null) {
+      const outAbs = resolve(projectDir, outRaw);
+      mkdirSync(dirname(outAbs), { recursive: true });
+      writeFileSync(outAbs, stringifyYaml(result.doc), 'utf8');
+      artifact = outAbs;
+    }
+    if (args.includes('--json')) {
+      console.log(JSON.stringify({ ...result, artifact }, null, 2));
+    } else {
+      console.log(
+        `Imported ${Object.keys(result.doc.parts).length} parts, ${Object.keys(result.doc.nets).length} nets, ${result.doc.unconnected.length} unconnected (${result.ncPinCount} NC pins)`,
+      );
+      for (const warning of result.warnings) console.log(`  ${warning.severity.toUpperCase()} [${warning.code}] ${warning.message}`);
+      if (artifact !== null) console.log(`Wrote ${artifact}`);
+    }
+    process.exit(result.unmappedRefs.length > 0 && !args.includes('--allow-unmapped') ? 1 : 0);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
 }
 
 if (command === 'bom' && args[1] === 'new-revision') {

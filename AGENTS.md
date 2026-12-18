@@ -29,7 +29,7 @@ under `src/engine/compile/` and a 3D breadboard desk.
 8. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
    catalog review, or product doc.
 
-## Current state (snapshot 2026-12-18 09:56 CET — see roadmap §1)
+## Current state (snapshot 2026-12-18 14:38 CET — see roadmap §1)
 
 - **HWB v1 PROOF VALIDATED (2026-12-18 09:56 CET):** roadmap **W1.3–W1.7** landed in order
   — DS-3 Option B lock↔circuit validate gate + tests; EasyEDA proof-only schematic verified (28
@@ -42,7 +42,7 @@ under `src/engine/compile/` and a 3D breadboard desk.
   `eda.git_policy: track`, `eda/tape-echo/` committed, tag `hwb/proof/v1`. **PO closed G2 human
   lock** (`locks/u2-pt2399.yaml` = `status: locked`, `locked_by: human`, `locked_at:
   2026-12-18T08:56:23Z`; audit `PINOUT_HUMAN_LOCKED`; validate 0/0) — all PROOF rows are live or
-  PO-waived and **HWB v1 PROOF is VALIDATED**. Next: Phase 2 PRODUCT hardening — **P2.1 CLI parity landed** (`bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `status`, `prime`).
+  PO-waived and **HWB v1 PROOF is VALIDATED**. Phase 2 progress: **P2.1 CLI parity**, **P2.2 schemas + stale-lock/circuit validation depth**, **P2.3 MCP project tools + skills/docs/template**, **P2.5 generic KiCad/SKiDL import-only adapter** landed. Remaining: **P2.4 visualizer shell direction A–E (PO choice)**, P2.6 Clocker separate lane, P2.7 LATER/OUT not started.
   Proof-ledger is the evidence truth (seeds/order/bench labeled PO-waived per DS-2a).
 - **PO decisions recorded (2026-12-18):** DS-1 proof-only `prototype-v1.yaml` topology for
   tape-echo PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
@@ -51,9 +51,9 @@ under `src/engine/compile/` and a 3D breadboard desk.
   validation check implemented. Recorded in `~/code/hw/tape-echo/decisions/log.jsonl`;
   seeds/waivers stay explicit.
 - **Execution order:** [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)
-  is the live snapshot + order: **tape-echo PROOF validated (G2 closed); Phase 2 PRODUCT hardening next (start P2.1)**.
-  Visualizer design-lab mocks are under PO review; shell direction implementation still needs PO
-  choice A–E (P2.4).
+  is the live snapshot + order: **tape-echo PROOF validated (G2 closed); Phase 2 PRODUCT hardening in
+  progress (P2.1/P2.2/P2.3/P2.5 landed)**. Visualizer design-lab mocks are under PO review; shell
+  direction implementation still needs PO choice A–E (P2.4).
 - **Product canon** is `docs/workbench/` (2026-12-18 synthesis + signed catalog review). Older
   brainstorms under `~/code/micro/clocker/docs/brainstorms/` are background; newer canon supersedes
   their DB/ops/Compare-wall model (files-first source of truth, optional SQLite, lock UI not Compare).
@@ -69,10 +69,11 @@ under `src/engine/compile/` and a 3D breadboard desk.
   textarea, bundled `public/pico/micropython.uf2`, user-loaded `.uf2` (session only), real GPIO,
   ADC, serial, overvoltage checks and per-part `usbPower` (default USB; `false` = external 5 V on
   VBUS). Static option-a `sim.pins` plumbing is gone. TFT/amp/Doom extras were not ported.
-- **Harness + tape-echo delay-pedal example:** PROOF validated (G2 closed); P2.1 CLI parity landed
-  (`bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `status`,
-  `prime`). BOM rev D is procurement-draft (`BOM_PROCUREMENT_UNVERIFIED` audit warning). Do not
-  duplicate or revert another lane's work; proof-ledger is the evidence truth (seeds/waivers labeled per DS-2).
+- **Harness + tape-echo delay-pedal example:** PROOF validated (G2 closed); Phase 2 P2.1 CLI parity,
+  P2.2 schemas + stale-lock/circuit validation depth, P2.3 MCP project tools + skills/docs,
+  P2.5 generic KiCad/SKiDL import-only adapter landed. BOM rev D is procurement-draft
+  (`BOM_PROCUREMENT_UNVERIFIED` audit warning). Do not duplicate or revert another lane's work;
+  proof-ledger is the evidence truth (seeds/waivers labeled per DS-2).
 - **Future / background:** upstream Pico TFT/amp/Doom extras (not ported), SQLite index (LATER),
   in-app agent pipelines (OUT), custom mesh pipeline (OUT), Flux MCP (OUT).
 
@@ -131,7 +132,8 @@ npm run dev                                   # http://localhost:5173/app/
 Headless pipeline: `compileFromYaml` / `lvsFromYaml` in `src/engine/compile/pipeline.ts` (no Three.js);
 the desk uses the same path via `UI.importYamlText`.
 MCP tools: `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist_compile`
-(optional `deskJsonPath` under `circuits/` or `agent-out/`); resources `bredbord://agents`.
+(optional `deskJsonPath` under `circuits/` or `agent-out/`), plus read-only project tools
+`hwb_validate`, `hwb_status`, `hwb_context`; resources `bredbord://agents`.
 
 **Dev desk:** Menu → **Circuit library** reads `circuits/library.yaml`; deep link
 `http://localhost:5173/app/?circuit=clocker/clocker-breadboard-2x830`.

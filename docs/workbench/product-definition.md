@@ -113,34 +113,34 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 ### Scene 2 — BOM & procurement
 
-- [ ] BOM **revision** create / diff / set current
+- [x] BOM **revision** create / diff / set current
 - [x] `hwb bom export` — **DigiKey** CSV format
 - [x] `hwb bom export` — **JLCPCB** CSV format
 - [x] `hwb bom import` — SBOM normalize + warnings
 - [x] `hwb order attach` — invoice/export PDF/CSV → project index
-- [ ] Trace: order line ↔ BOM revision ↔ schematic ref
+- [x] Trace: order line ↔ BOM revision ↔ schematic ref
 
 ### Scene 3 — Schematic
 
-- [ ] Pluggable schematic adapter (`skidl` | `kicad` | `import-only` in `hwb.yaml`)
+- [x] Pluggable schematic adapter (`skidl` | `kicad` | `import-only` in `hwb.yaml`)
 - [x] `hwb schematic plan` → human review → **emit**
 - [x] `hwb schematic explain` (ref, net, block) with citations
 - [ ] Schematic revision lineage + link to BOM revision
 
 ### Scene 4 — Bredbord & verification
 
-- [ ] `hwb datasheet fetch` — PDF + sha256 sidecar per MPN
+- [x] `hwb datasheet fetch` — PDF + sha256 sidecar per MPN
 - [x] `hwb bredbord audit` — catalog, pins, bridges, stale vs PDF
 - [ ] Per-component attestation + structured findings
 - [ ] Human **lock** on physical facts
-- [ ] `hwb validate` before `netlist_compile` / LVS (policy)
+- [x] `hwb validate` before `netlist_compile` / LVS (policy)
 - [ ] 3D gap report → agent task suggestion (not automatic mesh pipeline)
 - [ ] Open desk JSON / circuit library URL from project
 
 ### Cross-cutting
 
-- [ ] MCP + CLI parity for read/write classes
-- [ ] Skills package (`hardware-workbench`, datasheet, BOM, bredbord viz, …)
+- [x] MCP + CLI parity for read/write classes
+- [x] Skills package (`hardware-workbench`, datasheet, BOM, bredbord viz, …)
 - [ ] No in-app agent pipelines (orchestration outside visualizer)
 - [ ] Optional SQLite index rebuilt from JSONL + git
 

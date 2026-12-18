@@ -348,6 +348,20 @@ export const schematicEmitReport = (projectDir: string): SchematicEmitReport => 
       status: 'unconfigured',
     };
   }
+  if (adapter !== 'easyeda-mcp') {
+    const indexExists = projectDirRel === null ? true : existsSync(join(root, projectDirRel));
+    return {
+      adapter,
+      projectDir: projectDirRel,
+      indexPath: projectDirRel,
+      indexExists,
+      schematicPage: typeof schematic?.page === 'string' ? schematic.page : null,
+      revision: typeof schematic?.revision === 'string' ? schematic.revision : null,
+      bomRevision: typeof schematic?.bom_revision === 'string' ? schematic.bom_revision : null,
+      exports: exportsCount,
+      status: indexExists ? 'ready' : 'missing-project',
+    };
+  }
   if (projectDirRel === null) {
     return {
       adapter,
@@ -362,8 +376,8 @@ export const schematicEmitReport = (projectDir: string): SchematicEmitReport => 
     };
   }
   const name = isNonEmptyString(hwb?.name) ? hwb.name : root.split('/').filter(Boolean).at(-1) ?? 'project';
-  const indexPath = adapter === 'easyeda-mcp' ? `${projectDirRel}/${name}.eprj3` : `${projectDirRel}`;
-  const indexExists = adapter === 'easyeda-mcp' ? existsSync(join(root, indexPath)) : existsSync(join(root, projectDirRel));
+  const indexPath = `${projectDirRel}/${name}.eprj3`;
+  const indexExists = existsSync(join(root, indexPath));
   return {
     adapter,
     projectDir: projectDirRel,
