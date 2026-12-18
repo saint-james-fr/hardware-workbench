@@ -1182,10 +1182,6 @@ table.data tr.bad-row td {
   box-shadow: var(--shadow-sm);
   text-decoration: none;
 }
-.project-card-lg:hover {
-  border-color: var(--line-2);
-  box-shadow: var(--shadow);
-}
 .pcl-head {
   display: flex;
   align-items: flex-start;
