@@ -19,7 +19,8 @@
     "build:desk": "node scripts/build-embed.mjs",
     "compile": "tsx scripts/compile-cli.ts",
     "lvs": "COMPILE_MODE=lvs tsx scripts/compile-cli.ts",
-    "mcp": "tsx scripts/bredbord-mcp.ts"
+    "mcp": "tsx scripts/bredbord-mcp.ts",
+    "hwb": "tsx scripts/hwb.ts"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-mono": "^5.3.0",

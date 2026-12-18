@@ -1,8 +1,19 @@
 # HWB conventions (all hardware projects)
 
-Normative **shape** of any hardware project repo (tape-echo, greenfield pedals, etc.). The `hwb` CLI will enforce this later; agents follow it now.
+Normative **shape** of any hardware project repo (tape-echo, greenfield pedals, etc.). The `hwb` CLI enforces the v0 checks below; agents still follow the conventions until the gate is complete.
 
-**Status:** convention pack **v0** (2026-12-19).
+**Status:** convention pack **v0** + first harness thin slice (`hwb project new --full`, `hwb validate`, `hwb context`).
+
+## Harness CLI (v0 slice)
+
+```bash
+npm run hwb -- project new ~/code/hw/my-pedal --name my-pedal --full
+npm run hwb -- validate ~/code/hw/tape-echo
+npm run hwb -- context ~/code/hw/tape-echo        # cold-agent resume pack
+npm run hwb -- context ~/code/hw/tape-echo --json
+```
+
+`validate` checks `hwb.yaml`, required dirs, JSONL required fields/values, `bom/current.yaml` → version file, lock fields (including human-only `locked_by`), and EDA manifest consistency. It does **not** yet check circuit netlists, datasheets, or pin locks against LVS — that remains a thin-vertical follow-up.
 
 ## Doc index
 
@@ -50,3 +61,4 @@ Normative **shape** of any hardware project repo (tape-echo, greenfield pedals, 
 - `GLOSSARY.md`
 - `docs/agents/agent-routing.md`
 - `docs/workbench/product-definition.md`
+- `docs/workbench/proof-ledger.md` (tape-echo evidence map)

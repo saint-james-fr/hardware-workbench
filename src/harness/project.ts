@@ -1,0 +1,824 @@
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
+
+const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
+
+export type Severity = 'error' | 'warning';
+
+export type Finding = {
+  code: string;
+  severity: Severity;
+  ref: string;
+  message: string;
+  expected?: string;
+  actual?: string;
+  next_action?: string;
+};
+
+export type GitPolicy = 'track' | 'ignore' | 'manifest_only';
+export type ProjectMode = 'full' | 'desk';
+
+export type HwbManifest = {
+  name: string;
+  mode: ProjectMode;
+  adapters: { schematic: string; pcb: string };
+  visualizer: { repo: string; circuits_dir: string };
+  eda?: { project_dir: string; git_policy: GitPolicy };
+};
+
+export type HwbContext = {
+  projectDir: string;
+  manifest: HwbManifest | null;
+  specFiles: string[];
+  decisions: Record<string, unknown>[];
+  openQuestions: Record<string, unknown>[];
+  toolRuns: Record<string, unknown>[];
+  bench: Record<string, unknown>[];
+  locks: { ref: string; mpn: string; status: string }[];
+  bom: { revision: string | null; reason: string | null; versions: string[] };
+  edaManifest: Record<string, unknown> | null;
+  findings: Finding[];
+};
+
+const ADAPTERS = new Set(['easyeda-mcp', 'kicad', 'skidl', 'import-only']);
+const GIT_POLICIES = new Set<GitPolicy>(['track', 'ignore', 'manifest_only']);
+const LOCK_STATUSES = new Set(['draft', 'locked', 'stale']);
+const BENCH_RESULTS = new Set(['pass', 'fail', 'skip']);
+
+const FULL_PROJECT_DIRS = [
+  'spec',
+  'bom/versions',
+  'bom/exports',
+  'circuits',
+  'datasheets',
+  'decisions',
+  'events',
+  'eda',
+  'locks',
+  'orders',
+  'pcb/versions',
+  'reports',
+];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+
+const readText = (path: string): string | null => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+const parseYamlObject = (
+  path: string,
+  ref: string,
+  codePrefix: string,
+  findings: Finding[],
+): Record<string, unknown> | null => {
+  const text = readText(path);
+  if (text === null) return null;
+  try {
+    const parsed: unknown = parseYaml(text);
+    if (!isRecord(parsed)) {
+      findings.push({
+        code: `${codePrefix}_INVALID`,
+        severity: 'error',
+        ref,
+        message: 'YAML root must be a mapping/object',
+      });
+      return null;
+    }
+    return parsed;
+  } catch (error) {
+    findings.push({
+      code: `${codePrefix}_PARSE`,
+      severity: 'error',
+      ref,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+};
+
+export const validateManifest = (projectDir: string, findings: Finding[]): HwbManifest | null => {
+  const path = join(projectDir, 'hwb.yaml');
+  const raw = parseYamlObject(path, 'hwb.yaml', 'HWB_MANIFEST', findings);
+  if (raw === null) {
+    if (!existsSync(path)) {
+      findings.push({
+        code: 'HWB_MANIFEST_MISSING',
+        severity: 'error',
+        ref: 'hwb.yaml',
+        message: 'hwb.yaml is required at the project root',
+        next_action: 'Copy docs/conventions/templates/project/hwb.yaml or run `hwb project new <dir>`',
+      });
+    }
+    return null;
+  }
+
+  const requireString = (value: unknown, ref: string): string | null => {
+    if (isNonEmptyString(value)) return value;
+    findings.push({
+      code: 'HWB_MANIFEST_FIELD',
+      severity: 'error',
+      ref: 'hwb.yaml',
+      message: `${ref} must be a non-empty string`,
+      next_action: `Set ${ref} in hwb.yaml`,
+    });
+    return null;
+  };
+
+  const name = requireString(raw.name, 'name');
+  const modeValue = raw.mode;
+  let mode: ProjectMode | null = null;
+  if (modeValue === 'full' || modeValue === 'desk') mode = modeValue;
+  else {
+    findings.push({
+      code: 'HWB_MANIFEST_FIELD',
+      severity: 'error',
+      ref: 'hwb.yaml',
+      message: 'mode must be `full` or `desk`',
+      actual: String(modeValue),
+      next_action: 'Set mode: full (default) or mode: desk',
+    });
+  }
+
+  const adaptersRaw = isRecord(raw.adapters) ? raw.adapters : null;
+  if (adaptersRaw === null) {
+    findings.push({
+      code: 'HWB_MANIFEST_FIELD',
+      severity: 'error',
+      ref: 'hwb.yaml',
+      message: 'adapters.schematic and adapters.pcb are required',
+    });
+  }
+  const checkAdapter = (key: 'schematic' | 'pcb'): string | null => {
+    const value = adaptersRaw?.[key];
+    if (typeof value === 'string' && ADAPTERS.has(value)) return value;
+    findings.push({
+      code: 'HWB_ADAPTER_INVALID',
+      severity: 'error',
+      ref: 'hwb.yaml',
+      message: `adapters.${key} must be one of: ${[...ADAPTERS].join(', ')}`,
+      actual: String(value),
+      next_action: `Set adapters.${key} in hwb.yaml`,
+    });
+    return null;
+  };
+  const schematic = checkAdapter('schematic');
+  const pcb = checkAdapter('pcb');
+
+  const visualizerRaw = isRecord(raw.visualizer) ? raw.visualizer : null;
+  const visualizerRepo = requireString(visualizerRaw?.repo, 'visualizer.repo');
+  const circuitsDir = requireString(visualizerRaw?.circuits_dir, 'visualizer.circuits_dir');
+
+  let eda: HwbManifest['eda'];
+  if (isRecord(raw.eda)) {
+    const projectDirValue = requireString(raw.eda.project_dir, 'eda.project_dir');
+    const policyValue = raw.eda.git_policy;
+    if (typeof policyValue !== 'string' || !GIT_POLICIES.has(policyValue as GitPolicy)) {
+      findings.push({
+        code: 'HWB_EDA_POLICY_INVALID',
+        severity: 'error',
+        ref: 'hwb.yaml',
+        message: `eda.git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
+        actual: String(policyValue),
+        next_action: 'Set eda.git_policy in hwb.yaml (default: ignore)',
+      });
+    }
+    if (projectDirValue !== null && typeof policyValue === 'string' && GIT_POLICIES.has(policyValue as GitPolicy)) {
+      eda = { project_dir: projectDirValue, git_policy: policyValue as GitPolicy };
+    }
+  }
+
+  if (
+    name === null ||
+    mode === null ||
+    schematic === null ||
+    pcb === null ||
+    visualizerRepo === null ||
+    circuitsDir === null
+  ) {
+    return null;
+  }
+
+  return {
+    name,
+    mode,
+    adapters: { schematic, pcb },
+    visualizer: { repo: visualizerRepo, circuits_dir: circuitsDir },
+    ...(eda !== undefined ? { eda } : {}),
+  };
+};
+
+type JsonlStream = {
+  path: string;
+  required: string[];
+  validate: (record: Record<string, unknown>, ref: string, findings: Finding[]) => void;
+};
+
+const checkResultEnum = (record: Record<string, unknown>, ref: string, findings: Finding[]): void => {
+  if (typeof record.result === 'string' && !BENCH_RESULTS.has(record.result)) {
+    findings.push({
+      code: 'JSONL_FIELD_VALUE',
+      severity: 'error',
+      ref,
+      message: `result must be one of: ${[...BENCH_RESULTS].join(', ')}`,
+      actual: record.result,
+      next_action: 'Use pass | fail | skip',
+    });
+  }
+};
+
+const JSONL_STREAMS: JsonlStream[] = [
+  {
+    path: 'decisions/log.jsonl',
+    required: ['ts', 'kind', 'topic', 'decision'],
+    validate: () => {},
+  },
+  {
+    path: 'events/tool.jsonl',
+    required: ['ts', 'kind', 'tool'],
+    validate: () => {},
+  },
+  {
+    path: 'events/session.jsonl',
+    required: ['ts', 'kind', 'body'],
+    validate: () => {},
+  },
+  {
+    path: 'events/bench.jsonl',
+    required: ['ts', 'kind', 'step', 'result'],
+    validate: checkResultEnum,
+  },
+];
+
+const validateJsonl = (projectDir: string, stream: JsonlStream, findings: Finding[]): void => {
+  const text = readText(join(projectDir, stream.path));
+  if (text === null) return;
+  const lines = text.split(/\r?\n/);
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) return;
+    const ref = `${stream.path}:${index + 1}`;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (error) {
+      findings.push({
+        code: 'JSONL_PARSE',
+        severity: 'error',
+        ref,
+        message: error instanceof Error ? error.message : String(error),
+        next_action: 'One JSON object per line, valid JSON, no trailing commas',
+      });
+      return;
+    }
+    if (!isRecord(parsed)) {
+      findings.push({
+        code: 'JSONL_NOT_OBJECT',
+        severity: 'error',
+        ref,
+        message: 'Each JSONL line must be a JSON object',
+      });
+      return;
+    }
+    for (const key of stream.required) {
+      if (!(key in parsed) || parsed[key] === null || parsed[key] === '') {
+        findings.push({
+          code: 'JSONL_FIELD_MISSING',
+          severity: 'error',
+          ref,
+          message: `Missing required field \`${key}\` for ${stream.path}`,
+          expected: stream.required.join(', '),
+          actual: Object.keys(parsed).join(', ') || '(empty)',
+          next_action: `Add \`${key}\` (see docs/conventions/jsonl-events.md)`,
+        });
+      }
+    }
+    if (typeof parsed.ts === 'string' && !/^\d{4}-\d{2}-\d{2}T/.test(parsed.ts)) {
+      findings.push({
+        code: 'JSONL_TS_FORMAT',
+        severity: 'warning',
+        ref,
+        message: 'ts should be an ISO-8601 UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)',
+        actual: parsed.ts,
+      });
+    }
+    stream.validate(parsed, ref, findings);
+  });
+};
+
+const validateLocks = (projectDir: string, findings: Finding[]): void => {
+  const dir = join(projectDir, 'locks');
+  if (!existsSync(dir)) return;
+  const files = readdirSync(dir).filter((name) => name.endsWith('.yaml') && !name.startsWith('_'));
+  for (const file of files) {
+    const ref = `locks/${file}`;
+    const lock = parseYamlObject(join(dir, file), ref, 'LOCK', findings);
+    if (lock === null) continue;
+    for (const key of ['ref', 'mpn', 'status']) {
+      if (!isNonEmptyString(lock[key])) {
+        findings.push({
+          code: 'LOCK_FIELD_MISSING',
+          severity: 'error',
+          ref,
+          message: `Lock requires \`${key}\``,
+          next_action: 'See docs/conventions/locks.md',
+        });
+      }
+    }
+    if (typeof lock.status === 'string' && !LOCK_STATUSES.has(lock.status)) {
+      findings.push({
+        code: 'LOCK_STATUS_INVALID',
+        severity: 'error',
+        ref,
+        message: `status must be one of: ${[...LOCK_STATUSES].join(', ')}`,
+        actual: lock.status,
+      });
+    }
+    if (!isRecord(lock.pinout)) {
+      findings.push({
+        code: 'LOCK_FIELD_MISSING',
+        severity: 'error',
+        ref,
+        message: 'Lock requires a `pinout` mapping',
+      });
+    } else if (lock.status === 'locked' && Object.keys(lock.pinout).length === 0) {
+      findings.push({
+        code: 'LOCK_PINOUT_EMPTY',
+        severity: 'error',
+        ref,
+        message: 'A locked component needs at least one pinout entry',
+      });
+    }
+    if (!Array.isArray(lock.evidence)) {
+      findings.push({
+        code: 'LOCK_FIELD_MISSING',
+        severity: 'error',
+        ref,
+        message: 'Lock requires an `evidence` list',
+      });
+    } else if (lock.status === 'locked' && lock.evidence.length === 0) {
+      findings.push({
+        code: 'LOCK_EVIDENCE_EMPTY',
+        severity: 'error',
+        ref,
+        message: 'A locked component needs at least one evidence entry',
+      });
+    }
+    if (lock.status === 'locked') {
+      if (!isNonEmptyString(lock.locked_at)) {
+        findings.push({
+          code: 'LOCK_FIELD_MISSING',
+          severity: 'error',
+          ref,
+          message: 'A locked component requires `locked_at`',
+        });
+      }
+      if (lock.locked_by !== 'human') {
+        findings.push({
+          code: 'LOCK_LOCKED_BY',
+          severity: 'error',
+          ref,
+          message: 'Only a human can lock physical facts (`locked_by: human`)',
+          actual: String(lock.locked_by),
+        });
+      }
+    }
+  }
+};
+
+const validateBom = (projectDir: string, findings: Finding[]): void => {
+  const currentPath = join(projectDir, 'bom/current.yaml');
+  if (!existsSync(currentPath)) {
+    findings.push({
+      code: 'BOM_CURRENT_MISSING',
+      severity: 'error',
+      ref: 'bom/current.yaml',
+      message: 'Full projects need a bom/current.yaml pointer',
+      next_action: 'Copy the template or create bom/current.yaml',
+    });
+    return;
+  }
+  const current = parseYamlObject(currentPath, 'bom/current.yaml', 'BOM_CURRENT', findings);
+  if (current === null) return;
+  if (current.revision === null || current.revision === undefined) {
+    findings.push({
+      code: 'BOM_NOT_INITIALIZED',
+      severity: 'warning',
+      ref: 'bom/current.yaml',
+      message: 'No BOM revision selected yet (`revision: null`)',
+      next_action: 'Create bom/versions/<id>.yaml and point revision at it',
+    });
+    return;
+  }
+  if (!isNonEmptyString(current.revision)) {
+    findings.push({
+      code: 'BOM_CURRENT_FIELD',
+      severity: 'error',
+      ref: 'bom/current.yaml',
+      message: 'revision must be a string revision id or null',
+    });
+    return;
+  }
+  const versionRef = `bom/versions/${current.revision}.yaml`;
+  if (!existsSync(join(projectDir, versionRef))) {
+    findings.push({
+      code: 'BOM_VERSION_MISSING',
+      severity: 'error',
+      ref: 'bom/current.yaml',
+      message: `Current BOM revision file does not exist: ${versionRef}`,
+      actual: current.revision,
+      next_action: 'Create the revision file or fix bom/current.yaml',
+    });
+  }
+};
+
+const validateEda = (projectDir: string, manifest: HwbManifest | null, findings: Finding[]): void => {
+  const path = join(projectDir, 'eda/manifest.yaml');
+  if (!existsSync(path)) {
+    if (manifest?.mode === 'full') {
+      findings.push({
+        code: 'EDA_MANIFEST_MISSING',
+        severity: 'error',
+        ref: 'eda/manifest.yaml',
+        message: 'eda/manifest.yaml must always be in git, even when .eprj3 is ignored',
+        next_action: 'Copy docs/conventions/templates/project/eda/manifest.yaml',
+      });
+    }
+    return;
+  }
+  const eda = parseYamlObject(path, 'eda/manifest.yaml', 'EDA_MANIFEST', findings);
+  if (eda === null || manifest === undefined) return;
+  if (manifest?.eda !== undefined) {
+    if (typeof eda.project_dir === 'string' && eda.project_dir !== manifest.eda.project_dir) {
+      findings.push({
+        code: 'EDA_PROJECT_DIR_MISMATCH',
+        severity: 'error',
+        ref: 'eda/manifest.yaml',
+        message: 'project_dir differs from hwb.yaml eda.project_dir',
+        expected: manifest.eda.project_dir,
+        actual: eda.project_dir,
+        next_action: 'Align hwb.yaml and eda/manifest.yaml',
+      });
+    }
+    if (typeof eda.git_policy === 'string' && eda.git_policy !== manifest.eda.git_policy) {
+      findings.push({
+        code: 'EDA_GIT_POLICY_MISMATCH',
+        severity: 'warning',
+        ref: 'eda/manifest.yaml',
+        message: 'git_policy differs from hwb.yaml eda.git_policy',
+        expected: manifest.eda.git_policy,
+        actual: eda.git_policy,
+        next_action: 'Align hwb.yaml and eda/manifest.yaml',
+      });
+    }
+  }
+};
+
+const validateSpec = (projectDir: string, findings: Finding[]): void => {
+  const dir = join(projectDir, 'spec');
+  if (!existsSync(dir)) return;
+  const files = readdirSync(dir).filter((name) => name.endsWith('.md'));
+  if (files.length === 0) {
+    findings.push({
+      code: 'SPEC_EMPTY',
+      severity: 'warning',
+      ref: 'spec/',
+      message: 'No spec markdown files yet (scene 1)',
+      next_action: 'Draft spec/goals.md and spec/open-questions.md',
+    });
+  }
+};
+
+export const validateProject = (projectDir: string): { findings: Finding[]; manifest: HwbManifest | null } => {
+  const findings: Finding[] = [];
+  const root = resolve(projectDir);
+  if (!existsSync(root) || !statSync(root).isDirectory()) {
+    findings.push({
+      code: 'PROJECT_DIR_MISSING',
+      severity: 'error',
+      ref: root,
+      message: 'Project directory does not exist',
+    });
+    return { findings, manifest: null };
+  }
+
+  const manifest = validateManifest(root, findings);
+
+  if (manifest?.mode === 'full') {
+    for (const dir of FULL_PROJECT_DIRS) {
+      if (!existsSync(join(root, dir)) || !statSync(join(root, dir)).isDirectory()) {
+        findings.push({
+          code: 'DIR_MISSING',
+          severity: 'error',
+          ref: `${dir}/`,
+          message: 'Required project directory is missing',
+          expected: `${dir}/`,
+          next_action: `mkdir -p ${dir}`,
+        });
+      }
+    }
+  }
+
+  for (const stream of JSONL_STREAMS) validateJsonl(root, stream, findings);
+  if (manifest?.mode === 'full') {
+    validateBom(root, findings);
+    validateSpec(root, findings);
+  }
+  validateLocks(root, findings);
+  validateEda(root, manifest, findings);
+
+  return { findings, manifest };
+};
+
+const readJsonl = (path: string): Record<string, unknown>[] => {
+  const text = readText(path);
+  if (text === null) return [];
+  const records: Record<string, unknown>[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (isRecord(parsed)) records.push(parsed);
+    } catch {
+      // validateProject reports parse errors; context stays best-effort
+    }
+  }
+  return records;
+};
+
+const readYamlObject = (path: string): Record<string, unknown> | null => {
+  const text = readText(path);
+  if (text === null) return null;
+  try {
+    const parsed: unknown = parseYaml(text);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+export const buildContext = (projectDir: string): HwbContext => {
+  const root = resolve(projectDir);
+  const { findings, manifest } = validateProject(root);
+
+  const specDir = join(root, 'spec');
+  const specFiles = existsSync(specDir)
+    ? readdirSync(specDir)
+        .filter((name) => name.endsWith('.md'))
+        .sort()
+        .map((name) => `spec/${name}`)
+    : [];
+
+  const session = readJsonl(join(root, 'events/session.jsonl'));
+  const openQuestions = session.filter((event) => event.kind === 'open_question' || event.needs_you === true);
+
+  const bomCurrent = readYamlObject(join(root, 'bom/current.yaml'));
+  const versionsDir = join(root, 'bom/versions');
+  const versions = existsSync(versionsDir)
+    ? readdirSync(versionsDir)
+        .filter((name) => name.endsWith('.yaml'))
+        .sort()
+    : [];
+
+  const locksDir = join(root, 'locks');
+  const locks = existsSync(locksDir)
+    ? readdirSync(locksDir)
+        .filter((name) => name.endsWith('.yaml') && !name.startsWith('_'))
+        .sort()
+        .flatMap((file) => {
+          const lock = readYamlObject(join(locksDir, file));
+          if (lock === null) return [];
+          return [
+            {
+              ref: String(lock.ref ?? ''),
+              mpn: String(lock.mpn ?? ''),
+              status: String(lock.status ?? ''),
+            },
+          ];
+        })
+    : [];
+
+  return {
+    projectDir: root,
+    manifest,
+    specFiles,
+    decisions: readJsonl(join(root, 'decisions/log.jsonl')),
+    openQuestions,
+    toolRuns: readJsonl(join(root, 'events/tool.jsonl')),
+    bench: readJsonl(join(root, 'events/bench.jsonl')),
+    locks,
+    bom: {
+      revision: typeof bomCurrent?.revision === 'string' ? bomCurrent.revision : null,
+      reason: typeof bomCurrent?.reason === 'string' ? bomCurrent.reason : null,
+      versions,
+    },
+    edaManifest: readYamlObject(join(root, 'eda/manifest.yaml')),
+    findings,
+  };
+};
+
+const stringifyValue = (value: unknown): string => {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'string') return value;
+  return JSON.stringify(value);
+};
+
+export const formatContextMarkdown = (context: HwbContext): string => {
+  const lines: string[] = [];
+  const name = context.manifest?.name ?? '(unknown project)';
+  lines.push(`# HWB context — ${name}`, '');
+  if (context.manifest !== null) {
+    lines.push(
+      `- **Mode:** ${context.manifest.mode}`,
+      `- **Adapters:** schematic=\`${context.manifest.adapters.schematic}\`, pcb=\`${context.manifest.adapters.pcb}\``,
+      `- **Visualizer:** \`${context.manifest.visualizer.repo}\` (\`${context.manifest.visualizer.circuits_dir}\`)`,
+    );
+    if (context.manifest.eda !== undefined) {
+      lines.push(
+        `- **EDA storage:** \`${context.manifest.eda.project_dir}\` (git_policy=\`${context.manifest.eda.git_policy}\`)`,
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## Spec', '');
+  lines.push(
+    context.specFiles.length === 0
+      ? '- (no spec markdown yet)'
+      : context.specFiles.map((file) => `- \`${file}\``).join('\n'),
+  );
+  lines.push('');
+
+  lines.push('## Current BOM', '');
+  lines.push(`- **Revision:** ${context.bom.revision ?? '(not initialized)'}`);
+  lines.push(`- **Reason:** ${context.bom.reason ?? '—'}`);
+  lines.push(
+    `- **Versions on disk:** ${context.bom.versions.length === 0 ? '(none)' : context.bom.versions.map((v) => `\`${v}\``).join(', ')}`,
+  );
+  lines.push('');
+
+  lines.push('## Locks', '');
+  lines.push(
+    context.locks.length === 0
+      ? '- (no locks yet — human gate G2 open)'
+      : context.locks.map((lock) => `- \`${lock.ref}\` ${lock.mpn} — ${lock.status.toUpperCase()}`).join('\n'),
+  );
+  lines.push('');
+
+  lines.push('## Recent decisions', '');
+  const recentDecisions = context.decisions.slice(-8);
+  lines.push(
+    recentDecisions.length === 0
+      ? '- (none logged)'
+      : recentDecisions
+          .map((event) => {
+            const topic = stringifyValue(event.topic);
+            const decision = stringifyValue(event.decision);
+            const scene = event.scene !== undefined ? ` (scene ${stringifyValue(event.scene)})` : '';
+            return `- ${topic}: ${decision}${scene}`;
+          })
+          .join('\n'),
+  );
+  lines.push('');
+
+  lines.push('## Open questions / NEEDS YOU', '');
+  lines.push(
+    context.openQuestions.length === 0
+      ? '- (none)'
+      : context.openQuestions
+          .map((event) => {
+            const flag = event.needs_you === true ? ' **[NEEDS YOU]**' : '';
+            return `- ${stringifyValue(event.body)}${flag}`;
+          })
+          .join('\n'),
+  );
+  lines.push('');
+
+  lines.push('## Recent tool runs', '');
+  const recentTools = context.toolRuns.slice(-8);
+  lines.push(
+    recentTools.length === 0
+      ? '- (none logged)'
+      : recentTools
+          .map((event) => {
+            const exit = event.exit !== undefined ? ` (exit ${stringifyValue(event.exit)})` : '';
+            return `- ${stringifyValue(event.tool)}${exit} — ${stringifyValue(event.ts)}`;
+          })
+          .join('\n'),
+  );
+  lines.push('');
+
+  lines.push('## Bench (last entries)', '');
+  const recentBench = context.bench.slice(-5);
+  lines.push(
+    recentBench.length === 0
+      ? '- (none logged)'
+      : recentBench
+          .map(
+            (event) =>
+              `- step ${stringifyValue(event.step)}: ${stringifyValue(event.result)}${event.note !== undefined ? ` — ${stringifyValue(event.note)}` : ''}`,
+          )
+          .join('\n'),
+  );
+  lines.push('');
+
+  lines.push('## EDA manifest', '');
+  if (context.edaManifest === null) {
+    lines.push('- (missing)');
+  } else {
+    const exportsValue = context.edaManifest.exports;
+    const exportCount = Array.isArray(exportsValue) ? exportsValue.length : 0;
+    lines.push(
+      `- **Project dir:** \`${stringifyValue(context.edaManifest.project_dir)}\``,
+      `- **Git policy:** \`${stringifyValue(context.edaManifest.git_policy)}\``,
+      `- **Last opened session:** ${stringifyValue(context.edaManifest.last_opened_session)}`,
+      `- **Exports in manifest:** ${exportCount}`,
+    );
+  }
+  lines.push('');
+
+  const errors = context.findings.filter((finding) => finding.severity === 'error');
+  const warnings = context.findings.filter((finding) => finding.severity === 'warning');
+  lines.push('## Convention check', '');
+  lines.push(`- Errors: **${errors.length}**, warnings: **${warnings.length}**`);
+  for (const finding of errors.slice(0, 10)) {
+    lines.push(`- ERROR \`${finding.code}\` ${finding.ref}: ${finding.message}`);
+  }
+  for (const finding of warnings.slice(0, 10)) {
+    lines.push(`- WARN \`${finding.code}\` ${finding.ref}: ${finding.message}`);
+  }
+  lines.push('');
+  return lines.join('\n');
+};
+
+export type CreateProjectOptions = {
+  name?: string;
+  visualizerRepo?: string;
+};
+
+export const createProject = (targetDir: string, options: CreateProjectOptions = {}): string => {
+  const target = resolve(targetDir);
+  if (existsSync(target) && statSync(target).isDirectory() && readdirSync(target).length > 0) {
+    throw new Error(`Target directory is not empty: ${target}`);
+  }
+  const slug = options.name ?? target.split('/').filter(Boolean).at(-1) ?? 'project';
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+    throw new Error(`Project name must be kebab-case (got: ${slug})`);
+  }
+  mkdirSync(dirname(target), { recursive: true });
+  cpSync(PROJECT_TEMPLATE_DIR, target, { recursive: true });
+
+  const exampleLog = join(target, 'decisions/log.example.jsonl');
+  if (existsSync(exampleLog)) renameSync(exampleLog, join(target, 'decisions/log.jsonl'));
+
+  for (const dir of FULL_PROJECT_DIRS) {
+    const abs = join(target, dir);
+    mkdirSync(abs, { recursive: true });
+    if (readdirSync(abs).length === 0) writeFileSync(join(abs, '.gitkeep'), '', 'utf8');
+  }
+
+  const visualizerRepo = options.visualizerRepo ?? REPO_ROOT;
+  const replacements: [string, string][] = [
+    ['{{project}}', slug],
+    ['my-project', slug],
+    ['/absolute/path/to/hardware-workbench', visualizerRepo],
+    ['PROJECT.eprj3', `${slug}.eprj3`],
+  ];
+  for (const rel of ['hwb.yaml', 'AGENTS.md', 'eda/manifest.yaml', 'bom/current.yaml']) {
+    const path = join(target, rel);
+    let text = readFileSync(path, 'utf8');
+    for (const [from, to] of replacements) text = text.replaceAll(from, to);
+    writeFileSync(path, text, 'utf8');
+  }
+  return target;
+};
+
+export const conventionsTemplateDir = (): string => PROJECT_TEMPLATE_DIR;
+
+/** Temp helper kept out of tests so tests do not need to know absolute repo paths. */
+export const makeTempProject = (options: CreateProjectOptions = {}): string => {
+  const base = mkdtempSync(join(tmpdir(), 'hwb-project-'));
+  return createProject(join(base, options.name ?? 'test-project'), options);
+};

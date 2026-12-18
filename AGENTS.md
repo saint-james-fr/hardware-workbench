@@ -15,6 +15,9 @@ npm install
 npm test                    # upstream + tests/compile-*.test.ts
 npm run lvs -- circuits/breadboard-debug.yaml
 npm run compile -- circuits/foo.yaml -o out.json
+npm run hwb -- validate ~/code/hw/tape-echo   # project conventions check
+npm run hwb -- context ~/code/hw/tape-echo    # cold-agent resume pack
+npm run hwb -- project new <dir> --full       # scaffold from template
 ```
 
 Exit code of `npm run lvs` is non-zero when LVS reports findings.

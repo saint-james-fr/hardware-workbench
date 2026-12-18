@@ -25,6 +25,9 @@ Open **http://localhost:5173/app/** — Circuit library (dev), netlist import, w
 | `npm run compile -- circuits/foo.yaml -o agent-out/foo.breadboard.json` | Desk JSON |
 | `npm run lvs -- circuits/foo.yaml` | Layout vs schematic (non-zero if findings) |
 | `npm run mcp` | stdio MCP for Cursor / Claude Code |
+| `npm run hwb -- project new <dir> --full` | Scaffold a hardware project from conventions template |
+| `npm run hwb -- validate <project-dir>` | Check project tree/JSONL/BOM/locks/EDA conventions |
+| `npm run hwb -- context <project-dir>` | Cold-agent resume pack (markdown or `--json`) |
 
 ## Tests
 

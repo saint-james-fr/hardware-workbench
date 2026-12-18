@@ -151,8 +151,8 @@ validates: roleplay-delay-pedal-session.md
 
 ---
 
-## After sign-off — guided next phase (not built yet)
+## After sign-off — guided next phase
 
-1. **Convention pack** — JSONL schemas, `hwb.yaml` template, folder layout for `tape-echo` (no full CLI).
-2. **PROOF ledger** — one markdown table: capability → demo evidence path.
-3. **Implementation shaping** — only when you request: thin vertical slices with no global roadmap.
+1. **Convention pack** — JSONL schemas, `hwb.yaml` template, folder layout for `tape-echo` (no full CLI). **Done v0** (`docs/conventions/`).
+2. **PROOF ledger** — one markdown table: capability → demo evidence path. **Seeded** in [proof-ledger.md](./proof-ledger.md).
+3. **Implementation shaping** — only when you request: thin vertical slices with no global roadmap. **Started**: `hwb project new --full`, `hwb validate`, `hwb context` (conventions only).
