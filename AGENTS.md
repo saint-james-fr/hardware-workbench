@@ -29,9 +29,9 @@ under `src/engine/compile/` and a 3D breadboard desk.
 8. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
    catalog review, or product doc.
 
-## Current state (snapshot 2026-12-18 09:50 CET — see roadmap §1)
+## Current state (snapshot 2026-12-18 09:56 CET — see roadmap §1)
 
-- **tape-echo PROOF agent close-out complete (2026-12-18):** roadmap **W1.3–W1.7** landed in order
+- **HWB v1 PROOF VALIDATED (2026-12-18 09:56 CET):** roadmap **W1.3–W1.7** landed in order
   — DS-3 Option B lock↔circuit validate gate + tests; EasyEDA proof-only schematic verified (28
   symbols, 83 net labels/25 nets, JLCEDA netlist-export parity exact, schematic DRC 0 errors/1
   expected warning, live `CLK_O` explain with PT2399 p.3 citation); proof-only PCB routed 2-layer
@@ -39,10 +39,11 @@ under `src/engine/compile/` and a 3D breadboard desk.
   artifacts + JLC fab CSV from BOM rev D; real DigiKey CSV from BOM rev D + normalized SBOM
   (`bom/sbom`, 0 unresolved refs, warnings) + seeded order mapping `matched` + refreshed audit
   (`seeded:false`, BOM rev D) + TL072CP circuit/mirror sync + desk/bench-panel verification;
-  `eda.git_policy: track`, `eda/tape-echo/` committed, tag `hwb/proof/v1`. **Only open PO human
-  action: G2 PT2399 lock** (`locks/u2-pt2399.yaml` draft → `status: locked`, `locked_by: human`,
-  `locked_at`). Do NOT claim “HWB v1 PROOF validated” until G2 is locked; proof-ledger is the
-  evidence truth (seeds/order/bench labeled PO-waived per DS-2a).
+  `eda.git_policy: track`, `eda/tape-echo/` committed, tag `hwb/proof/v1`. **PO closed G2 human
+  lock** (`locks/u2-pt2399.yaml` = `status: locked`, `locked_by: human`, `locked_at:
+  2026-12-18T08:56:23Z`; audit `PINOUT_HUMAN_LOCKED`; validate 0/0) — all PROOF rows are live or
+  PO-waived and **HWB v1 PROOF is VALIDATED**. Next: Phase 2 PRODUCT hardening (start P2.1).
+  Proof-ledger is the evidence truth (seeds/order/bench labeled PO-waived per DS-2a).
 - **PO decisions recorded (2026-12-18):** DS-1 proof-only `prototype-v1.yaml` topology for
   tape-echo PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
   order/bench waived with real DigiKey export/SBOM work done; DS-2(b) `eda.git_policy: track` for
@@ -50,9 +51,9 @@ under `src/engine/compile/` and a 3D breadboard desk.
   validation check implemented. Recorded in `~/code/hw/tape-echo/decisions/log.jsonl`;
   seeds/waivers stay explicit.
 - **Execution order:** [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)
-  is the live snapshot + order: **close tape-echo PROOF first (only G2 PO lock open), then PRODUCT**. Visualizer design-lab
-  mocks are under PO review; implementation stays parked until a direction is chosen and PROOF
-  closes (unless the PO explicitly reorders).
+  is the live snapshot + order: **tape-echo PROOF validated (G2 closed); Phase 2 PRODUCT hardening next (start P2.1)**.
+  Visualizer design-lab mocks are under PO review; shell direction implementation still needs PO
+  choice A–E (P2.4).
 - **Product canon** is `docs/workbench/` (2026-12-18 synthesis + signed catalog review). Older
   brainstorms under `~/code/micro/clocker/docs/brainstorms/` are background; newer canon supersedes
   their DB/ops/Compare-wall model (files-first source of truth, optional SQLite, lock UI not Compare).
@@ -68,7 +69,7 @@ under `src/engine/compile/` and a 3D breadboard desk.
   textarea, bundled `public/pico/micropython.uf2`, user-loaded `.uf2` (session only), real GPIO,
   ADC, serial, overvoltage checks and per-part `usbPower` (default USB; `false` = external 5 V on
   VBUS). Static option-a `sim.pins` plumbing is gone. TFT/amp/Doom extras were not ported.
-- **Harness + tape-echo delay-pedal example:** PROOF chain complete except G2 PO lock; BOM rev D is
+- **Harness + tape-echo delay-pedal example:** PROOF validated (G2 closed); BOM rev D is
   procurement-draft (`BOM_PROCUREMENT_UNVERIFIED` audit warning) and `hwb bom export/import` CLI are
   Phase 2 follow-ups. Do not duplicate or revert another lane's work; proof-ledger is the evidence
   truth (seeds/waivers labeled per DS-2).

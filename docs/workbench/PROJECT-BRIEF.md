@@ -35,7 +35,7 @@ agent can resume. See [product-definition.md](./product-definition.md),
 | `/Users/maxencerobinet/code/hw/tape-echo` | Golden-path hardware project (delay pedal) — harness artifacts |
 | `/Users/maxencerobinet/code/micro/clocker` | Reference project only (not cloned/templated for new ideas) |
 
-**Current state & order (2026-12-18 09:50 CET):** read the
+**Current state & order (2026-12-18 09:56 CET):** read the
 **[PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md)** first — it holds
 the live snapshot, execution order, decision status and parked work. In short: **agent-side
 tape-echo PROOF close-out is complete (W1.3–W1.7 landed)** — DS-1 proof-only topology; DS-2(a) live
@@ -48,13 +48,13 @@ labels across 25 nets with JLCEDA netlist-export parity exact, schematic DRC 0 e
 warning, live `CLK_O` explain citing PT2399 p.3; routed 2-layer 101.6×58.42 mm proof-only PCB has
 28 footprints, 215 copper segments and clean PCB DRC, with hashed Gerber/pick-and-place/DRC
 artifacts and JLC fab CSV. `hwb validate` 0/0, typecheck/tests/LVS pass, cold-agent resume #2
-logged. **Only open PO human action: G2 PT2399 pinout lock** (`locks/u2-pt2399.yaml` draft →
-`status: locked`, `locked_by: human`, `locked_at`); **do NOT claim “HWB v1 PROOF validated” until
-the PO completes G2**. BOM rev D stays procurement-draft (generic MPNs warning); `hwb bom
+logged. **G2 PT2399 human lock is CLOSED** (`locks/u2-pt2399.yaml`: `status: locked`,
+`locked_by: human`, `locked_at: 2026-12-18T08:56:23Z`; PO confirmed; audit `PINOUT_HUMAN_LOCKED`;
+validate 0/0) — **HWB v1 PROOF is VALIDATED**; every PROOF row is live or explicitly PO-waived.
+Next: Phase 2 PRODUCT hardening (start P2.1). BOM rev D stays procurement-draft (generic MPNs warning); `hwb bom
 export/import` CLI follow-ups are Phase 2. The **visualizer** rework
 ([../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md))
-landed all 10 items; **new feature breadth is parked** until tape-echo PROOF closes or the PO
-reorders. The PO reordered **Pico option c** ahead of the park: real RP2040 emulation via
+landed all 10 items; **PROOF is now validated** — next is Phase 2 PRODUCT hardening (start P2.1); visualizer shell direction still needs PO choice A–E (P2.4). The PO reordered **Pico option c** ahead of the park: real RP2040 emulation via
 `rp2040-wasm` now runs MicroPython or a `.uf2` with real pins/ADC/serial, and MCU power is explicit
 (USB by default; per-part external 5 V on VBUS in the inspector). Static `sim.pins` was removed.
 Design-lab mocks are under PO review (input only; implementation parked). Next visualizer
