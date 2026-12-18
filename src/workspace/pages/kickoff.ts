@@ -3,6 +3,19 @@
 
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
+  ADAPTER_OPTIONS,
+  EDA_GIT_POLICY_OPTIONS,
+  adapterOption,
+  defaultWorkspaceSettings,
+  gitPolicyOption,
+  normalizeWorkspaceSettings,
+  summarizeWorkspaceSettings,
+  type EdaGitPolicy,
+  type ProjectAdapterId,
+  type WorkspaceSettings,
+} from '../../shared/workspace-settings';
+import type { ScaffoldRequest } from '../../shared/workspace-types';
+import {
   buildKickoffPrompt,
   copyWithToast,
   el,
@@ -10,11 +23,61 @@ import {
   loadingBlock,
   pageHead,
   sectionTitle,
-  stageToken,
 } from '../ui';
 
 let alive = false;
 let mountSeq = 0;
+
+export type KickoffOptionValues = {
+  schematic: ProjectAdapterId;
+  pcb: ProjectAdapterId;
+  edaGitPolicy: EdaGitPolicy;
+};
+
+/** Normalize workspace settings into the kickoff form's initial control values. */
+export const kickoffOptionsFromSettings = (settings: unknown): KickoffOptionValues => {
+  const normalized = normalizeWorkspaceSettings(settings);
+  return {
+    schematic: normalized.adapters.schematic,
+    pcb: normalized.adapters.pcb,
+    edaGitPolicy: normalized.edaGitPolicy,
+  };
+};
+
+/** Build the POST /api/workspace/scaffold request from kickoff form values. */
+export const buildScaffoldRequestPayload = (input: {
+  dir: string;
+  name?: string;
+  options: KickoffOptionValues;
+}): ScaffoldRequest => {
+  const dir = input.dir.trim();
+  const name = input.name?.trim();
+  return {
+    dir,
+    ...(name ? { name } : {}),
+    adapters: { schematic: input.options.schematic, pcb: input.options.pcb },
+    edaGitPolicy: input.options.edaGitPolicy,
+  };
+};
+
+function optionSelect<T extends string>(
+  options: readonly { value: T; label: string }[],
+  value: T,
+  attrs: { id: string; name: string; testId: string },
+): HTMLSelectElement {
+  const select = el('select', {
+    id: attrs.id,
+    name: attrs.name,
+    'data-testid': attrs.testId,
+  }) as HTMLSelectElement;
+  for (const option of options) {
+    const node = el('option', { value: option.value }, option.label) as HTMLOptionElement;
+    if (option.value === value) node.selected = true;
+    select.appendChild(node);
+  }
+  select.value = value;
+  return select;
+}
 
 const WILL_CREATE: Array<{ badge: string; name: string; detail: string }> = [
   {
@@ -46,9 +109,9 @@ const WILL_CREATE: Array<{ badge: string; name: string; detail: string }> = [
 
 function head(): HTMLElement {
   return pageHead({
-    eyebrow: 'NEW PROJECT',
-    title: 'Start a new project',
-    lead: 'Choose a folder, scaffold the project structure, then run the kickoff conversation with your agent. HWB structures what the conversation decides into spec, decisions and events.',
+    eyebrow: 'WORKSPACE',
+    title: 'New project',
+    lead: 'Choose a folder and scaffold the project template, then run the kickoff conversation with your agent.',
   });
 }
 
@@ -58,8 +121,11 @@ function renderKickoff(
   roots: string[],
   defaultDir: string,
   rootsError: string | null,
+  settings: WorkspaceSettings,
+  settingsError: string | null,
 ): void {
   let creating = false;
+  const initialOptions = kickoffOptionsFromSettings(settings);
 
   const dirId = 'kickoff-dir';
   const nameId = 'kickoff-name';
@@ -95,6 +161,69 @@ function renderKickoff(
   };
   dirInput.addEventListener('input', updatePreview);
 
+  const schematicSelect = optionSelect<ProjectAdapterId>(
+    ADAPTER_OPTIONS,
+    initialOptions.schematic,
+    {
+      id: 'kickoff-schematic-adapter',
+      name: 'schematicAdapter',
+      testId: 'kickoff-schematic-adapter',
+    },
+  );
+  const pcbSelect = optionSelect<ProjectAdapterId>(ADAPTER_OPTIONS, initialOptions.pcb, {
+    id: 'kickoff-pcb-adapter',
+    name: 'pcbAdapter',
+    testId: 'kickoff-pcb-adapter',
+  });
+  const gitSelect = optionSelect<EdaGitPolicy>(EDA_GIT_POLICY_OPTIONS, initialOptions.edaGitPolicy, {
+    id: 'kickoff-eda-git-policy',
+    name: 'edaGitPolicy',
+    testId: 'kickoff-eda-git-policy',
+  });
+
+  const schematicHint = el('p', {
+    class: 'meta-line',
+    id: 'kickoff-schematic-hint',
+    'data-testid': 'kickoff-schematic-hint',
+  });
+  const pcbHint = el('p', {
+    class: 'meta-line',
+    id: 'kickoff-pcb-hint',
+    'data-testid': 'kickoff-pcb-hint',
+  });
+  const gitHint = el('p', {
+    class: 'meta-line',
+    id: 'kickoff-eda-git-policy-hint',
+    'data-testid': 'kickoff-eda-git-policy-hint',
+  });
+  const previewOptions = el('span', {
+    class: 'mono small',
+    'data-testid': 'kickoff-preview-options',
+  });
+
+  const currentOptions = (): KickoffOptionValues =>
+    kickoffOptionsFromSettings({
+      adapters: {
+        schematic: schematicSelect.value,
+        pcb: pcbSelect.value,
+      },
+      edaGitPolicy: gitSelect.value,
+    });
+
+  const updateOptionHints = (): void => {
+    const options = currentOptions();
+    schematicHint.textContent = adapterOption(options.schematic).hint;
+    pcbHint.textContent = adapterOption(options.pcb).hint;
+    gitHint.textContent = gitPolicyOption(options.edaGitPolicy).hint;
+    previewOptions.textContent = summarizeWorkspaceSettings({
+      adapters: { schematic: options.schematic, pcb: options.pcb },
+      edaGitPolicy: options.edaGitPolicy,
+    });
+  };
+  schematicSelect.addEventListener('change', updateOptionHints);
+  pcbSelect.addEventListener('change', updateOptionHints);
+  gitSelect.addEventListener('change', updateOptionHints);
+
   const formError = el('p', {
     id: errorId,
     class: 'form-error',
@@ -108,15 +237,10 @@ function renderKickoff(
     formError.hidden = !message;
   };
 
-  const metaChips = el('div', { class: 'row wrap' });
-  const chips: HTMLElement[] = [
-    el('span', { class: 'chip' }, 'mode: project'),
-    el('span', { class: 'chip' }, 'git root = project folder'),
-  ];
-  if (roots.length) {
-    chips.push(el('span', { class: 'chip' }, `root: ${roots[0]}`));
-  }
-  for (const chip of chips) metaChips.appendChild(chip);
+  const metaChips = el('div', { class: 'meta-line' });
+  const metaParts = ['Git root = project folder'];
+  if (roots.length) metaParts.push(`Root: ${roots[0]}`);
+  metaChips.textContent = metaParts.join(' · ');
 
   const createButton = el(
     'button',
@@ -133,7 +257,7 @@ function renderKickoff(
     'button',
     {
       type: 'button',
-      class: 'btn sm primary',
+      class: 'btn sm',
       'data-testid': 'copy-kickoff-prompt',
     },
     'Copy kickoff prompt',
@@ -146,12 +270,21 @@ function renderKickoff(
       return;
     }
     const name = nameInput.value.trim();
-    void copyWithToast(ctx, buildKickoffPrompt(dir, name || undefined), 'Kickoff prompt copied');
+    const options = currentOptions();
+    void copyWithToast(
+      ctx,
+      buildKickoffPrompt(dir, name || undefined, {
+        schematic: options.schematic,
+        pcb: options.pcb,
+        edaGitPolicy: options.edaGitPolicy,
+      }),
+      'Kickoff prompt copied',
+    );
   });
 
   const form = el('form', { class: 'card', novalidate: 'true' }) as HTMLFormElement;
   const formHead = el('div', { class: 'card-h' });
-  formHead.append(el('h2', {}, 'Project folder'), el('span', { class: 'badge outline' }, 'project'));
+  formHead.append(el('h2', {}, 'Project folder'));
   form.appendChild(formHead);
 
   const formBody = el('div', { class: 'card-b stack' });
@@ -182,6 +315,43 @@ function renderKickoff(
   );
   formBody.appendChild(nameField);
 
+  const schematicField = el('div', { class: 'field' });
+  schematicField.appendChild(el('label', { for: 'kickoff-schematic-adapter' }, 'Schematic adapter'));
+  schematicField.appendChild(schematicSelect);
+  schematicField.appendChild(schematicHint);
+
+  const pcbField = el('div', { class: 'field' });
+  pcbField.appendChild(el('label', { for: 'kickoff-pcb-adapter' }, 'PCB adapter'));
+  pcbField.appendChild(pcbSelect);
+  pcbField.appendChild(pcbHint);
+
+  const gitField = el('div', { class: 'field full' });
+  gitField.appendChild(el('label', { for: 'kickoff-eda-git-policy' }, 'EDA git policy'));
+  gitField.appendChild(gitSelect);
+  gitField.appendChild(gitHint);
+
+  formBody.appendChild(el('div', { class: 'form-grid' }, schematicField, pcbField, gitField));
+
+  const settingsLine = el('p', { class: 'meta-line' });
+  settingsLine.append(
+    'Defaults come from ',
+    el('a', { href: ctx.hrefFor('settings'), 'data-testid': 'kickoff-settings-link' }, 'Workspace settings'),
+    '. You can override them per project above.',
+  );
+  formBody.appendChild(settingsLine);
+
+  if (settingsError) {
+    const settingsWarn = el('div', {
+      class: 'callout warn',
+      role: 'status',
+      'data-testid': 'kickoff-settings-warning',
+    });
+    settingsWarn.appendChild(
+      el('div', {}, `Could not load workspace settings (${settingsError}). Using template defaults.`),
+    );
+    formBody.appendChild(settingsWarn);
+  }
+
   formBody.append(metaChips, formError, el('div', { class: 'actions' }, createButton));
 
   const submitHandler = async (event: SubmitEvent): Promise<void> => {
@@ -199,10 +369,10 @@ function renderKickoff(
     createButton.textContent = 'Creating…';
     const name = nameInput.value.trim();
     try {
-      const created = await ctx.api.scaffoldProject({
-        dir,
-        ...(name ? { name } : {}),
-      });
+      const options = currentOptions();
+      const created = await ctx.api.scaffoldProject(
+        buildScaffoldRequestPayload({ dir, name, options }),
+      );
       if (!alive) return;
       ctx.toast(`Project created: ${created.name}`, 'ok');
       try {
@@ -236,6 +406,7 @@ function renderKickoff(
   previewCard.appendChild(
     el('p', { class: 'meta-line' }, 'Target: ', previewTarget),
   );
+  previewCard.appendChild(el('p', { class: 'meta-line' }, 'Options: ', previewOptions));
   const tree = el('div', { class: 'file-tree' });
   for (const entry of WILL_CREATE) {
     const row = el('div', { class: 'file-row' });
@@ -260,7 +431,7 @@ function renderKickoff(
     el(
       'p',
       { class: 'small' },
-      'Discuss scope, architecture, I/O, power and open questions in chat with your agent. HWB does not simulate that conversation as a form — it structures the outcomes into files.',
+      'Talk through scope, architecture, I/O, power and open questions with your agent; HWB turns the outcomes into project files.',
     ),
   );
   const steps = el('div', { class: 'steps-list' });
@@ -275,28 +446,14 @@ function renderKickoff(
   agentCard.appendChild(el('div', { class: 'actions' }, copyPromptButton));
   aside.appendChild(agentCard);
 
-  const info = el('div', { class: 'callout info' });
-  info.appendChild(
-    el(
-      'div',
-      {},
-      el('strong', {}, 'Agent-led kickoff: '),
-      'the scaffold preview shows what will be created. Discussion and decisions come from your agent conversation and stay in project files.',
-    ),
-  );
-  aside.appendChild(info);
-
   const nextCard = el('div', { class: 'card pad stack-sm' });
-  nextCard.appendChild(sectionTitle('Next after scaffold'));
-  const tokens = el('div', { class: 'row wrap' });
-  for (const stage of ['spec', 'bom', 'eda', 'bredbord', 'pcb', 'release'] as const) {
-    tokens.appendChild(stageToken(stage));
-  }
-  nextCard.appendChild(tokens);
+  nextCard.appendChild(sectionTitle('Next pages'));
   nextCard.appendChild(
-    el('p', { class: 'meta-line' }, 'Stage tokens label the project pages; they never force linear order.'),
+    el('p', { class: 'small mut' }, 'After scaffold, each project page picks up the files your agent writes.'),
   );
   aside.appendChild(nextCard);
+
+  updateOptionHints();
 
   const cols = el('div', { class: 'cols-2' });
   const left = el('div', { class: 'stack' });
@@ -319,10 +476,23 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     rootsError = error instanceof Error ? error.message : String(error);
   }
   if (!alive || token !== mountSeq) return;
+  let settings = defaultWorkspaceSettings();
+  let settingsError: string | null = null;
+  try {
+    if (typeof ctx.api.getSettings === 'function') {
+      const data = await ctx.api.getSettings();
+      if (!alive || token !== mountSeq) return;
+      settings = normalizeWorkspaceSettings(data?.settings);
+    }
+  } catch (error) {
+    settingsError = error instanceof Error ? error.message : String(error);
+    settings = defaultWorkspaceSettings();
+  }
+  if (!alive || token !== mountSeq) return;
   const baseRoot = roots[0]?.replace(/\/+$/, '');
   const defaultDir = baseRoot ? `${baseRoot}/new-project` : '~/code/hw/new-project';
   try {
-    renderKickoff(root, ctx, roots, defaultDir, rootsError);
+    renderKickoff(root, ctx, roots, defaultDir, rootsError, settings, settingsError);
   } catch (error) {
     if (!alive || token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);

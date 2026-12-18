@@ -1,0 +1,1591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Notes & images — Hardware Workbench mock</title>
+<style>
+:root {
+  --ink: #1f1d1a;
+  --ink-2: #57524a;
+  --ink-3: #7b756b;
+  --line: rgba(31, 29, 26, 0.1);
+  --line-2: rgba(31, 29, 26, 0.2);
+  --bar: #fbfaf7;
+  --card: #ffffff;
+  --raised: #f0eee9;
+  --press: #e6e3dc;
+  --desk: #e9e7e1;
+  --r: 6px;
+  --r-card: 10px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.07);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --font: 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --ok: #1d7a4b;
+  --ok-bg: #e4f3ea;
+  --warn: #9a5b00;
+  --warn-bg: #fbf0dc;
+  --bad: #b02a20;
+  --bad-bg: #f9e4e1;
+  --info: #245a9a;
+  --info-bg: #e8f0fa;
+  --accent: #e8a317;
+  --stage-spec: #2f6db5;
+  --stage-bench: #2f7d4f;
+  --stage-artifacts: #8a6a18;
+  --drawer-w: 336px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: transparent;
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: inherit; }
+code, .mono { font-family: var(--mono); font-size: 10.5px; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.25; letter-spacing: -0.01em; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mut { color: var(--ink-3); }
+.small { font-size: 10.5px; }
+.row { display: flex; align-items: center; gap: 6px; }
+.row.wrap { flex-wrap: wrap; }
+.row.space { justify-content: space-between; }
+.stack-sm { display: grid; gap: 8px; align-content: start; }
+.grow { flex: 1; min-width: 0; }
+
+/* ---------- mock review bar ---------- */
+.mock-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 10px; padding: 7px 9px; border-radius: 10px;
+  background: #1f1d1a; color: #e9e4da; font-size: 11px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.mb-title {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fbfaf7;
+}
+.mb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.mb-link { text-decoration: none; color: #b9b2a5; font-size: 10.5px; }
+.mb-link:hover { color: #fbfaf7; text-decoration: underline; }
+.mb-spacer { flex: 1; }
+.seg {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  border: 1px solid var(--line-2); border-radius: 8px; background: var(--card);
+}
+.seg button { padding: 4px 8px; border-radius: 6px; font-size: 10.5px; color: var(--ink-2); white-space: nowrap; }
+.seg button:hover { color: var(--ink); background: var(--raised); }
+.seg button.on { background: var(--ink); color: var(--bar); font-weight: 600; }
+.seg-label { font-size: 10px; color: var(--ink-3); padding: 0 4px 0 6px; }
+.seg.mini button { padding: 2px 6px; font-size: 9.5px; }
+.seg.mini { padding: 1px; border-radius: 6px; }
+.mock-bar .seg { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.18); }
+.mock-bar .seg button { color: #d6d0c5; }
+.mock-bar .seg button:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+.mock-bar .seg button.on { background: #fbfaf7; color: #1f1d1a; }
+.mock-bar .seg-label { color: #a9a399; }
+.lead code { background: var(--raised); padding: 1px 4px; border-radius: 4px; color: var(--ink); }
+
+/* ---------- app frame + shell ---------- */
+.app-frame {
+  position: relative; border: 1px solid var(--line-2); border-radius: 12px;
+  background: var(--bar); overflow: hidden;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.07);
+}
+.shell { display: grid; grid-template-columns: 206px minmax(0, 1fr); min-height: 720px; }
+.sidebar {
+  display: flex; flex-direction: column; gap: 9px; padding: 12px 9px 11px;
+  background: var(--bar); border-right: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; padding: 2px 5px 4px; text-decoration: none; }
+.brand-mark {
+  width: 25px; height: 25px; border-radius: 6px; display: grid; place-items: center;
+  background: var(--ink); color: var(--bar); font: 700 9px/1 var(--mono);
+}
+.brand-name { font-size: 11.5px; font-weight: 700; line-height: 1.2; }
+.brand-sub { font-size: 9.5px; color: var(--ink-3); }
+.project-card {
+  display: grid; gap: 5px; padding: 9px 9px 8px; border-radius: 9px;
+  background: var(--card); border: 1px solid var(--line-2); text-align: left;
+  box-shadow: var(--shadow-sm); text-decoration: none; color: inherit;
+}
+.project-card .ps-name { font-size: 12.5px; font-weight: 700; }
+.project-card .ps-desc { font-size: 10px; color: var(--ink-2); line-height: 1.35; }
+.project-card .pc-grid { display: grid; gap: 2px; padding-top: 5px; border-top: 1px solid var(--line); }
+.project-card .pc-row { display: flex; justify-content: space-between; gap: 8px; font-size: 9.5px; color: var(--ink-3); }
+.project-card .pc-row b { font-weight: 500; color: var(--ink-2); text-align: right; }
+.snav { display: grid; gap: 1px; margin-top: 2px; }
+.snav-label { padding: 7px 8px 2px; font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.nav-item {
+  display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 7px;
+  text-align: left; color: var(--ink-2); font-size: 11px; line-height: 1.2;
+}
+.nav-item:hover { background: var(--raised); color: var(--ink); }
+.nav-item.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); border: 1px solid var(--line); padding: 5px 7px; }
+.nav-item .ic { width: 14px; height: 14px; flex: none; display: inline-grid; place-items: center; color: var(--ink-3); }
+.nav-item .ic svg { width: 14px; height: 14px; }
+.nav-item.on .ic { color: var(--ink); }
+.sidebar-foot { margin-top: auto; padding: 8px 6px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.sidebar-foot .path { font: 9px/1.4 var(--mono); color: var(--ink-3); word-break: break-all; }
+.sidebar-foot a { font-size: 10px; color: var(--ink-2); text-decoration: none; }
+.sidebar-foot a:hover { color: var(--ink); text-decoration: underline; }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  height: 46px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 13px;
+  border-bottom: 1px solid var(--line); background: var(--bar);
+}
+.crumbs { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumbs strong { color: var(--ink); font-weight: 600; }
+.crumbs .sep { color: var(--ink-3); }
+.variant-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid var(--line-2);
+  border-radius: 6px; background: var(--card); color: var(--ink-2); font-size: 10px; white-space: nowrap;
+}
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 7px; flex: none; }
+.notes-toggle {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 7px;
+  border: 1px solid var(--ink); background: var(--ink); color: var(--bar); font-size: 10.5px; font-weight: 600;
+  white-space: nowrap;
+}
+.notes-toggle[aria-expanded="false"] { background: var(--card); color: var(--ink); border-color: var(--line-2); }
+.notes-toggle svg { width: 13px; height: 13px; }
+.notes-toggle .badge-count {
+  display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 3px;
+  border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 9px; font-weight: 700;
+}
+.notes-toggle .kbd { font: 9px/1 var(--mono); padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,.16); }
+.notes-toggle[aria-expanded="false"] .kbd { background: var(--raised); color: var(--ink-3); }
+.needs-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--ink-2); white-space: nowrap; }
+.needs-pill .needs-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--bad); }
+.cmdk {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border: 1px solid var(--line-2);
+  border-radius: 6px; background: var(--card); color: var(--ink-3); font-size: 10px; white-space: nowrap;
+}
+.kbd { font: 9px/1 var(--mono); padding: 1px 4px; border-radius: 4px; background: var(--raised); color: var(--ink-2); }
+
+.app-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--drawer-w);
+  align-items: start; position: relative; min-height: 700px;
+}
+.app-frame[data-panel-mode="closed"] .app-body { grid-template-columns: minmax(0, 1fr); }
+.app-frame[data-panel-mode="closed"] .notes-drawer { display: none; }
+.app-frame[data-panel-mode="overlay"] .app-body { grid-template-columns: minmax(0, 1fr); }
+.app-frame[data-panel-mode="overlay"] .notes-drawer {
+  position: absolute; z-index: 25; top: 0; right: 0; bottom: 0; width: var(--drawer-w);
+  max-width: 94%; max-height: none; border-left: 1px solid var(--line-2);
+  box-shadow: -14px 0 36px rgba(31, 29, 26, 0.18);
+}
+.page { min-width: 0; padding: 16px 16px 34px; display: grid; gap: 13px; align-content: start; }
+.scene { display: grid; gap: 13px; align-content: start; min-width: 0; }
+.page-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.page-head h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+.eyebrow { font-size: 9.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 4px; }
+.lead { margin-top: 4px; color: var(--ink-2); font-size: 11.5px; max-width: 68ch; }
+.actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- primitives ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 30px; padding: 5px 10px; border-radius: 7px;
+  border: 1px solid var(--line-2); background: var(--card); color: var(--ink);
+  font-size: 11.5px; font-weight: 500; white-space: nowrap; text-decoration: none;
+  transition: background .12s ease;
+}
+.btn:hover { background: var(--raised); }
+.btn.primary { background: var(--ink); color: var(--bar); border-color: var(--ink); }
+.btn.primary:hover { background: #33302b; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+.btn.ghost:hover { background: var(--raised); color: var(--ink); }
+.btn.sm { min-height: 24px; padding: 3px 8px; font-size: 10.5px; }
+.mini-btn {
+  font-size: 10px; padding: 2px 6px; border: 1px solid var(--line-2); border-radius: 5px;
+  background: var(--card); color: var(--ink-2); white-space: nowrap;
+}
+.mini-btn:hover { background: var(--raised); color: var(--ink); }
+.icon-btn { width: 24px; height: 24px; border-radius: 6px; display: inline-grid; place-items: center; color: var(--ink-3); font-size: 12px; }
+.icon-btn:hover { background: var(--raised); color: var(--ink); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-sm); min-width: 0; }
+.card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 9px 11px; border-bottom: 1px solid var(--line); }
+.card-h h2, .card-h h3 { font-size: 11.5px; font-weight: 600; }
+.card-b { padding: 11px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 600; background: var(--raised); color: var(--ink-2); white-space: nowrap;
+}
+.chip.edited { background: var(--info-bg); color: var(--info); }
+.chip.soft { background: var(--raised); color: var(--ink-2); font-weight: 500; }
+.status-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 600; white-space: nowrap; }
+.status-chip.warn { background: var(--warn-bg); color: var(--warn); }
+.status-chip.done { background: var(--ok-bg); color: var(--ok); }
+.status-chip.bad { background: var(--bad-bg); color: var(--bad); }
+.path-chip {
+  display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--raised);
+  color: var(--ink-2); font-size: 9.5px; word-break: break-all;
+}
+.ref-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ref-chip {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--bar); color: var(--ink-2); font-size: 9.5px;
+}
+.avatar { width: 19px; height: 19px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: 9px; font-weight: 700; }
+.avatar.human { background: var(--ink); color: var(--bar); }
+.avatar.agent { background: var(--info-bg); color: var(--info); }
+
+/* ---------- spec scene ---------- */
+.file-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.file-tab {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--card); font-size: 10px; color: var(--ink-2);
+  font-family: var(--mono);
+}
+.file-tab.on { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+.detect { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--ink-3); }
+.doc-card .card-h .mono { font-size: 10.5px; }
+.prose { font-size: 11.5px; line-height: 1.58; color: var(--ink-2); }
+.prose h1 { font-size: 17px; color: var(--ink); margin-bottom: 4px; font-family: var(--font); }
+.prose h2 { font-size: 12.5px; color: var(--ink); margin: 13px 0 4px; }
+.prose p { margin: 0 0 7px; }
+.prose ul { margin: 0 0 7px; padding-left: 17px; }
+.prose li { margin: 2px 0; }
+.prose code { background: var(--raised); padding: 1px 4px; border-radius: 4px; color: var(--ink); }
+.prose .meta-line { font-size: 10px; color: var(--ink-3); margin-bottom: 9px; font-family: var(--mono); }
+
+/* ---------- pasted images (shared) ---------- */
+.img-embed { margin: 9px 0 11px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bar); }
+.img-embed .img-wrap { cursor: zoom-in; line-height: 0; background: #111; }
+.img-embed svg, .note-fig svg, .thumb-art svg, .g-art svg, .pasted-inline svg { display: block; width: 100%; height: auto; }
+.img-embed figcaption { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; padding: 5px 7px; font-size: 10px; color: var(--ink-3); }
+.img-embed figcaption .cap { flex: 1; min-width: 120px; }
+.note-fig { border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: #111; }
+.note-fig .img-wrap { cursor: zoom-in; line-height: 0; }
+.note-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 9.5px; color: var(--ink-3); margin-top: 3px; }
+.demo-art { border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: #111; line-height: 0; cursor: zoom-in; }
+
+/* ---------- notes drawer ---------- */
+.notes-drawer {
+  display: flex; flex-direction: column; background: var(--card); border-left: 1px solid var(--line);
+  min-width: 0; align-self: start; max-height: 1100px; overflow: hidden;
+}
+.nd-head { padding: 9px 11px 7px; border-bottom: 1px solid var(--line); display: grid; gap: 5px; background: var(--bar); flex: none; }
+.nd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nd-title { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; }
+.nd-title svg { width: 14px; height: 14px; color: var(--ink-2); }
+.nd-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 9.5px; color: var(--ink-3); }
+.nd-sub .mono { font-size: 9.5px; color: var(--ink-2); }
+.saved { display: inline-flex; align-items: center; gap: 3px; color: var(--ok); font-weight: 600; }
+.saved i { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); display: inline-block; }
+.nd-sub .seg { margin-left: auto; }
+.nd-persist { display: flex; align-items: center; gap: 4px; padding: 4px 11px; font-size: 9.5px; color: var(--ink-3); background: var(--bar); border-bottom: 1px solid var(--line); flex: none; }
+.nd-body { flex: 1; overflow: auto; padding: 10px 11px; display: grid; gap: 9px; align-content: start; min-height: 0; }
+.note-entry { display: grid; gap: 5px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+.note-entry:last-child { border-bottom: 0; padding-bottom: 0; }
+.ne-head { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--ink-3); }
+.ne-head strong { color: var(--ink); font-size: 10.5px; }
+.ne-head time { color: var(--ink-3); }
+.ne-tag { margin-left: auto; padding: 0 5px; border-radius: 999px; background: var(--raised); color: var(--ink-3); font-size: 9px; }
+.note-entry p, .ne-content { font-size: 11px; color: var(--ink-2); line-height: 1.5; }
+.note-entry code { background: var(--raised); padding: 1px 3px; border-radius: 3px; color: var(--ink); }
+.ne-content { display: grid; gap: 5px; }
+.ne-content p { margin: 0; }
+.ne-content .pasted-inline { margin: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.ne-content .pasted-inline svg, .ne-content img { display: block; width: 100%; height: auto; border-radius: 5px; }
+.nd-source {
+  flex: 1; overflow: auto; margin: 0; padding: 10px 11px; font: 10px/1.55 var(--mono);
+  color: var(--ink-2); white-space: pre-wrap; word-break: break-word;
+}
+.nd-composer { border-top: 1px solid var(--line); padding: 8px 9px 9px; display: grid; gap: 5px; background: var(--bar); flex: none; }
+.nc-toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 9.5px; color: var(--ink-3); }
+.nc-input {
+  min-height: 48px; max-height: 150px; overflow: auto; border: 1px solid var(--line-2); border-radius: 7px;
+  padding: 6px 8px; background: var(--card); font-size: 11px; line-height: 1.45; outline: none;
+  color: var(--ink);
+}
+.nc-input:focus { border-color: var(--ink-3); box-shadow: 0 0 0 2px rgba(31, 29, 26, 0.07); }
+.nc-input:empty::before { content: attr(data-placeholder); color: var(--ink-3); }
+.nc-input.drag-over, .demo-editor.drag-over { border-color: var(--accent); background: var(--warn-bg); }
+.nc-input .pasted-inline { margin: 5px 0 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.nc-input img { display: block; max-width: 100%; border-radius: 5px; }
+.pasted-inline .path-chip { display: block; padding: 3px 6px; border-radius: 0; background: var(--raised); font-size: 9px; }
+.nc-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 9.5px; }
+
+/* ---------- bench scene ---------- */
+.bench-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 11px; align-items: start; }
+.step-list { list-style: none; margin: 0; padding: 6px 7px; display: grid; gap: 1px; border-bottom: 1px solid var(--line); }
+.step-list li { margin: 0; }
+.step-list button.step {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  padding: 4px 6px; border-radius: 6px; font-size: 10.5px; color: var(--ink-2);
+}
+.step-list button.step:hover { background: var(--raised); }
+.step-list button.step.on { background: var(--raised); color: var(--ink); font-weight: 600; }
+.step-num {
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line-2);
+  display: grid; place-items: center; font-size: 9px; flex: none; background: var(--card); color: var(--ink-2);
+}
+.step.done .step-num { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.step.on .step-num { border-color: var(--ink); color: var(--ink); }
+.step-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-state { margin-left: auto; font-size: 9px; color: var(--ink-3); font-weight: 500; white-space: nowrap; }
+.progress { height: 3px; background: var(--raised); }
+.progress i { display: block; height: 100%; background: var(--ok); }
+.step-card { padding: 11px; display: grid; gap: 8px; }
+.sc-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 9.5px; color: var(--ink-3); }
+.sc-head h3 { font-size: 13px; color: var(--ink); }
+.sc-why { font-size: 11px; color: var(--ink-2); line-height: 1.5; }
+.probe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.probe { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--bar); }
+.probe strong { display: block; font-size: 10.5px; font-weight: 600; color: var(--ink); }
+.probe-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.probe.red .probe-dot { background: var(--bad); }
+.probe.black .probe-dot { background: var(--ink); }
+.probe.expect, .probe.sim { display: grid; gap: 1px; }
+.log-form { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; }
+.log-form label, .field-label { display: grid; gap: 2px; font-size: 9.5px; color: var(--ink-3); }
+.log-form input, .demo-input, .comment-input {
+  width: 100%; padding: 5px 7px; border: 1px solid var(--line-2); border-radius: 6px;
+  font: inherit; font-size: 10.5px; background: var(--card); color: var(--ink);
+}
+.attach-zone { border: 1px dashed var(--line-2); border-radius: 8px; padding: 8px; display: grid; gap: 6px; background: var(--bar); }
+.attach-zone.drag-over { border-color: var(--accent); background: var(--warn-bg); }
+.attach-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10px; font-weight: 600; color: var(--ink-2); }
+.attach-head .mut { font-weight: 400; }
+.attach-head button { margin-left: auto; }
+.attach-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.thumb { margin: 0; width: 104px; display: grid; gap: 3px; cursor: zoom-in; }
+.thumb-art { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #111; line-height: 0; }
+.thumb .path-chip { font-size: 8.5px; padding: 1px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.attach-empty { font-size: 10px; color: var(--ink-3); padding: 2px 0; }
+.step-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.event-payload { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; background: var(--bar); font-size: 10px; color: var(--ink-2); }
+.event-payload summary { cursor: pointer; }
+.event-payload pre { margin: 5px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 9.5px; line-height: 1.45; }
+.desk-svg { display: block; width: 100%; height: auto; }
+.desk-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; padding: 7px 11px; border-top: 1px solid var(--line); font-size: 9.5px; color: var(--ink-3); }
+.bench-desk .card-b { padding: 0; background: var(--desk); }
+
+/* ---------- gallery / paste anywhere scene ---------- */
+.paste-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.demo-card .card-h { padding: 8px 10px; }
+.demo-card .card-b { padding: 9px 10px; display: grid; gap: 6px; }
+.demo-editor {
+  min-height: 54px; border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 7px;
+  background: var(--card); font-size: 10.5px; line-height: 1.5; color: var(--ink-2); outline: none;
+  white-space: pre-wrap;
+}
+.demo-editor:focus { border-color: var(--ink-3); box-shadow: 0 0 0 2px rgba(31, 29, 26, 0.07); }
+.demo-artifacts { display: flex; gap: 6px; flex-wrap: wrap; }
+.demo-artifacts .thumb { width: 84px; }
+.demo-artifacts:empty::before { content: 'No image yet — paste or click simulate'; font-size: 9.5px; color: var(--ink-3); }
+.demo-code { font-size: 9px; color: var(--ink-3); background: var(--bar); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo-code b { color: var(--ink-2); font-weight: 500; }
+.filter-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.filter-btn { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 10px; color: var(--ink-2); }
+.filter-btn:hover { background: var(--raised); }
+.filter-btn.on { background: var(--ink); color: var(--bar); border-color: var(--ink); font-weight: 600; }
+.gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.g-card { overflow: hidden; display: grid; }
+.g-art { line-height: 0; cursor: zoom-in; background: #111; }
+.g-meta { padding: 7px 8px; display: grid; gap: 4px; }
+.g-file { font-size: 9.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.g-meta .mut { font-size: 9px; white-space: nowrap; flex: none; }
+.use-chips { display: flex; gap: 3px; flex-wrap: wrap; }
+.use-chip { padding: 1px 5px; border-radius: 4px; background: var(--raised); color: var(--ink-2); font-size: 8.5px; white-space: nowrap; }
+.agent-card { padding: 9px 11px; font-size: 10.5px; color: var(--ink-2); line-height: 1.5; }
+.agent-card code { background: var(--raised); padding: 1px 4px; border-radius: 4px; color: var(--ink); }
+.agent-card pre { margin: 7px 0 0; padding: 7px 8px; border-radius: 6px; background: var(--bar); border: 1px solid var(--line); font-size: 9.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+
+/* ---------- lightbox + toast ---------- */
+.lightbox {
+  position: fixed; inset: 0; z-index: 80; background: rgba(24, 22, 19, 0.72);
+  display: grid; place-items: center; padding: 18px;
+}
+.lb-panel {
+  width: min(680px, 100%); background: var(--card); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); display: grid;
+}
+.lb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border-bottom: 1px solid var(--line); }
+.lb-title { font-size: 11px; font-weight: 600; color: var(--ink); }
+.lb-art { background: #111; line-height: 0; overflow: auto; }
+.lb-art svg, .lb-art img { display: block; width: 100%; height: auto; }
+.lb-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 11px; border-top: 1px solid var(--line); }
+.toast {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 90;
+  padding: 7px 11px; border-radius: 8px; background: var(--ink); color: var(--bar);
+  font-size: 10.5px; box-shadow: var(--shadow); opacity: 0; pointer-events: none;
+  transition: opacity 0.15s ease; max-width: 90%; text-align: center;
+}
+.toast.show { opacity: 1; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1180px) {
+  .bench-grid { grid-template-columns: 1fr; }
+  .paste-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 1000px) {
+  :root { --drawer-w: 296px; }
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .bench-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  :root { --drawer-w: 280px; }
+  .app-frame[data-panel-mode="docked"] .app-body { grid-template-columns: 1fr; }
+  .app-frame[data-panel-mode="docked"] .notes-drawer {
+    position: absolute; z-index: 25; top: 0; right: 0; bottom: 0; max-height: none;
+    border-left: 1px solid var(--line-2); box-shadow: -14px 0 36px rgba(31, 29, 26, 0.18);
+  }
+  .topbar { padding: 0 10px; gap: 6px; }
+  .variant-chip, .needs-pill, .cmdk { display: none; }
+  .page { padding: 12px 12px 28px; }
+  .gallery-grid { grid-template-columns: 1fr; }
+  .probe-grid { grid-template-columns: 1fr; }
+  .log-form { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="mock-bar">
+  <div class="mb-title"><span class="mb-dot"></span>Mock · Notes &amp; images</div>
+  <div class="seg" role="tablist" aria-label="Mock scenes">
+    <button type="button" class="on" role="tab" aria-selected="true" data-scene-btn="spec">Spec &amp; benchmark</button>
+    <button type="button" role="tab" aria-selected="false" data-scene-btn="bench">Bench + step photos</button>
+    <button type="button" role="tab" aria-selected="false" data-scene-btn="gallery">Paste anywhere &amp; gallery</button>
+  </div>
+  <div class="mb-spacer"></div>
+  <div class="seg" role="group" aria-label="Notes panel placement">
+    <span class="seg-label">Notes panel</span>
+    <button type="button" class="on" data-panel-btn="docked">Docked</button>
+    <button type="button" data-panel-btn="overlay">Overlay</button>
+    <button type="button" data-panel-btn="closed">Closed</button>
+  </div>
+  <a class="mb-link" href="index.html">Design lab</a>
+</div>
+
+<div class="app-frame" data-panel-mode="docked">
+  <div class="shell">
+    <aside class="sidebar" aria-label="Project">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">HW</span>
+        <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
+      </a>
+      <button type="button" class="project-card" data-toast="Mock: switch project">
+        <span class="ps-name">tape-echo</span>
+        <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
+        <span class="pc-grid">
+          <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
+          <span class="pc-row"><span>Variant</span><b class="mono">prototype-v1</b></span>
+        </span>
+      </button>
+      <nav class="snav">
+        <div class="snav-label">Project</div>
+        <button type="button" class="nav-item" data-scene-btn="spec" data-nav="spec">
+          <span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>Spec &amp; decisions</span>
+        </button>
+        <button type="button" class="nav-item" data-toast="Mock: BOM page not in this notes mock">
+          <span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM &amp; orders</span>
+        </button>
+        <button type="button" class="nav-item" data-scene-btn="bench" data-nav="bench">
+          <span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord &amp; bench</span>
+        </button>
+        <button type="button" class="nav-item" data-scene-btn="gallery" data-nav="gallery">
+          <span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span>
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="path">Files are the source of truth · notes/notes.md + assets/notes/</div>
+        <a href="index.html">Design lab</a>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <span>Projects</span><span class="sep">/</span><span>tape-echo</span><span class="sep">/</span><strong data-crumb>Spec &amp; decisions</strong>
+        </nav>
+        <span class="variant-chip">variant · prototype-v1</span>
+        <div class="top-actions">
+          <button type="button" class="notes-toggle" data-toggle-notes aria-expanded="true" title="Project notes (N)">
+            <svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h10v12H3z"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/></svg>
+            Notes <span class="badge-count">3</span><span class="kbd">N</span>
+          </button>
+          <span class="needs-pill"><span class="needs-dot"></span> Needs you <b>2</b></span>
+          <button type="button" class="cmdk" data-toast="Mock: command palette"><span class="kbd">⌘K</span> Jump</button>
+        </div>
+      </header>
+
+      <div class="app-body">
+        <main class="page">
+
+          <!-- ============ SCENE 1 — SPEC BENCHMARK + NOTES PANEL ============ -->
+          <section class="scene" data-scene-panel="spec" aria-label="Spec and benchmark">
+            <header class="page-head">
+              <div class="grow">
+                <div class="eyebrow">Project · Spec</div>
+                <h1>Spec &amp; decisions</h1>
+                <p class="lead">Edit spec files in place; paste reference images straight into the markdown. Images are stored once under <code>assets/notes/</code> and stay visible in the notebook and on other pages.</p>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn sm" data-toast="Mock: copied spec handoff">Copy spec handoff</button>
+              </div>
+            </header>
+
+            <div class="file-tabs" aria-label="Spec files">
+              <button type="button" class="file-tab" data-toast="Mock: open spec/goals.md">goals.md</button>
+              <button type="button" class="file-tab on" aria-current="true">circuit-benchmark.md</button>
+              <button type="button" class="file-tab" data-toast="Mock: open spec/schematic-plan.md">schematic-plan.md</button>
+              <button type="button" class="file-tab" data-toast="Mock: open decisions">decisions ↘</button>
+            </div>
+
+            <article class="card doc-card">
+              <div class="card-h">
+                <div class="row wrap">
+                  <h2 class="mono">spec/circuit-benchmark.md</h2>
+                  <span class="chip edited">Edited</span>
+                </div>
+                <div class="row wrap">
+                  <span class="chip soft">Markdown · images</span>
+                  <button type="button" class="btn sm ghost" data-toast="Mock: edit mode — paste an image into the markdown editor">Edit</button>
+                </div>
+              </div>
+              <div class="card-b prose">
+                <h1>tape-echo — circuit benchmark</h1>
+                <div class="meta-line">Scope: PT2399 delay v1 · updated 2026-12-18 14:12 · 2 pasted images</div>
+                <p>Reference pass before BOM rev D. Scope: PT2399 delay, 160–340 ms, 9 V center-negative, 1590B. The decision is recorded in <code>decisions/log.jsonl</code>.</p>
+
+                <h2>References</h2>
+                <p>PT2399 datasheet application circuit (p.3) plus named delay builds. A reference pedal photo pasted from the browser stays attached to this doc:</p>
+                <figure class="img-embed" data-lightbox data-caption="Reference delay pedal on a workbench — pasted from browser">
+                  <div class="img-wrap" data-art="pedal">
+                    <svg viewBox="0 0 640 360" role="img" aria-label="Reference delay pedal on a workbench">
+                      <rect width="640" height="360" fill="#c9b79d"/>
+                      <g stroke="#b7a386" stroke-width="2" opacity=".7"><path d="M0 60H640M0 140H640M0 230H640M0 310H640"/></g>
+                      <rect y="250" width="640" height="110" fill="#b89e7e" opacity=".7"/>
+                      <ellipse cx="330" cy="300" rx="190" ry="26" fill="#3a2c1c" opacity=".25"/>
+                      <rect x="190" y="70" width="280" height="230" rx="26" fill="#1b6068"/>
+                      <rect x="190" y="70" width="280" height="230" rx="26" fill="none" stroke="#0e3d43" stroke-width="4"/>
+                      <rect x="206" y="86" width="104" height="198" rx="16" fill="#ffffff" opacity=".05"/>
+                      <circle cx="250" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                      <path d="M250 132L250 114" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                      <circle cx="320" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                      <path d="M320 132L332 120" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                      <circle cx="390" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                      <path d="M390 132L402 143" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                      <g fill="#e9e4d7" font-size="9" font-family="ui-monospace, Menlo, monospace" text-anchor="middle">
+                        <text x="250" y="172">TIME</text><text x="320" y="172">REPEATS</text><text x="390" y="172">MIX</text>
+                      </g>
+                      <circle cx="320" cy="204" r="6" fill="#ffd166"/>
+                      <circle cx="320" cy="250" r="27" fill="#d7dadc" stroke="#757b7f" stroke-width="4"/>
+                      <circle cx="320" cy="250" r="17" fill="#b9bdbf"/>
+                      <circle cx="320" cy="250" r="6" fill="#7d8387"/>
+                      <g fill="#e9e4d7" font-size="10" font-family="ui-monospace, Menlo, monospace" opacity=".85">
+                        <text x="214" y="298">tape-echo ref · 1590B</text>
+                      </g>
+                    </svg>
+                  </div>
+                  <figcaption>
+                    <span class="cap">Reference pedal screenshot — pasted from browser</span>
+                    <span class="mono path-chip">assets/notes/3be1c9f0a2d4.png</span>
+                  </figcaption>
+                </figure>
+
+                <h2>Bench observations</h2>
+                <p>Measured CLK_O at RV1 midpoint on 2026-12-18 — 2.4 ms period matches the 160–340 ms audio delay target. Scope capture pasted into the doc and shared with the notebook:</p>
+                <figure class="img-embed" data-lightbox data-caption="Scope trace — CLK_O at RV1 midpoint, period ≈ 2.4 ms">
+                  <div class="img-wrap" data-art="scope">
+                    <svg viewBox="0 0 640 320" role="img" aria-label="Oscilloscope capture of CLK_O at RV1 midpoint">
+                      <rect width="640" height="320" rx="8" fill="#0c1310"/>
+                      <g stroke="#183126" stroke-width="1">
+                        <path d="M64 0V320M128 0V320M192 0V320M256 0V320M320 0V320M384 0V320M448 0V320M512 0V320M576 0V320"/>
+                        <path d="M0 40H640M0 80H640M0 120H640M0 160H640M0 200H640M0 240H640M0 280H640"/>
+                      </g>
+                      <g stroke="#24493a" stroke-width="1.2"><path d="M320 24V296M40 160H600"/></g>
+                      <path d="M40 228H130V102H250V228H370V102H490V228H600" fill="none" stroke="#ffd166" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+                      <path d="M40 258C120 258 140 258 190 210S300 150 370 190 500 258 600 258" fill="none" stroke="#65dcff" stroke-width="2" opacity=".85"/>
+                      <g fill="#93b3a6" font-size="11" font-family="ui-monospace, Menlo, monospace">
+                        <text x="18" y="24">CH1 · CLK_O 2.0 V</text>
+                        <text x="498" y="24">2.00 ms/div</text>
+                        <text x="18" y="306">PT2399 · U2 pin 7</text>
+                        <text x="512" y="306">TRIG'D</text>
+                      </g>
+                      <rect x="40" y="12" width="12" height="12" rx="3" fill="#ffd166"/>
+                      <path d="M132 90H248" stroke="#ffd166" stroke-width="1" stroke-dasharray="3 3"/>
+                      <path d="M132 98V82M248 98V82" stroke="#ffd166" stroke-width="1"/>
+                      <text x="158" y="78" fill="#ffd166" font-size="11" font-family="ui-monospace, Menlo, monospace">T ≈ 2.4 ms</text>
+                    </svg>
+                  </div>
+                  <figcaption>
+                    <span class="cap">Scope trace — CLK_O at RV1 midpoint</span>
+                    <span class="mono path-chip">assets/notes/7c1e9a4b2d10.png</span>
+                  </figcaption>
+                </figure>
+
+                <h2>Selected parts &amp; cost trade-off</h2>
+                <ul>
+                  <li><code>TL072CP</code> default op-amps, 50 kB pots, 3PDT true bypass, 1590B.</li>
+                  <li>Delay range 160–340 ms kept explicit; PT2399 VCO tolerance checked on the bench before freezing RC values.</li>
+                  <li>Rejected: DSP + codec (cost, supply, rev-2 scope).</li>
+                </ul>
+              </div>
+            </article>
+          </section>
+
+          <!-- ============ SCENE 2 — BENCH + STEP PHOTOS ============ -->
+          <section class="scene" data-scene-panel="bench" aria-label="Bench debug scenario" hidden>
+            <header class="page-head">
+              <div class="grow">
+                <div class="eyebrow">Workflow · Bench</div>
+                <h1>Debug scenario · right output missing</h1>
+                <p class="lead">Follow one step at a time. Photos pasted into a step are stored as project files and stay attached to the event — and the same file is visible in Notes and Artifacts.</p>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn sm" data-toast="Mock: focus live desk">Show on desk</button>
+              </div>
+            </header>
+
+            <div class="bench-grid">
+              <section class="card">
+                <div class="card-h">
+                  <div class="row wrap"><h2>Scenario</h2><span class="status-chip warn">! step 2 open</span></div>
+                  <span class="mut small">1 of 5 passed</span>
+                </div>
+                <div class="progress"><i style="width:20%"></i></div>
+                <ol class="step-list" aria-label="Steps">
+                  <li><button type="button" class="step done" data-bench-step="1"><span class="step-num">1</span><span class="step-title">Check U4 output-amp bias</span><span class="step-state">passed</span></button></li>
+                  <li><button type="button" class="step on" data-bench-step="2" aria-current="step"><span class="step-num">2</span><span class="step-title">Check J2 tip continuity</span><span class="step-state">! open</span></button></li>
+                  <li><button type="button" class="step" data-bench-step="3"><span class="step-num">3</span><span class="step-title">Check J2 sleeve ground</span><span class="step-state">not run</span></button></li>
+                  <li><button type="button" class="step" data-toast="Mock: steps 4–5 follow the same pattern"><span class="step-num">4</span><span class="step-title">Reflow J2 sleeve joint</span><span class="step-state">not run</span></button></li>
+                  <li><button type="button" class="step" data-toast="Mock: steps 4–5 follow the same pattern"><span class="step-num">5</span><span class="step-title">Listen for left + right repeats</span><span class="step-state">not run</span></button></li>
+                </ol>
+
+                <div class="step-card" data-step-panel="1" hidden>
+                  <div class="sc-head"><span class="chip">Step 1 of 5</span><span class="status-chip done">✓ passed</span><time>2026-12-18 00:38:51</time></div>
+                  <h3>Check U4 output-amp bias</h3>
+                  <p class="sc-why">Confirmed mid-rail DC bias at U4 pin 3 with the scope capture attached to the log entry.</p>
+                  <div class="probe-grid">
+                    <div class="probe red"><span class="probe-dot"></span><div><span class="mut small">Red probe</span><strong>U4 · pin 3</strong></div></div>
+                    <div class="probe black"><span class="probe-dot"></span><div><span class="mut small">Black probe</span><strong>GND</strong></div></div>
+                    <div class="probe expect"><span class="mut small">Reading</span><strong>4.52 V DC — PASS</strong></div>
+                    <div class="probe sim"><span class="mut small">Last note</span><strong>Bias looks clean</strong></div>
+                  </div>
+                  <div class="attach-zone">
+                    <div class="attach-head"><span>Step photos</span><span class="mut small">same asset as notes &amp; spec benchmark</span></div>
+                    <div class="attach-thumbs">
+                      <figure class="thumb" data-lightbox data-caption="Scope trace — CLK_O at RV1 midpoint">
+                        <div class="thumb-art" data-art="scope">
+                          <svg viewBox="0 0 640 320" role="img" aria-label="Oscilloscope capture of CLK_O">
+                            <rect width="640" height="320" rx="8" fill="#0c1310"/>
+                            <g stroke="#183126" stroke-width="1">
+                              <path d="M64 0V320M128 0V320M192 0V320M256 0V320M320 0V320M384 0V320M448 0V320M512 0V320M576 0V320"/>
+                              <path d="M0 40H640M0 80H640M0 120H640M0 160H640M0 200H640M0 240H640M0 280H640"/>
+                            </g>
+                            <path d="M40 228H130V102H250V228H370V102H490V228H600" fill="none" stroke="#ffd166" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+                            <path d="M40 258C120 258 140 258 190 210S300 150 370 190 500 258 600 258" fill="none" stroke="#65dcff" stroke-width="2" opacity=".85"/>
+                            <g fill="#93b3a6" font-size="11" font-family="ui-monospace, Menlo, monospace">
+                              <text x="18" y="24">CH1 · CLK_O 2.0 V</text><text x="498" y="24">2.00 ms/div</text>
+                            </g>
+                            <rect x="40" y="12" width="12" height="12" rx="3" fill="#ffd166"/>
+                          </svg>
+                        </div>
+                        <span class="mono path-chip">assets/notes/7c1e9a4b2d10.png</span>
+                      </figure>
+                    </div>
+                  </div>
+                  <div class="ref-chips">
+                    <span class="ref-chip">notes/notes.md</span>
+                    <span class="ref-chip">spec/circuit-benchmark.md</span>
+                    <span class="ref-chip">bench · step 1</span>
+                  </div>
+                </div>
+
+                <div class="step-card" data-step-panel="2">
+                  <div class="sc-head"><span class="chip">Step 2 of 5</span><span class="status-chip warn">! open</span><time>Last tried 2026-12-18 00:40:11</time></div>
+                  <h3>Check J2 tip continuity</h3>
+                  <p class="sc-why">A missing right output can be as simple as an open jack tip. Confirm continuity from U4 pin 3 through J2 tip before touching parts.</p>
+                  <div class="probe-grid">
+                    <div class="probe red"><span class="probe-dot"></span><div><span class="mut small">Red probe</span><strong>J2 · tip</strong></div></div>
+                    <div class="probe black"><span class="probe-dot"></span><div><span class="mut small">Black probe</span><strong>GND</strong></div></div>
+                    <div class="probe expect"><span class="mut small">Expect</span><strong>Beep / &lt; 50 Ω</strong></div>
+                    <div class="probe sim"><span class="mut small">Simulated</span><strong>OL — open</strong></div>
+                  </div>
+                  <div class="log-form">
+                    <label>Reading <input data-bench-reading placeholder="e.g. OL / 0.3 Ω" /></label>
+                    <label>Note <input data-paste-zone="bench-step" data-bench-note placeholder="Paste a photo here or type context for the agent" /></label>
+                  </div>
+                  <div class="attach-zone" data-attach-zone="bench-step" tabindex="0">
+                    <div class="attach-head">
+                      <span>Step photos</span>
+                      <span class="mut small">Paste or drop a screenshot · stored in assets/notes/</span>
+                      <button type="button" class="mini-btn" data-simulate-paste="bench-step">+ Paste photo</button>
+                    </div>
+                    <div class="attach-thumbs" data-attach-list="bench-step">
+                      <figure class="thumb" data-lightbox data-caption="J2 jack tip solder joint with red probe">
+                        <div class="thumb-art" data-art="jack">
+                          <svg viewBox="0 0 640 360" role="img" aria-label="Close-up of J2 jack tip solder joint with red probe">
+                            <rect width="640" height="360" fill="#3b332b"/>
+                            <circle cx="120" cy="90" r="180" fill="#8a6a4a" opacity=".35"/>
+                            <circle cx="560" cy="300" r="200" fill="#1c1713" opacity=".4"/>
+                            <rect x="90" y="150" width="460" height="150" rx="10" fill="#e9e2d2" stroke="#aca290" stroke-width="2"/>
+                            <g fill="#9b9384">
+                              <circle cx="130" cy="180" r="4"/><circle cx="154" cy="180" r="4"/><circle cx="178" cy="180" r="4"/><circle cx="202" cy="180" r="4"/>
+                              <circle cx="130" cy="270" r="4"/><circle cx="154" cy="270" r="4"/><circle cx="178" cy="270" r="4"/>
+                            </g>
+                            <rect x="150" y="176" width="210" height="78" rx="16" fill="#c9cdd0" stroke="#6d7377" stroke-width="3"/>
+                            <rect x="160" y="186" width="190" height="20" rx="10" fill="#eef0f1" opacity=".7"/>
+                            <g fill="#8a9094"><rect x="360" y="184" width="16" height="62" rx="4"/><rect x="380" y="184" width="10" height="62" rx="3"/></g>
+                            <rect x="398" y="200" width="86" height="22" rx="4" fill="#d7c27c" stroke="#8d7c46" stroke-width="2"/>
+                            <circle cx="470" cy="211" r="13" fill="#e7e2d3" stroke="#9b9484" stroke-width="2"/>
+                            <circle cx="470" cy="211" r="7" fill="#b8b2a3"/>
+                            <path d="M470 224C470 270 420 288 360 300" fill="none" stroke="#1f1d1a" stroke-width="7" stroke-linecap="round"/>
+                            <path d="M470 224C470 270 420 288 360 300" fill="none" stroke="#4a4640" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+                            <path d="M580 330L500 250" stroke="#c93a2e" stroke-width="18" stroke-linecap="round"/>
+                            <path d="M576 326L506 256" stroke="#e77166" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+                            <path d="M500 250L473 214" stroke="#cfd3d6" stroke-width="6" stroke-linecap="round"/>
+                            <circle cx="470" cy="211" r="20" fill="none" stroke="#e85042" stroke-width="2" stroke-dasharray="4 3"/>
+                            <circle cx="470" cy="211" r="3.5" fill="#ffd7cf"/>
+                            <text x="20" y="30" fill="#efe7da" font-size="11" font-family="ui-monospace, monospace" opacity=".85">J2 · tip solder joint · red probe</text>
+                          </svg>
+                        </div>
+                        <span class="mono path-chip">assets/notes/9d2f6a1b8c41.png</span>
+                      </figure>
+                      <figure class="thumb" data-lightbox data-caption="Breadboard overview — PT2399 and output stage">
+                        <div class="thumb-art" data-art="board">
+                          <svg viewBox="0 0 640 360" role="img" aria-label="Breadboard prototype with PT2399 and jumper wires">
+                            <rect width="640" height="360" fill="#d2c5ae"/>
+                            <g stroke="#c2b299" stroke-width="2" opacity=".8"><path d="M0 80H640M0 180H640M0 290H640"/></g>
+                            <rect x="70" y="66" width="500" height="234" rx="8" fill="#f7f4ed" stroke="#d8d0c1" stroke-width="2"/>
+                            <rect x="78" y="74" width="484" height="218" rx="4" fill="url(#bbh1)"/>
+                            <rect x="70" y="178" width="500" height="10" fill="#eee9de"/>
+                            <g fill="none" stroke-width="4" stroke-linecap="round">
+                              <path d="M120 96H300C340 96 352 120 352 140V160" stroke="#d9483b"/>
+                              <path d="M520 120H440C410 120 395 140 395 165V190" stroke="#2f6db5"/>
+                              <path d="M150 260H300C330 260 345 240 345 218" stroke="#e8a317"/>
+                              <path d="M480 260H360C330 260 318 242 318 222V198" stroke="#2f2b28"/>
+                            </g>
+                            <rect x="232" y="124" width="164" height="42" rx="4" fill="#232321" stroke="#3e3d39"/>
+                            <g stroke="#cfcfcf" stroke-width="3">
+                              <path d="M244 116v8M260 116v8M276 116v8M292 116v8M308 116v8M324 116v8M340 116v8M356 116v8M372 116v8M388 116v8"/>
+                              <path d="M244 166v8M260 166v8M276 166v8M292 166v8M308 166v8M324 166v8M340 166v8M356 166v8M372 166v8M388 166v8"/>
+                            </g>
+                            <text x="314" y="150" text-anchor="middle" fill="#cfcac0" font-size="11" font-family="ui-monospace, monospace">PT2399</text>
+                            <rect x="128" y="130" width="72" height="30" rx="3" fill="#232321"/>
+                            <text x="164" y="149" text-anchor="middle" fill="#cfcac0" font-size="8" font-family="ui-monospace, monospace">TL072</text>
+                            <rect x="432" y="130" width="72" height="30" rx="3" fill="#232321"/>
+                            <text x="468" y="149" text-anchor="middle" fill="#cfcac0" font-size="8" font-family="ui-monospace, monospace">TL072</text>
+                            <rect x="116" y="212" width="44" height="14" rx="7" fill="#d9b98a"/>
+                            <path d="M124 212v14M132 212v14M140 212v14M148 212v14" stroke="#6b4f2d" stroke-width="2"/>
+                            <circle cx="238" cy="222" r="14" fill="#2d5f9e"/>
+                            <circle cx="238" cy="222" r="8" fill="#1d4274"/>
+                            <circle cx="536" cy="212" r="13" fill="#2d5f9e"/>
+                            <circle cx="536" cy="212" r="7" fill="#1d4274"/>
+                            <circle cx="556" cy="252" r="6" fill="#d9483b"/>
+                            <path d="M520 270L472 238" stroke="#2f2b28" stroke-width="4" stroke-linecap="round"/>
+                            <path d="M472 238L448 216" stroke="#b9b2a5" stroke-width="4" stroke-linecap="round"/>
+                            <defs>
+                              <pattern id="bbh1" width="16" height="16" patternUnits="userSpaceOnUse">
+                                <circle cx="8" cy="8" r="2" fill="#b8b2a5"/>
+                              </pattern>
+                            </defs>
+                          </svg>
+                        </div>
+                        <span class="mono path-chip">assets/notes/4a8b0e02f91c.png</span>
+                      </figure>
+                    </div>
+                  </div>
+                  <div class="step-actions">
+                    <button type="button" class="btn sm" data-toast="Mock: logged fail — diagnosis brief prepared">Log fail</button>
+                    <button type="button" class="btn sm primary" data-toast="Mock: logged pass">Log pass</button>
+                    <button type="button" class="btn sm ghost" data-toast="Mock: skipped">Skip</button>
+                  </div>
+                  <details class="event-payload">
+                    <summary>Event written to <span class="mono">events/bench.jsonl</span></summary>
+                    <pre class="mono">{"ts":"2026-12-18T00:40:11Z","kind":"bench.step","scene":5,"by":"human","step":"2","result":"fail","scenario":"j2-right-output","note":"OL — open","probes":{"red":{"ref":"J2","pin":"tip"},"black":{"net":"GND"}},"images":["assets/notes/9d2f6a1b8c41.png","assets/notes/4a8b0e02f91c.png"]}</pre>
+                  </details>
+                </div>
+
+                <div class="step-card" data-step-panel="3" hidden>
+                  <div class="sc-head"><span class="chip">Step 3 of 5</span><span class="status-chip">not run</span><time>Not tried yet</time></div>
+                  <h3>Check J2 sleeve ground</h3>
+                  <p class="sc-why">A floating jack sleeve can make the output noisy or silent. Confirm the sleeve really reaches the board ground rail — paste a photo of the joint after probing.</p>
+                  <div class="attach-zone">
+                    <div class="attach-head"><span>Step photos</span><span class="mut small">No photo yet · paste one here when you log a result</span></div>
+                    <div class="attach-empty">Drop or paste an image into the note field above.</div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="card bench-desk">
+                <div class="card-h"><div class="row wrap"><h2>Live desk</h2><span class="chip soft">prototype-v1</span></div><span class="mut small">probe markers follow step</span></div>
+                <div class="card-b">
+                  <svg class="desk-svg" viewBox="0 0 640 300" role="img" aria-label="Live desk with probe markers on J2 and GND">
+                    <rect width="640" height="300" fill="#e7e3da"/>
+                    <ellipse cx="320" cy="178" rx="270" ry="108" fill="#d8d3c6" opacity=".6"/>
+                    <rect x="120" y="80" width="400" height="150" rx="10" fill="#f7f4ed" stroke="#cfc8b9" stroke-width="2"/>
+                    <rect x="132" y="92" width="376" height="126" rx="5" fill="url(#dskh)"/>
+                    <rect x="120" y="147" width="400" height="9" fill="#eee9de"/>
+                    <rect x="282" y="114" width="76" height="26" rx="3" fill="#232321"/>
+                    <rect x="170" y="112" width="56" height="20" rx="3" fill="#232321"/>
+                    <rect x="414" y="112" width="56" height="20" rx="3" fill="#232321"/>
+                    <g fill="none" stroke-width="3" stroke-linecap="round">
+                      <path d="M150 100H246C262 100 270 110 270 126" stroke="#d9483b"/>
+                      <path d="M492 104H438C424 104 416 116 416 132" stroke="#2f6db5"/>
+                      <path d="M164 206H270C288 206 298 194 298 178" stroke="#e8a317"/>
+                      <path d="M478 204H380C360 204 350 192 350 176" stroke="#2f2b28"/>
+                    </g>
+                    <g>
+                      <circle cx="456" cy="128" r="16" fill="none" stroke="#c93a2e" stroke-width="3"/>
+                      <circle cx="456" cy="128" r="4" fill="#c93a2e"/>
+                      <rect x="430" y="164" width="78" height="17" rx="5" fill="#1f1d1a" opacity=".86"/>
+                      <text x="469" y="176" text-anchor="middle" fill="#fbfaf7" font-size="8.5" font-family="ui-monospace, monospace">red · J2 tip</text>
+                    </g>
+                    <g>
+                      <circle cx="286" cy="168" r="16" fill="none" stroke="#1f1d1a" stroke-width="3"/>
+                      <circle cx="286" cy="168" r="4" fill="#1f1d1a"/>
+                      <rect x="238" y="196" width="70" height="17" rx="5" fill="#1f1d1a" opacity=".86"/>
+                      <text x="273" y="208" text-anchor="middle" fill="#fbfaf7" font-size="8.5" font-family="ui-monospace, monospace">black · GND</text>
+                    </g>
+                    <text x="20" y="26" fill="#57524a" font-size="10" font-family="ui-monospace, monospace">live 3D desk · step 2 · J2 tip ↔ GND</text>
+                    <defs>
+                      <pattern id="dskh" width="14" height="14" patternUnits="userSpaceOnUse">
+                        <circle cx="7" cy="7" r="1.8" fill="#bdb6a8"/>
+                      </pattern>
+                    </defs>
+                  </svg>
+                </div>
+                <div class="desk-foot">
+                  <span class="mono">red → J2 tip</span>
+                  <span class="mono">black → GND</span>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <!-- ============ SCENE 3 — PASTE ANYWHERE + GALLERY ============ -->
+          <section class="scene" data-scene-panel="gallery" aria-label="Paste anywhere and image gallery" hidden>
+            <header class="page-head">
+              <div class="grow">
+                <div class="eyebrow">Project · Artifacts</div>
+                <h1>Paste anywhere &amp; image gallery</h1>
+                <p class="lead">Paste or drop an image into any text field — markdown editor, bench step, comment — and it is uploaded once to <code>assets/notes/</code>. Every gallery image shows where it is used; the agent sees the same files on disk.</p>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn sm" data-toggle-notes>Open notes panel</button>
+              </div>
+            </header>
+
+            <div class="paste-grid">
+              <div class="card demo-card">
+                <div class="card-h">
+                  <div class="row wrap"><span class="chip">Spec markdown</span><span class="mut small mono">spec/*.md</span></div>
+                  <button type="button" class="mini-btn" data-simulate-paste="demo-spec">⌘V simulate paste</button>
+                </div>
+                <div class="card-b">
+                  <div class="demo-editor" contenteditable="true" data-paste-zone="demo-spec" data-placeholder="Markdown — paste or drop an image…">Measured CLK_O at RV1 midpoint — 2.4 ms period.</div>
+                  <div class="demo-artifacts" data-paste-list="demo-spec"></div>
+                  <div class="demo-code" data-paste-code="demo-spec"><b>Inserts:</b> markdown image link</div>
+                </div>
+              </div>
+
+              <div class="card demo-card">
+                <div class="card-h">
+                  <div class="row wrap"><span class="chip">Bench step</span><span class="mut small mono">events/bench.jsonl</span></div>
+                  <button type="button" class="mini-btn" data-simulate-paste="demo-bench">⌘V simulate paste</button>
+                </div>
+                <div class="card-b">
+                  <input class="demo-input" data-paste-zone="demo-bench" data-demo-input placeholder="Note (optional) — paste a photo here" aria-label="Bench step note" />
+                  <div class="demo-artifacts" data-paste-list="demo-bench"></div>
+                  <div class="demo-code" data-paste-code="demo-bench"><b>Attaches:</b> "images": ["assets/notes/…"]</div>
+                </div>
+              </div>
+
+              <div class="card demo-card">
+                <div class="card-h">
+                  <div class="row wrap"><span class="chip">Comment</span><span class="mut small mono">events/comments.jsonl</span></div>
+                  <button type="button" class="mini-btn" data-simulate-paste="demo-comment">⌘V simulate paste</button>
+                </div>
+                <div class="card-b">
+                  <input class="comment-input" data-paste-zone="demo-comment" data-demo-input placeholder="Add a comment for the agent…" aria-label="Comment" />
+                  <div class="demo-artifacts" data-paste-list="demo-comment"></div>
+                  <div class="demo-code" data-paste-code="demo-comment"><b>Attaches:</b> "images": ["assets/notes/…"]</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h">
+                <div class="row wrap"><h2>Notes &amp; images</h2><span class="chip soft">assets/notes/</span></div>
+                <div class="filter-row" role="group" aria-label="Filter images">
+                  <button type="button" class="filter-btn on" data-gallery-filter="all">All 4</button>
+                  <button type="button" class="filter-btn" data-gallery-filter="notes">Notes 3</button>
+                  <button type="button" class="filter-btn" data-gallery-filter="spec">Spec 2</button>
+                  <button type="button" class="filter-btn" data-gallery-filter="bench">Bench 3</button>
+                </div>
+              </div>
+              <div class="card-b">
+                <div class="gallery-grid">
+                  <article class="card g-card" data-gallery-card data-used="notes spec bench">
+                    <div class="g-art" data-art="scope" data-lightbox data-caption="Scope trace — CLK_O at RV1 midpoint">
+                      <svg viewBox="0 0 640 320" role="img" aria-label="Oscilloscope capture of CLK_O">
+                        <rect width="640" height="320" rx="8" fill="#0c1310"/>
+                        <g stroke="#183126" stroke-width="1">
+                          <path d="M64 0V320M128 0V320M192 0V320M256 0V320M320 0V320M384 0V320M448 0V320M512 0V320M576 0V320"/>
+                          <path d="M0 40H640M0 80H640M0 120H640M0 160H640M0 200H640M0 240H640M0 280H640"/>
+                        </g>
+                        <path d="M40 228H130V102H250V228H370V102H490V228H600" fill="none" stroke="#ffd166" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+                        <path d="M40 258C120 258 140 258 190 210S300 150 370 190 500 258 600 258" fill="none" stroke="#65dcff" stroke-width="2" opacity=".85"/>
+                        <g fill="#93b3a6" font-size="11" font-family="ui-monospace, Menlo, monospace">
+                          <text x="18" y="24">CH1 · CLK_O 2.0 V</text><text x="498" y="24">2.00 ms/div</text>
+                        </g>
+                        <rect x="40" y="12" width="12" height="12" rx="3" fill="#ffd166"/>
+                      </svg>
+                    </div>
+                    <div class="g-meta">
+                      <div class="row space"><span class="mono g-file">7c1e9a4b2d10.png</span><span class="mut">184 KB</span></div>
+                      <div class="use-chips"><span class="use-chip">notes/notes.md</span><span class="use-chip">spec/circuit-benchmark.md</span><span class="use-chip">bench · step 1</span></div>
+                    </div>
+                  </article>
+
+                  <article class="card g-card" data-gallery-card data-used="notes spec">
+                    <div class="g-art" data-art="pedal" data-lightbox data-caption="Reference delay pedal on a workbench">
+                      <svg viewBox="0 0 640 360" role="img" aria-label="Reference delay pedal on a workbench">
+                        <rect width="640" height="360" fill="#c9b79d"/>
+                        <g stroke="#b7a386" stroke-width="2" opacity=".7"><path d="M0 60H640M0 140H640M0 230H640M0 310H640"/></g>
+                        <rect y="250" width="640" height="110" fill="#b89e7e" opacity=".7"/>
+                        <ellipse cx="330" cy="300" rx="190" ry="26" fill="#3a2c1c" opacity=".25"/>
+                        <rect x="190" y="70" width="280" height="230" rx="26" fill="#1b6068"/>
+                        <rect x="190" y="70" width="280" height="230" rx="26" fill="none" stroke="#0e3d43" stroke-width="4"/>
+                        <circle cx="250" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                        <path d="M250 132L250 114" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="320" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                        <path d="M320 132L332 120" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="390" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                        <path d="M390 132L402 143" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="320" cy="204" r="6" fill="#ffd166"/>
+                        <circle cx="320" cy="250" r="27" fill="#d7dadc" stroke="#757b7f" stroke-width="4"/>
+                        <circle cx="320" cy="250" r="17" fill="#b9bdbf"/>
+                        <circle cx="320" cy="250" r="6" fill="#7d8387"/>
+                      </svg>
+                    </div>
+                    <div class="g-meta">
+                      <div class="row space"><span class="mono g-file">3be1c9f0a2d4.png</span><span class="mut">96 KB</span></div>
+                      <div class="use-chips"><span class="use-chip">notes/notes.md</span><span class="use-chip">spec/circuit-benchmark.md</span></div>
+                    </div>
+                  </article>
+
+                  <article class="card g-card" data-gallery-card data-used="notes bench">
+                    <div class="g-art" data-art="board" data-lightbox data-caption="Breadboard overview — PT2399 and output stage">
+                      <svg viewBox="0 0 640 360" role="img" aria-label="Breadboard prototype with PT2399 and jumper wires">
+                        <rect width="640" height="360" fill="#d2c5ae"/>
+                        <g stroke="#c2b299" stroke-width="2" opacity=".8"><path d="M0 80H640M0 180H640M0 290H640"/></g>
+                        <rect x="70" y="66" width="500" height="234" rx="8" fill="#f7f4ed" stroke="#d8d0c1" stroke-width="2"/>
+                        <rect x="78" y="74" width="484" height="218" rx="4" fill="url(#bbh2)"/>
+                        <rect x="70" y="178" width="500" height="10" fill="#eee9de"/>
+                        <g fill="none" stroke-width="4" stroke-linecap="round">
+                          <path d="M120 96H300C340 96 352 120 352 140V160" stroke="#d9483b"/>
+                          <path d="M520 120H440C410 120 395 140 395 165V190" stroke="#2f6db5"/>
+                          <path d="M150 260H300C330 260 345 240 345 218" stroke="#e8a317"/>
+                          <path d="M480 260H360C330 260 318 242 318 222V198" stroke="#2f2b28"/>
+                        </g>
+                        <rect x="232" y="124" width="164" height="42" rx="4" fill="#232321" stroke="#3e3d39"/>
+                        <g stroke="#cfcfcf" stroke-width="3">
+                          <path d="M244 116v8M260 116v8M276 116v8M292 116v8M308 116v8M324 116v8M340 116v8M356 116v8M372 116v8M388 116v8"/>
+                          <path d="M244 166v8M260 166v8M276 166v8M292 166v8M308 166v8M324 166v8M340 166v8M356 166v8M372 166v8M388 166v8"/>
+                        </g>
+                        <text x="314" y="150" text-anchor="middle" fill="#cfcac0" font-size="11" font-family="ui-monospace, monospace">PT2399</text>
+                        <rect x="128" y="130" width="72" height="30" rx="3" fill="#232321"/>
+                        <rect x="432" y="130" width="72" height="30" rx="3" fill="#232321"/>
+                        <defs>
+                          <pattern id="bbh2" width="16" height="16" patternUnits="userSpaceOnUse">
+                            <circle cx="8" cy="8" r="2" fill="#b8b2a5"/>
+                          </pattern>
+                        </defs>
+                      </svg>
+                    </div>
+                    <div class="g-meta">
+                      <div class="row space"><span class="mono g-file">4a8b0e02f91c.png</span><span class="mut">241 KB</span></div>
+                      <div class="use-chips"><span class="use-chip">bench · step 2</span><span class="use-chip">notes/notes.md</span></div>
+                    </div>
+                  </article>
+
+                  <article class="card g-card" data-gallery-card data-used="bench">
+                    <div class="g-art" data-art="jack" data-lightbox data-caption="J2 jack tip solder joint with red probe">
+                      <svg viewBox="0 0 640 360" role="img" aria-label="Close-up of J2 jack tip solder joint with red probe">
+                        <rect width="640" height="360" fill="#3b332b"/>
+                        <circle cx="120" cy="90" r="180" fill="#8a6a4a" opacity=".35"/>
+                        <circle cx="560" cy="300" r="200" fill="#1c1713" opacity=".4"/>
+                        <rect x="90" y="150" width="460" height="150" rx="10" fill="#e9e2d2" stroke="#aca290" stroke-width="2"/>
+                        <rect x="150" y="176" width="210" height="78" rx="16" fill="#c9cdd0" stroke="#6d7377" stroke-width="3"/>
+                        <rect x="160" y="186" width="190" height="20" rx="10" fill="#eef0f1" opacity=".7"/>
+                        <g fill="#8a9094"><rect x="360" y="184" width="16" height="62" rx="4"/><rect x="380" y="184" width="10" height="62" rx="3"/></g>
+                        <rect x="398" y="200" width="86" height="22" rx="4" fill="#d7c27c" stroke="#8d7c46" stroke-width="2"/>
+                        <circle cx="470" cy="211" r="13" fill="#e7e2d3" stroke="#9b9484" stroke-width="2"/>
+                        <path d="M470 224C470 270 420 288 360 300" fill="none" stroke="#1f1d1a" stroke-width="7" stroke-linecap="round"/>
+                        <path d="M580 330L500 250" stroke="#c93a2e" stroke-width="18" stroke-linecap="round"/>
+                        <path d="M500 250L473 214" stroke="#cfd3d6" stroke-width="6" stroke-linecap="round"/>
+                        <circle cx="470" cy="211" r="20" fill="none" stroke="#e85042" stroke-width="2" stroke-dasharray="4 3"/>
+                      </svg>
+                    </div>
+                    <div class="g-meta">
+                      <div class="row space"><span class="mono g-file">9d2f6a1b8c41.png</span><span class="mut">312 KB</span></div>
+                      <div class="use-chips"><span class="use-chip">bench · step 2</span></div>
+                    </div>
+                  </article>
+                </div>
+              </div>
+            </div>
+
+            <div class="card agent-card">
+              <strong>Agent view — files on disk</strong>
+              <p>Notes and images are plain project files, so the agent can open them with normal tools and cite them in decisions. <code>hwb context</code> surfaces <code>notes/</code> and recent attachments.</p>
+              <pre class="mono">notes/notes.md
+assets/notes/7c1e9a4b2d10.png   scope trace   → notes · spec · bench step 1
+assets/notes/3be1c9f0a2d4.png   reference     → notes · spec
+assets/notes/4a8b0e02f91c.png   breadboard    → bench step 2
+assets/notes/9d2f6a1b8c41.png   jack close-up → bench step 2</pre>
+            </div>
+          </section>
+
+        </main>
+
+        <!-- ============ PERSISTENT NOTES SIDE PANEL ============ -->
+        <aside class="notes-drawer" data-notes-panel aria-label="Project notes">
+          <div class="nd-head">
+            <div class="nd-top">
+              <div class="nd-title">
+                <svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h10v12H3z"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/></svg>
+                Notes <span class="chip soft">project notebook</span>
+              </div>
+              <button type="button" class="icon-btn" data-close-notes aria-label="Close notes panel">✕</button>
+            </div>
+            <div class="nd-sub">
+              <span class="mono">notes/notes.md</span>
+              <span class="saved"><i></i> Saved</span>
+              <div class="seg mini" role="group" aria-label="Notes view">
+                <button type="button" class="on" data-notes-view="preview">Preview</button>
+                <button type="button" data-notes-view="source">Markdown</button>
+              </div>
+            </div>
+          </div>
+          <div class="nd-persist">Stays open and keeps the same notes across every project page — Spec, Bench, Artifacts.</div>
+
+          <div class="nd-body" data-notes-body>
+            <article class="note-entry">
+              <div class="ne-head"><span class="avatar human">H</span><strong>Human</strong><time>14:02</time><span class="ne-tag">benchmark</span></div>
+              <p>Delay range benchmark — 160–340 ms feels right. PT2399 VCO drifts with temperature; measure on the bench before freezing the RC values.</p>
+              <figure class="note-fig" data-lightbox data-caption="Scope trace — CLK_O at RV1 midpoint">
+                <div class="img-wrap" data-art="scope">
+                  <svg viewBox="0 0 640 320" role="img" aria-label="Oscilloscope capture of CLK_O">
+                    <rect width="640" height="320" rx="8" fill="#0c1310"/>
+                    <g stroke="#183126" stroke-width="1">
+                      <path d="M64 0V320M128 0V320M192 0V320M256 0V320M320 0V320M384 0V320M448 0V320M512 0V320M576 0V320"/>
+                      <path d="M0 40H640M0 80H640M0 120H640M0 160H640M0 200H640M0 240H640M0 280H640"/>
+                    </g>
+                    <path d="M40 228H130V102H250V228H370V102H490V228H600" fill="none" stroke="#ffd166" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+                    <path d="M40 258C120 258 140 258 190 210S300 150 370 190 500 258 600 258" fill="none" stroke="#65dcff" stroke-width="2" opacity=".85"/>
+                    <g fill="#93b3a6" font-size="11" font-family="ui-monospace, Menlo, monospace">
+                      <text x="18" y="24">CH1 · CLK_O 2.0 V</text><text x="498" y="24">2.00 ms/div</text>
+                    </g>
+                    <rect x="40" y="12" width="12" height="12" rx="3" fill="#ffd166"/>
+                  </svg>
+                </div>
+              </figure>
+              <div class="note-meta">
+                <span class="mono path-chip">assets/notes/7c1e9a4b2d10.png</span>
+                <span class="ref-chip">spec/circuit-benchmark.md</span>
+                <span class="ref-chip">bench · step 1</span>
+              </div>
+            </article>
+
+            <article class="note-entry">
+              <div class="ne-head"><span class="avatar human">H</span><strong>Human</strong><time>14:06</time><span class="ne-tag">reference</span></div>
+              <p>Reference build photo from the forum — jack placement is tidy, but we keep ours at the top.</p>
+              <figure class="note-fig" data-lightbox data-caption="Reference delay pedal on a workbench">
+                <div class="img-wrap" data-art="pedal">
+                  <svg viewBox="0 0 640 360" role="img" aria-label="Reference delay pedal on a workbench">
+                    <rect width="640" height="360" fill="#c9b79d"/>
+                    <g stroke="#b7a386" stroke-width="2" opacity=".7"><path d="M0 60H640M0 140H640M0 230H640M0 310H640"/></g>
+                    <rect y="250" width="640" height="110" fill="#b89e7e" opacity=".7"/>
+                    <rect x="190" y="70" width="280" height="230" rx="26" fill="#1b6068"/>
+                    <rect x="190" y="70" width="280" height="230" rx="26" fill="none" stroke="#0e3d43" stroke-width="4"/>
+                    <circle cx="250" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                    <path d="M250 132L250 114" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                    <circle cx="320" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                    <path d="M320 132L332 120" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                    <circle cx="390" cy="132" r="24" fill="#f2eee5" stroke="#b9b1a2" stroke-width="2"/>
+                    <path d="M390 132L402 143" stroke="#2c2c2a" stroke-width="3" stroke-linecap="round"/>
+                    <circle cx="320" cy="204" r="6" fill="#ffd166"/>
+                    <circle cx="320" cy="250" r="27" fill="#d7dadc" stroke="#757b7f" stroke-width="4"/>
+                    <circle cx="320" cy="250" r="17" fill="#b9bdbf"/>
+                  </svg>
+                </div>
+              </figure>
+              <div class="note-meta">
+                <span class="mono path-chip">assets/notes/3be1c9f0a2d4.png</span>
+                <span class="ref-chip">spec/circuit-benchmark.md</span>
+              </div>
+            </article>
+
+            <article class="note-entry">
+              <div class="ne-head"><span class="avatar agent">A</span><strong>Agent</strong><time>14:11</time><span class="ne-tag">linked</span></div>
+              <p>Both images live in <code>assets/notes/</code>. Scope trace embedded in <code>spec/circuit-benchmark.md</code>; breadboard photo attached to <strong>Bench step 2</strong>.</p>
+              <div class="ref-chips">
+                <span class="ref-chip">spec/circuit-benchmark.md</span>
+                <span class="ref-chip">bench · step 2</span>
+                <span class="ref-chip">agents can read these files</span>
+              </div>
+            </article>
+          </div>
+
+          <pre class="nd-source" data-notes-source hidden># tape-echo — notes
+
+## 2026-12-18 14:02 · human
+Delay range benchmark — 160–340 ms feels right. PT2399 VCO drifts with temperature; measure on the bench before freezing the RC values.
+
+![Scope: CLK_O at RV1 mid](../assets/notes/7c1e9a4b2d10.png)
+
+## 2026-12-18 14:06 · human
+Reference build photo from the forum — jack placement is tidy, but we keep ours at the top.
+
+![Reference delay build](../assets/notes/3be1c9f0a2d4.png)
+
+## 2026-12-18 14:11 · agent
+Both images live in assets/notes/. Scope trace embedded in spec/circuit-benchmark.md; breadboard photo attached to bench step 2.</pre>
+
+          <div class="nd-composer">
+            <div class="nc-toolbar">
+              <span>Write a note · markdown</span>
+              <button type="button" class="mini-btn" data-simulate-paste="note">⌘V simulate paste</button>
+            </div>
+            <div class="nc-input" contenteditable="true" data-note-composer data-placeholder="Write a note… paste or drop a screenshot"></div>
+            <div class="nc-foot">
+              <span class="mut">Paste/drop images → <span class="mono">assets/notes/</span> · visible to agents</span>
+              <button type="button" class="btn primary sm" data-add-note>Add note</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" data-lightbox-overlay hidden>
+  <div class="lb-panel" role="dialog" aria-modal="true" aria-label="Image preview">
+    <div class="lb-head">
+      <span class="lb-title" data-lightbox-title>Image</span>
+      <button type="button" class="icon-btn" data-lightbox-close aria-label="Close image preview">✕</button>
+    </div>
+    <div class="lb-art" data-lightbox-art></div>
+    <div class="lb-meta">
+      <span class="mono path-chip" data-lightbox-path>assets/notes/…</span>
+      <span class="mut small">Stored in the project · visible to agents</span>
+    </div>
+  </div>
+</div>
+
+<div class="toast" data-toast-region role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  const toastEl = $('[data-toast-region]');
+  let toastTimer = null;
+  function toast(text) {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
+  }
+  function pseudoHash() {
+    try {
+      const bytes = crypto.getRandomValues(new Uint8Array(6));
+      return Array.prototype.map.call(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) {
+      return Math.random().toString(16).slice(2, 14).padEnd(12, '0');
+    }
+  }
+  function shortenPath(path) {
+    const name = String(path || '').split('/').pop() || '…';
+    return '…' + name.slice(-10);
+  }
+
+  // ---------- scenes ----------
+  const SCENES = ['spec', 'bench', 'gallery'];
+  const CRUMBS = { spec: 'Spec & decisions', bench: 'Bredbord & bench', gallery: 'Artifacts' };
+  let scene = 'spec';
+  function setScene(name) {
+    if (SCENES.indexOf(name) === -1) return;
+    scene = name;
+    $$('[data-scene-panel]').forEach((p) => { p.hidden = p.getAttribute('data-scene-panel') !== name; });
+    $$('.mock-bar [data-scene-btn]').forEach((b) => {
+      const on = b.getAttribute('data-scene-btn') === name;
+      b.classList.toggle('on', on);
+      if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', String(on));
+    });
+    $$('.nav-item[data-nav]').forEach((b) => {
+      const on = b.getAttribute('data-nav') === name;
+      b.classList.toggle('on', on);
+    });
+    const crumb = $('[data-crumb]');
+    if (crumb) crumb.textContent = CRUMBS[name] || '';
+    try { history.replaceState(null, '', '#' + name); } catch (e) { /* ignore */ }
+  }
+  $$('[data-scene-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => setScene(btn.getAttribute('data-scene-btn')));
+  });
+  const initialHash = (location.hash || '').replace('#', '');
+  if (SCENES.indexOf(initialHash) !== -1) setScene(initialHash);
+
+  // ---------- notes panel ----------
+  const frame = $('.app-frame');
+  const toggleBtn = $('[data-toggle-notes]');
+  let lastOpenMode = 'docked';
+  function setPanelMode(mode) {
+    if (!frame) return;
+    frame.setAttribute('data-panel-mode', mode);
+    $$('.mock-bar [data-panel-btn]').forEach((b) => {
+      b.classList.toggle('on', b.getAttribute('data-panel-btn') === mode);
+    });
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(mode !== 'closed'));
+    if (mode !== 'closed') lastOpenMode = mode;
+  }
+  $$('.mock-bar [data-panel-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => setPanelMode(btn.getAttribute('data-panel-btn')));
+  });
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const current = frame ? frame.getAttribute('data-panel-mode') : 'docked';
+      setPanelMode(current === 'closed' ? lastOpenMode : 'closed');
+    });
+  }
+  const closeNotes = $('[data-close-notes]');
+  if (closeNotes) closeNotes.addEventListener('click', () => setPanelMode('closed'));
+
+  // notes preview/source
+  function setNotesView(view) {
+    const body = $('[data-notes-body]');
+    const source = $('[data-notes-source]');
+    if (body) body.hidden = view !== 'preview';
+    if (source) source.hidden = view !== 'source';
+    $$('[data-notes-view]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-notes-view') === view));
+  }
+  $$('[data-notes-view]').forEach((btn) => {
+    btn.addEventListener('click', () => setNotesView(btn.getAttribute('data-notes-view')));
+  });
+
+  // ---------- lightbox ----------
+  const lightbox = $('[data-lightbox-overlay]');
+  const lbArt = $('[data-lightbox-art]');
+  const lbTitle = $('[data-lightbox-title]');
+  const lbPath = $('[data-lightbox-path]');
+  function openLightbox(trigger) {
+    if (!lightbox || !lbArt) return;
+    const artEl = trigger.matches('[data-art]') ? trigger : (trigger.querySelector('[data-art]') || trigger.querySelector('svg, img') || trigger);
+    const svgEl = artEl.matches && artEl.matches('svg, img') ? artEl : (artEl.querySelector('svg, img') || artEl);
+    lbArt.replaceChildren(svgEl.cloneNode(true));
+    const caption = trigger.getAttribute('data-caption') || 'Pasted image';
+    if (lbTitle) lbTitle.textContent = caption;
+    const scope = trigger.closest('figure, .g-card, .note-entry, .demo-card') || trigger;
+    const pathEl = trigger.querySelector('.path-chip') || trigger.querySelector('.g-file') || scope.querySelector('.path-chip, .g-file');
+    if (lbPath) lbPath.textContent = (pathEl && pathEl.textContent.trim()) || 'assets/notes/…';
+    lightbox.hidden = false;
+  }
+  function closeLightbox() {
+    if (lightbox) lightbox.hidden = true;
+  }
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-lightbox]');
+    if (target) {
+      e.preventDefault();
+      openLightbox(target);
+      return;
+    }
+    if (e.target.closest('[data-lightbox-close]')) { closeLightbox(); return; }
+    if (lightbox && e.target === lightbox) closeLightbox();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && lightbox && !lightbox.hidden) { closeLightbox(); return; }
+    if ((e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (toggleBtn) toggleBtn.click();
+    }
+  });
+
+  // ---------- generic mock toast buttons ----------
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-toast]');
+    if (el) toast(el.getAttribute('data-toast') || 'Mock action');
+  });
+
+  // ---------- image helpers ----------
+  function cloneArt(kind) {
+    const source = document.querySelector('[data-art="' + kind + '"]');
+    if (!source) return null;
+    const svg = source.matches('svg') ? source : source.querySelector('svg');
+    return svg ? svg.cloneNode(true) : null;
+  }
+  function readImageFile(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }
+  function clipboardImageFile(event) {
+    const cd = event.clipboardData;
+    if (!cd) return null;
+    const items = cd.items ? Array.prototype.slice.call(cd.items) : [];
+    for (const item of items) {
+      if (item.kind === 'file' && item.type && item.type.indexOf('image/') === 0) {
+        return item.getAsFile ? item.getAsFile() : null;
+      }
+    }
+    const files = cd.files ? Array.prototype.slice.call(cd.files) : [];
+    return files.find((f) => f.type && f.type.indexOf('image/') === 0) || null;
+  }
+  function droppedImageFile(event) {
+    const dt = event.dataTransfer;
+    if (!dt || !dt.files) return null;
+    return Array.prototype.slice.call(dt.files).find((f) => f.type && f.type.indexOf('image/') === 0) || null;
+  }
+  function makePastedFigure(opts) {
+    const figure = document.createElement('figure');
+    figure.className = 'pasted-inline';
+    figure.style.margin = '0';
+    if (opts.dataUrl) {
+      const img = document.createElement('img');
+      img.alt = 'Pasted image';
+      img.src = opts.dataUrl;
+      figure.appendChild(img);
+    } else {
+      const svg = cloneArt(opts.art || 'scope');
+      if (svg) figure.appendChild(svg);
+    }
+    const chip = document.createElement('span');
+    chip.className = 'mono path-chip';
+    chip.textContent = opts.path;
+    figure.appendChild(chip);
+    return figure;
+  }
+  function makeThumbFigure(opts) {
+    const fig = document.createElement('figure');
+    fig.className = 'thumb';
+    fig.setAttribute('data-lightbox', '');
+    fig.setAttribute('data-caption', opts.caption || 'Pasted image');
+    const art = document.createElement('div');
+    art.className = 'thumb-art';
+    if (opts.dataUrl) {
+      const img = document.createElement('img');
+      img.alt = opts.caption || 'Pasted image';
+      img.src = opts.dataUrl;
+      img.style.display = 'block';
+      img.style.width = '100%';
+      art.appendChild(img);
+    } else {
+      const svg = cloneArt(opts.art || 'scope');
+      if (svg) art.appendChild(svg);
+    }
+    const chip = document.createElement('span');
+    chip.className = 'mono path-chip';
+    chip.textContent = opts.path;
+    fig.appendChild(art);
+    fig.appendChild(chip);
+    return fig;
+  }
+
+  // ---------- notes composer ----------
+  const composer = $('[data-note-composer]');
+  const notesBody = $('[data-notes-body]');
+
+  function insertIntoComposer(opts) {
+    if (!composer) return;
+    const fig = makePastedFigure(opts);
+    composer.appendChild(fig);
+    composer.appendChild(document.createElement('br'));
+    composer.focus();
+    toast('Stored ' + opts.path + ' — visible on every page & to agents');
+  }
+  if (composer) {
+    composer.addEventListener('paste', async (e) => {
+      const file = clipboardImageFile(e);
+      if (!file) return;
+      e.preventDefault();
+      const dataUrl = await readImageFile(file);
+      if (!dataUrl) { toast('Could not read pasted image'); return; }
+      insertIntoComposer({ dataUrl: dataUrl, path: 'assets/notes/' + pseudoHash() + '.png' });
+    });
+    composer.addEventListener('dragover', (e) => { e.preventDefault(); composer.classList.add('drag-over'); });
+    composer.addEventListener('dragleave', () => composer.classList.remove('drag-over'));
+    composer.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      composer.classList.remove('drag-over');
+      const file = droppedImageFile(e);
+      if (!file) return;
+      const dataUrl = await readImageFile(file);
+      if (!dataUrl) { toast('Could not read dropped image'); return; }
+      insertIntoComposer({ dataUrl: dataUrl, path: 'assets/notes/' + pseudoHash() + '.png' });
+    });
+  }
+  const addNoteBtn = $('[data-add-note]');
+  if (addNoteBtn && composer && notesBody) {
+    addNoteBtn.addEventListener('click', () => {
+      const hasContent = composer.textContent.trim().length > 0 || composer.querySelector('img, svg');
+      if (!hasContent) { toast('Write a note or paste an image first'); return; }
+      const entry = document.createElement('article');
+      entry.className = 'note-entry';
+      const head = document.createElement('div');
+      head.className = 'ne-head';
+      head.innerHTML = '<span class="avatar human">H</span><strong>Human</strong><time>just now</time><span class="ne-tag">new</span>';
+      const content = document.createElement('div');
+      content.className = 'ne-content';
+      Array.prototype.slice.call(composer.childNodes).forEach((n) => {
+        if (n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim())) content.appendChild(n.cloneNode(true));
+      });
+      entry.appendChild(head);
+      entry.appendChild(content);
+      notesBody.appendChild(entry);
+      notesBody.scrollTop = notesBody.scrollHeight;
+      composer.replaceChildren();
+      toast('Note added to notes/notes.md (mock)');
+    });
+  }
+
+  // ---------- bench ----------
+  $$('[data-bench-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const n = btn.getAttribute('data-bench-step');
+      $$('[data-bench-step]').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('on', on);
+        if (on) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      });
+      $$('[data-step-panel]').forEach((p) => { p.hidden = p.getAttribute('data-step-panel') !== n; });
+    });
+  });
+  const benchAttachZone = $('[data-attach-zone="bench-step"]');
+  const benchAttachList = $('[data-attach-list="bench-step"]');
+  const benchNoteInput = $('[data-bench-note]');
+  function addBenchPhoto(opts) {
+    if (!benchAttachList) return;
+    const fig = makeThumbFigure(opts);
+    benchAttachList.appendChild(fig);
+    toast('Attached ' + opts.path + ' to bench step 2');
+  }
+  if (benchAttachList) {
+    const pasteHandler = async (e) => {
+      const file = clipboardImageFile(e);
+      if (!file) return;
+      e.preventDefault();
+      const dataUrl = await readImageFile(file);
+      if (!dataUrl) return;
+      const caption = (e.clipboardData && e.clipboardData.getData && e.clipboardData.getData('text/plain')) || 'Pasted step photo';
+      addBenchPhoto({ dataUrl: dataUrl, path: 'assets/notes/' + pseudoHash() + '.png', caption: caption.slice(0, 80) });
+    };
+    if (benchNoteInput) benchNoteInput.addEventListener('paste', pasteHandler);
+    if (benchAttachZone) {
+      benchAttachZone.addEventListener('paste', pasteHandler);
+      benchAttachZone.addEventListener('dragover', (e) => { e.preventDefault(); benchAttachZone.classList.add('drag-over'); });
+      benchAttachZone.addEventListener('dragleave', () => benchAttachZone.classList.remove('drag-over'));
+      benchAttachZone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        benchAttachZone.classList.remove('drag-over');
+        const file = droppedImageFile(e);
+        if (!file) return;
+        const dataUrl = await readImageFile(file);
+        if (!dataUrl) return;
+        addBenchPhoto({ dataUrl: dataUrl, path: 'assets/notes/' + pseudoHash() + '.png', caption: file.name || 'Dropped step photo' });
+      });
+    }
+  }
+
+  // ---------- demo paste zones (gallery scene) ----------
+  const DEMO_ART = { 'demo-spec': 'scope', 'demo-bench': 'jack', 'demo-comment': 'board' };
+  const DEMO_CAPTION = { 'demo-spec': 'Pasted into spec markdown', 'demo-bench': 'Pasted into bench step', 'demo-comment': 'Pasted into comment' };
+  const DEMO_CODE = {
+    'demo-spec': function (path) { return '![screenshot](' + path + ')'; },
+    'demo-bench': function (path) { return '{"images":["' + path + '"]}'; },
+    'demo-comment': function (path) { return '{"images":["' + path + '"]}'; },
+  };
+  function addDemoImage(target, dataUrl) {
+    const list = document.querySelector('[data-paste-list="' + target + '"]');
+    if (!list) return;
+    const path = 'assets/notes/' + pseudoHash() + '.png';
+    const fig = makeThumbFigure({ dataUrl: dataUrl || undefined, art: DEMO_ART[target] || 'scope', path: path, caption: DEMO_CAPTION[target] || 'Pasted image' });
+    list.appendChild(fig);
+    const code = document.querySelector('[data-paste-code="' + target + '"]');
+    if (code && DEMO_CODE[target]) {
+      code.innerHTML = '<b>' + (target === 'demo-spec' ? 'Inserts:' : 'Attaches:') + '</b> ' + DEMO_CODE[target](path);
+    }
+    const editor = document.querySelector('[data-paste-zone="' + target + '"]');
+    if (target === 'demo-spec' && editor) {
+      editor.textContent = editor.textContent.replace(/\s+$/, '') + '\n\n![screenshot](' + path + ')';
+    }
+    toast('Uploaded ' + path + ' (' + shortenPath(path) + ')');
+  }
+  $$('[data-paste-zone]').forEach((zone) => {
+    if (zone.classList.contains('demo-editor') || zone.tagName === 'INPUT') {
+      zone.addEventListener('paste', async (e) => {
+        const file = clipboardImageFile(e);
+        if (!file) return;
+        e.preventDefault();
+        const dataUrl = await readImageFile(file);
+        if (!dataUrl) return;
+        addDemoImage(zone.getAttribute('data-paste-zone'), dataUrl);
+      });
+      if (zone.classList.contains('demo-editor')) {
+        zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drag-over'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+        zone.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          zone.classList.remove('drag-over');
+          const file = droppedImageFile(e);
+          if (!file) return;
+          const dataUrl = await readImageFile(file);
+          if (!dataUrl) return;
+          addDemoImage(zone.getAttribute('data-paste-zone'), dataUrl);
+        });
+      }
+    }
+  });
+
+  // ---------- simulate paste buttons ----------
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-simulate-paste]');
+    if (!btn) return;
+    const kind = btn.getAttribute('data-simulate-paste');
+    if (kind === 'note') {
+      insertIntoComposer({ art: 'scope', path: 'assets/notes/' + pseudoHash() + '.png' });
+    } else if (kind === 'bench-step') {
+      addBenchPhoto({ art: 'jack', path: 'assets/notes/' + pseudoHash() + '.png', caption: 'J2 jack tip close-up' });
+    } else if (kind.indexOf('demo-') === 0) {
+      addDemoImage(kind, null);
+    }
+  });
+
+  // ---------- gallery filters ----------
+  const filterBtns = $$('[data-gallery-filter]');
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const filter = btn.getAttribute('data-gallery-filter');
+      filterBtns.forEach((b) => b.classList.toggle('on', b === btn));
+      $$('[data-gallery-card]').forEach((card) => {
+        const used = (card.getAttribute('data-used') || '').split(/\s+/);
+        card.hidden = filter !== 'all' && used.indexOf(filter) === -1;
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

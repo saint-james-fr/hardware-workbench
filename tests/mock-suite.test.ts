@@ -17,6 +17,7 @@ const PAGES = [
   'pcb',
   'history',
   'artifacts',
+  'notes',
 ];
 
 describe('design-lab mock suite', () => {
@@ -140,6 +141,18 @@ describe('design-lab mock suite', () => {
     expect(artifacts).toContain('data-artifact-filter');
     expect(artifacts).toContain('data-artifact-sort');
     expect(artifacts).not.toContain('id="preview"');
+  });
+
+  it('includes the notes & images add-on mock with self-contained scenes and paste affordances', () => {
+    const notes = readFileSync(join(MOCK_DIR, 'notes.html'), 'utf8');
+    expect(notes).toContain('data-notes-panel');
+    expect(notes).toContain('data-scene-btn="spec"');
+    expect(notes).toContain('data-scene-btn="bench"');
+    expect(notes).toContain('data-scene-btn="gallery"');
+    expect(notes).toContain('data-simulate-paste="note"');
+    expect(notes).toContain('assets/notes/');
+    expect(notes).not.toMatch(/<link[^>]+href="\.\/mock\.css"/);
+    expect(notes).not.toContain('<img src=');
   });
 
   it('keeps the removed virtual point-multimeter tool out of the desk UI', () => {

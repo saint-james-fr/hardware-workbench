@@ -1,4 +1,4 @@
-// Artifacts & files: plain file index with working search, stage filter, sort and open links.
+// Artifacts: plain file index with working search, stage filter, sort and open links.
 // Pure filter/sort helper is exported for focused tests.
 
 import type { ArtifactEntry, StageId } from '../../shared/workspace-types';
@@ -22,8 +22,7 @@ import {
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD =
-  'A plain file index for the project. Open files directly or jump to the page that renders them; no duplicated rich previews.';
+const PAGE_LEAD = 'All project files in one place; search, filter or open directly.';
 
 export type ArtifactSortKey = 'updated' | 'name' | 'type';
 
@@ -89,8 +88,8 @@ function head(ctx: WorkspacePageContext, overviewDir: string, paths: string[]): 
     void copyWithToast(ctx, text, 'File list copied');
   });
   return pageHead({
-    eyebrow: 'CROSS-CUTTING · ARTIFACTS',
-    title: 'Artifacts & files',
+    eyebrow: 'PROJECT',
+    title: 'Artifacts',
     lead: PAGE_LEAD,
     actions: [copyBtn],
   });
@@ -219,17 +218,6 @@ function renderArtifacts(
   sortSelect.addEventListener('change', refresh);
   refresh();
   card.appendChild(list);
-
-  const foot = el('div', { class: 'card-b tight' });
-  foot.appendChild(
-    el(
-      'p',
-      { class: 'meta-line', style: { padding: '4px 8px' } },
-      'Search, filter by workflow stage, or sort by updated/name/type. Links open files directly or the external visualizer; no embedded document preview.',
-    ),
-  );
-  card.appendChild(foot);
-
   root.replaceChildren(pageHeader, card);
 }
 
@@ -237,7 +225,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'CROSS-CUTTING · ARTIFACTS', title: 'Artifacts & files', lead: PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: 'Artifacts', lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],

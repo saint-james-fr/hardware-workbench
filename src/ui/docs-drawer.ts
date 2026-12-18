@@ -15,6 +15,7 @@ import {
 
 const GROUPS: { id: ProjectDocEntry['group']; label: string }[] = [
   { id: 'spec', label: 'Spec' },
+  { id: 'notes', label: 'Notes' },
   { id: 'bom', label: 'BOM' },
   { id: 'locks', label: 'Locks' },
   { id: 'events', label: 'Events' },
@@ -168,10 +169,7 @@ export class DocsDrawer {
     for (const doc of docs) {
       const b = el('button', `drawer-doc${doc.path === this.openedDoc ? ' on' : ''}`);
       b.type = 'button';
-      b.append(
-        el('span', 'p', doc.path),
-        el('span', 'm', `${doc.kind} · ${bytesLabel(doc.bytes)}`),
-      );
+      b.append(el('span', 'p', doc.path), el('span', 'm', `${doc.kind} · ${bytesLabel(doc.bytes)}`));
       b.addEventListener('click', () => {
         this.openedDoc = doc.path;
         list.querySelectorAll('.drawer-doc').forEach((x) => x.classList.remove('on'));
@@ -268,14 +266,11 @@ export class DocsDrawer {
     }
     if (entry.kind === 'pdf') {
       const a = el('a', 'btn primary');
-      a.href = `/api/projects/${encodeURIComponent(detail.id)}/content?path=${encodeURIComponent(entry.path)}`;
+      a.href = projectContentUrl(detail.id, entry.path);
       a.target = '_blank';
       a.rel = 'noopener';
       setText(a, `Open ${entry.label} PDF ↗`);
-      preview.replaceChildren(
-        a,
-        el('p', 'mut', 'PDF opens in a new tab served from the linked project folder.'),
-      );
+      preview.replaceChildren(a, el('p', 'mut', 'PDF opens in a new tab served from the linked project folder.'));
       return;
     }
     preview.replaceChildren(el('p', 'drawer-empty', 'Loading…'));
@@ -294,6 +289,12 @@ export class DocsDrawer {
             const found = docsByPath.get(target);
             if (!found) return null;
             return { href: projectContentUrl(detail.id, found.path), docPath: found.path };
+          },
+          resolveImage: (href) => {
+            const target = resolveProjectDocTarget(entry.path, href);
+            if (!target) return null;
+            if (!/^assets\/.*\.(png|jpe?g|webp|gif)$/i.test(target)) return null;
+            return projectContentUrl(detail.id, target);
           },
         });
         preview.replaceChildren(body);

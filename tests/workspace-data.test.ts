@@ -1,22 +1,33 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempProject, validateProject } from '../src/harness/project';
-import { findProject, type ProjectSummary } from '../src/harness/project-registry';
+import { findProject, readProjectDocs, type ProjectSummary } from '../src/harness/project-registry';
 import {
   WorkspaceDataError,
   addDocComment,
   appendDecision,
   appendWorkspaceBenchEvent,
+  attachWorkspaceOrder,
   editSpecDoc,
+  exportWorkspaceBom,
+  importWorkspaceBom,
   readBenchWorkspace,
   readDocLocks,
+  readBomWorkspace,
   readWorkspaceContent,
   readSpecWorkspace,
   readWorkspaceOverview,
+  deleteWorkspaceProject,
+  readWorkspaceNotes,
+  readWorkspaceSettings,
+  saveWorkspaceAsset,
   scaffoldWorkspaceProject,
   setDocLock,
+  workspaceSettingsPath,
+  writeWorkspaceNotes,
+  writeWorkspaceSettings,
 } from '../src/harness/workspace-data';
 
 const temps: string[] = [];
@@ -300,6 +311,165 @@ describe('workspace overview aggregation', () => {
   });
 });
 
+describe('BOM revisions workspace', () => {
+  it('lists revisions, selects one, computes diff vs previous and preserves item enrichment', () => {
+    const project = tempProject('ws-bom-rev');
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    writeFileSync(join(project, 'bom/versions/2026-12-19-a.yaml'), [
+      'revision: 2026-12-19-a',
+      'reason: "initial build"',
+      'since: "2026-12-19T00:00:00Z"',
+      'source: seed',
+      'links:',
+      '  spec: spec/goals.md',
+      'items:',
+      '  - { ref: R1, mpn: "10k", qty: 1, description: "resistor", footprint: axial }',
+      '  - { ref: R2, mpn: "1k", qty: 1, description: "old resistor", footprint: axial }',
+      '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
+      '',
+    ].join('\n'));
+    writeFileSync(join(project, 'bom/versions/2026-12-19-b.yaml'), [
+      'revision: 2026-12-19-b',
+      'reason: "cost-aware revision"',
+      'since: "2026-12-19T01:00:00Z"',
+      'source: benchmark',
+      'status: draft',
+      'items:',
+      '  - { ref: R1, mpn: "22k", qty: 2, description: "resistor", footprint: axial, grade: "1%" }',
+      '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
+      '  - { ref: C1, mpn: "100n", qty: 1, description: "capacitor", footprint: radial }',
+      '',
+    ].join('\n'));
+    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-b\nreason: "cost-aware revision"\n', 'utf8');
+
+    const summary = summaryFor(project);
+    const view = readBomWorkspace(summary);
+    expect(view.projectId).toBe('ws-bom-rev');
+    expect(view.currentRevision).toBe('2026-12-19-b');
+    expect(view.selected?.revision).toBe('2026-12-19-b');
+    expect(view.selected?.reason).toBe('cost-aware revision');
+    expect(view.selected?.links).toEqual({});
+    expect(view.selected?.items.find((i) => i.ref === 'R1')?.grade).toBe('1%');
+    expect(view.versions.map((v) => [v.revision, v.isCurrent, v.itemCount])).toEqual([
+      ['2026-12-19-a', false, 3],
+      ['2026-12-19-b', true, 3],
+    ]);
+    expect(view.previousRevision).toBe('2026-12-19-a');
+    const byRef = Object.fromEntries(view.diff.map((d) => [d.ref, d]));
+    expect(byRef.R1?.status).toBe('changed');
+    expect(byRef.R1?.changes.map((c) => c.field).sort()).toEqual(['grade', 'mpn', 'qty']);
+    expect(byRef.R2?.status).toBe('removed');
+    expect(byRef.C1?.status).toBe('added');
+    expect(byRef.U1).toBeUndefined();
+
+    const first = readBomWorkspace(summary, { revision: '2026-12-19-a' });
+    expect(first.selected?.revision).toBe('2026-12-19-a');
+    expect(first.selected?.links).toEqual({ spec: 'spec/goals.md' });
+    expect(first.previousRevision).toBeNull();
+    expect(first.diff).toEqual([]);
+
+    let thrown: unknown;
+    try {
+      readBomWorkspace(summary, { revision: '2099-01-01-z' });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(WorkspaceDataError);
+    expect((thrown as WorkspaceDataError).code).toBe('BOM_REVISION_NOT_FOUND');
+    expect((thrown as WorkspaceDataError).status).toBe(404);
+  });
+});
+
+describe('BOM workspace actions', () => {
+  const seedBom = (project: string): void => {
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      [
+        'revision: 2026-12-19-a',
+        'reason: "initial"',
+        'items:',
+        '  - { ref: R1, mpn: "10k", qty: 1, description: "resistor" }',
+        '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp" }',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-a\nreason: "initial"\n', 'utf8');
+  };
+
+  it('exports a revision directly to a vendor CSV and logs a tool event', () => {
+    const project = tempProject('ws-bom-export');
+    seedBom(project);
+    const result = exportWorkspaceBom(project, { vendor: 'digikey', revision: '2026-12-19-a' });
+    expect(result.vendor).toBe('digikey');
+    expect(result.revision).toBe('2026-12-19-a');
+    expect(result.artifact).toMatch(/^bom\/exports\/digikey-2026-12-19-a-.*\.csv$/);
+    expect(result.rows).toBe(2);
+    const csv = readFileSync(join(project, result.artifact), 'utf8');
+    expect(csv).toContain('R1,10k,1,resistor');
+    expect(readFileSync(join(project, 'events/tool.jsonl'), 'utf8')).toContain('"tool":"hwb bom export"');
+    let thrown: unknown;
+    try {
+      exportWorkspaceBom(project, { vendor: 'bogus' });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(WorkspaceDataError);
+    expect((thrown as WorkspaceDataError).code).toBe('INVALID_VENDOR');
+  });
+
+  it('imports an uploaded CSV as a new revision', () => {
+    const project = tempProject('ws-bom-import');
+    seedBom(project);
+    const csv = 'ref,mpn,quantity,description\nR1,10k,1,resistor\nU1,TL072CP,1,op-amp\nC1,100n,1,cap\n';
+    const result = importWorkspaceBom(project, {
+      fileName: 'supplier.csv',
+      dataUrl: `data:text/csv;base64,${Buffer.from(csv).toString('base64')}`,
+      reason: 'supplier upload',
+      revision: '2026-12-19-b',
+    });
+    expect(result.revision).toBe('2026-12-19-b');
+    expect(result.versionPath).toBe('bom/versions/2026-12-19-b.yaml');
+    expect(result.items).toBe(3);
+    expect(result.source).toBe('supplier.csv');
+    expect(Array.isArray(result.warnings)).toBe(true);
+    expect(readFileSync(join(project, 'bom/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
+    expect(readFileSync(join(project, 'events/tool.jsonl'), 'utf8')).toContain('"tool":"hwb bom import"');
+
+    let thrown: unknown;
+    try {
+      importWorkspaceBom(project, { fileName: '../evil.csv', dataUrl: 'data:text/csv;base64,cmVm' });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(WorkspaceDataError);
+    expect((thrown as WorkspaceDataError).code).toBe('INVALID_FILE_NAME');
+  });
+
+  it('attaches an uploaded order PDF/CSV and maps it to the BOM revision', () => {
+    const project = tempProject('ws-order-attach');
+    seedBom(project);
+    const pdf = Buffer.from('%PDF-1.4\n').toString('base64');
+    const csv = Buffer.from('ref,mpn,qty\nR1,10k,1\nU1,TL072CP,1\n').toString('base64');
+    const result = attachWorkspaceOrder(project, {
+      files: [
+        { name: 'invoice.pdf', dataUrl: `data:application/pdf;base64,${pdf}` },
+        { name: 'order.csv', dataUrl: `data:text/csv;base64,${csv}` },
+      ],
+      vendor: 'digikey',
+      bomRevision: '2026-12-19-a',
+      kind: 'parts',
+      orderId: 'test-order',
+      note: 'uploaded from workspace',
+    });
+    expect(result.orderId).toBe('test-order');
+    expect(result.mappingStatus).toBe('matched');
+    expect(result.files.map((f) => f.path)).toEqual(['orders/test-order/invoice.pdf', 'orders/test-order/order.csv']);
+    expect(existsSync(join(project, 'orders/test-order/index.yaml'))).toBe(true);
+    expect(readFileSync(join(project, 'events/tool.jsonl'), 'utf8')).toContain('"tool":"hwb order attach"');
+  });
+});
+
 describe('spec workspace', () => {
   it('reads spec docs, decisions, comments, locks and open questions', () => {
     const project = tempProject('ws-spec');
@@ -336,7 +506,14 @@ describe('spec workspace', () => {
     );
 
     const view = readSpecWorkspace(summaryFor(project));
-    expect(view.docs.map((d) => d.path)).toEqual(['spec/benchmark.md', 'spec/goals.md', 'spec/notes/clk.md']);
+    expect(view.docs.map((d) => d.path)).toEqual([
+      'spec/benchmark.md',
+      'spec/goals.md',
+      'spec/notes/clk.md',
+      'spec/open-questions.md',
+      'spec/power.md',
+      'spec/signal-chain.md',
+    ]);
     const goals = view.docs.find((d) => d.path === 'spec/goals.md')!;
     expect(goals.title).toBe('Goals');
     expect(goals.content).toContain('Line one.');
@@ -753,6 +930,201 @@ steps:
 });
 
 
+describe('deleteWorkspaceProject', () => {
+  const expectCode = (fn: () => unknown, code: string, status?: number): void => {
+    let thrown: unknown;
+    try {
+      fn();
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(WorkspaceDataError);
+    expect((thrown as WorkspaceDataError).code).toBe(code);
+    if (status !== undefined) expect((thrown as WorkspaceDataError).status).toBe(status);
+  };
+
+  it('moves a project folder into .hwb-trash under its configured root', () => {
+    const project = tempProject('ws-delete');
+    const root = join(project, '..');
+    const summary = summaryFor(project);
+    const result = deleteWorkspaceProject(summary, {
+      roots: [root],
+      now: new Date('2026-12-19T12:00:00Z'),
+    });
+    expect(result.ok).toBe(true);
+    expect(result.id).toBe('ws-delete');
+    expect(existsSync(project)).toBe(false);
+    expect(result.trashedTo).toBe(join(root, '.hwb-trash', 'ws-delete-2026-12-19T12-00-00-000Z'));
+    expect(existsSync(join(result.trashedTo, 'hwb.yaml'))).toBe(true);
+    expect(findProject([root], 'ws-delete', null)).toBeNull();
+  });
+
+  it('refuses missing manifests, project roots themselves and paths outside roots', () => {
+    const project = tempProject('ws-delete-guard');
+    const root = join(project, '..');
+    const summary = summaryFor(project);
+    expectCode(
+      () => deleteWorkspaceProject({ ...summary, dir: join(root, 'missing') }, { roots: [root] }),
+      'PROJECT_NOT_FOUND',
+      404,
+    );
+    expectCode(
+      () => deleteWorkspaceProject({ ...summary, dir: root }, { roots: [root] }),
+      'PROJECT_NOT_FOUND',
+      404,
+    );
+    const outsideRoot = mkdtempSync(join(tmpdir(), 'hwb-ws-outside-'));
+    temps.push(outsideRoot);
+    expectCode(
+      () => deleteWorkspaceProject(summary, { roots: [outsideRoot] }),
+      'OUTSIDE_ROOTS',
+      400,
+    );
+    expect(existsSync(project)).toBe(true);
+  });
+});
+
+describe('workspace settings and scaffold defaults', () => {
+  const expectCode = (fn: () => unknown, code: string, status?: number): void => {
+    let thrown: unknown;
+    try {
+      fn();
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(WorkspaceDataError);
+    expect((thrown as WorkspaceDataError).code).toBe(code);
+    if (status !== undefined) expect((thrown as WorkspaceDataError).status).toBe(status);
+  };
+
+  it('reads/writes validated defaults under .hwb/workspace-settings.json with template fallbacks', () => {
+    const root = mkdtempSync(join(tmpdir(), 'hwb-ws-settings-'));
+    temps.push(root);
+    const defaults = {
+      adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
+      edaGitPolicy: 'ignore',
+    };
+    expect(workspaceSettingsPath(root)).toBe(join(root, '.hwb/workspace-settings.json'));
+    expect(readWorkspaceSettings(root)).toEqual(defaults);
+
+    // Partial write merges with existing/default settings.
+    const partial = writeWorkspaceSettings(root, { edaGitPolicy: 'track' });
+    expect(partial).toEqual({ ...defaults, edaGitPolicy: 'track' });
+    expect(readWorkspaceSettings(root)).toEqual(partial);
+
+    const full = writeWorkspaceSettings(root, {
+      adapters: { schematic: 'kicad', pcb: 'skidl' },
+      edaGitPolicy: 'manifest_only',
+    });
+    expect(full).toEqual({
+      adapters: { schematic: 'kicad', pcb: 'skidl' },
+      edaGitPolicy: 'manifest_only',
+    });
+    expect(readWorkspaceSettings(root)).toEqual(full);
+    expect(JSON.parse(readFileSync(workspaceSettingsPath(root), 'utf8'))).toEqual(full);
+
+    // Invalid writes are rejected with clear 400 codes and leave the stored file intact.
+    expectCode(() => writeWorkspaceSettings(root, null), 'INVALID_SETTINGS', 400);
+    expectCode(() => writeWorkspaceSettings(root, []), 'INVALID_SETTINGS', 400);
+    expectCode(
+      () => writeWorkspaceSettings(root, { adapters: { schematic: 'bogus' } }),
+      'INVALID_ADAPTER',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { adapters: 'kicad' }),
+      'INVALID_ADAPTER',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { edaGitPolicy: 'bogus' }),
+      'INVALID_GIT_POLICY',
+      400,
+    );
+    expect(readWorkspaceSettings(root)).toEqual(full);
+
+    // Missing/corrupt/partially invalid files fall back to template defaults per field.
+    writeFileSync(workspaceSettingsPath(root), '{not json', 'utf8');
+    expect(readWorkspaceSettings(root)).toEqual(defaults);
+    writeFileSync(
+      workspaceSettingsPath(root),
+      JSON.stringify({ adapters: { schematic: 'bogus', pcb: 'kicad' }, edaGitPolicy: 42 }),
+      'utf8',
+    );
+    expect(readWorkspaceSettings(root)).toEqual({
+      adapters: { schematic: 'easyeda-mcp', pcb: 'kicad' },
+      edaGitPolicy: 'ignore',
+    });
+  });
+
+  it('scaffolds projects with request overrides, workspace defaults and validation errors', () => {
+    const root = mkdtempSync(join(tmpdir(), 'hwb-ws-scaffold-options-'));
+    temps.push(root);
+
+    const direct = scaffoldWorkspaceProject(
+      {
+        dir: join(root, 'direct-pedal'),
+        name: 'direct-pedal',
+        adapters: { schematic: 'kicad', pcb: 'skidl' },
+        edaGitPolicy: 'track',
+      },
+      { roots: [root], repoRoot: '/tmp/visualizer-repo' },
+    );
+    const directManifest = readFileSync(join(direct.dir, 'hwb.yaml'), 'utf8');
+    expect(directManifest).toMatch(/^\s*schematic:\s*kicad(?:\s+#.*)?$/m);
+    expect(directManifest).toMatch(/^\s*pcb:\s*skidl(?:\s+#.*)?$/m);
+    expect(directManifest).toMatch(/^\s*git_policy:\s*track(?:\s+#.*)?$/m);
+
+    const settings = {
+      adapters: { schematic: 'import-only' as const, pcb: 'kicad' as const },
+      edaGitPolicy: 'manifest_only' as const,
+    };
+    const fromSettings = scaffoldWorkspaceProject(
+      { dir: join(root, 'settings-pedal') },
+      { roots: [root], settings },
+    );
+    const settingsManifest = readFileSync(join(fromSettings.dir, 'hwb.yaml'), 'utf8');
+    expect(settingsManifest).toMatch(/^\s*schematic:\s*import-only(?:\s+#.*)?$/m);
+    expect(settingsManifest).toMatch(/^\s*pcb:\s*kicad(?:\s+#.*)?$/m);
+    expect(settingsManifest).toMatch(/^\s*git_policy:\s*manifest_only(?:\s+#.*)?$/m);
+
+    const overridden = scaffoldWorkspaceProject(
+      {
+        dir: join(root, 'override-pedal'),
+        adapters: { schematic: 'easyeda-mcp' },
+        edaGitPolicy: 'ignore',
+      },
+      { roots: [root], settings },
+    );
+    const overrideManifest = readFileSync(join(overridden.dir, 'hwb.yaml'), 'utf8');
+    expect(overrideManifest).toMatch(/^\s*schematic:\s*easyeda-mcp(?:\s+#.*)?$/m);
+    expect(overrideManifest).toMatch(/^\s*pcb:\s*kicad(?:\s+#.*)?$/m);
+    expect(overrideManifest).toMatch(/^\s*git_policy:\s*ignore(?:\s+#.*)?$/m);
+
+    expectCode(
+      () =>
+        scaffoldWorkspaceProject(
+          { dir: join(root, 'bad-adapter'), adapters: { schematic: 'bogus' as unknown as 'kicad' } },
+          { roots: [root], settings },
+        ),
+      'INVALID_ADAPTER',
+      400,
+    );
+    expect(existsSync(join(root, 'bad-adapter'))).toBe(false);
+    expectCode(
+      () =>
+        scaffoldWorkspaceProject(
+          { dir: join(root, 'bad-git'), edaGitPolicy: 'bogus' as unknown as 'track' },
+          { roots: [root], settings },
+        ),
+      'INVALID_GIT_POLICY',
+      400,
+    );
+    expect(existsSync(join(root, 'bad-git'))).toBe(false);
+  });
+});
+
+
 describe('legacy bench scenario inference', () => {
   it('infers refs and probe targets from the legacy markdown checklist', () => {
     const project = tempProject('ws-legacy');
@@ -795,5 +1167,128 @@ describe('legacy bench scenario inference', () => {
     expect(readWorkspaceContent(project, 'doc-locks.json').data.toString('utf8')).toContain('version');
     expect(() => readWorkspaceContent(project, '../../etc/passwd')).toThrow(WorkspaceDataError);
     expect(() => readWorkspaceContent(project, 'README.md')).toThrow(WorkspaceDataError);
+  });
+});
+
+const PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n3sAAAAASUVORK5CYII=';
+
+describe('notes notebook + image assets', () => {
+  it('uploads content-addressed raster assets and rejects SVG or fake images', () => {
+    const project = tempProject('ws-assets');
+    const asset = saveWorkspaceAsset(project, 'ws-assets', { dataUrl: PNG_DATA_URL });
+    expect(asset.path).toMatch(/^assets\/notes\/[a-f0-9]{16}\.png$/);
+    expect(asset.contentType).toBe('image/png');
+    expect(asset.sha256).toHaveLength(64);
+    expect(asset.bytes).toBeGreaterThan(0);
+    expect(asset.url).toBe(`/api/workspace/projects/ws-assets/content?path=${encodeURIComponent(asset.path)}`);
+    expect(existsSync(join(project, asset.path))).toBe(true);
+
+    // Content-addressed: the same image returns the same path without duplicating files.
+    const again = saveWorkspaceAsset(project, 'ws-assets', { dataUrl: PNG_DATA_URL });
+    expect(again.path).toBe(asset.path);
+    expect(readdirSync(join(project, 'assets/notes'))).toHaveLength(1);
+
+    expect(() =>
+      saveWorkspaceAsset(project, 'ws-assets', {
+        dataUrl: `data:image/svg+xml;base64,${Buffer.from('<svg></svg>').toString('base64')}`,
+      }),
+    ).toThrow(WorkspaceDataError);
+    expect(() =>
+      saveWorkspaceAsset(project, 'ws-assets', {
+        dataUrl: `data:image/png;base64,${Buffer.from('not a png').toString('base64')}`,
+      }),
+    ).toThrow(WorkspaceDataError);
+    expect(() => saveWorkspaceAsset(project, 'ws-assets', { dataUrl: '' })).toThrow(WorkspaceDataError);
+
+    const served = readWorkspaceContent(project, asset.path);
+    expect(served.contentType).toBe('image/png');
+    expect(served.data.length).toBe(asset.bytes);
+  });
+
+  it('reads/writes notes/notes.md, appends a session doc.edit event, and surfaces it in docs/artifacts', () => {
+    const project = tempProject('ws-notes');
+    expect(readWorkspaceNotes(project)).toEqual({
+      path: 'notes/notes.md',
+      content: '',
+      exists: false,
+      updatedAt: null,
+    });
+    const saved = writeWorkspaceNotes(
+      project,
+      { content: '# Notes\n\nfirst note\n', summary: 'Added note' },
+      { now: '2026-12-19T10:00:00Z' },
+    );
+    expect(saved).toMatchObject({ path: 'notes/notes.md', content: '# Notes\n\nfirst note\n', exists: true });
+    expect(readWorkspaceNotes(project).content).toBe('# Notes\n\nfirst note\n');
+    const session = readFileSync(join(project, 'events/session.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(session.at(-1)).toMatchObject({
+      kind: 'doc.edit',
+      by: 'human',
+      path: 'notes/notes.md',
+      summary: 'Added note',
+    });
+
+    // Unchanged content is a no-op (no extra session event).
+    writeWorkspaceNotes(project, { content: '# Notes\n\nfirst note\n' });
+    expect(readFileSync(join(project, 'events/session.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1);
+
+    const asset = saveWorkspaceAsset(project, 'ws-notes', { dataUrl: PNG_DATA_URL });
+    writeWorkspaceNotes(project, {
+      content: `# Notes\n\n![scope](../${asset.path})\n`,
+      summary: 'Added scope photo',
+    });
+    expect(readProjectDocs(project).some((d) => d.path === 'notes/notes.md' && d.group === 'notes')).toBe(true);
+    expect(readWorkspaceContent(project, 'notes/notes.md').contentType).toContain('text/markdown');
+
+    const overview = readWorkspaceOverview(summaryFor(project), null, { now: '2026-12-19T12:00:00Z' });
+    expect(overview.artifacts.some((a) => a.path === 'notes/notes.md' && a.group === 'notes')).toBe(true);
+    expect(
+      overview.artifacts.some((a) => a.path === asset.path && a.kind === 'image' && a.group === 'notes'),
+    ).toBe(true);
+    expect(jsonlErrors(project)).toEqual([]);
+  });
+
+  it('attaches validated image paths to comments and bench events', () => {
+    const project = tempProject('ws-attachments');
+    writeFileSync(join(project, 'spec/goals.md'), '# Goals\n', 'utf8');
+    const asset = saveWorkspaceAsset(project, 'ws-attachments', { dataUrl: PNG_DATA_URL });
+
+    const comment = addDocComment(
+      project,
+      { doc: 'spec/goals.md', body: 'see photo', images: [asset.path] },
+      { now: '2026-12-19T10:00:00Z', id: 'c1' },
+    );
+    expect(comment.images).toEqual([asset.path]);
+    expect(readSpecWorkspace(summaryFor(project)).comments[0]?.images).toEqual([asset.path]);
+
+    const event = appendWorkspaceBenchEvent(
+      project,
+      { scenario: 's1', step: 2, result: 'fail', images: [asset.path] },
+      { now: '2026-12-19T10:01:00Z' },
+    );
+    expect(event.images).toEqual([asset.path]);
+    expect(readBenchWorkspace(summaryFor(project)).events[0]?.images).toEqual([asset.path]);
+    expect(jsonlErrors(project)).toEqual([]);
+
+    expect(() =>
+      addDocComment(project, { doc: 'spec/goals.md', body: 'bad', images: ['../secret.png'] }),
+    ).toThrow(WorkspaceDataError);
+    expect(() =>
+      addDocComment(project, {
+        doc: 'spec/goals.md',
+        body: 'missing',
+        images: ['assets/notes/0000000000000000.png'],
+      }),
+    ).toThrow(WorkspaceDataError);
+    expect(() =>
+      appendWorkspaceBenchEvent(project, { step: 2, result: 'pass', images: ['spec/goals.md'] }),
+    ).toThrow(WorkspaceDataError);
+    expect(() =>
+      addDocComment(project, { doc: 'spec/goals.md', body: 'svg', images: ['assets/notes/x.svg'] }),
+    ).toThrow(WorkspaceDataError);
   });
 });

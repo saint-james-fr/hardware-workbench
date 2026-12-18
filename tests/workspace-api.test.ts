@@ -26,7 +26,7 @@ afterEach(() => {
 const getMiddleware = (
   root: string,
   token: string,
-  options: { reveal?: (absPath: string) => void } = {},
+  options: { reveal?: (absPath: string) => void; settingsPath?: string } = {},
 ): Middleware => {
   const plugin = workspaceApi(root, { humanToken: token, ...options });
   const configure = plugin.configureServer as unknown as ConfigureHook | undefined;
@@ -85,15 +85,21 @@ const jsonHeaders = (token?: string): Record<string, string> => ({
   ...(token ? { [WORKSPACE_TOKEN_HEADER]: token } : {}),
 });
 
-const setupProject = (): { project: string; root: string; middleware: Middleware } => {
+const setupProject = (): {
+  project: string;
+  root: string;
+  middleware: Middleware;
+  settingsPath: string;
+} => {
   const project = makeTempProject({ name: 'ws-api' });
   const root = join(project, '..');
   temps.push(root);
   process.env.HWB_PROJECT_ROOTS = root;
   writeFileSync(join(project, 'spec/goals.md'), '# Goals\n\noriginal\n', 'utf8');
   mkdirSync(join(project, 'events'), { recursive: true });
-  const middleware = getMiddleware(ROOT, TOKEN);
-  return { project, root, middleware };
+  const settingsPath = join(root, '.hwb', 'workspace-settings.json');
+  const middleware = getMiddleware(ROOT, TOKEN, { settingsPath });
+  return { project, root, middleware, settingsPath };
 };
 
 const parse = <T = Record<string, unknown>>(body: string): T => JSON.parse(body) as T;
@@ -191,6 +197,119 @@ describe('workspaceApi read endpoints', () => {
     const outside = await invoke(middleware, { method: 'GET', url: '/api/projects/ws-api' });
     expect(outside.nextCalled).toBe(true);
     expect(existsSync(join(project, 'events/session.jsonl'))).toBe(false);
+  });
+
+  it('serves BOM revisions and diff publicly, with 404 for unknown revisions', async () => {
+    const { project, middleware } = setupProject();
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      'revision: 2026-12-19-a\nreason: "first"\nitems:\n  - { ref: R1, mpn: "10k", qty: 1 }\n',
+      'utf8',
+    );
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-19-b.yaml'),
+      'revision: 2026-12-19-b\nreason: "second"\nitems:\n  - { ref: R1, mpn: "22k", qty: 2 }\n',
+      'utf8',
+    );
+    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-b\n', 'utf8');
+
+    const current = await invoke(middleware, { method: 'GET', url: '/api/workspace/projects/ws-api/bom' });
+    expect(current.status).toBe(200);
+    const body = parse<{
+      currentRevision: string;
+      selected: { revision: string; items: Array<{ ref: string; mpn: string }> };
+      previousRevision: string;
+      diff: Array<{ ref: string; status: string }>;
+      versions: Array<{ revision: string }>;
+    }>(current.body);
+    expect(body.currentRevision).toBe('2026-12-19-b');
+    expect(body.selected.revision).toBe('2026-12-19-b');
+    expect(body.selected.items[0]).toMatchObject({ ref: 'R1', mpn: '22k' });
+    expect(body.previousRevision).toBe('2026-12-19-a');
+    expect(body.diff).toMatchObject([{ ref: 'R1', status: 'changed' }]);
+    expect(body.versions.map((v) => v.revision)).toEqual(['2026-12-19-a', '2026-12-19-b']);
+
+    const first = await invoke(middleware, {
+      method: 'GET',
+      url: '/api/workspace/projects/ws-api/bom?revision=2026-12-19-a',
+    });
+    expect(first.status).toBe(200);
+    const firstBody = parse<{ selected: { revision: string }; previousRevision: string | null; diff: unknown[] }>(first.body);
+    expect(firstBody.selected.revision).toBe('2026-12-19-a');
+    expect(firstBody.previousRevision).toBeNull();
+    expect(firstBody.diff).toEqual([]);
+
+    const missing = await invoke(middleware, {
+      method: 'GET',
+      url: '/api/workspace/projects/ws-api/bom?revision=2099-01-01-z',
+    });
+    expect(missing.status).toBe(404);
+    expect(parse<{ code: string }>(missing.body).code).toBe('BOM_REVISION_NOT_FOUND');
+  });
+
+  it('exports/imports BOM and attaches orders through token-protected action endpoints', async () => {
+    const { project, middleware } = setupProject();
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      'revision: 2026-12-19-a\nreason: "first"\nitems:\n  - { ref: R1, mpn: "10k", qty: 1 }\n',
+      'utf8',
+    );
+    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-a\n', 'utf8');
+
+    const forged = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/bom-export',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ vendor: 'digikey' }),
+    });
+    expect(forged.status).toBe(403);
+
+    const exported = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/bom-export',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ vendor: 'digikey', revision: '2026-12-19-a' }),
+    });
+    expect(exported.status).toBe(200);
+    const exportBody = parse<{ artifact: string; rows: number }>(exported.body);
+    expect(exportBody.artifact).toMatch(/^bom\/exports\/digikey-2026-12-19-a-.*\.csv$/);
+    expect(exportBody.rows).toBe(1);
+    expect(existsSync(join(project, exportBody.artifact))).toBe(true);
+
+    const csv = 'ref,mpn,qty\nR1,10k,1\nR2,22k,1\n';
+    const imported = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/bom-import',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({
+        fileName: 'supplier.csv',
+        dataUrl: `data:text/csv;base64,${Buffer.from(csv).toString('base64')}`,
+        reason: 'supplier upload',
+        revision: '2026-12-19-b',
+      }),
+    });
+    expect(imported.status).toBe(200);
+    expect(parse<{ revision: string }>(imported.body).revision).toBe('2026-12-19-b');
+    expect(readFileSync(join(project, 'bom/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
+
+    const order = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/order-attach',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({
+        files: [{ name: 'invoice.pdf', dataUrl: `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n').toString('base64')}` }],
+        vendor: 'digikey',
+        bomRevision: '2026-12-19-b',
+        kind: 'parts',
+        orderId: 'order-1',
+      }),
+    });
+    expect(order.status).toBe(200);
+    const orderBody = parse<{ orderId: string; indexPath: string }>(order.body);
+    expect(orderBody.orderId).toBe('order-1');
+    expect(existsSync(join(project, orderBody.indexPath))).toBe(true);
   });
 });
 
@@ -556,5 +675,323 @@ describe('workspaceApi scaffold', () => {
       url: '/api/workspace/scaffold',
     });
     expect(wrongMethod.status).toBe(405);
+  });
+
+  it('deletes a project by moving it to trash, token-protected', async () => {
+    const { project, root, middleware } = setupProject();
+
+    const forged = await invoke(middleware, {
+      method: 'DELETE',
+      url: '/api/workspace/projects/ws-api',
+      headers: jsonHeaders(),
+    });
+    expect(forged.status).toBe(403);
+    expect(existsSync(project)).toBe(true);
+
+    const deleted = await invoke(middleware, {
+      method: 'DELETE',
+      url: '/api/workspace/projects/ws-api',
+      headers: jsonHeaders(TOKEN),
+    });
+    expect(deleted.status).toBe(200);
+    const result = parse<{ ok: boolean; id: string; dir: string; trashedTo: string }>(deleted.body);
+    expect(result.ok).toBe(true);
+    expect(result.id).toBe('ws-api');
+    expect(result.dir).toBe(project);
+    expect(existsSync(project)).toBe(false);
+    expect(existsSync(join(result.trashedTo, 'hwb.yaml'))).toBe(true);
+    expect(result.trashedTo.startsWith(join(root, '.hwb-trash'))).toBe(true);
+
+    const missing = await invoke(middleware, {
+      method: 'DELETE',
+      url: '/api/workspace/projects/ws-api',
+      headers: jsonHeaders(TOKEN),
+    });
+    expect(missing.status).toBe(404);
+  });
+});
+
+describe('workspaceApi settings + scaffold options', () => {
+  const defaults = {
+    adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
+    edaGitPolicy: 'ignore',
+  };
+
+  it('serves settings publicly and protects validated writes with the workspace token', async () => {
+    const { middleware, settingsPath } = setupProject();
+
+    const initial = await invoke(middleware, { method: 'GET', url: '/api/workspace/settings' });
+    expect(initial.status).toBe(200);
+    expect(parse(initial.body)).toEqual({ settings: defaults, defaults });
+
+    const forged = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ edaGitPolicy: 'track' }),
+    });
+    expect(forged.status).toBe(403);
+    expect(parse<{ code: string }>(forged.body).code).toBe('WORKSPACE_TOKEN_REQUIRED');
+    expect(existsSync(settingsPath)).toBe(false);
+
+    const wrongToken = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders('wrong-token'),
+      body: JSON.stringify({ edaGitPolicy: 'track' }),
+    });
+    expect(wrongToken.status).toBe(403);
+    expect(existsSync(settingsPath)).toBe(false);
+
+    const badAdapter = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ adapters: { schematic: 'bogus' } }),
+    });
+    expect(badAdapter.status).toBe(400);
+    expect(parse<{ code: string; error: string }>(badAdapter.body).code).toBe('INVALID_ADAPTER');
+    expect(parse<{ error: string }>(badAdapter.body).error).toContain('easyeda-mcp');
+
+    const badGit = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ edaGitPolicy: 'nope' }),
+    });
+    expect(badGit.status).toBe(400);
+    expect(parse<{ code: string }>(badGit.body).code).toBe('INVALID_GIT_POLICY');
+
+    const malformed = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(TOKEN),
+      body: '{bad json',
+    });
+    expect(malformed.status).toBe(400);
+    expect(parse<{ code: string }>(malformed.body).code).toBe('INVALID_JSON');
+
+    const saved = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({
+        adapters: { schematic: 'kicad', pcb: 'skidl' },
+        edaGitPolicy: 'track',
+      }),
+    });
+    expect(saved.status).toBe(200);
+    const savedSettings = {
+      adapters: { schematic: 'kicad', pcb: 'skidl' },
+      edaGitPolicy: 'track',
+    };
+    expect(parse<{ settings: unknown }>(saved.body).settings).toEqual(savedSettings);
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual(savedSettings);
+
+    const readBack = await invoke(middleware, { method: 'GET', url: '/api/workspace/settings' });
+    expect(readBack.status).toBe(200);
+    expect(parse<{ settings: unknown }>(readBack.body).settings).toEqual(savedSettings);
+
+    const wrongMethod = await invoke(middleware, { method: 'POST', url: '/api/workspace/settings' });
+    expect(wrongMethod.status).toBe(405);
+  });
+
+  it('uses workspace settings as scaffold defaults and accepts per-project overrides', async () => {
+    const { root, middleware } = setupProject();
+
+    const saveDefaults = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({
+        adapters: { schematic: 'kicad', pcb: 'skidl' },
+        edaGitPolicy: 'manifest_only',
+      }),
+    });
+    expect(saveDefaults.status).toBe(200);
+
+    const fromDefaults = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/scaffold',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dir: join(root, 'settings-pedal') }),
+    });
+    expect(fromDefaults.status).toBe(200);
+    const defaultsManifest = readFileSync(join(root, 'settings-pedal', 'hwb.yaml'), 'utf8');
+    expect(defaultsManifest).toMatch(/^\s*schematic:\s*kicad(?:\s+#.*)?$/m);
+    expect(defaultsManifest).toMatch(/^\s*pcb:\s*skidl(?:\s+#.*)?$/m);
+    expect(defaultsManifest).toMatch(/^\s*git_policy:\s*manifest_only(?:\s+#.*)?$/m);
+
+    const overridden = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/scaffold',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({
+        dir: join(root, 'override-pedal'),
+        adapters: { schematic: 'easyeda-mcp', pcb: 'import-only' },
+        edaGitPolicy: 'track',
+      }),
+    });
+    expect(overridden.status).toBe(200);
+    const overrideManifest = readFileSync(join(root, 'override-pedal', 'hwb.yaml'), 'utf8');
+    expect(overrideManifest).toMatch(/^\s*schematic:\s*easyeda-mcp(?:\s+#.*)?$/m);
+    expect(overrideManifest).toMatch(/^\s*pcb:\s*import-only(?:\s+#.*)?$/m);
+    expect(overrideManifest).toMatch(/^\s*git_policy:\s*track(?:\s+#.*)?$/m);
+
+    const badAdapter = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/scaffold',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dir: join(root, 'bad-adapter'), adapters: { schematic: 'bogus' } }),
+    });
+    expect(badAdapter.status).toBe(400);
+    expect(parse<{ code: string }>(badAdapter.body).code).toBe('INVALID_ADAPTER');
+    expect(existsSync(join(root, 'bad-adapter'))).toBe(false);
+
+    const badGit = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/scaffold',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dir: join(root, 'bad-git'), edaGitPolicy: 'bogus' }),
+    });
+    expect(badGit.status).toBe(400);
+    expect(parse<{ code: string }>(badGit.body).code).toBe('INVALID_GIT_POLICY');
+    expect(existsSync(join(root, 'bad-git'))).toBe(false);
+  });
+});
+
+const PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n3sAAAAASUVORK5CYII=';
+
+describe('workspaceApi notes + assets + image attachments', () => {
+  it('reads/writes notes and uploads assets behind the workspace token', async () => {
+    const { project, middleware } = setupProject();
+
+    const emptyNotes = await invoke(middleware, {
+      method: 'GET',
+      url: '/api/workspace/projects/ws-api/notes',
+    });
+    expect(emptyNotes.status).toBe(200);
+    expect(parse<{ path: string; content: string; exists: boolean }>(emptyNotes.body)).toMatchObject({
+      path: 'notes/notes.md',
+      content: '',
+      exists: false,
+    });
+
+    const forgedUpload = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/assets',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ dataUrl: PNG_DATA_URL }),
+    });
+    expect(forgedUpload.status).toBe(403);
+    expect(existsSync(join(project, 'assets/notes'))).toBe(false);
+
+    const uploaded = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/assets',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dataUrl: PNG_DATA_URL }),
+    });
+    expect(uploaded.status).toBe(200);
+    const asset = parse<{ asset: { path: string; url: string; contentType: string; bytes: number } }>(
+      uploaded.body,
+    ).asset;
+    expect(asset.path).toMatch(/^assets\/notes\/[a-f0-9]{16}\.png$/);
+    expect(asset.contentType).toBe('image/png');
+    expect(existsSync(join(project, asset.path))).toBe(true);
+
+    const content = await invoke(middleware, {
+      method: 'GET',
+      url: `/api/workspace/projects/ws-api/content?path=${encodeURIComponent(asset.path)}`,
+    });
+    expect(content.status).toBe(200);
+    expect(content.headers['content-type']).toBe('image/png');
+    expect(content.headers['x-content-type-options']).toBe('nosniff');
+
+    const badUpload = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/assets',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dataUrl: `data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}` }),
+    });
+    expect(badUpload.status).toBe(400);
+    expect(parse<{ code: string }>(badUpload.body).code).toBe('INVALID_IMAGE');
+
+    const forgedNotes = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/projects/ws-api/notes',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ content: '# Notes\n' }),
+    });
+    expect(forgedNotes.status).toBe(403);
+    expect(existsSync(join(project, 'notes/notes.md'))).toBe(false);
+
+    const savedNotes = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/projects/ws-api/notes',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ content: `# Notes\n\n![scope](../${asset.path})\n`, summary: 'Added note' }),
+    });
+    expect(savedNotes.status).toBe(200);
+    expect(parse<{ content: string; exists: boolean }>(savedNotes.body)).toMatchObject({
+      path: 'notes/notes.md',
+      exists: true,
+    });
+    expect(readFileSync(join(project, 'notes/notes.md'), 'utf8')).toContain(asset.path);
+
+    const loadedNotes = await invoke(middleware, {
+      method: 'GET',
+      url: '/api/workspace/projects/ws-api/notes',
+    });
+    expect(parse<{ content: string }>(loadedNotes.body).content).toContain(asset.path);
+  });
+
+  it('persists images on comments and bench events with validation', async () => {
+    const { project, middleware } = setupProject();
+    const uploaded = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/assets',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dataUrl: PNG_DATA_URL }),
+    });
+    const assetPath = parse<{ asset: { path: string } }>(uploaded.body).asset.path;
+
+    const comment = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/comments',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ doc: 'spec/goals.md', body: 'photo attached', images: [assetPath] }),
+    });
+    expect(comment.status).toBe(200);
+    expect(parse<{ comment: { images?: string[] } }>(comment.body).comment.images).toEqual([assetPath]);
+    expect(readFileSync(join(project, 'events/comments.jsonl'), 'utf8')).toContain(assetPath);
+
+    const bench = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/bench',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ step: 2, result: 'fail', images: [assetPath], note: 'OL' }),
+    });
+    expect(bench.status).toBe(200);
+    expect(parse<{ event: { images?: string[] } }>(bench.body).event.images).toEqual([assetPath]);
+    expect(readFileSync(join(project, 'events/bench.jsonl'), 'utf8')).toContain(assetPath);
+
+    const badComment = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/comments',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ doc: 'spec/goals.md', body: 'bad', images: ['assets/notes/missing.png'] }),
+    });
+    expect(badComment.status).toBe(400);
+    expect(parse<{ code: string }>(badComment.body).code).toBe('INVALID_IMAGE_PATH');
+
+    const badBench = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/bench',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ step: 2, result: 'fail', images: ['../escape.png'] }),
+    });
+    expect(badBench.status).toBe(400);
   });
 });

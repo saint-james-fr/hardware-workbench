@@ -11,12 +11,22 @@
 //   PUT  /api/workspace/projects/:id/doc-lock?path=  (DocLockRequest)
 //   POST /api/workspace/projects/:id/decisions       (DecisionRequest)
 //   POST /api/workspace/projects/:id/bench           (WorkspaceBenchEventInput)
+//   GET/PUT /api/workspace/projects/:id/notes        (ProjectNotes / NotesEditRequest)
+//   POST /api/workspace/projects/:id/assets          (WorkspaceAssetUploadRequest)
 //   POST /api/workspace/scaffold                     (ScaffoldRequest)
+//   GET  /api/workspace/settings                     -> { settings, defaults }
+//   PUT  /api/workspace/settings                     (WorkspaceSettings)
 
 import type { WorkspaceApi } from './types';
+import { API_BASE, apiUrls } from '../shared/urls';
 import type { ProjectDetail, ProjectListResult, ProjectSummary } from '../ui/project-client';
 import type {
   BenchWorkspaceView,
+  BomExportRequest,
+  BomExportResultView,
+  BomImportUploadRequest,
+  BomImportUploadResult,
+  BomWorkspaceView,
   CommentRequest,
   DecisionEntry,
   DecisionRequest,
@@ -28,38 +38,44 @@ import type {
   ScaffoldResult,
   SpecDocView,
   SpecWorkspaceView,
+  WorkspaceAsset,
+  WorkspaceAssetUploadRequest,
   WorkspaceBenchEventInput,
+  OrderAttachUploadRequest,
+  OrderAttachUploadResult,
   WorkspaceOverview,
+  ProjectNotes,
+  NotesEditRequest,
+  WorkspaceSettings,
+  WorkspaceSettingsResponse,
 } from '../shared/workspace-types';
 
 export const WORKSPACE_TOKEN_HEADER = 'X-HWB-Workspace-Token';
 export const WORKSPACE_TOKEN_META = 'hwb-workspace-token';
-export const WORKSPACE_API_BASE = '/api/workspace';
+export const WORKSPACE_API_BASE = API_BASE.workspace;
 
-const enc = (value: string): string => encodeURIComponent(value);
-
-/** Pure URL builders (exported for focused tests). */
+/** Pure URL builders (aliases onto the shared `apiUrls` table, exported for focused tests). */
 export const workspaceUrls = {
-  projects: (): string => '/api/projects',
-  project: (projectId: string): string => `/api/projects/${enc(projectId)}`,
-  content: (projectId: string, path: string): string =>
-    `/api/projects/${enc(projectId)}/content?path=${enc(path)}`,
-  overview: (projectId: string): string =>
-    `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/overview`,
-  spec: (projectId: string): string => `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/spec`,
-  bench: (projectId: string): string => `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/bench`,
-  saveSpec: (projectId: string, path: string): string =>
-    `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/spec?path=${enc(path)}`,
-  comments: (projectId: string): string =>
-    `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/comments`,
-  docLock: (projectId: string, path: string): string =>
-    `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/doc-lock?path=${enc(path)}`,
-  decisions: (projectId: string): string =>
-    `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/decisions`,
-  benchEvents: (projectId: string): string =>
-    `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/bench`,
-  reveal: (projectId: string): string => `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/reveal`,
-  scaffold: (): string => `${WORKSPACE_API_BASE}/scaffold`,
+  projects: apiUrls.projects,
+  project: apiUrls.project,
+  content: apiUrls.projectContent,
+  overview: apiUrls.workspaceOverview,
+  spec: apiUrls.workspaceSpec,
+  bench: apiUrls.workspaceBench,
+  bom: apiUrls.workspaceBom,
+  bomExport: apiUrls.workspaceBomExport,
+  bomImport: apiUrls.workspaceBomImport,
+  orderAttach: apiUrls.workspaceOrderAttach,
+  saveSpec: apiUrls.workspaceSaveSpec,
+  comments: apiUrls.workspaceComments,
+  docLock: apiUrls.workspaceDocLock,
+  decisions: apiUrls.workspaceDecisions,
+  benchEvents: apiUrls.workspaceBenchEvents,
+  notes: apiUrls.workspaceNotes,
+  assets: apiUrls.workspaceAssets,
+  reveal: apiUrls.workspaceReveal,
+  scaffold: apiUrls.workspaceScaffold,
+  settings: apiUrls.workspaceSettings,
 } as const;
 
 /** Read the injected per-session workspace token (first non-empty matching meta tag). */
@@ -118,8 +134,7 @@ export function humanizeApiError(
   return `${fallback} (HTTP ${status})`;
 }
 
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export type WorkspaceApiOptions = {
   /** Override token lookup for tests or embedders. */
@@ -130,8 +145,7 @@ export type WorkspaceApiOptions = {
 
 export function createWorkspaceApi(options: WorkspaceApiOptions = {}): WorkspaceApi {
   const token = options.token ?? workspaceToken;
-  const doFetch: typeof fetch =
-    options.fetcher ?? ((input, init) => globalThis.fetch(input, init));
+  const doFetch: typeof fetch = options.fetcher ?? ((input, init) => globalThis.fetch(input, init));
 
   async function errorFor(response: Response, fallback: string): Promise<string> {
     let text = '';
@@ -148,9 +162,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
     try {
       response = await doFetch(url, init);
     } catch (error) {
-      throw new Error(
-        `Could not reach the workspace server (${url}): ${errorMessage(error)}`,
-      );
+      throw new Error(`Could not reach the workspace server (${url}): ${errorMessage(error)}`);
     }
     if (!response.ok) throw new Error(await errorFor(response, fallback));
     const text = await response.text();
@@ -167,9 +179,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
     try {
       response = await doFetch(url, init);
     } catch (error) {
-      throw new Error(
-        `Could not reach the workspace server (${url}): ${errorMessage(error)}`,
-      );
+      throw new Error(`Could not reach the workspace server (${url}): ${errorMessage(error)}`);
     }
     if (!response.ok) throw new Error(await errorFor(response, fallback));
     return response.text();
@@ -195,11 +205,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
     },
 
     async fetchProject(id: string): Promise<ProjectDetail> {
-      return requestJson<ProjectDetail>(
-        workspaceUrls.project(id),
-        undefined,
-        `Could not load project ${id}`,
-      );
+      return requestJson<ProjectDetail>(workspaceUrls.project(id), undefined, `Could not load project ${id}`);
     },
 
     async overview(projectId: string): Promise<WorkspaceOverview> {
@@ -211,11 +217,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
     },
 
     async spec(projectId: string): Promise<SpecWorkspaceView> {
-      return requestJson<SpecWorkspaceView>(
-        workspaceUrls.spec(projectId),
-        undefined,
-        'Could not load spec workspace',
-      );
+      return requestJson<SpecWorkspaceView>(workspaceUrls.spec(projectId), undefined, 'Could not load spec workspace');
     },
 
     async revealPath(projectId: string, path: string): Promise<{ ok: boolean; path: string }> {
@@ -226,11 +228,53 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
+    async deleteProject(
+      projectId: string,
+    ): Promise<{ ok: boolean; id: string; dir: string; trashedTo: string }> {
+      return requestJson<{ ok: boolean; id: string; dir: string; trashedTo: string }>(
+        apiUrls.workspaceProject(projectId),
+        { method: 'DELETE', headers: mutationHeaders(token()) },
+        `Could not delete project ${projectId}`,
+      );
+    },
+
     async bench(projectId: string): Promise<BenchWorkspaceView> {
       return requestJson<BenchWorkspaceView>(
         workspaceUrls.bench(projectId),
         undefined,
         'Could not load bench workspace',
+      );
+    },
+
+    async bom(projectId: string, revision?: string | null): Promise<BomWorkspaceView> {
+      return requestJson<BomWorkspaceView>(
+        workspaceUrls.bom(projectId, revision),
+        undefined,
+        'Could not load BOM data',
+      );
+    },
+
+    async exportBom(projectId: string, input: BomExportRequest): Promise<BomExportResultView> {
+      return requestJson<BomExportResultView>(
+        workspaceUrls.bomExport(projectId),
+        mutation('POST', input),
+        'Could not export BOM',
+      );
+    },
+
+    async importBom(projectId: string, input: BomImportUploadRequest): Promise<BomImportUploadResult> {
+      return requestJson<BomImportUploadResult>(
+        workspaceUrls.bomImport(projectId),
+        mutation('POST', input),
+        'Could not import BOM',
+      );
+    },
+
+    async attachOrder(projectId: string, input: OrderAttachUploadRequest): Promise<OrderAttachUploadResult> {
+      return requestJson<OrderAttachUploadResult>(
+        workspaceUrls.orderAttach(projectId),
+        mutation('POST', input),
+        'Could not attach order',
       );
     },
 
@@ -270,10 +314,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
-    async logBench(
-      projectId: string,
-      input: WorkspaceBenchEventInput,
-    ): Promise<{ event: Record<string, unknown> }> {
+    async logBench(projectId: string, input: WorkspaceBenchEventInput): Promise<{ event: Record<string, unknown> }> {
       return requestJson<{ event: Record<string, unknown> }>(
         workspaceUrls.benchEvents(projectId),
         mutation('POST', input),
@@ -281,20 +322,50 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
-    async scaffoldProject(input: ScaffoldRequest): Promise<ScaffoldResult> {
-      return requestJson<ScaffoldResult>(
-        workspaceUrls.scaffold(),
+    async notes(projectId: string): Promise<ProjectNotes> {
+      return requestJson<ProjectNotes>(workspaceUrls.notes(projectId), undefined, 'Could not load project notes');
+    },
+
+    async saveNotes(projectId: string, input: NotesEditRequest): Promise<ProjectNotes> {
+      return requestJson<ProjectNotes>(
+        workspaceUrls.notes(projectId),
+        mutation('PUT', input),
+        'Could not save project notes',
+      );
+    },
+
+    async uploadAsset(projectId: string, input: WorkspaceAssetUploadRequest): Promise<WorkspaceAsset> {
+      const data = await requestJson<{ asset: WorkspaceAsset }>(
+        workspaceUrls.assets(projectId),
         mutation('POST', input),
-        'Could not create project',
+        'Could not upload image',
+      );
+      if (!data || !data.asset) throw new Error('The workspace server returned no uploaded asset');
+      return data.asset;
+    },
+
+    async scaffoldProject(input: ScaffoldRequest): Promise<ScaffoldResult> {
+      return requestJson<ScaffoldResult>(workspaceUrls.scaffold(), mutation('POST', input), 'Could not create project');
+    },
+
+    async getSettings(): Promise<WorkspaceSettingsResponse> {
+      return requestJson<WorkspaceSettingsResponse>(
+        workspaceUrls.settings(),
+        undefined,
+        'Could not load workspace settings',
+      );
+    },
+
+    async saveSettings(input: WorkspaceSettings): Promise<{ settings: WorkspaceSettings }> {
+      return requestJson<{ settings: WorkspaceSettings }>(
+        workspaceUrls.settings(),
+        mutation('PUT', input),
+        'Could not save workspace settings',
       );
     },
 
     async fetchText(projectId: string, path: string): Promise<string> {
-      return requestText(
-        workspaceUrls.content(projectId, path),
-        undefined,
-        `Could not read ${path}`,
-      );
+      return requestText(workspaceUrls.content(projectId, path), undefined, `Could not read ${path}`);
     },
 
     contentUrl(projectId: string, path: string): string {

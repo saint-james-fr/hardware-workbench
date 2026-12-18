@@ -55,7 +55,7 @@ validate 0/0) — **HWB v1 PROOF is VALIDATED**; every PROOF row is live or expl
 **Phase 2 PRODUCT hardening:** **P2.1 CLI parity**, **P2.2 JSON schemas + stale-lock/circuit
 validation depth**, **P2.3 MCP writable project workflow tools + skills/docs/template**, **P2.5
 generic KiCad/SKiDL import-only adapter**, **P2.6 Clocker reference lane** (committed
-`ead4958`/`8272272`/`5bfa519`, TLP2355 grounding fixture) landed. **P2.4:** direction A-refined is implemented as `/workspace/` (project shell/pages, pure fullscreen Bredbord embed, separate Bench debug page, real three.js bridge, file-backed edits/comments/doc-lock/debug scenarios); see `docs/workbench/workspace-frontend.md` and `docs/plans/2026-12-19-frontend-workspace-implementation.md`. P2.7 (LATER/OUT) not started. BOM rev D stays
+`ead4958`/`8272272`/`5bfa519`, TLP2355 grounding fixture) landed. **P2.4:** direction A-refined is implemented as `/workspace/` (project shell/pages, pure fullscreen Bredbord embed, separate Bench debug page, real three.js bridge, file-backed edits/comments/doc-lock/debug scenarios); see `docs/workbench/workspace-frontend.md` and `docs/plans/2026-12-19-frontend-workspace-implementation.md`. Project notes + pasted images landed: `notes/notes.md` notebook + `assets/notes/` uploads, persistent Notes side panel (docked/overlay), spec markdown Edit/Preview with image paste, comment attachments, bench step photos. P2.7 (LATER/OUT) not started. BOM rev D stays
 procurement-draft (generic MPNs warning). **Post-P2 audit remediation landed:** MCP/CLI path
 sandbox + protected outputs, audit immutability/procurement warning, lock evidence digest
 binding, validation/schema/order depth, vendor CSV order mapping, adapter/schematic honesty,
@@ -133,5 +133,5 @@ npm run lvs -- circuits/breadboard-debug.yaml
 npm run compile -- circuits/foo.yaml -o agent-out/foo.breadboard.json
 npm run hwb -- validate ~/code/hw/tape-echo
 npm run hwb -- context ~/code/hw/tape-echo
-npm run dev            # http://localhost:5173/app/ (dev APIs)
+npm run dev            # http://localhost:5173/ → /workspace/ (dev APIs; desk at /app/)
 ```

@@ -1,5 +1,9 @@
 // Shared workspace/frontend data contracts (client + dev API). No Node imports here.
 
+import type { EdaGitPolicy, ProjectAdapterId } from './workspace-settings';
+
+export * from './workspace-settings';
+
 export type StageId = 'kickoff' | 'spec' | 'bom' | 'eda' | 'bredbord' | 'pcb' | 'release';
 export type StageState = 'done' | 'needs' | 'blank';
 export type ActorName = 'human' | 'agent' | 'tool' | 'compiler' | 'system';
@@ -42,6 +46,7 @@ export type BomItem = {
   description: string;
   qty: number | string;
   footprint?: string;
+  grade?: string;
   note?: string;
   /** Project-relative thumbnail served through the workspace content route, when mapped in assets/bom/manifest.yaml. */
   imageUrl?: string;
@@ -64,6 +69,110 @@ export type BomSummary = {
   versions: string[];
   exports: string[];
   orders: string[];
+};
+
+export type BomVersionSummary = {
+  revision: string;
+  reason: string | null;
+  since: string | null;
+  status: string | null;
+  source: string | null;
+  file: string | null;
+  isCurrent: boolean;
+  itemCount: number;
+};
+
+export type BomVersionDetail = {
+  revision: string;
+  reason: string | null;
+  since: string | null;
+  status: string | null;
+  source: string | null;
+  file: string | null;
+  links: Record<string, string>;
+  items: BomItem[];
+};
+
+export type BomDiffChange = {
+  field: string;
+  before: string;
+  after: string;
+};
+
+export type BomDiffEntry = {
+  ref: string;
+  status: 'added' | 'removed' | 'changed';
+  changes: BomDiffChange[];
+  before: BomItem | null;
+  after: BomItem | null;
+};
+
+export type BomWorkspaceView = {
+  projectId: string;
+  currentRevision: string | null;
+  currentFile: string | null;
+  versions: BomVersionSummary[];
+  selected: BomVersionDetail | null;
+  previousRevision: string | null;
+  diff: BomDiffEntry[];
+  exports: string[];
+  orders: string[];
+};
+
+export type BomExportRequest = {
+  vendor: 'digikey' | 'jlcpcb';
+  revision?: string | null;
+};
+
+export type BomExportResultView = {
+  vendor: string;
+  revision: string;
+  artifact: string;
+  sha256: string;
+  rows: number;
+  format: string;
+};
+
+export type WorkspaceUploadFile = {
+  name: string;
+  dataUrl: string;
+};
+
+export type BomImportUploadRequest = {
+  fileName: string;
+  dataUrl: string;
+  reason?: string | null;
+  revision?: string | null;
+};
+
+export type BomImportUploadResult = {
+  revision: string | null;
+  versionPath: string | null;
+  currentPath: string | null;
+  items: number;
+  warnings: Array<{ code: string; severity: string; row?: number; ref?: string; message: string }>;
+  source: string;
+  dryRun: boolean;
+};
+
+export type OrderAttachUploadRequest = {
+  files: WorkspaceUploadFile[];
+  vendor: string;
+  bomRevision: string;
+  kind?: 'parts' | 'pcb-fab';
+  orderId?: string | null;
+  placed?: string | null;
+  note?: string | null;
+};
+
+export type OrderAttachUploadResult = {
+  orderId: string;
+  orderDir: string;
+  indexPath: string;
+  files: Array<{ path: string; role: string; in_git: boolean }>;
+  mappingStatus: string;
+  lines: Array<{ order_line: number; bom_ref: string | null; mpn: string; qty: number | null }>;
+  warnings: string[];
 };
 
 export type SchematicSummary = {
@@ -91,6 +200,8 @@ export type DocComment = {
   quote?: string;
   body: string;
   parent?: string;
+  /** Project-relative image paths attached to the comment (e.g. assets/notes/<hash>.png). */
+  images?: string[];
 };
 
 export type DocLock = {
@@ -242,6 +353,13 @@ export type BenchWorkspaceView = {
 export type ScaffoldRequest = {
   dir: string;
   name?: string;
+  /** Optional per-project EDA adapter overrides; defaults come from workspace settings. */
+  adapters?: {
+    schematic?: ProjectAdapterId;
+    pcb?: ProjectAdapterId;
+  };
+  /** Optional per-project EDA git policy override; default comes from workspace settings. */
+  edaGitPolicy?: EdaGitPolicy;
 };
 
 export type ScaffoldResult = {
@@ -261,6 +379,7 @@ export type CommentRequest = {
   body: string;
   quote?: string;
   parent?: string;
+  images?: string[];
 };
 
 export type DocLockRequest = {
@@ -286,4 +405,32 @@ export type WorkspaceBenchEventInput = {
   note?: string;
   selection?: string[];
   probes?: unknown;
+  images?: string[];
+};
+
+/** Uploaded project image stored under assets/notes/ (content-addressed, agent-readable). */
+export type WorkspaceAsset = {
+  path: string;
+  url: string;
+  sha256: string;
+  bytes: number;
+  contentType: string;
+};
+
+export type WorkspaceAssetUploadRequest = {
+  /** Raster image data URL (`data:image/png;base64,…`). */
+  dataUrl: string;
+};
+
+/** One persistent project notebook stored at notes/notes.md. */
+export type ProjectNotes = {
+  path: string;
+  content: string;
+  exists: boolean;
+  updatedAt: string | null;
+};
+
+export type NotesEditRequest = {
+  content: string;
+  summary?: string;
 };

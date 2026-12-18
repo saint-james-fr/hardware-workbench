@@ -64,8 +64,19 @@ Example:
 | `selection` | no | object; selected refs/nets/holes when logged from bench panel |
 | `seeded` | no | bool (seed rows are PO-waived, not live) |
 | `note` | no | string |
+| `images` | no | `string[]` project image paths under `assets/` (pasted/dropped bench step photos) |
+| `scenario` | no | string scenario id (workspace bench scenarios) |
+| `probes` | no | object/array of probe targets |
 
-Example line: `templates/project/decisions/log.example.jsonl` (rename to `log.jsonl` when bootstrapping).
+Comments (`events/comments.jsonl`) may also carry an optional `images: string[]` array of project
+image paths attached from the workspace composer. Extra keys remain tolerated by the validator
+schemas, and image paths are validated by the workspace write API before append.
+
+Projects created with `hwb project new` / the workspace start with an empty `decisions/log.jsonl` (no seeded decision). Example decision line:
+
+```json
+{"ts":"2026-12-19T00:49:00Z","kind":"decision","scene":1,"by":"human","topic":"architecture","decision":"...","refs":["spec/goals.md"]}
+```
 
 ## `events/locks.jsonl`
 

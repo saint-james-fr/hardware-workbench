@@ -42,6 +42,11 @@ import {
 import type { ArtifactEntry, HistoryEvent, SchematicSummary, WorkspaceOverview } from '../src/shared/workspace-types';
 import type { WorkspacePageContext } from '../src/workspace/types';
 import { resolveEdaProjectTarget } from '../src/workspace/eda-target';
+import {
+  buildScaffoldRequestPayload,
+  kickoffOptionsFromSettings,
+} from '../src/workspace/pages/kickoff';
+import { settingsPayloadFromValues } from '../src/workspace/pages/settings';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -50,6 +55,7 @@ describe('workspace router', () => {
     expect(PAGE_IDS).toEqual([
       'projects',
       'kickoff',
+      'settings',
       'home',
       'spec',
       'bom',
@@ -97,6 +103,12 @@ describe('workspace router', () => {
     });
     expect(normalizeWorkspaceRoute({ page: 'projects', project: 'tape-echo' })).toEqual({
       page: 'projects',
+      project: null,
+      variant: null,
+    });
+    // settings is a workspace-level page too
+    expect(parseWorkspaceRoute('?page=settings&project=tape-echo&variant=prototype-v1')).toEqual({
+      page: 'settings',
       project: null,
       variant: null,
     });
@@ -167,7 +179,12 @@ describe('workspace API client', () => {
     expect(workspaceUrls.decisions('tape-echo')).toBe(
       '/api/workspace/projects/tape-echo/decisions',
     );
+    expect(workspaceUrls.bom('tape-echo')).toBe('/api/workspace/projects/tape-echo/bom');
+    expect(workspaceUrls.bom('tape-echo', '2026-12-18-a')).toBe(
+      '/api/workspace/projects/tape-echo/bom?revision=2026-12-18-a',
+    );
     expect(workspaceUrls.scaffold()).toBe('/api/workspace/scaffold');
+    expect(workspaceUrls.settings()).toBe('/api/workspace/settings');
   });
 
   it('builds mutation headers with the workspace token only when present', () => {
@@ -224,6 +241,89 @@ describe('workspace API client', () => {
     expect(calls[1]!.init?.method).toBe('POST');
 
     await expect(api.fetchText('tape-echo', 'denied')).rejects.toThrow(/Write blocked \(403\)/);
+
+    await api.deleteProject('tape-echo');
+    expect(calls[3]!.url).toBe('/api/workspace/projects/tape-echo');
+    expect(calls[3]!.init?.method).toBe('DELETE');
+    expect((calls[3]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-123');
+  });
+
+  it('loads and saves workspace settings through the API client', async () => {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const settings = {
+      adapters: { schematic: 'kicad' as const, pcb: 'skidl' as const },
+      edaGitPolicy: 'manifest_only' as const,
+    };
+    const response = (status: number, body: unknown): Response =>
+      ({
+        ok: status >= 200 && status < 300,
+        status,
+        text: async () => JSON.stringify(body),
+      }) as unknown as Response;
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      if (init?.method === 'PUT') return response(200, { settings: JSON.parse(String(init.body)) });
+      return response(200, { settings, defaults: { adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' }, edaGitPolicy: 'ignore' } });
+    }) as typeof fetch;
+    const api = createWorkspaceApi({ token: () => 'tok-settings', fetcher });
+    const loaded = await api.getSettings();
+    expect(loaded.settings).toEqual(settings);
+    expect(loaded.defaults.edaGitPolicy).toBe('ignore');
+    expect(calls[0]!.url).toBe('/api/workspace/settings');
+    expect(calls[0]!.init?.method).toBeUndefined();
+
+    const saved = await api.saveSettings(settings);
+    expect(saved.settings).toEqual(settings);
+    expect(calls[1]!.url).toBe('/api/workspace/settings');
+    expect(calls[1]!.init?.method).toBe('PUT');
+    expect((calls[1]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-settings');
+    expect(JSON.parse(String(calls[1]!.init?.body))).toEqual(settings);
+  });
+
+  it('loads/saves project notes and uploads assets through the API client', async () => {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const response = (status: number, body: unknown): Response =>
+      ({
+        ok: status >= 200 && status < 300,
+        status,
+        text: async () => JSON.stringify(body),
+      }) as unknown as Response;
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      if (String(input).endsWith('/assets')) {
+        return response(200, {
+          asset: {
+            path: 'assets/notes/abc.png',
+            url: '/api/workspace/projects/tape-echo/content?path=assets%2Fnotes%2Fabc.png',
+            sha256: 'abc',
+            bytes: 12,
+            contentType: 'image/png',
+          },
+        });
+      }
+      if (init?.method === 'PUT') {
+        return response(200, { path: 'notes/notes.md', content: JSON.parse(String(init.body)).content, exists: true, updatedAt: null });
+      }
+      return response(200, { path: 'notes/notes.md', content: '# Notes\n', exists: true, updatedAt: null });
+    }) as typeof fetch;
+    const api = createWorkspaceApi({ token: () => 'tok-notes', fetcher });
+
+    const loaded = await api.notes('tape-echo');
+    expect(loaded.content).toBe('# Notes\n');
+    expect(calls[0]!.url).toBe('/api/workspace/projects/tape-echo/notes');
+    expect(calls[0]!.init?.method).toBeUndefined();
+
+    const saved = await api.saveNotes('tape-echo', { content: '# Notes\n\nhi\n', summary: 'Added note' });
+    expect(saved.content).toContain('hi');
+    expect(calls[1]!.url).toBe('/api/workspace/projects/tape-echo/notes');
+    expect(calls[1]!.init?.method).toBe('PUT');
+    expect((calls[1]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-notes');
+
+    const asset = await api.uploadAsset('tape-echo', { dataUrl: 'data:image/png;base64,AAAA' });
+    expect(asset.path).toBe('assets/notes/abc.png');
+    expect(calls[2]!.url).toBe('/api/workspace/projects/tape-echo/assets');
+    expect(calls[2]!.init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[2]!.init?.body))).toEqual({ dataUrl: 'data:image/png;base64,AAAA' });
   });
 
   it('surfaces a friendly 403 error from a mutation', async () => {
@@ -567,5 +667,94 @@ describe('EDA project target resolver', () => {
     );
     expect(explicit.primaryUrl).toBe('https://example.com/project/demo');
     expect(explicit.kind).toBe('url');
+  });
+});
+
+describe('workspace settings + kickoff options', () => {
+  const src = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+  const defaults = {
+    adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
+    edaGitPolicy: 'ignore',
+  };
+
+  it('normalizes settings into kickoff values and builds scaffold payloads', () => {
+    const settings = {
+      adapters: { schematic: 'kicad', pcb: 'skidl' },
+      edaGitPolicy: 'manifest_only',
+    };
+    expect(kickoffOptionsFromSettings(settings)).toEqual({
+      schematic: 'kicad',
+      pcb: 'skidl',
+      edaGitPolicy: 'manifest_only',
+    });
+    expect(kickoffOptionsFromSettings(null)).toEqual({
+      schematic: 'easyeda-mcp',
+      pcb: 'easyeda-mcp',
+      edaGitPolicy: 'ignore',
+    });
+    expect(
+      buildScaffoldRequestPayload({
+        dir: ' /tmp/seq ',
+        name: ' seq ',
+        options: { schematic: 'kicad', pcb: 'skidl', edaGitPolicy: 'track' },
+      }),
+    ).toEqual({
+      dir: '/tmp/seq',
+      name: 'seq',
+      adapters: { schematic: 'kicad', pcb: 'skidl' },
+      edaGitPolicy: 'track',
+    });
+    expect(
+      buildScaffoldRequestPayload({
+        dir: '/tmp/seq',
+        name: '   ',
+        options: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp', edaGitPolicy: 'ignore' },
+      }),
+    ).toEqual({
+      dir: '/tmp/seq',
+      adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
+      edaGitPolicy: 'ignore',
+    });
+    expect(
+      settingsPayloadFromValues({ schematic: 'kicad', pcb: 'skidl', edaGitPolicy: 'track' }),
+    ).toEqual({
+      adapters: { schematic: 'kicad', pcb: 'skidl' },
+      edaGitPolicy: 'track',
+    });
+    expect(settingsPayloadFromValues({ schematic: 'bogus', edaGitPolicy: 'nope' })).toEqual(defaults);
+    expect(
+      buildKickoffPrompt('/tmp/seq', 'seq', {
+        schematic: 'kicad',
+        pcb: 'skidl',
+        edaGitPolicy: 'track',
+      }),
+    ).toContain('schematic adapter=kicad');
+  });
+
+  it('wires settings controls into kickoff, the settings page and the shell nav', () => {
+    const kickoff = src('src/workspace/pages/kickoff.ts');
+    expect(kickoff).toContain('getSettings');
+    expect(kickoff).toContain('kickoff-schematic-adapter');
+    expect(kickoff).toContain('kickoff-pcb-adapter');
+    expect(kickoff).toContain('kickoff-eda-git-policy');
+    expect(kickoff).toContain('kickoff-preview-options');
+    expect(kickoff).toContain('kickoff-settings-link');
+    expect(kickoff).toContain('kickoff-settings-warning');
+    expect(kickoff).toContain('buildScaffoldRequestPayload');
+
+    const settings = src('src/workspace/pages/settings.ts');
+    expect(settings).toContain('settings-schematic-adapter');
+    expect(settings).toContain('settings-pcb-adapter');
+    expect(settings).toContain('settings-eda-git-policy');
+    expect(settings).toContain('save-workspace-settings');
+    expect(settings).toContain('reset-workspace-settings');
+    expect(settings).toContain('ctx.api.getSettings');
+    expect(settings).toContain('ctx.api.saveSettings');
+
+    const shell = src('src/workspace/shell.ts');
+    expect(shell).toContain("import('./pages/settings')");
+    expect(shell).toContain("page: 'settings'");
+    expect(src('src/shared/urls.ts')).toContain("'settings'");
+    expect(src('src/workspace/router.ts')).toContain('WORKSPACE_PAGES');
   });
 });

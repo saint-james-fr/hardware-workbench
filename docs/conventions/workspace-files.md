@@ -10,9 +10,10 @@ machine/agent contract: routes, `/api/workspace/*` endpoints, auth, path safety 
 /workspace/?page=<id>&project=<projectId>&variant=<variantId>
 ```
 
-Pages: `projects`, `kickoff`, `home`, `spec`, `bom`, `schematic`, `bredbord`, `bench`, `pcb`,
-`history`, `artifacts`. Deep links are shareable; `project` / `variant` are optional on
-`projects` and `kickoff`.
+Pages: `projects`, `kickoff`, `settings`, `home`, `spec`, `bom`, `schematic`, `bredbord`, `bench`, `pcb`,
+`history`, `artifacts`. Deep links are shareable; `project` / `variant` are dropped on
+workspace-level pages (`projects`, `kickoff`, `settings`). Canonical route parsing/building lives in
+`src/shared/urls.ts` (see [docs/workbench/urls.md](../workbench/urls.md)).
 
 Existing read APIs still serve project summaries/details/content:
 `GET /api/projects`, `GET /api/projects/:id`, `GET /api/projects/:id/content?path=...`.
@@ -30,9 +31,9 @@ Existing read APIs still serve project summaries/details/content:
 - **Containment:** paths are project-relative, normalized, checked with `path.relative`/symlink
   resolution, and must stay inside the project root. `..`, absolute paths, NUL bytes and symlink
   escapes are rejected. Writes only touch known groups/files:
-  `spec/**/*.md`, `events/session.jsonl`, `events/comments.jsonl`, `events/bench.jsonl`,
-  `decisions/log.jsonl`, `doc-locks.json`. Physical `locks/*.yaml` stay human-only via the legacy
-  API/MCP boundary.
+  `spec/**/*.md`, `notes/notes.md`, `assets/notes/**` (image uploads only), `events/session.jsonl`,
+  `events/comments.jsonl`, `events/bench.jsonl`, `decisions/log.jsonl`, `doc-locks.json`. Physical
+  `locks/*.yaml` stay human-only via the legacy API/MCP boundary.
 - Writes are atomic where relevant (`doc-locks.json` and spec markdown use temp file + rename).
   JSONL appends always end with a newline.
 
@@ -44,16 +45,33 @@ Existing read APIs still serve project summaries/details/content:
 | GET | `/api/workspace/projects/:id/overview` | public | — | `WorkspaceOverview` |
 | GET | `/api/workspace/projects/:id/spec` | public | — | `SpecWorkspaceView` |
 | GET | `/api/workspace/projects/:id/bench` | public | — | `BenchWorkspaceView` |
+| GET | `/api/workspace/projects/:id/bom?revision=<id>` | public | optional BOM revision id | `BomWorkspaceView` (revision list, selected revision items/links, diff vs previous revision, exports, orders) |
+| POST | `/api/workspace/projects/:id/bom-export` | token | `{ vendor: "digikey"\|"jlcpcb", revision? }` | exports a vendor CSV directly (`BomExportResultView`) + `tool.run` event |
+| POST | `/api/workspace/projects/:id/bom-import` | token | `{ fileName, dataUrl, reason?, revision? }` | imports an uploaded CSV/TSV/JSON BOM as a new revision (`BomImportUploadResult`) + `tool.run` event |
+| POST | `/api/workspace/projects/:id/order-attach` | token | `{ files: [{ name, dataUrl }], vendor, bomRevision, kind?, orderId?, note? }` | attaches uploaded order PDF/CSV files (`OrderAttachUploadResult`) + `tool.run` event |
 | POST | `/api/workspace/scaffold` | token | `{ dir, name? }` | `{ id, dir, name }` |
 | PUT | `/api/workspace/projects/:id/spec?path=<spec/...md>` | token | `{ path?, content, summary? }` | `{ doc: SpecDocView }` |
-| POST | `/api/workspace/projects/:id/comments` | token | `{ doc, body, quote?, parent? }` | `{ comment: DocComment }` |
+| GET | `/api/workspace/projects/:id/notes` | public | — | `ProjectNotes` (`path`, `content`, `exists`, `updatedAt`) |
+| PUT | `/api/workspace/projects/:id/notes` | token | `{ content, summary? }` | `ProjectNotes` (atomic `notes/notes.md` + `doc.edit` session event) |
+| POST | `/api/workspace/projects/:id/assets` | token | `{ dataUrl }` | `{ asset: WorkspaceAsset }` (`path`, `url`, `sha256`, `bytes`, `contentType`) |
+| POST | `/api/workspace/projects/:id/comments` | token | `{ doc, body, quote?, parent?, images? }` | `{ comment: DocComment }` |
 | PUT | `/api/workspace/projects/:id/doc-lock?path=<doc>` | token | `{ locked, note? }` | `{ lock: DocLock, docLocks }` |
 | POST | `/api/workspace/projects/:id/decisions` | token | `{ topic, decision, rejected?, refs?, scene?, supersedes?, note? }` | `{ decision: DecisionEntry }` |
-| POST | `/api/workspace/projects/:id/bench` | token | `WorkspaceBenchEventInput` | `{ event }` |
+| POST | `/api/workspace/projects/:id/bench` | token | `WorkspaceBenchEventInput` (includes optional `images`) | `{ event }` |
 | POST | `/api/workspace/projects/:id/reveal` | token | `{ path: "eda/..." }` | reveals the local EDA file's folder in Finder/Explorer (token-protected dev helper; `{ ok, path }`) |
+| DELETE | `/api/workspace/projects/:id` | token | — | moves the project folder to `<root>/.hwb-trash/<id>-<timestamp>` (recoverable on disk; refuses project roots themselves; `{ ok, id, dir, trashedTo }`) |
 
 Shared TypeScript contracts live in `src/shared/workspace-types.ts` (client-safe). Server
 aggregation/writes live in `src/harness/workspace-data.ts`.
+
+### Desk persistence (`/api/desk/*`)
+
+The embedded desk (Bredbord and Bench) autosaves to the project, never to the browser:
+`circuits/<variant>.yaml` gets the desk-pinned layout (`placement`, `wires`, `meta.layout: desk`;
+the netlist only via **Update netlist from desk**), `circuits/<variant>.desk.json` the whole desk
+(tracked), and `.hwb/desk-history/<variant>/` every version (gitignored). Writes need
+`X-HWB-Desk-Token` (meta `hwb-desk-token`). Endpoints, rules and version authors:
+[docs/workbench/desk-persistence.md](../workbench/desk-persistence.md).
 
 ### Read shapes (summary)
 
@@ -196,6 +214,33 @@ Logical document freeze for the workspace; **distinct** from physical-fact locks
   with `locked: false` (audit timestamp). `path` must be an existing readable project doc.
 - Editing a spec doc whose entry has `locked: true` → `409 DOC_FROZEN` and no file write.
 
+### Project notes — `notes/notes.md`
+
+One persistent project notebook (plain markdown, agent-readable, git-tracked). `GET .../notes`
+reads it (missing file reads as `{ content: "", exists: false }`); `PUT .../notes` writes it
+atomically and appends a validate-compatible `doc.edit` event to `events/session.jsonl` (path
+`notes/notes.md`, optional `summary`) unless the content is unchanged. The workspace Notes side
+panel (`src/workspace/notes-panel.ts`) renders a safe markdown preview, edits raw markdown, and
+appends dated `## <UTC timestamp> · human` blocks from its composer.
+
+Images embedded in `notes/notes.md` and `spec/*.md` use project-relative markdown image syntax
+resolved relative to the markdown file, e.g. `![scope trace](../assets/notes/7c1e9a4b2d10.png)`.
+The safe markdown renderer only renders `assets/` raster image paths; other targets stay plain
+missing-image text.
+
+### Image assets — `assets/notes/<sha256-16>.<png|jpg|webp|gif>`
+
+`POST .../assets` takes `{ "dataUrl": "data:image/png;base64,…" }` from a pasted/dropped/picked
+image. The server enforces PNG/JPEG/WebP/GIF only (magic-byte sniff; SVG/HTML and mismatched bytes
+are rejected), a 10 MB limit, and content-addressed storage under `assets/notes/` using the first
+16 hex chars of SHA-256 (re-uploading the same image dedupes). The existing content routes serve
+assets with image content types and `X-Content-Type-Options: nosniff` (the project content route
+allows `assets/`; the workspace content route includes `assets` and `notes` groups).
+
+`assets/notes/*` files are indexed as artifacts (`group: "notes"`, `kind: "image"`). Agents can
+read them directly from the project folder; the workspace UI uses `api.contentUrl(projectId, path)`
+to display them.
+
 ### Spec edits — `PUT .../spec?path=spec/**/*.md`
 
 Only `spec/**/*.md` paths are editable. Writes the markdown file atomically, then appends to
@@ -218,6 +263,9 @@ directly:
 ```
 
 Only `id`, `ts`, `by`, `doc`, `body` are required when reading; `quote` and `parent` are optional.
+`images` is an optional `string[]` of existing project image paths (`assets/...` raster only, max
+12) attached from the comment composer (paste/drop/attach); invalid or missing paths are rejected
+with `400 INVALID_IMAGE_PATH`.
 
 ### Decisions — `decisions/log.jsonl`
 
@@ -241,7 +289,9 @@ Append-only JSONL, validate-compatible with the existing bench stream (`ts`, `ki
 ```
 
 Optional fields: `scenario` (non-empty string), `probes` (object/array), `selection` (string[]),
-`measurement` (object), `note` (non-empty string). `hwb validate` and
+`measurement` (object), `note` (non-empty string), `images` (string[] of existing project image
+paths under `assets/`, raster only, max 12; shown in Bench step history and included in diagnosis
+briefs). `hwb validate` and
 `docs/conventions/jsonl-events.md` tolerate the extra `scenario`/`probes` keys (schemas do not set
 `additionalProperties: false`). **Legacy caveat:** `parseBenchEvents()` in
 `src/shared/bench-checklist.ts` coerces `step` to a number, so the legacy app bench panel only shows
@@ -251,6 +301,11 @@ numeric steps; `/workspace` bench parsing keeps string step IDs intact.
 
 - Edit a spec directly: write `spec/<file>.md`, then append the `doc.edit` event above so the
   workspace shows it as edited.
+- Edit the project notebook: write `notes/notes.md` directly (relative image links like
+  `../assets/notes/<file>.png`), then append a `doc.edit` event for `notes/notes.md` if needed.
+- Reference pasted images from agent-authored notes/comments/bench events using their existing
+  `assets/notes/<hash>.<ext>` paths; upload new images through the UI or reuse content-addressed
+  files under `assets/notes/`.
 - Freeze/unfreeze a doc from a human: `PUT .../doc-lock?path=...` with `{ "locked": true }` (or edit
   `doc-locks.json` directly if acting as the human owner).
 - Author a debug procedure: add `reports/debug-scenarios/<id>.yaml`; validate locally with

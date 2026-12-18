@@ -1,9 +1,10 @@
 // Shared DOM, accessibility, formatting, prompt and overlay helpers for the workspace pages.
 // No framework: everything builds plain DOM nodes; untrusted text always goes through textContent.
 
-import type { ActorName, ArtifactEntry, StageId, StageState } from '../shared/workspace-types';
+import type { ArtifactEntry, StageId, StageState } from '../shared/workspace-types';
 import type { PageId, WorkspacePageContext } from './types';
-import { isPageId, stagePage } from './router';
+import { buildWorkspaceHref, isPageId, parseWorkspaceRoute, stagePage, workspaceRouteHref } from './router';
+import { apiUrls } from '../shared/urls';
 
 // ---------------------------------------------------------------------------
 // Tiny DOM builder
@@ -50,7 +51,14 @@ function applyProp(node: HTMLElement | SVGElement, key: string, value: unknown):
     node.setAttribute('value', String(value));
     return;
   }
-  if (key === 'checked' || key === 'selected' || key === 'disabled' || key === 'required' || key === 'multiple' || key === 'hidden') {
+  if (
+    key === 'checked' ||
+    key === 'selected' ||
+    key === 'disabled' ||
+    key === 'required' ||
+    key === 'multiple' ||
+    key === 'hidden'
+  ) {
     if (value) node.setAttribute(key, '');
     return;
   }
@@ -105,16 +113,16 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const ICON_BODIES: Record<string, string> = {
   projects: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
-  kickoff:
-    '<path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/>',
+  kickoff: '<path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/>',
+  settings:
+    '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="6.5" cy="11.5" r="1.3"/>',
   home: '<path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/>',
   spec: '<path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/>',
   bom: '<path d="M3 3h10M3 8h10M3 13h6"/>',
   eda: '<path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/>',
   bredbord:
     '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/>',
-  bench:
-    '<path d="M2.5 12.5V3.5M2.5 12.5h11"/><path d="M4.5 9 6.5 5l2 5 2-4 1.5 2.5"/>',
+  bench: '<path d="M2.5 12.5V3.5M2.5 12.5h11"/><path d="M4.5 9 6.5 5l2 5 2-4 1.5 2.5"/>',
   pcb: '<rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/>',
   history: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
   artifacts: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
@@ -127,6 +135,7 @@ const ICON_BODIES: Record<string, string> = {
   check: '<path d="M3 8.5l3 3 7-7"/>',
   search: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',
   file: '<path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/>',
+  notes: '<path d="M3 2h10v12H3z"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>',
   refresh: '<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 4.8v.2"/>',
   arrow: '<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>',
@@ -174,18 +183,10 @@ export function navIcon(name: string, stage?: StageId): HTMLElement {
 }
 
 // ---------------------------------------------------------------------------
-// Workflow stage tokens, state chips, actors
+// Workflow stage tokens + the single state-chip primitive
 // ---------------------------------------------------------------------------
 
-export const STAGE_ORDER: readonly StageId[] = [
-  'kickoff',
-  'spec',
-  'bom',
-  'eda',
-  'bredbord',
-  'pcb',
-  'release',
-];
+export const STAGE_ORDER: readonly StageId[] = ['kickoff', 'spec', 'bom', 'eda', 'bredbord', 'pcb', 'release'];
 
 export const STAGE_LABELS: Record<StageId, string> = {
   kickoff: 'Kickoff / Brief',
@@ -228,22 +229,14 @@ export function stageToken(
 }
 
 export function statusChip(text: string, tone = '', small = false): HTMLElement {
-  return el(
-    'span',
-    { class: `status-chip${tone ? ` ${tone}` : ''}${small ? ' sm' : ''}` },
-    text,
-  );
+  const cleanTone = tone === 'ok' || tone === 'warn' || tone === 'bad' ? tone : '';
+  return el('span', { class: `status-chip${cleanTone ? ` ${cleanTone}` : ''}${small ? ' sm' : ''}` }, text);
 }
 
 export function stateChip(state: StageState, small = false): HTMLElement {
-  if (state === 'done') return statusChip('✓ done', 'done', small);
-  if (state === 'needs') return statusChip('! needs you', 'needs', small);
-  return statusChip('○ not started', '', small);
-}
-
-export function actorChip(actor: ActorName | string | null | undefined): HTMLElement {
-  const label = typeof actor === 'string' && actor.trim() ? actor.trim() : 'system';
-  return el('span', { class: 'actor-chip' }, label);
+  if (state === 'done') return statusChip('Done', 'ok', small);
+  if (state === 'needs') return statusChip('Needs you', 'warn', small);
+  return statusChip('Not started', '', small);
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +272,10 @@ export function fileTypeLabel(pathOrName: string, kind?: string | null): string 
     return ext.length <= 6 ? ext : ext.slice(0, 6);
   }
   if (typeof kind === 'string' && kind.trim()) {
-    const upper = kind.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const upper = kind
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
     return upper.length ? upper.slice(0, 6) : 'FILE';
   }
   return 'FILE';
@@ -296,9 +292,7 @@ export function safeHttpUrl(raw: string | null | undefined): string | null {
   return null;
 }
 
-export function isPdfArtifact(
-  artifact: Pick<ArtifactEntry, 'path' | 'kind' | 'url'> & { label?: string },
-): boolean {
+export function isPdfArtifact(artifact: Pick<ArtifactEntry, 'path' | 'kind' | 'url'> & { label?: string }): boolean {
   return (
     /\.pdf($|[?#])/i.test(artifact.path) ||
     /\.pdf($|[?#])/i.test(artifact.url) ||
@@ -308,8 +302,7 @@ export function isPdfArtifact(
 
 export function isExternalUrl(url: string, origin?: string): boolean {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
-  const base =
-    typeof origin === 'string' ? origin : typeof location !== 'undefined' ? location.origin : null;
+  const base = typeof origin === 'string' ? origin : typeof location !== 'undefined' ? location.origin : null;
   if (!base) return true;
   try {
     return new URL(url, base).origin !== base;
@@ -319,9 +312,7 @@ export function isExternalUrl(url: string, origin?: string): boolean {
 }
 
 /** PDFs and external URLs open in a new tab; in-app routes/content open in place. */
-export function opensInNewTab(
-  artifact: Pick<ArtifactEntry, 'path' | 'kind' | 'url'> & { label?: string },
-): boolean {
+export function opensInNewTab(artifact: Pick<ArtifactEntry, 'path' | 'kind' | 'url'> & { label?: string }): boolean {
   return isPdfArtifact(artifact) || isExternalUrl(artifact.url);
 }
 
@@ -337,9 +328,7 @@ export function findArtifactByPath(
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
 export function firstString(...values: unknown[]): string | null {
@@ -351,10 +340,7 @@ export function firstString(...values: unknown[]): string | null {
 
 /** Optional project description/tagline read conservatively from context/manifest. */
 export function projectTagline(
-  project:
-    | { context?: unknown; edaManifest?: unknown; docs?: unknown }
-    | null
-    | undefined,
+  project: { context?: unknown; edaManifest?: unknown; docs?: unknown } | null | undefined,
 ): string | null {
   if (!project) return null;
   for (const source of [project.context, project.edaManifest]) {
@@ -410,8 +396,7 @@ export type OpenQuestionInfo = {
 };
 
 export function openQuestionInfo(q: Record<string, unknown>): OpenQuestionInfo {
-  const title =
-    firstString(q.title, q.question, q.body, q.text, q.summary, q.prompt) ?? 'Open question';
+  const title = firstString(q.title, q.question, q.body, q.text, q.summary, q.prompt) ?? 'Open question';
   const detail = firstString(q.detail, q.note, q.context, q.excerpt, q.description);
   const needsRaw = q.needsYou ?? q.needs_you;
   let needsYou: boolean | null = null;
@@ -477,13 +462,14 @@ export function buildResumePrompt(input: {
   if (docs.length) {
     lines.push(`Indexed files: ${docs.slice(0, 12).join(', ')}${docs.length > 12 ? ', …' : ''}`);
   }
-  const variant = input.variantId ? `&variant=${encodeURIComponent(input.variantId)}` : '';
-  lines.push(
-    `Workspace: /workspace/?page=home&project=${encodeURIComponent(projectId)}${variant} (API: /api/workspace/projects/${encodeURIComponent(projectId)}/overview|spec|bench; raw files: /api/projects/${encodeURIComponent(projectId)}/content?path=<path>).`,
-  );
-  const needs = (input.needsYou ?? [])
-    .map((n) => (typeof n.title === 'string' ? n.title.trim() : ''))
-    .filter(Boolean);
+  const workspaceHref = buildWorkspaceHref('home', {
+    project: projectId,
+    variant: input.variantId ?? null,
+  });
+  const workspaceApi = `${apiUrls.workspaceProject(projectId)}/overview|spec|bench`;
+  const projectFiles = `${apiUrls.project(projectId)}/content?path=<path>`;
+  lines.push(`Workspace: ${workspaceHref} (API: ${workspaceApi}; raw files: ${projectFiles}).`);
+  const needs = (input.needsYou ?? []).map((n) => (typeof n.title === 'string' ? n.title.trim() : '')).filter(Boolean);
   if (needs.length) lines.push(`Open human actions (Needs you): ${needs.join('; ')}.`);
   lines.push(
     'Respect human-only physical-fact locks and doc freezes; append new events/comments/decisions to the files where applicable.',
@@ -491,17 +477,29 @@ export function buildResumePrompt(input: {
   return lines.join('\n');
 }
 
-export function buildKickoffPrompt(dir: string, name?: string | null): string {
+export function buildKickoffPrompt(
+  dir: string,
+  name?: string | null,
+  options?: { schematic?: string; pcb?: string; edaGitPolicy?: string } | null,
+): string {
   const folder = dir.trim() || '<project folder>';
   const namePart = name && name.trim() ? ` Project name: ${name.trim()}.` : '';
-  return [
+  const lines = [
     `Kickoff a new Hardware Workbench project at ${folder}.${namePart}`,
     `1. Confirm the folder is new or empty, then scaffold it (workspace Create project or \`hwb project new ${folder} --full\`).`,
     '2. Read hwb.yaml and docs/conventions/workspace-files.md.',
     '3. Interview me on goals, I/O, power, enclosure, constraints and open questions.',
     '4. Write the outcomes to spec/*.md, decisions/log.jsonl, events/session.jsonl and spec/open-questions.md.',
     'Physical-fact locks stay human-only; do not mark them locked yourself.',
-  ].join('\n');
+  ];
+  if (options && (options.schematic || options.pcb || options.edaGitPolicy)) {
+    lines.splice(
+      2,
+      0,
+      `Project defaults: schematic adapter=${options.schematic ?? 'easyeda-mcp'}, pcb adapter=${options.pcb ?? 'easyeda-mcp'}, EDA git policy=${options.edaGitPolicy ?? 'ignore'}.`,
+    );
+  }
+  return lines.join('\n');
 }
 
 export function buildSpecHandoffPrompt(input: {
@@ -522,9 +520,7 @@ export function buildSpecHandoffPrompt(input: {
   lines.push(
     'Respect doc freezes: locked documents are frozen for agents until a human unlocks them; comments live in events/comments.jsonl.',
   );
-  const questions = (input.openQuestions ?? [])
-    .map((q) => openQuestionInfo(q).title)
-    .filter(Boolean);
+  const questions = (input.openQuestions ?? []).map((q) => openQuestionInfo(q).title).filter(Boolean);
   if (questions.length) lines.push(`Open questions: ${questions.join('; ')}.`);
   if (input.decisions?.length) lines.push(`Decisions recorded: ${input.decisions.length}.`);
   return lines.join('\n');
@@ -577,9 +573,7 @@ export async function copyWithToast(
     return true;
   } catch (error) {
     ctx.toast(
-      error instanceof Error && error.message
-        ? error.message
-        : 'Copy blocked — select the text manually',
+      error instanceof Error && error.message ? error.message : 'Copy blocked — select the text manually',
       'bad',
     );
     return false;
@@ -590,12 +584,7 @@ export async function copyWithToast(
 // Page building blocks
 // ---------------------------------------------------------------------------
 
-export function pageHead(opts: {
-  eyebrow?: string;
-  title: string;
-  lead?: string;
-  actions?: Child[];
-}): HTMLElement {
+export function pageHead(opts: { eyebrow?: string; title: string; lead?: string; actions?: Child[] }): HTMLElement {
   const head = el('header', { class: 'page-head' });
   const grow = el('div', { class: 'grow' });
   if (opts.eyebrow) grow.appendChild(el('div', { class: 'eyebrow' }, opts.eyebrow));
@@ -657,11 +646,7 @@ export function emptyBlock(title: string, detail?: string, action?: Child): HTML
   return box;
 }
 
-export function kvRow(
-  key: string,
-  value: Child,
-  opts: { mono?: boolean } = {},
-): HTMLElement {
+export function kvRow(key: string, value: Child, opts: { mono?: boolean } = {}): HTMLElement {
   const valueNode = el('span', { class: opts.mono ? 'mono' : '' });
   appendChildren(valueNode, [value]);
   return el('div', { class: 'r' }, el('span', { class: 'k' }, key), valueNode);
@@ -677,11 +662,7 @@ export function metaCell(key: string, value: Child): HTMLElement {
 }
 
 export function fileBadge(pathOrName: string, kind?: string | null): HTMLElement {
-  return el(
-    'span',
-    { class: 'fi', 'aria-hidden': 'true' },
-    fileTypeLabel(pathOrName, kind),
-  );
+  return el('span', { class: 'fi', 'aria-hidden': 'true' }, fileTypeLabel(pathOrName, kind));
 }
 
 /** Resolve a needs-you item to a relevant page/route (or explicit target). */
@@ -691,7 +672,7 @@ export function needsTarget(
 ): { href: string; label: string; external: boolean } {
   const kind = typeof item.kind === 'string' ? item.kind : '';
   const labels: Record<string, string> = {
-    lock: 'Review lock',
+    lock: 'Review evidence',
     open_question: 'Open questions',
     order_mapping: 'Open orders',
     finding: 'Review finding',
@@ -720,7 +701,7 @@ export function needsTarget(
       };
     }
     if (target.startsWith('?')) {
-      return { href: `/workspace/${target}`, label, external: false };
+      return { href: workspaceRouteHref(parseWorkspaceRoute(target)), label, external: false };
     }
   }
   const page = fallbackPages[kind] ?? 'home';
@@ -842,9 +823,7 @@ export function openPalette(
   opts: { label?: string; placeholder?: string; onClose?: () => void } = {},
 ): PaletteController {
   const previous =
-    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const backdrop = el('div', { class: 'palette-backdrop' });
   const dialog = el('div', {
     class: 'palette',
@@ -895,7 +874,8 @@ export function openPalette(
     const query = input.value.trim().toLowerCase();
     items = commands.filter((command) => {
       if (!query) return true;
-      const hay = `${command.label} ${command.sub ?? ''} ${command.group ?? ''} ${command.keywords ?? ''}`.toLowerCase();
+      const hay =
+        `${command.label} ${command.sub ?? ''} ${command.group ?? ''} ${command.keywords ?? ''}`.toLowerCase();
       return query
         .split(/\s+/)
         .filter(Boolean)
@@ -904,9 +884,7 @@ export function openPalette(
     active = 0;
     list.replaceChildren();
     if (!items.length) {
-      list.appendChild(
-        el('div', { class: 'palette-empty', role: 'presentation' }, 'No matching command'),
-      );
+      list.appendChild(el('div', { class: 'palette-empty', role: 'presentation' }, 'No matching command'));
       return;
     }
     items.forEach((command, index) => {
@@ -920,11 +898,7 @@ export function openPalette(
           'data-index': index,
         },
         el('span', {}, command.label),
-        el(
-          'span',
-          { class: 'p-sub' },
-          [command.group, command.sub].filter(Boolean).join(' · '),
-        ),
+        el('span', { class: 'p-sub' }, [command.group, command.sub].filter(Boolean).join(' · ')),
       );
       button.addEventListener('click', () => activate(command));
       button.addEventListener('mousemove', () => {
@@ -963,10 +937,7 @@ export function openPalette(
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (!items.length) return;
       event.preventDefault();
-      active =
-        event.key === 'ArrowDown'
-          ? (active + 1) % items.length
-          : (active - 1 + items.length) % items.length;
+      active = event.key === 'ArrowDown' ? (active + 1) % items.length : (active - 1 + items.length) % items.length;
       syncActiveClasses();
       return;
     }

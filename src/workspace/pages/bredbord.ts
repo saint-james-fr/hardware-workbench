@@ -4,12 +4,11 @@
 
 import '../debug.css';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
-import {
-  buildDeskUrl,
-  createFullscreenController,
-  deskIframeTitle,
-  type FullscreenController,
-} from '../fullscreen';
+import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
+import { isTrustedDeskEvent } from '../desk-message';
+import { createDeskLvsControl } from '../lvs-status';
+import { buildDeskUrl } from '../../shared/urls';
+import type { WorkspaceToDeskMessage } from '../../shared/desk-bridge';
 
 let cleanup: (() => void) | null = null;
 
@@ -36,9 +35,7 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   if (!projectId) {
     const empty = el('div', 'desk-empty');
-    empty.append(
-      el('p', '', 'Select a project to open its 3D desk.'),
-    );
+    empty.append(el('p', '', 'Select a project to open its 3D desk.'));
     const link = el('a', 'desk-link', 'Projects');
     link.href = ctx.hrefFor('projects');
     empty.append(link);
@@ -52,16 +49,11 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   const url = buildDeskUrl(projectId, variantId, 'breadboard');
   // Accessible page heading without adding visible text/cards around the pure 3D desk.
-  const heading = el(
-    'h1',
-    'sr-only',
-    `Bredbord — ${projectId}${variantId ? ` · ${variantId}` : ''}`,
-  );
+  const heading = el('h1', 'sr-only', `Bredbord — ${projectId}${variantId ? ` · ${variantId}` : ''}`);
   const surface = el('section', 'desk-surface desk-surface--bredbord');
   surface.setAttribute('aria-label', `Live 3D desk for ${projectId}${variantId ? ` (${variantId})` : ''}`);
 
   const frame = el('iframe', 'desk-frame');
-  frame.src = url;
   frame.title = deskIframeTitle(projectId, variantId);
   frame.setAttribute('allow', 'fullscreen; clipboard-read; clipboard-write');
   frame.setAttribute('allowfullscreen', '');
@@ -69,13 +61,6 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   const loading = el('p', 'desk-loading', 'Loading 3D desk…');
   loading.setAttribute('role', 'status');
   loading.setAttribute('aria-live', 'polite');
-  frame.addEventListener('load', () => {
-    loading.hidden = true;
-  });
-  frame.addEventListener('error', () => {
-    loading.hidden = false;
-    loading.textContent = 'Could not load the 3D desk.';
-  });
 
   const controls = el('div', 'desk-controls');
   controls.setAttribute('role', 'group');
@@ -100,17 +85,46 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   openIcon.setAttribute('aria-hidden', 'true');
   openLink.append(openIcon, el('span', 'desk-ctl-label', 'New tab'));
 
-  controls.append(fsButton, openLink);
+  const lvsControl = createDeskLvsControl();
+  controls.append(fsButton, lvsControl.button, openLink);
   surface.append(frame, loading, controls);
   wrapper.append(heading, surface);
   root.replaceChildren(wrapper);
+
+  const sendDesk = (msg: WorkspaceToDeskMessage): void => {
+    const win = frame.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage(msg, window.location.origin);
+    } catch {
+      /* ignore cross-frame races */
+    }
+  };
+
+  const onMessage = (event: MessageEvent): void => {
+    if (!isTrustedDeskEvent(event, window.location.origin, frame.contentWindow)) return;
+    if (event.data.type === 'hwb:lvs') lvsControl.setStatus(event.data.status);
+  };
+  window.addEventListener('message', onMessage);
+
+  frame.addEventListener('load', () => {
+    loading.hidden = true;
+    sendDesk({ type: 'hwb:ping' });
+  });
+  frame.addEventListener('error', () => {
+    loading.hidden = false;
+    loading.textContent = 'Could not load the 3D desk.';
+  });
+  frame.src = url;
 
   const fullscreen: FullscreenController = createFullscreenController(surface, fsButton, {
     toast: ctx.toast,
   });
 
   cleanup = () => {
+    window.removeEventListener('message', onMessage);
     fullscreen.destroy();
+    lvsControl.destroy();
     wrapper.remove();
   };
 }

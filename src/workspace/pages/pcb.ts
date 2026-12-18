@@ -16,15 +16,13 @@ import {
   metaCell,
   pageHead,
   sectionTitle,
-  stageToken,
   statusChip,
 } from '../ui';
 
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD =
-  'PCB artifacts are versioned in the project tree via the chosen adapter; fabrication exports and orders attach back to an explicit BOM revision.';
+const PAGE_LEAD = 'PCB artifacts, fabrication exports and manifest, versioned in the project via the chosen adapter.';
 
 function combinedArtifacts(summary: PcbSummary | null, overview: WorkspaceOverview): string[] {
   const out: string[] = [];
@@ -40,27 +38,23 @@ function combinedArtifacts(summary: PcbSummary | null, overview: WorkspaceOvervi
 }
 
 function pcbStatusChip(status: string | null | undefined): HTMLElement {
-  if (typeof status !== 'string' || !status.trim()) return statusChip('not started', '', true);
+  if (typeof status !== 'string' || !status.trim()) return statusChip('Not started', '', true);
   const label = status.trim();
   const tone = /done|pass|exact|clean|verified|routed|ok/i.test(label)
-    ? 'done'
+    ? 'ok'
     : /needs|draft|pending|wip/i.test(label)
-      ? 'needs'
-      : 'edited';
+      ? 'warn'
+      : '';
   const chip = statusChip(label, tone, true);
   chip.title = label;
   return chip;
 }
 
-function head(ctx: WorkspacePageContext): HTMLElement {
+function head(): HTMLElement {
   return pageHead({
-    eyebrow: 'WORKFLOW · PCB & FAB',
-    title: 'PCB & fabrication',
+    eyebrow: 'PROJECT',
+    title: 'PCB & fab',
     lead: PAGE_LEAD,
-    actions: [
-      el('a', { class: 'btn', href: ctx.hrefFor('schematic') }, 'Schematic / EDA'),
-      el('a', { class: 'btn', href: ctx.hrefFor('artifacts') }, 'Artifacts'),
-    ],
   });
 }
 
@@ -80,11 +74,10 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
   const revisionLeft = el('div', { class: 'row wrap' });
   revisionLeft.append(
     el('h2', {}, `Revision path${summary?.revision ? ` — ${summary.revision}` : ''}`),
-    stageToken('pcb'),
   );
-  if (adapter) revisionLeft.appendChild(el('span', { class: 'badge outline' }, adapter));
+  if (adapter) revisionLeft.appendChild(el('span', { class: 'mut small mono' }, adapter));
   if (summary) revisionLeft.appendChild(pcbStatusChip(summary.status));
-  revisionHead.append(revisionLeft, el('span', { class: 'mut small' }, 'adapter-native tree'));
+  revisionHead.append(revisionLeft);
   revisionCard.appendChild(revisionHead);
 
   const revisionBody = el('div', { class: 'card-b stack' });
@@ -113,16 +106,6 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
     metaCell('Exports', String(Object.keys(summary?.exports ?? {}).length)),
   );
   revisionBody.appendChild(revisionGrid);
-  const direction = el('div', { class: 'callout info' });
-  direction.appendChild(
-    el(
-      'div',
-      {},
-      el('strong', {}, 'Accepted direction: '),
-      'PCB/Fab keeps the adapter-native revision path and attaches fabrication exports and orders back to an explicit BOM revision; layout edits stay in EasyEDA, not embedded here.',
-    ),
-  );
-  revisionBody.appendChild(direction);
   revisionCard.appendChild(revisionBody);
   left.appendChild(revisionCard);
 
@@ -303,7 +286,6 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
       {
         type: 'button',
         class: 'datasheet-link',
-        style: 'background:none;border:0;padding:0;cursor:pointer;font:inherit;',
         'data-testid': 'pcb-reveal-eda-folder',
       },
       `${target.folder} · Reveal in Finder`,
@@ -319,37 +301,27 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
     folderRow.appendChild(kvRow('Project folder', reveal));
     manifestCard.appendChild(folderRow);
   }
-  manifestCard.appendChild(
-    el(
-      'p',
-      { class: 'meta-line' },
-      'Schematic + PCB come from the same adapter-native project; HWB records the manifest and audit trail.',
-    ),
-  );
   rail.appendChild(manifestCard);
 
-  const relatedCallout = el('div', { class: 'callout info' });
-  const relatedInner = el('div');
-  relatedInner.append(
-    'Need the schematic handoff? See ',
+  const relatedLine = el('p', { class: 'meta-line' });
+  relatedLine.append(
+    'Schematic handoff: ',
     el('a', { href: ctx.hrefFor('schematic') }, 'Schematic / EDA'),
-    '; the live board is on ',
+    ' · Live board: ',
     el('a', { href: ctx.hrefFor('bredbord') }, 'Bredbord'),
-    '.',
   );
-  relatedCallout.appendChild(relatedInner);
-  rail.appendChild(relatedCallout);
+  rail.appendChild(relatedLine);
 
   const cols = el('div', { class: 'cols-2' });
   cols.append(left, rail);
-  root.replaceChildren(head(ctx), cols);
+  root.replaceChildren(head(), cols);
 }
 
 async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'WORKFLOW · PCB & FAB', title: 'PCB & fabrication', lead: PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: 'PCB & fab', lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
@@ -359,7 +331,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   }
   const token = ++mountSeq;
   alive = true;
-  root.replaceChildren(head(ctx), loadingBlock('Loading PCB data…'));
+  root.replaceChildren(head(), loadingBlock('Loading PCB data…'));
   try {
     const overview = await ctx.api.overview(projectId);
     if (!alive || token !== mountSeq) return;
@@ -368,7 +340,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
     if (!alive || token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
-      head(ctx),
+      head(),
       errorBlock(`Could not load PCB data: ${message}`, {
         title: 'PCB data unavailable',
         retry: () => void load(root, ctx),

@@ -1,11 +1,9 @@
-// History: single-column compact timeline with stage tokens, neutral actor chips and full
+// History: single-column compact timeline with stage tokens, plain actor labels and full
 // timestamps; Copy resume prompt top-right; accessible tabs including Observability files.
-// No right rail.
 
 import type { ArtifactEntry, HistoryEvent, WorkspaceOverview } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
-  actorChip,
   buildResumePrompt,
   copyWithToast,
   createTabs,
@@ -23,8 +21,7 @@ import {
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD =
-  'Compact timeline across every stage: stage token + actor + full date and time. Copy the resume prompt above; observability files live in their own tab.';
+const PAGE_LEAD = 'Timeline of project events and observability files.';
 
 export type HistoryTabId = 'all' | 'decisions' | 'tools' | 'bench' | 'files';
 
@@ -126,7 +123,7 @@ function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HT
     void copyWithToast(ctx, prompt, 'Resume prompt copied');
   });
   return pageHead({
-    eyebrow: 'CROSS-CUTTING · HISTORY',
+    eyebrow: 'PROJECT',
     title: 'History',
     lead: PAGE_LEAD,
     actions: [copyBtn],
@@ -151,8 +148,8 @@ function eventTimeline(events: HistoryEvent[]): HTMLElement {
       el('div', { class: 'ev-detail' }, event.detail || ''),
     );
     const tag = el('div', { class: 'ev-tag' });
-    tag.appendChild(actorChip(event.actor));
-    if (event.kind) tag.appendChild(el('span', { class: 'status-chip sm' }, event.kind));
+    tag.appendChild(el('span', { class: 'meta-actor' }, event.actor || 'system'));
+    if (event.kind) tag.appendChild(el('span', { class: 'mut small' }, event.kind));
     row.append(time, stageToken(event.stage, { compact: true }), main, tag);
     timeline.appendChild(row);
   }
@@ -236,15 +233,6 @@ function renderHistory(
   });
   const card = el('section', { class: 'card' });
   card.appendChild(controller.element);
-  const foot = el('div', { class: 'card-b tight' });
-  foot.appendChild(
-    el(
-      'p',
-      { class: 'meta-line', style: { padding: '4px 8px' } },
-      'Compact rows: full date (YYYY-MM-DD HH:mm:ss UTC) on the left, stage token, one-line message, neutral actor label. Observability files reuse the same row layout.',
-    ),
-  );
-  card.appendChild(foot);
   root.replaceChildren(head(ctx, overview), card);
 }
 
@@ -252,7 +240,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'CROSS-CUTTING · HISTORY', title: 'History', lead: PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: 'History', lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],

@@ -1,6 +1,8 @@
 // Browser-side calls to the dev project API (`/api/projects`). Types mirror
 // src/harness/project-registry.ts without importing Node modules into the bundle.
 
+import { apiUrls } from '../shared/urls';
+
 export type ProjectVariant = {
   id: string;
   name: string;
@@ -12,7 +14,18 @@ export type ProjectVariant = {
 export type ProjectDocEntry = {
   path: string;
   label: string;
-  group: 'spec' | 'bom' | 'locks' | 'events' | 'decisions' | 'reports' | 'datasheets' | 'orders' | 'eda' | 'circuits';
+  group:
+    | 'spec'
+    | 'notes'
+    | 'bom'
+    | 'locks'
+    | 'events'
+    | 'decisions'
+    | 'reports'
+    | 'datasheets'
+    | 'orders'
+    | 'eda'
+    | 'circuits';
   kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text';
   bytes: number;
 };
@@ -62,7 +75,7 @@ export type ProjectListResult = { items: ProjectSummary[]; roots: string[] };
 
 export const listProjects = async (): Promise<ProjectListResult> => {
   try {
-    const r = await fetch('/api/projects');
+    const r = await fetch(apiUrls.projects());
     if (!r.ok) return { items: [], roots: [] };
     const data = (await r.json()) as { items?: ProjectSummary[]; roots?: string[] };
     return { items: data.items ?? [], roots: data.roots ?? [] };
@@ -72,7 +85,7 @@ export const listProjects = async (): Promise<ProjectListResult> => {
 };
 
 export const fetchProject = async (id: string): Promise<ProjectDetail> => {
-  const r = await fetch(`/api/projects/${encodeURIComponent(id)}`);
+  const r = await fetch(apiUrls.project(id));
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error ?? `Project not found: ${id}`);
@@ -81,9 +94,7 @@ export const fetchProject = async (id: string): Promise<ProjectDetail> => {
 };
 
 export const fetchProjectNetlist = async (projectId: string, relPath: string): Promise<string> => {
-  const r = await fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/content?path=${encodeURIComponent(relPath)}`,
-  );
+  const r = await fetch(apiUrls.projectContent(projectId, relPath));
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error ?? `Project file not found: ${relPath}`);
@@ -92,9 +103,7 @@ export const fetchProjectNetlist = async (projectId: string, relPath: string): P
 };
 
 export const fetchProjectFile = async (projectId: string, relPath: string): Promise<Response> => {
-  const r = await fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/content?path=${encodeURIComponent(relPath)}`,
-  );
+  const r = await fetch(apiUrls.projectContent(projectId, relPath));
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error ?? `Project file not found: ${relPath}`);
@@ -118,21 +127,17 @@ export const saveProjectLock = async (
   relPath: string,
   locked: boolean,
 ): Promise<{ lock: ProjectLock; project: ProjectSummary | null }> => {
-  const r = await fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/lock?path=${encodeURIComponent(relPath)}`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...humanChannelHeaders() },
-      body: JSON.stringify({ locked, actor: 'human' }),
-    },
-  );
+  const r = await fetch(apiUrls.projectLock(projectId, relPath), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...humanChannelHeaders() },
+    body: JSON.stringify({ locked, actor: 'human' }),
+  });
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error ?? 'Could not update lock');
   }
   return (await r.json()) as { lock: ProjectLock; project: ProjectSummary | null };
 };
-
 
 export type BenchEventInput = {
   step: number | string;
@@ -146,7 +151,7 @@ export const appendBenchEvent = async (
   projectId: string,
   input: BenchEventInput,
 ): Promise<{ event: Record<string, unknown> }> => {
-  const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/bench`, {
+  const r = await fetch(apiUrls.projectBench(projectId), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...humanChannelHeaders() },
     body: JSON.stringify({ ...input, by: 'human' }),

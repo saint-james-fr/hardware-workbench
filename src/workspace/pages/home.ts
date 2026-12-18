@@ -4,10 +4,17 @@
 
 import type { HistoryEvent, StageRow, WorkspaceOverview } from '../../shared/workspace-types';
 import type { PageId, WorkspacePageContext, WorkspacePageModule } from '../types';
-import { PAGE_LABELS, isPageId, isProjectPage, routeFromHref, stagePage } from '../router';
+import {
+  PAGE_LABELS,
+  isPageId,
+  isProjectPage,
+  parseWorkspaceRoute,
+  routeFromHref,
+  stagePage,
+  workspaceRouteHref,
+} from '../router';
 import {
   STAGE_ORDER,
-  actorChip,
   buildResumePrompt,
   copyWithToast,
   el,
@@ -21,7 +28,6 @@ import {
   sectionTitle,
   stageToken,
   stateChip,
-  statusChip,
   summarizeLocks,
   svgIcon,
 } from '../ui';
@@ -29,8 +35,7 @@ import {
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD_SUFFIX =
-  'One project spine across spec, BOM, schematic, bredbord/bench, PCB and release.';
+const PAGE_LEAD = 'Status across every stage, human actions and recent activity.';
 
 type NeedsItem = WorkspaceOverview['needsYou'][number];
 
@@ -38,7 +43,7 @@ function head(name: string, tagline: string | null, ctx: WorkspacePageContext): 
   return pageHead({
     eyebrow: 'PROJECT',
     title: name || ctx.projectId || 'Project',
-    lead: `${tagline ? `${tagline}. ` : ''}${PAGE_LEAD_SUFFIX}`,
+    lead: tagline ?? PAGE_LEAD,
     actions: [
       el('a', { class: 'btn primary', href: ctx.hrefFor('bredbord'), 'data-testid': 'open-bredbord' }, 'Open Bredbord'),
     ],
@@ -76,7 +81,7 @@ function resolveStageHref(ctx: WorkspacePageContext, row: StageRow): string {
       }
       return raw;
     }
-    if (raw.startsWith('?')) return `/workspace/${raw}`;
+    if (raw.startsWith('?')) return workspaceRouteHref(parseWorkspaceRoute(raw));
     if (raw.startsWith('#')) return `${ctx.hrefFor(stagePage(row.id))}${raw}`;
     if (isPageId(raw)) return ctx.hrefFor(raw);
     if (raw.startsWith('/')) return raw;
@@ -87,21 +92,7 @@ function resolveStageHref(ctx: WorkspacePageContext, row: StageRow): string {
 function queueItem(item: NeedsItem, ctx: WorkspacePageContext): HTMLElement {
   const kind = item.kind ?? '';
   const iconName =
-    kind === 'lock'
-      ? 'lock'
-      : kind === 'open_question'
-        ? 'question'
-        : kind === 'order_mapping'
-          ? 'order'
-          : 'warn';
-  const stage =
-    kind === 'lock'
-      ? 'bredbord'
-      : kind === 'open_question'
-        ? 'spec'
-        : kind === 'order_mapping'
-          ? 'bom'
-          : 'bredbord';
+    kind === 'lock' ? 'lock' : kind === 'open_question' ? 'question' : kind === 'order_mapping' ? 'order' : 'warn';
   const row = el('div', { class: 'queue-item' });
   const iconWrap = el('span', {
     class: `q-ico${kind === 'finding' ? ' bad' : ''}`,
@@ -113,19 +104,20 @@ function queueItem(item: NeedsItem, ctx: WorkspacePageContext): HTMLElement {
   const body = el('div');
   body.appendChild(el('div', { class: 'title' }, item.title || 'Needs you'));
   if (item.detail) body.appendChild(el('div', { class: 'why' }, item.detail));
-  const chips = el('div', { class: 'row wrap', style: { marginTop: '5px' } });
-  chips.append(stageToken(stage, { compact: true }), statusChip('! needs you', 'needs', true));
-  body.appendChild(chips);
   row.appendChild(body);
 
   const actions = el('div', { class: 'actions' });
   const target = needsTarget(item, ctx);
-  const link = el('a', {
-    class: `btn${kind === 'lock' ? ' primary' : ''}`,
-    href: target.href,
-    ...(target.external ? { target: '_blank', rel: 'noopener' } : {}),
-    'data-testid': 'needs-you-action',
-  }, target.label);
+  const link = el(
+    'a',
+    {
+      class: 'btn',
+      href: target.href,
+      ...(target.external ? { target: '_blank', rel: 'noopener' } : {}),
+      'data-testid': 'needs-you-action',
+    },
+    target.label,
+  );
   actions.appendChild(link);
   row.appendChild(actions);
   return row;
@@ -143,29 +135,28 @@ function activityRow(event: HistoryEvent, ctx: WorkspacePageContext): HTMLElemen
   text.appendChild(el('span', { class: 'title' }, event.title || 'Event'));
   if (event.detail) text.appendChild(el('span', { class: 'sub' }, event.detail));
   main.appendChild(text);
-  const time = el('span', {
-    class: 'mono small mut activity-time',
-    title: event.ts ? `UTC · ${event.ts}` : undefined,
-  }, formatTimestamp(event.ts));
-  link.append(main, actorChip(event.actor), time);
+  const time = el(
+    'span',
+    {
+      class: 'mono small mut activity-time',
+      title: event.ts ? `UTC · ${event.ts}` : undefined,
+    },
+    formatTimestamp(event.ts),
+  );
+  link.append(main, el('span', { class: 'meta-actor' }, event.actor || 'system'), time);
   return link;
 }
 
-function renderOverview(
-  root: HTMLElement,
-  ctx: WorkspacePageContext,
-  overview: WorkspaceOverview,
-): void {
+function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: WorkspaceOverview): void {
   const project = overview.project;
   const name = ctx.project?.name ?? project.name ?? ctx.projectId ?? 'Project';
   const tagline = projectTagline(ctx.project) ?? projectTagline(project);
   const stages = orderedStages(overview.stages ?? []);
-  const needsYou: NeedsItem[] =
-    overview.needsYou?.length
-      ? overview.needsYou
-      : overview.project.needsYou?.length
-        ? overview.project.needsYou
-        : (ctx.project?.needsYou ?? []);
+  const needsYou: NeedsItem[] = overview.needsYou?.length
+    ? overview.needsYou
+    : overview.project.needsYou?.length
+      ? overview.project.needsYou
+      : (ctx.project?.needsYou ?? []);
   const recent = (overview.recent?.length ? overview.recent : (overview.history ?? [])).slice(0, 8);
   const variantLabel = ctx.variantId ?? overview.variantId ?? '—';
   const adapters = {
@@ -234,44 +225,23 @@ function renderOverview(
   table.appendChild(tbody);
   tableWrap.appendChild(table);
   statusCard.appendChild(tableWrap);
-  const statusFoot = el('div', { class: 'card-b tight' });
-  const statusFootP = el('p', { class: 'meta-line', style: { padding: '4px 8px' } });
-  statusFootP.append(
-    'Stage tokens are workflow labels, not gates: no forced order. Human actions live in ',
-    el('a', { href: `${ctx.hrefFor('home')}#needs` }, 'Needs you'),
-    '.',
-  );
-  statusFoot.appendChild(statusFootP);
-  statusCard.appendChild(statusFoot);
 
   // Needs you + project card / links.
   const cols = el('div', { class: 'cols-2' });
   const needsSection = el('section', { class: 'stack', id: 'needs' });
-  needsSection.appendChild(
-    sectionTitle(
-      `Needs you (${needsYou.length})`,
-      el('span', { class: 'mut small' }, 'ranked queue · human actions only'),
-    ),
-  );
+  needsSection.appendChild(sectionTitle(`Needs you (${needsYou.length})`));
   if (!needsYou.length) {
     needsSection.appendChild(
       el(
         'div',
         { class: 'card pad' },
-        el(
-          'p',
-          { class: 'small' },
-          'Nothing needs you right now. Human-only guardrails appear here when a lock, question, order mapping or finding needs a decision.',
-        ),
+        el('p', { class: 'small mut' }, 'Nothing needs you right now.'),
       ),
     );
   } else {
     const queue = el('div', { class: 'queue' });
     for (const item of needsYou) queue.appendChild(queueItem(item, ctx));
     needsSection.appendChild(queue);
-    needsSection.appendChild(
-      el('p', { class: 'meta-line' }, 'Only human actions appear here; completed checks drop off automatically.'),
-    );
   }
 
   const rail = el('aside', { class: 'stack' });
@@ -279,13 +249,14 @@ function renderOverview(
   card.appendChild(sectionTitle('Project card'));
   const kv = el('div', { class: 'kv' });
   kv.append(
-    kvRow('Mode', project.mode ?? ctx.project?.mode ?? 'project'),
     kvRow('Global variant', variantLabel),
     kvRow('Folder', project.dir ?? ctx.project?.dir ?? '—', { mono: true }),
-    kvRow('EDA adapter', adapters.schematic ?? '—'),
+    kvRow('Schematic adapter', adapters.schematic ?? '—'),
     kvRow('PCB adapter', adapters.pcb ?? '—'),
-    kvRow('BOM revision', overview.bom?.revision ?? project.bomRevision ?? ctx.project?.bomRevision ?? '—', { mono: true }),
-    kvRow('Locks', summarizeLocks(locks)),
+    kvRow('BOM revision', overview.bom?.revision ?? project.bomRevision ?? ctx.project?.bomRevision ?? '—', {
+      mono: true,
+    }),
+    kvRow('Hardware locks', summarizeLocks(locks)),
   );
   card.appendChild(kv);
   const resumePrompt = buildResumePrompt({
@@ -297,8 +268,12 @@ function renderOverview(
     needsYou,
   });
   const cardActions = el('div', { class: 'actions' });
-  cardActions.appendChild(el('a', { class: 'btn sm', href: ctx.hrefFor('artifacts') }, 'Project files'));
-  const copyResume = el('button', { type: 'button', class: 'btn sm', 'data-testid': 'copy-resume' }, 'Copy agent resume');
+  cardActions.appendChild(el('a', { class: 'btn sm', href: ctx.hrefFor('artifacts') }, 'Artifacts'));
+  const copyResume = el(
+    'button',
+    { type: 'button', class: 'btn sm', 'data-testid': 'copy-resume' },
+    'Copy resume prompt',
+  );
   copyResume.addEventListener('click', () => {
     void copyWithToast(ctx, resumePrompt, 'Resume prompt copied');
   });
@@ -388,7 +363,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: 'Project', lead: PAGE_LEAD_SUFFIX }),
+      pageHead({ eyebrow: 'PROJECT', title: 'Project', lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
@@ -399,10 +374,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const token = ++mountSeq;
   alive = true;
   const title = ctx.project?.name ?? projectId;
-  root.replaceChildren(
-    head(title, projectTagline(ctx.project), ctx),
-    loadingBlock('Loading project overview…'),
-  );
+  root.replaceChildren(head(title, projectTagline(ctx.project), ctx), loadingBlock('Loading project overview…'));
   try {
     const overview = await ctx.api.overview(projectId);
     if (!alive || token !== mountSeq) return;

@@ -1,22 +1,8 @@
 // Small shared helpers for the Bredbord (pure desk) and Bench (debug desk + guide) pages:
-// same-origin desk embed URLs, iframe labels, and browser Fullscreen API control for the desk
-// surface wrapper (never the shell chrome). No DOM access happens at module import time.
+// iframe labels and browser Fullscreen API control for the desk surface wrapper (never the
+// shell chrome). Desk URLs come from `src/shared/urls.ts`. No DOM access at import time.
 
 import type { ToastTone } from './types';
-
-export type DeskEmbed = 'breadboard' | 'bench';
-
-/**
- * Build the same-origin embed URL for the 3D desk iframe. The variant is only included when
- * present (global variant scope can be null); URLSearchParams handles encoding.
- */
-export function buildDeskUrl(projectId: string, variantId: string | null | undefined, embed: DeskEmbed): string {
-  const params = new URLSearchParams();
-  params.set('project', projectId);
-  if (typeof variantId === 'string' && variantId.trim()) params.set('variant', variantId);
-  params.set('embed', embed);
-  return `/app/?${params.toString()}`;
-}
 
 /** Accessible iframe title naming the project (and variant when scoped). */
 export function deskIframeTitle(projectId: string, variantId: string | null | undefined): string {

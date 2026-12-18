@@ -18,11 +18,11 @@ let alive = false;
 let mountSeq = 0;
 
 const PAGE_LEAD =
-  'Every circuit lives in a project. Pick up where you left off or start a new one — projects are the single spine across spec, BOM, schematic, bredbord/bench, PCB and release.';
+  'Every circuit lives in a project. Pick up where you left off or start a new one.';
 
 function head(ctx: WorkspacePageContext): HTMLElement {
   return pageHead({
-    eyebrow: 'PROJECTS',
+    eyebrow: 'WORKSPACE',
     title: 'Projects',
     lead: PAGE_LEAD,
     actions: [
@@ -31,37 +31,34 @@ function head(ctx: WorkspacePageContext): HTMLElement {
   });
 }
 
-function projectCard(project: ProjectSummary, ctx: WorkspacePageContext): HTMLElement {
+function projectCard(
+  project: ProjectSummary,
+  ctx: WorkspacePageContext,
+  reload: () => void,
+): HTMLElement {
+  const name = project.name || project.id;
   const defaultVariant = project.variants[0]?.id ?? null;
   const href = ctx.hrefFor('home', { project: project.id, variant: defaultVariant });
-  const card = el('a', {
+  const card = el('article', {
     class: 'project-card-lg',
-    href,
     'data-testid': 'project-card',
     dataset: { projectId: project.id },
   });
 
   const top = el('div', { class: 'pcl-head' });
   const titleWrap = el('div');
-  titleWrap.appendChild(el('div', { class: 'pcl-name' }, project.name || project.id));
+  titleWrap.appendChild(
+    el('a', { class: 'pcl-name-link', href }, el('span', { class: 'pcl-name' }, name)),
+  );
   titleWrap.appendChild(el('div', { class: 'pcl-desc' }, project.dir || '—'));
   top.appendChild(titleWrap);
 
-  const badges = el('div', { class: 'row wrap' });
-  badges.appendChild(el('span', { class: 'badge outline' }, project.mode ?? 'project'));
   const needsCount = project.needsYou?.length ?? 0;
   if (needsCount > 0) {
-    badges.appendChild(statusChip(`! ${needsCount} needs you`, 'needs', true));
+    const badges = el('div', { class: 'row wrap' });
+    badges.appendChild(statusChip(`${needsCount} needs you`, 'warn', true));
+    top.appendChild(badges);
   }
-  const lockSummary = summarizeLocks(project.locks);
-  badges.appendChild(
-    el(
-      'span',
-      { class: `badge${lockSummary !== 'No locks' ? ' accent' : ''}` },
-      lockSummary,
-    ),
-  );
-  top.appendChild(badges);
   card.appendChild(top);
 
   const grid = el('div', { class: 'pcl-grid' });
@@ -90,15 +87,96 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext): HTMLEl
   );
   card.appendChild(grid);
 
+  const lockSummary = summarizeLocks(project.locks);
   const foot = el('div', { class: 'pcl-foot' });
-  const lockSummaryText = project.locks?.length
-    ? `Locks: ${lockSummary}`
-    : 'No physical-fact locks';
   foot.append(
-    el('span', { class: 'mut small' }, `${needsCount} needs you · ${lockSummaryText}`),
-    el('span', { class: 'btn sm' }, 'Open project →'),
+    el(
+      'span',
+      { class: 'mut small' },
+      lockSummary === 'No locks' ? 'No hardware locks' : `Hardware locks: ${lockSummary}`,
+    ),
   );
+
+  const actions = el('div', { class: 'pcl-actions' });
+  const openLink = el('a', { class: 'btn sm', href }, 'Open project');
+  const deleteBtn = el(
+    'button',
+    {
+      type: 'button',
+      class: 'btn sm danger',
+      'data-testid': 'delete-project',
+      'aria-label': `Delete project ${name}`,
+    },
+    'Delete project',
+  ) as HTMLButtonElement;
+  actions.append(openLink, deleteBtn);
+  foot.appendChild(actions);
   card.appendChild(foot);
+
+  const confirm = el('div', {
+    class: 'pcl-confirm',
+    hidden: true,
+    role: 'group',
+    'aria-label': `Confirm deleting ${name}`,
+  });
+  confirm.appendChild(
+    el('span', { class: 'small' }, `Move "${name}" to .hwb-trash? Files stay recoverable on disk.`),
+  );
+  const confirmActions = el('div', { class: 'actions' });
+  const cancelBtn = el('button', { type: 'button', class: 'btn sm' }, 'Cancel') as HTMLButtonElement;
+  const confirmBtn = el(
+    'button',
+    { type: 'button', class: 'btn sm danger', 'data-testid': 'confirm-delete-project' },
+    'Move to trash',
+  ) as HTMLButtonElement;
+  confirmActions.append(cancelBtn, confirmBtn);
+  confirm.appendChild(confirmActions);
+  card.appendChild(confirm);
+
+  let busy = false;
+  deleteBtn.addEventListener('click', () => {
+    if (busy) return;
+    confirm.hidden = false;
+    deleteBtn.hidden = true;
+    confirmBtn.focus();
+  });
+  cancelBtn.addEventListener('click', () => {
+    if (busy) return;
+    confirm.hidden = true;
+    deleteBtn.hidden = false;
+    deleteBtn.focus();
+  });
+  confirmBtn.addEventListener('click', () => {
+    if (busy) return;
+    busy = true;
+    deleteBtn.disabled = true;
+    confirmBtn.disabled = true;
+    cancelBtn.disabled = true;
+    confirmBtn.textContent = 'Moving…';
+    void ctx.api
+      .deleteProject(project.id)
+      .then(async () => {
+        if (!alive) return;
+        ctx.toast(`Moved "${name}" to .hwb-trash`, 'ok');
+        try {
+          await ctx.refreshShell();
+        } catch {
+          // refreshShell reports its own warning toast
+        }
+        if (alive) reload();
+      })
+      .catch((error: unknown) => {
+        if (!alive) return;
+        busy = false;
+        deleteBtn.disabled = false;
+        confirmBtn.disabled = false;
+        cancelBtn.disabled = false;
+        confirmBtn.textContent = 'Move to trash';
+        const message = error instanceof Error ? error.message : String(error);
+        ctx.toast(`Could not delete project: ${message}`, 'bad');
+      });
+  });
+
   return card;
 }
 
@@ -106,6 +184,7 @@ function renderProjects(
   root: HTMLElement,
   ctx: WorkspacePageContext,
   data: { items: ProjectSummary[]; roots: string[] },
+  reload: () => void,
 ): void {
   const section = el('section', { class: 'stack' });
   const count = data.items.length;
@@ -115,7 +194,7 @@ function renderProjects(
       el(
         'span',
         { class: 'mut small' },
-        `${count} project${count === 1 ? '' : 's'} · files first · roots shown here only`,
+        `${count} project${count === 1 ? '' : 's'}`,
       ),
     ),
   );
@@ -132,7 +211,7 @@ function renderProjects(
     );
   } else {
     const list = el('div', { class: 'project-list' });
-    for (const project of data.items) list.appendChild(projectCard(project, ctx));
+    for (const project of data.items) list.appendChild(projectCard(project, ctx, reload));
     section.appendChild(list);
   }
   if (data.roots.length) {
@@ -145,10 +224,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   const token = ++mountSeq;
   alive = true;
   root.replaceChildren(head(ctx), loadingBlock('Loading projects…'));
+  const reload = (): void => {
+    void mount(root, ctx);
+  };
   try {
     const data = await ctx.api.listProjects();
     if (!alive || token !== mountSeq) return;
-    renderProjects(root, ctx, data);
+    renderProjects(root, ctx, data, reload);
   } catch (error) {
     if (!alive || token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
@@ -156,7 +238,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       head(ctx),
       errorBlock(`Could not load projects: ${message}`, {
         title: 'Projects unavailable',
-        retry: () => void mount(root, ctx),
+        retry: reload,
       }),
     );
   }

@@ -16,6 +16,10 @@ Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
 
 ## Routes
 
+Root `/` opens `/workspace/`. The old-fork root redirect to `/app/` (desk) is gone; `/app/` remains
+the 3D engine/embed surface. Design-lab mock URLs (`/docs/workbench/mock/*.html`) redirect to the
+real workspace routes in dev.
+
 ```
 /workspace/?page=<id>&project=<projectId>&variant=<variantId>
 ```
@@ -23,10 +27,11 @@ Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
 | Page id | Page |
 | --- | --- |
 | `projects` | project cards / New project CTA (no palette, no experiments/library) |
-| `kickoff` | directory path + scaffold preview + agent kickoff prompt + create project |
+| `kickoff` | directory path + project options (schematic/PCB adapters, EDA git policy prefilled from Settings) + scaffold preview + agent kickoff prompt + create project |
+| `settings` | workspace defaults for new projects: default adapters (`easyeda-mcp`/`kicad`/`skidl`/`import-only`) + EDA git policy (`track`/`ignore`/`manifest_only`), stored in `.hwb/workspace-settings.json` (token-protected save) |
 | `home` | seven-stage status table, Needs you, project card, compact activity |
 | `spec` | spec file editor + comments + Edited/locked doc freeze + central decisions |
-| `bom` | revision, items with thumbnails + datasheet/source/search links, versions/exports/orders |
+| `bom` | Spec-style revisions sidebar + main column (selected revision, diff vs previous, stable-width items table with photos + datasheet/manufacturer/DigiKey/Mouser links); separate Exports & orders tab; direct header actions (Import BOM…, Upload order…, Export DigiKey CSV, Exports ▾ menu with previous exports) |
 | `schematic` | EDA manifest/handoff, artifacts, data sources |
 | `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards) |
 | `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk |
@@ -35,8 +40,19 @@ Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
 | `artifacts` | file index with search/stage filter/sort and open links |
 
 All other pages share the standard bounded content width; `bredbord`/`bench` use full-width desk
-surfaces so page widths are consistent. URL state is deep-linkable (History API + popstate).
-Stable hooks for agents/tests: `data-page`, `data-project`, `data-variant`, `data-testid`.
+surfaces so page widths are consistent. URL state is deep-linkable (History API + popstate); all
+URLs (workspace routes, desk embeds, API endpoints) are parsed/built in `src/shared/urls.ts` — see
+[urls.md](./urls.md). Stable hooks for agents/tests: `data-page`, `data-project`, `data-variant`,
+`data-testid`.
+
+Shell context:
+- Workspace-level pages (no project selected) list every discovered project in the sidebar and keep
+  the active nav item in sync (`All projects` on `page=projects`, `New project` on `page=kickoff`).
+- Project pages expose the global variant selector in the topbar; it applies to every page (Bredbord,
+  Bench, overview, handoff prompt) and is kept in the URL as `variant=...`.
+- The project card on the Projects page has an inline confirm to delete a project: the dev API moves
+  the folder to `<root>/.hwb-trash/<id>-<timestamp>` (recoverable on disk; token-protected
+  `DELETE /api/workspace/projects/:id`).
 
 ## Editing & parsability (files are the source of truth)
 
@@ -45,7 +61,17 @@ Everything the UI writes is a plain project file documented in
 
 - **Specs**: edit markdown in `spec/**/*.md` (UI saves via token-protected workspace API and appends
   a `doc.edit` event to `events/session.jsonl`).
-- **Comments**: append-only `events/comments.jsonl` (`{id, ts, by, doc, quote?, body, parent?}`).
+- **Project notes**: one notebook `notes/notes.md` with images in `assets/notes/<sha256-16>.<png|jpg|webp|gif>`;
+  topbar **Notes** button (or `N`) opens a persistent side panel available on every project page
+  (docked on wide normal pages, overlay on Bredbord/Bench and below 1180px). The panel has a
+  rendered markdown preview + "Add note" composer and a raw **Markdown** edit mode; pasting,
+  dropping or attaching an image uploads it via `POST .../assets` and inserts a relative markdown
+  image link (`../assets/notes/...`).
+- **Spec markdown images**: the spec doc card has Edit/Preview modes; Edit keeps the textarea with
+  paste/drop/attach image support (uploads + inserts relative markdown links); Preview renders the
+  markdown safely with images. The docs drawer also renders project-relative `assets/` images.
+- **Comments**: append-only `events/comments.jsonl` (`{id, ts, by, doc, quote?, body, parent?, images?}`);
+  the composer attaches pasted/dropped/picked images (shown as thumbnails in the thread).
 - **Doc freeze**: `doc-locks.json` at project root — separate from physical `locks/*.yaml`; frozen
   docs reject UI edits with `409 DOC_FROZEN` until a human unlocks.
 - **Decisions**: append-only `decisions/log.jsonl` (UI append form or agent direct append).
@@ -54,11 +80,20 @@ Everything the UI writes is a plain project file documented in
   Steps may carry `instrument: { kind: multimeter, mode: dcv|acv|hz|ohm|diode|cont|ma|a }` so the
   Bench page drives the real desk multimeter dial, jack highlights and lead guides. Legacy
   `reports/bench-checklist-*.md` still works as `legacy-bench` with simple probe inference.
+- **BOM workspace API**: `GET /api/workspace/projects/:id/bom?revision=<id>` returns all revision
+  summaries, the selected revision (items enriched from `assets/bom/manifest.yaml` + project
+  datasheets), the diff vs the previous revision, and exports/orders. Direct actions are
+  token-protected: `POST /bom-export`, `POST /bom-import` (base64 data URL upload), and
+  `POST /order-attach` (uploaded PDF/CSV invoice files). The BOM page mirrors the Spec layout:
+  revisions in a left sidebar, selected revision + diff + items in the main column, and a separate
+  Exports & orders tab; previous exports are reachable from the header menu too.
 - **BOM assets**: `assets/bom/manifest.yaml` maps refs/prefixes/MPNs to project-relative part
   photos and datasheet/source links (see `docs/conventions/workspace-files.md`); items without a
   photo get a component-symbol SVG fallback, and every MPN gets a vendor search link.
 - **Bench results**: `events/bench.jsonl` (`scenario?`, `step`, `result`, `measurement?`,
-  `probes?`, `selection?`, `note?`; human-only writes via token).
+  `probes?`, `selection?`, `note?`, `images?`; human-only writes via token). Active-step forms
+  accept pasted/dropped/picked photos (uploaded to `assets/notes/`); thumbnails render in the
+  step's last result, recent event rows and diagnosis prompts.
 - **Physical locks** stay human-only (`locks/*.yaml`), never exposed as agent MCP writes.
 
 Server-side aggregation and safe writes live in `src/harness/workspace-data.ts`; the dev API plugin
@@ -138,8 +173,10 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
 
 ## Verification
 
-- `tests/workspace-ui.test.ts` (shell/router/API/artifact helpers), `tests/workspace-api.test.ts`,
-  `tests/workspace-data.test.ts`, `tests/debug-scenarios.test.ts`,
+- `tests/urls.test.ts` (all URL contracts/builders), `tests/workspace-ui.test.ts`
+  (shell/router/API/artifact helpers), `tests/workspace-api.test.ts`,
+  `tests/workspace-data.test.ts`, `tests/workspace-notes-ui.test.ts` (markdown images,
+  attachment helpers, notes/asset wiring + docs), `tests/debug-scenarios.test.ts`,
   `tests/workspace-debug-pages.test.ts`, `tests/desk-bridge.test.ts`, `tests/embed-mode.test.ts`.
 - `npx vite build` emits `workspace/index.html` + chunks.
 - Browser smoke: `/workspace/` pages render with real tape-echo data; Bredbord embed hides

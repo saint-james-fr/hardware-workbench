@@ -1,24 +1,19 @@
 // Workspace shell: sidebar, topbar, global variant scope, command palette, toasts, page mounting,
 // error boundary, History API routing and shell-data refresh. Plain TS/DOM, no framework.
 
-import type {
-  PageId,
-  ToastTone,
-  WorkspaceApi,
-  WorkspacePageContext,
-  WorkspacePageModule,
-} from './types';
+import type { PageId, ToastTone, WorkspaceApi, WorkspacePageContext, WorkspacePageModule } from './types';
 import type { ProjectDetail, ProjectSummary } from '../ui/project-client';
 import type { StageId, WorkspaceOverview } from '../shared/workspace-types';
 import {
   PAGE_LABELS,
   buildWorkspaceHref,
   isDeskPage,
+  isWorkspaceRoutePath,
   normalizeWorkspaceRoute,
   parseWorkspaceRoute,
   resolveVariant,
-  routeToSearch,
   routesEqual,
+  workspaceRouteHref,
   type WorkspaceRoute,
 } from './router';
 import {
@@ -27,6 +22,7 @@ import {
   copyWithToast,
   el,
   errorBlock,
+  icon,
   loadingBlock,
   navIcon,
   openPalette,
@@ -35,11 +31,13 @@ import {
   type PaletteCommand,
   type PaletteController,
 } from './ui';
+import { NotesPanel } from './notes-panel';
 
 // Static dynamic-import map so Vite bundles every page module.
 const pageLoaders: Record<PageId, () => Promise<{ page: WorkspacePageModule }>> = {
   projects: () => import('./pages/projects'),
   kickoff: () => import('./pages/kickoff'),
+  settings: () => import('./pages/settings'),
   home: () => import('./pages/home'),
   spec: () => import('./pages/spec'),
   bom: () => import('./pages/bom'),
@@ -62,8 +60,7 @@ type ShellState = {
   projectError: string | null;
 };
 
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void {
   // Toast live region: reuse the one in workspace/index.html, else create one.
@@ -80,9 +77,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   }
 
   if (!document.querySelector('a.skip-link')) {
-    document.body.prepend(
-      el('a', { class: 'skip-link', href: '#page-root' }, 'Skip to main content'),
-    );
+    document.body.prepend(el('a', { class: 'skip-link', href: '#page-root' }, 'Skip to main content'));
   }
 
   // Initial shell skeleton; the sidebar/topbar are re-rendered in place, pageRoot stays stable.
@@ -104,14 +99,33 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     'aria-label': 'Page content',
   });
   mainCol.append(topbar, pageRoot);
-  shellEl.append(sidebar, mainCol);
+  const notesHost = el('aside', {
+    class: 'ws-notes-panel',
+    id: 'ws-notes-panel',
+    'aria-label': 'Project notes',
+  });
+  shellEl.append(sidebar, mainCol, notesHost);
   root.replaceChildren(shellEl);
 
-  const initialRoute = parseWorkspaceRoute(location.search);
-  const initialSearch = routeToSearch(initialRoute);
-  if (location.search !== initialSearch) {
-    history.replaceState({}, '', `/workspace/${initialSearch}${location.hash}`);
+  const currentUrl = (): string => `${location.pathname}${location.search}${location.hash}`;
+
+  /** Replace the address with the canonical workspace URL for a route (no history entry). */
+  function replaceWorkspaceUrl(route: WorkspaceRoute, hash = location.hash): void {
+    const target = workspaceRouteHref(route, { hash });
+    if (target !== currentUrl()) history.replaceState({}, '', target);
   }
+
+  /** Write a route to the address bar (push or replace), skipping no-op writes. */
+  function writeWorkspaceUrl(route: WorkspaceRoute, mode: 'push' | 'replace' | 'none', hash = ''): void {
+    if (mode === 'none') return;
+    const target = workspaceRouteHref(route, { hash });
+    if (target === currentUrl()) return;
+    if (mode === 'push') history.pushState({}, '', target);
+    else history.replaceState({}, '', target);
+  }
+
+  const initialRoute = parseWorkspaceRoute(location.search);
+  replaceWorkspaceUrl(initialRoute, location.hash);
 
   const state: ShellState = {
     route: initialRoute,
@@ -131,14 +145,9 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Derived from state.
-  const projectName = (): string =>
-    state.project?.name ?? state.overview?.project.name ?? state.route.project ?? '';
-  const projectDir = (): string =>
-    state.project?.dir ?? state.overview?.project.dir ?? '';
-  const displayDir = (): string =>
-    projectDir().replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
-  const projectMode = (): string | null =>
-    state.project?.mode ?? state.overview?.project.mode ?? null;
+  const projectName = (): string => state.project?.name ?? state.overview?.project.name ?? state.route.project ?? '';
+  const projectDir = (): string => state.project?.dir ?? state.overview?.project.dir ?? '';
+  const displayDir = (): string => projectDir().replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
   const projectAdapters = (): { schematic: string | null; pcb: string | null } => {
     if (state.project?.adapters) return state.project.adapters;
     if (state.overview?.project.adapters) return state.overview.project.adapters;
@@ -150,20 +159,12 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       name: v.name,
     }));
   const projectBomRevision = (): string | null =>
-    state.overview?.bom?.revision ??
-    state.project?.bomRevision ??
-    state.overview?.project.bomRevision ??
-    null;
+    state.overview?.bom?.revision ?? state.project?.bomRevision ?? state.overview?.project.bomRevision ?? null;
   const projectNeedsYou = (): Array<{ id: string; kind: string; title: string; detail: string; target?: string }> =>
-    state.overview?.needsYou ??
-    state.project?.needsYou ??
-    state.overview?.project.needsYou ??
-    [];
-  const projectLocks = () =>
-    state.project?.locks ?? state.overview?.project.locks ?? [];
+    state.overview?.needsYou ?? state.project?.needsYou ?? state.overview?.project.needsYou ?? [];
+  const projectLocks = () => state.project?.locks ?? state.overview?.project.locks ?? [];
   const projectDocs = () => state.project?.docs ?? state.overview?.project.docs ?? [];
-  const tagline = (): string | null =>
-    projectTagline(state.project) ?? projectTagline(state.overview?.project) ?? null;
+  const tagline = (): string | null => projectTagline(state.project) ?? projectTagline(state.overview?.project) ?? null;
 
   // ---- Toasts ----
   const toast = (message: string, tone: ToastTone = 'info'): void => {
@@ -188,18 +189,20 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     );
   };
 
+  const notesPanel = new NotesPanel(notesHost, api, toast, (open) => {
+    shellEl.classList.toggle('ws-notes-open', open);
+    const button = topbar.querySelector<HTMLButtonElement>('[data-testid="notes-toggle"]');
+    if (button) button.setAttribute('aria-pressed', String(open));
+  });
+
   // ---- Clipboard (throws on failure; callers toast via copyWithToast/ctx.copy) ----
   async function copy(text: string): Promise<void> {
     await copyToClipboard(text);
   }
 
   // ---- URL / route helpers ----
-  function hrefFor(
-    page: PageId,
-    options?: { project?: string | null; variant?: string | null },
-  ): string {
-    const project =
-      options && 'project' in options ? (options.project ?? null) : state.route.project;
+  function hrefFor(page: PageId, options?: { project?: string | null; variant?: string | null }): string {
+    const project = options && 'project' in options ? (options.project ?? null) : state.route.project;
     const variant =
       options && 'variant' in options
         ? (options.variant ?? null)
@@ -209,13 +212,9 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     return buildWorkspaceHref(page, { project, variant });
   }
 
-  function navigate(
-    page: PageId,
-    options?: { project?: string | null; variant?: string | null },
-  ): void {
+  function navigate(page: PageId, options?: { project?: string | null; variant?: string | null }): void {
     const current = state.route;
-    const nextProject =
-      options && 'project' in options ? (options.project ?? null) : current.project;
+    const nextProject = options && 'project' in options ? (options.project ?? null) : current.project;
     const projectChanged = nextProject !== current.project;
     let nextVariant: string | null;
     if (options && 'variant' in options) nextVariant = options.variant ?? null;
@@ -261,12 +260,11 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     pageRoot.classList.toggle('ws-main--desk', desk);
     pageRoot.classList.toggle('page-root--desk', desk);
     pageRoot.classList.toggle('content--desk', desk);
+    notesPanel.setProject(projectId);
     const pageTitle = PAGE_LABELS[state.route.page];
     const name = projectName();
     document.title =
-      projectId && name
-        ? `${pageTitle} — ${name} — Hardware Workbench`
-        : `${pageTitle} — Hardware Workbench`;
+      projectId && name ? `${pageTitle} — ${name} — Hardware Workbench` : `${pageTitle} — Hardware Workbench`;
   }
 
   function renderSidebar(): void {
@@ -298,10 +296,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         'data-testid': 'project-card',
       });
       const head = el('span', { class: 'pc-head' });
-      head.append(
-        el('span', { class: 'ps-name' }, projectName() || projectId),
-        el('span', { class: 'badge outline' }, projectMode() ?? 'project'),
-      );
+      head.append(el('span', { class: 'ps-name' }, projectName() || projectId));
       card.appendChild(head);
       const desc = tagline();
       if (desc) card.appendChild(el('span', { class: 'ps-desc' }, desc));
@@ -345,17 +340,48 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       }
       sidebar.appendChild(nav);
     } else {
-      const mini = el('div', { class: 'projects-mini' });
-      mini.append(
-        el('div', { class: 'ps-name' }, 'Workspace'),
-        el('div', { class: 'ps-meta' }, 'Every circuit lives in a project'),
-      );
-      sidebar.appendChild(mini);
+      const projectsNav = el('nav', { class: 'snav', 'aria-label': 'Projects' });
+      projectsNav.appendChild(el('div', { class: 'snav-label' }, 'Projects'));
+      if (!state.projects.length) {
+        projectsNav.appendChild(
+          el(
+            'span',
+            { class: 'mut small doc-nav-empty' },
+            state.projectsLoaded ? 'No projects yet' : 'Loading projects…',
+          ),
+        );
+      } else {
+        for (const project of state.projects) {
+          const link = el('a', {
+            class: 'nav-item',
+            href: hrefFor('home', {
+              project: project.id,
+              variant: project.variants[0]?.id ?? null,
+            }),
+            dataset: { projectId: project.id },
+            'data-testid': 'sidebar-project-link',
+          });
+          link.append(
+            navIcon('projects'),
+            el('span', { class: 'grow' }, project.name || project.id),
+          );
+          const needs = project.needsYou?.length ?? 0;
+          if (needs > 0) {
+            link.appendChild(
+              el('span', { class: 'nav-count', title: `${needs} needs you` }, String(needs)),
+            );
+          }
+          projectsNav.appendChild(link);
+        }
+      }
+      sidebar.appendChild(projectsNav);
+
       const nav = el('nav', { class: 'snav', 'aria-label': 'Workspace pages' });
       nav.appendChild(el('div', { class: 'snav-label' }, 'Workspace'));
       const items: Array<{ page: PageId; label: string; icon: string }> = [
-        { page: 'projects', label: 'Projects', icon: 'projects' },
+        { page: 'projects', label: 'All projects', icon: 'projects' },
         { page: 'kickoff', label: 'New project', icon: 'kickoff' },
+        { page: 'settings', label: 'Settings', icon: 'settings' },
       ];
       for (const item of items) {
         const active = state.route.page === item.page;
@@ -370,7 +396,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       }
       sidebar.appendChild(nav);
     }
-
   }
 
   function renderTopbar(): void {
@@ -380,11 +405,11 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
     const crumbs = el('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' });
     if (!projectId) {
-      if (state.route.page === 'kickoff') {
+      if (state.route.page === 'kickoff' || state.route.page === 'settings') {
         crumbs.append(
           el('a', { href: hrefFor('projects') }, 'Projects'),
           sep(),
-          el('strong', { 'aria-current': 'page' }, 'New project'),
+          el('strong', { 'aria-current': 'page' }, PAGE_LABELS[state.route.page]),
         );
       } else {
         crumbs.append(el('strong', { 'aria-current': 'page' }, 'Projects'));
@@ -403,11 +428,11 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     if (projectId) {
       const label = el('label', {
         class: 'variant-picker',
-        title: 'Global variant scope — changes every page',
+        title: 'Global variant — applies to every project page',
       });
-      label.append('Variant ');
+      label.append(el('span', { class: 'variant-label' }, 'Global variant'));
       const select = el('select', {
-        'aria-label': 'Global variant scope',
+        'aria-label': 'Global variant scope (applies to every project page)',
         'data-testid': 'variant-select',
       }) as HTMLSelectElement;
       const variants = projectVariants();
@@ -430,6 +455,22 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
     const actions = el('div', { class: 'top-actions' });
     if (projectId) {
+      const notesBtn = el(
+        'button',
+        {
+          type: 'button',
+          class: 'notes-toggle',
+          'aria-pressed': String(notesPanel.isOpen),
+          'aria-controls': 'ws-notes-panel',
+          'data-testid': 'notes-toggle',
+          title: 'Project notes (N)',
+        },
+        icon('notes'),
+        el('span', {}, 'Notes'),
+        el('span', { class: 'kbd', 'aria-hidden': 'true' }, 'N'),
+      ) as HTMLButtonElement;
+      notesBtn.addEventListener('click', () => notesPanel.toggle());
+      actions.appendChild(notesBtn);
       const count = projectNeedsYou().length;
       const pill = el('a', {
         class: 'needs-pill',
@@ -506,6 +547,13 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         needsYou: projectNeedsYou(),
       });
       commands.push({
+        id: 'toggle-notes',
+        label: 'Project notes',
+        sub: 'notes/notes.md · side panel',
+        group: 'Project',
+        run: () => notesPanel.toggle(),
+      });
+      commands.push({
         id: 'copy-resume',
         label: 'Copy resume prompt',
         sub: 'cold-start agent handoff',
@@ -529,6 +577,13 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         sub: 'folder + scaffold',
         group: 'Navigate',
         run: () => navigate('kickoff'),
+      },
+      {
+        id: 'nav-settings',
+        label: 'Settings',
+        sub: 'workspace defaults for new projects',
+        group: 'Navigate',
+        run: () => navigate('settings'),
       },
     );
     for (const project of state.projects) {
@@ -569,8 +624,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       state.projects = data.items;
       state.roots = data.roots;
       state.projectsLoaded = true;
-      // Sidebar shows project roots when on workspace pages.
-      if (state.route.page === 'projects' || state.route.page === 'kickoff') renderSidebar();
+      // Workspace-level pages list all projects in the sidebar.
+      if (!state.route.project) renderSidebar();
     } catch (error) {
       console.warn('Workspace shell: could not load projects list', error);
     }
@@ -622,10 +677,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
                 variant: resolved,
               });
               state.route = canonical;
-              const canonicalSearch = routeToSearch(canonical);
-              if (canonicalSearch !== location.search) {
-                history.replaceState({}, '', `/workspace/${canonicalSearch}${location.hash}`);
-              }
+              replaceWorkspaceUrl(canonical, location.hash);
             }
             state.resolvedVariant = resolved;
           })
@@ -758,12 +810,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     hashTimer = setTimeout(attempt, 30);
   }
 
-  async function mountPage(
-    route: WorkspaceRoute,
-    seq: number,
-    focus: boolean,
-    hash: string | null,
-  ): Promise<void> {
+  async function mountPage(route: WorkspaceRoute, seq: number, focus: boolean, hash: string | null): Promise<void> {
     let loaded: { page: WorkspacePageModule };
     try {
       loaded = await pageLoaders[route.page]();
@@ -810,19 +857,10 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     options: { urlMode?: 'push' | 'replace' | 'none'; focus?: boolean; hash?: string | null } = {},
   ): Promise<void> {
     const normalized = normalizeWorkspaceRoute(input);
-    const nextSearch = routeToSearch(normalized);
     const mode = options.urlMode ?? 'none';
     const hashPart = options.hash ?? '';
     const routeChanged = !routesEqual(state.route, normalized);
-
-    if (mode !== 'none') {
-      const target = `/workspace/${nextSearch}${hashPart}`;
-      const current = `${location.pathname}${location.search}${location.hash}`;
-      if (target !== current) {
-        if (mode === 'push') history.pushState({}, '', target);
-        else history.replaceState({}, '', target);
-      }
-    }
+    writeWorkspaceUrl(normalized, mode, hashPart);
 
     if (!routeChanged && firstRouteApplied) {
       if (hashPart) scheduleHashScroll(hashPart);
@@ -867,9 +905,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           state.overview = null;
           state.projectError = errorMessage(error);
           updateChrome();
-          renderProjectError(state.projectError, () =>
-            void showRoute(state.route, { urlMode: 'none', focus: true }),
-          );
+          renderProjectError(state.projectError, () => void showRoute(state.route, { urlMode: 'none', focus: true }));
           return;
         }
         if (seq !== navSeq) return;
@@ -885,10 +921,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           variant: resolved,
         });
         state.route = canonical;
-        const canonicalSearch = routeToSearch(canonical);
-        if (canonicalSearch !== location.search) {
-          history.replaceState({}, '', `/workspace/${canonicalSearch}${location.hash}`);
-        }
+        replaceWorkspaceUrl(canonical, location.hash);
       }
       state.resolvedVariant = resolved;
       updateChrome();
@@ -924,6 +957,20 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       event.preventDefault();
       togglePalette();
     }
+    if (
+      (event.key === 'n' || event.key === 'N') &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.defaultPrevented &&
+      state.route.project
+    ) {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() ?? '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+      event.preventDefault();
+      notesPanel.toggle();
+    }
   };
 
   const onDocumentClick = (event: MouseEvent): void => {
@@ -950,13 +997,13 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       return;
     }
     if (url.origin !== location.origin) return;
-    if (url.pathname !== '/workspace/' && url.pathname !== '/workspace') return;
+    if (!isWorkspaceRoutePath(url.pathname)) return;
     event.preventDefault();
     const next = parseWorkspaceRoute(url.search);
     const hash = url.hash || '';
     if (routesEqual(next, state.route)) {
       if (hash && hash !== location.hash) {
-        history.pushState({}, '', `${url.pathname}${url.search}${hash}`);
+        history.pushState({}, '', workspaceRouteHref(state.route, { hash }));
       }
       if (hash) scheduleHashScroll(hash);
       return;

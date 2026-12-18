@@ -22,10 +22,13 @@ import type {
   DeskToWorkspaceMessage,
   WorkspaceToDeskMessage,
 } from '../../shared/desk-bridge';
-import { isDeskMeterMode, isDeskProbePoint, isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
+import { isDeskMeterMode, isDeskProbePoint } from '../../shared/desk-bridge';
 import { parseMeasurementInput } from '../../shared/bench-checklist';
 import { buildDeskUrl } from '../../shared/urls';
+import { bindImageAttach, pickImage } from '../attachments';
+import { isTrustedDeskEvent } from '../desk-message';
 import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
+import { createDeskLvsControl } from '../lvs-status';
 
 export type BenchResult = 'pass' | 'fail' | 'skip';
 export type BenchStepStatusKind = 'pass' | 'fail' | 'skip' | 'open' | 'pending';
@@ -122,9 +125,7 @@ export function mapDebugProbeToDesk(probe: DebugProbePoint | null | undefined): 
   if (!probe || typeof probe !== 'object') return null;
   const ref = typeof probe.ref === 'string' ? probe.ref.trim() : '';
   const pinValue =
-    probe.pin !== undefined && probe.pin !== null && String(probe.pin).trim().length
-      ? probe.pin
-      : undefined;
+    probe.pin !== undefined && probe.pin !== null && String(probe.pin).trim().length ? probe.pin : undefined;
   const hole = typeof probe.hole === 'string' ? probe.hole.trim() : '';
   const net = typeof probe.net === 'string' ? probe.net.trim() : '';
   let mapped: DeskProbePoint | null = null;
@@ -149,9 +150,7 @@ export function formatProbeLabel(point: ProbeLabelInput | null | undefined): str
   const parts: string[] = [];
   const ref = typeof point.ref === 'string' ? point.ref.trim() : '';
   const pin =
-    point.pin !== undefined && point.pin !== null && String(point.pin).trim().length
-      ? String(point.pin).trim()
-      : '';
+    point.pin !== undefined && point.pin !== null && String(point.pin).trim().length ? String(point.pin).trim() : '';
   const hole = typeof point.hole === 'string' ? point.hole.trim() : '';
   const net = typeof point.net === 'string' ? point.net.trim() : '';
   if (ref) parts.push(ref);
@@ -207,9 +206,7 @@ export function describeDeskFocus(focus: DeskFocus): string {
  * Derive per-step chip statuses from logged results: `open` marks the first unresolved step,
  * later unlogged steps are `pending`; pass/fail/skip come straight from the last event.
  */
-export function deriveStepStatuses(
-  steps: Array<{ status?: 'pass' | 'fail' | 'skip' | null }>,
-): BenchStepStatusKind[] {
+export function deriveStepStatuses(steps: Array<{ status?: 'pass' | 'fail' | 'skip' | null }>): BenchStepStatusKind[] {
   let unresolved = false;
   return steps.map((step) => {
     const status = step.status ?? null;
@@ -261,6 +258,14 @@ export function selectionSummary(selection: DeskSelection | null | undefined): s
   return parts.join('; ');
 }
 
+/** Normalize a bench event's `images` field to project-relative image paths. */
+export function eventImagePaths(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((item) => item.trim());
+}
+
 /**
  * Build the shared bench event payload: key=value readings become `measurement`, free text (or
  * mixed input with free text) is preserved in `note`; selection is flattened from the desk.
@@ -272,6 +277,7 @@ export function buildBenchLogInput(args: {
   reading?: string;
   note?: string;
   selection?: DeskSelection | null;
+  images?: string[];
 }): WorkspaceBenchEventInput {
   const reading = (args.reading ?? '').trim();
   const note = (args.note ?? '').trim();
@@ -284,6 +290,9 @@ export function buildBenchLogInput(args: {
   if (note) noteParts.push(note);
   const selection = selectionTokens(args.selection);
   const scenarioId = (args.scenarioId ?? '').trim();
+  const images = (args.images ?? [])
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((item) => item.trim());
   return {
     ...(scenarioId ? { scenario: scenarioId } : {}),
     step: args.step,
@@ -291,6 +300,7 @@ export function buildBenchLogInput(args: {
     ...(measurement ? { measurement } : {}),
     ...(noteParts.length ? { note: noteParts.join(' · ') } : {}),
     ...(selection.length ? { selection } : {}),
+    ...(images.length ? { images } : {}),
   };
 }
 
@@ -348,10 +358,10 @@ export function buildDiagnosisPrompt(args: {
   note?: string;
   selection?: DeskSelection | null;
   lastResult?: string | null;
+  images?: string[];
 }): string {
   const lines: string[] = ['Bench mismatch — please diagnose.', ''];
-  const variant =
-    typeof args.variantId === 'string' && args.variantId.trim() ? ` (variant ${args.variantId})` : '';
+  const variant = typeof args.variantId === 'string' && args.variantId.trim() ? ` (variant ${args.variantId})` : '';
   lines.push(`Project: ${args.projectId}${variant}`);
   if (args.scenario) {
     const src = args.scenario.sourcePath ? ` (${args.scenario.sourcePath})` : '';
@@ -372,6 +382,8 @@ export function buildDiagnosisPrompt(args: {
   if (args.lastResult) lines.push(`Previous logged result: ${args.lastResult}`);
   lines.push(`Human reading: ${args.reading?.trim() || '(none entered)'}`);
   if (args.note?.trim()) lines.push(`Human note: ${args.note.trim()}`);
+  const photos = eventImagePaths(args.images);
+  if (photos.length) lines.push(`Photos: ${photos.join(', ')}`);
   lines.push(`Desk selection: ${selectionSummary(args.selection)}`);
   lines.push('');
   lines.push(
@@ -389,8 +401,7 @@ export function buildSelectionPrompt(args: {
   selection?: DeskSelection | null;
 }): string {
   const lines: string[] = ['Bench selection context'];
-  const variant =
-    typeof args.variantId === 'string' && args.variantId.trim() ? ` (variant ${args.variantId})` : '';
+  const variant = typeof args.variantId === 'string' && args.variantId.trim() ? ` (variant ${args.variantId})` : '';
   lines.push(`Project: ${args.projectId}${variant}`);
   if (args.scenario) lines.push(`Scenario: ${args.scenario.id} — ${args.scenario.title}`);
   if (args.step) lines.push(`Step: ${String(args.step.step)} — ${args.step.title}`);
@@ -402,18 +413,7 @@ export function buildSelectionPrompt(args: {
   return lines.join('\n');
 }
 
-export type DeskEventLike = { origin?: unknown; source?: unknown; data?: unknown };
-
-/** Validate a window `message` event: same origin, exact iframe source, known desk payload. */
-export function isTrustedDeskEvent(
-  event: DeskEventLike,
-  expectedOrigin: string,
-  expectedWindow: unknown,
-): event is DeskEventLike & { data: DeskToWorkspaceMessage } {
-  if (!expectedWindow || event.source !== expectedWindow) return false;
-  if (event.origin !== expectedOrigin) return false;
-  return isDeskToWorkspaceMessage(event.data);
-}
+export { isTrustedDeskEvent } from '../desk-message';
 
 // ---------------------------------------------------------------------------
 // DOM mount
@@ -433,9 +433,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
 function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
@@ -479,6 +477,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     probePlacements: DeskProbePlacement[];
     meterReading: DeskMeterReading | null;
     instrumentNote: string | null;
+    pendingImages: string[];
   } = {
     view: null,
     loading: true,
@@ -495,6 +494,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     probePlacements: [],
     meterReading: null,
     instrumentNote: null,
+    pendingImages: [],
   };
 
   let alive = true;
@@ -539,7 +539,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   deskStatus.setAttribute('role', 'status');
   deskStatus.setAttribute('aria-live', 'polite');
 
-  deskControls.append(fsButton, openLink);
+  const lvsControl = createDeskLvsControl();
+  deskControls.append(fsButton, lvsControl.button, openLink);
   deskPane.append(frame, deskStatus, deskControls);
   layout.append(guide, deskPane);
   wrapper.append(layout);
@@ -600,15 +601,12 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   function reconcileState(): void {
     const scenarios = state.view?.scenarios ?? [];
-    const existing = state.scenarioId
-      ? scenarios.find((s) => s.id === state.scenarioId)
-      : undefined;
+    const existing = state.scenarioId ? scenarios.find((s) => s.id === state.scenarioId) : undefined;
     if (!existing) {
       const preferredId =
-        state.view?.defaultScenarioId &&
-        scenarios.some((s) => s.id === state.view?.defaultScenarioId)
+        state.view?.defaultScenarioId && scenarios.some((s) => s.id === state.view?.defaultScenarioId)
           ? state.view.defaultScenarioId
-          : scenarios[0]?.id ?? null;
+          : (scenarios[0]?.id ?? null);
       if (preferredId !== state.scenarioId) {
         state.scenarioId = preferredId;
         state.activeStepKey = null;
@@ -650,9 +648,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const altEls = Array.from(guide.querySelectorAll<HTMLElement>('[data-probe-alt]'));
     for (const alt of altEls) {
       const role = alt.dataset.probeAlt as 'red' | 'black' | undefined;
-      const placement = role
-        ? state.probePlacements.find((candidate) => candidate.role === role)
-        : undefined;
+      const placement = role ? state.probePlacements.find((candidate) => candidate.role === role) : undefined;
       const row = alt.closest<HTMLElement>('.bench-setup-row');
       if (!placement || !placement.adjusted || !placement.probeHole) {
         alt.hidden = true;
@@ -687,11 +683,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         }
         if (meta) {
           const modeLabel = METER_MODE_DETAILS[reading.mode]?.label ?? reading.mode;
-          const circuit = reading.circuitOn
-            ? reading.paused
-              ? 'circuit paused'
-              : 'circuit running'
-            : 'circuit off';
+          const circuit = reading.circuitOn ? (reading.paused ? 'circuit paused' : 'circuit running') : 'circuit off';
           meta.textContent = `${modeLabel} · ${circuit}`;
         }
       }
@@ -730,10 +722,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const scenario = currentScenario();
     const step = currentStep();
     if (!scenario || !step) return null;
-    const lastResult =
-      typeof step.lastEvent?.result === 'string'
-        ? step.lastEvent.result
-        : step.status ?? null;
+    const lastResult = typeof step.lastEvent?.result === 'string' ? step.lastEvent.result : (step.status ?? null);
     return buildDiagnosisPrompt({
       projectId: project,
       variantId,
@@ -756,6 +745,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       note: state.note,
       selection: state.selection,
       lastResult,
+      images: state.pendingImages,
     });
   }
 
@@ -802,11 +792,13 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         reading: state.reading,
         note: state.note,
         selection: state.selection,
+        images: state.pendingImages,
       });
       await ctx.api.logBench(project, input);
       if (!alive) return false;
       state.reading = '';
       state.note = '';
+      state.pendingImages = [];
       state.diagnosis = diagnosis ?? null;
       await reload({ focusTarget: diagnosis ? 'diagnosis' : 'step' });
       ctx.toast(
@@ -867,17 +859,41 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (summary) summary.textContent = selectionSummaryText(state.selection);
   }
 
-  function textButton(
-    label: string,
-    className: string,
-    onClick: () => void,
-    ariaLabel?: string,
-  ): HTMLButtonElement {
+  function textButton(label: string, className: string, onClick: () => void, ariaLabel?: string): HTMLButtonElement {
     const button = el('button', className, label);
     button.type = 'button';
     if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
     button.addEventListener('click', onClick);
     return button;
+  }
+
+  function renderBenchImages(images: string[], onRemove?: () => void): HTMLElement {
+    const row = el('div', 'bench-thumbs');
+    for (const imagePath of images) {
+      const thumb = el('div', 'bench-thumb');
+      const link = el('a');
+      link.href = ctx.api.contentUrl(project, imagePath);
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.title = imagePath;
+      const img = el('img');
+      img.src = ctx.api.contentUrl(project, imagePath);
+      img.alt = 'Step photo attachment';
+      img.loading = 'lazy';
+      link.append(img);
+      thumb.append(link, el('span', 'bench-thumb-path', imagePath));
+      const remove = el('button', 'bench-thumb-remove', '✕');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `Remove image ${imagePath}`);
+      remove.addEventListener('click', () => {
+        state.pendingImages = state.pendingImages.filter((item) => item !== imagePath);
+        onRemove?.();
+      });
+      thumb.append(remove);
+      row.append(thumb);
+    }
+    if (!images.length) row.append(el('span', 'bench-attach-empty', 'No photos attached yet — paste or drop an image.'));
+    return row;
   }
 
   function buildReadingForm(step: BenchScenarioStep): HTMLElement {
@@ -912,6 +928,44 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     });
     noteField.append(noteInput);
 
+    const attach = el('div', 'bench-attach');
+    const attachHead = el('div', 'bench-attach-head');
+    const attachBtn = el('button', 'bench-btn bench-btn-sm', 'Attach image');
+    attachBtn.type = 'button';
+    attachBtn.setAttribute('data-testid', 'bench-attach-image');
+    attachBtn.setAttribute('aria-label', `Attach an image to step ${String(step.step)}`);
+    const renderThumbs = (): void => {
+      const row = renderBenchImages(state.pendingImages, () => renderThumbs());
+      attach.replaceChildren(attachHead, row);
+    };
+    const addPendingImage = (assetPath: string): void => {
+      if (!alive) return;
+      if (!state.pendingImages.includes(assetPath)) state.pendingImages.push(assetPath);
+      renderThumbs();
+      ctx.toast(`Image attached: ${assetPath}`, 'ok');
+    };
+    attachHead.append(el('span', '', 'Step photos'), el('span', 'bench-muted', 'Paste or drop an image — stored in assets/notes/'), attachBtn);
+    attachBtn.addEventListener('click', () => {
+      void pickImage(ctx.api, project, (message, tone) => ctx.toast(message, tone)).then((asset) => {
+        if (asset && alive) addPendingImage(asset.path);
+      });
+    });
+    renderThumbs();
+    bindImageAttach({
+      target: attach,
+      api: ctx.api,
+      projectId: project,
+      toast: (message, tone) => ctx.toast(message, tone),
+      onAsset: (asset) => addPendingImage(asset.path),
+    });
+    bindImageAttach({
+      target: noteInput,
+      api: ctx.api,
+      projectId: project,
+      toast: (message, tone) => ctx.toast(message, tone),
+      onAsset: (asset) => addPendingImage(asset.path),
+    });
+
     const actions = el('div', 'bench-log-actions');
     const passBtn = textButton(
       'Log pass',
@@ -934,7 +988,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     );
     actions.append(passBtn, failBtn, skipBtn);
 
-    form.append(readingField, noteField, actions);
+    form.append(readingField, noteField, attach, actions);
     return form;
   }
 
@@ -998,11 +1052,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       const entrySteps = scenarioSteps(entry);
       const entryStatuses = deriveStepStatuses(entrySteps);
       const entryPassed = entryStatuses.filter((st) => st === 'pass').length;
-      const option = el(
-        'option',
-        '',
-        `${entry.title || entry.id} — ${entryPassed}/${entrySteps.length}`,
-      );
+      const option = el('option', '', `${entry.title || entry.id} — ${entryPassed}/${entrySteps.length}`);
       option.value = entry.id;
       if (entry.id === scenario.id) option.selected = true;
       select.append(option);
@@ -1065,7 +1115,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   function buildProbeSetup(step: BenchScenarioStep): HTMLElement | null {
     const instrument = step.instrument?.kind === 'multimeter' ? step.instrument : null;
-    const modeInfo = instrument ? METER_MODE_DETAILS[instrument.mode] ?? METER_MODE_DETAILS.off! : null;
+    const modeInfo = instrument ? (METER_MODE_DETAILS[instrument.mode] ?? METER_MODE_DETAILS.off!) : null;
     const probes = step.probes ?? {};
     const hasProbes = !!(probes.red || probes.black);
     if (!modeInfo && !hasProbes) return null;
@@ -1112,12 +1162,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     }
 
     const rows = el('div', 'bench-setup-rows');
-    const addRow = (
-      tone: 'red' | 'black',
-      lead: string,
-      jack: string | null,
-      point?: DebugProbePoint,
-    ): void => {
+    const addRow = (tone: 'red' | 'black', lead: string, jack: string | null, point?: DebugProbePoint): void => {
       const row = el('div', `bench-setup-row bench-setup-row--${tone}`);
       const dot = el('span', 'bench-probe-dot');
       dot.setAttribute('aria-hidden', 'true');
@@ -1125,11 +1170,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       if (jack) row.append(el('span', 'bench-setup-jack', jack));
       row.append(el('span', 'bench-setup-arrow', '→'));
       row.append(
-        el(
-          'strong',
-          `bench-setup-target${point ? '' : ' is-missing'}`,
-          point ? formatProbeLabel(point) : 'Not set',
-        ),
+        el('strong', `bench-setup-target${point ? '' : ' is-missing'}`, point ? formatProbeLabel(point) : 'Not set'),
       );
       const alt = el('span', 'bench-setup-alt');
       alt.dataset.probeAlt = tone;
@@ -1175,6 +1216,24 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       expect.append(el('span', 'bench-last-result', bits.join(' · ')));
       if (typeof lastEvent?.note === 'string' && lastEvent.note.trim()) {
         expect.append(el('span', 'bench-last-note', lastEvent.note.trim()));
+      }
+      const eventImages = eventImagePaths(lastEvent?.images);
+      if (eventImages.length) {
+        const row = el('div', 'bench-last-images');
+        for (const imagePath of eventImages) {
+          const link = el('a');
+          link.href = ctx.api.contentUrl(project, imagePath);
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.title = imagePath;
+          const img = el('img');
+          img.src = ctx.api.contentUrl(project, imagePath);
+          img.alt = 'Step photo attachment';
+          img.loading = 'lazy';
+          link.append(img);
+          row.append(link);
+        }
+        expect.append(row);
       }
     }
     return expect;
@@ -1235,10 +1294,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         const key = stepKey(step.step);
         const isActive = key === activeKey;
         const bodyId = `bench-step-body-${index}`;
-        const item = el(
-          'li',
-          `bench-step-item bench-step-item--${kind}${isActive ? ' is-active' : ''}`,
-        );
+        const item = el('li', `bench-step-item bench-step-item--${kind}${isActive ? ' is-active' : ''}`);
 
         const trigger = el('button', 'bench-step-trigger');
         trigger.type = 'button';
@@ -1252,8 +1308,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
             isActive ? ', current step' : ''
           }`,
         );
-        const markerText =
-          kind === 'pass' ? '✓' : kind === 'fail' ? '✕' : kind === 'skip' ? '–' : String(index + 1);
+        const markerText = kind === 'pass' ? '✓' : kind === 'fail' ? '✕' : kind === 'skip' ? '–' : String(index + 1);
         const marker = el('span', 'bench-step-marker', markerText);
         marker.setAttribute('aria-hidden', 'true');
         const main = el('span', 'bench-step-main');
@@ -1274,9 +1329,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
           }
 
           const tools = el('div', 'bench-step-tools');
-          const refs = (step.refs ?? []).filter(
-            (r): r is string => typeof r === 'string' && !!r.trim(),
-          );
+          const refs = (step.refs ?? []).filter((r): r is string => typeof r === 'string' && !!r.trim());
           if (refs.length) {
             const refsEl = el('div', 'bench-step-refs');
             refsEl.append(el('span', 'bench-step-ref-label', 'Refs'));
@@ -1312,9 +1365,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
             const diag = el('div', 'bench-diagnosis');
             const diagHead = el('div', 'bench-diagnosis-head');
             diagHead.append(el('span', 'bench-expected-label', 'Agent brief'));
-            diagHead.append(
-              textButton('Copy diagnosis prompt', 'bench-text-btn', () => void copyDiagnosis()),
-            );
+            diagHead.append(textButton('Copy diagnosis prompt', 'bench-text-btn', () => void copyDiagnosis()));
             const textarea = el('textarea', 'bench-diagnosis-text');
             textarea.id = 'bench-diagnosis-text';
             textarea.readOnly = true;
@@ -1342,9 +1393,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     selectionSummary.querySelector<HTMLElement>('.bench-disclosure-meta')!.dataset.benchSelectionSummary = '';
     const selectionBody = el('div', 'bench-disclosure-body');
     const selectionTools = el('div', 'bench-selection-tools');
-    selectionTools.append(
-      textButton('Copy selection for agent', 'bench-text-btn', () => void copySelection()),
-    );
+    selectionTools.append(textButton('Copy selection for agent', 'bench-text-btn', () => void copySelection()));
     const selectionHost = el('div', 'bench-selection');
     selectionHost.dataset.benchSelection = '';
     renderSelectionContent(selectionHost);
@@ -1385,6 +1434,24 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
           const sel = event.selection.map((x) => String(x)).join(', ');
           row.append(el('div', 'bench-log-sel', `Selection: ${sel}`));
         }
+        const eventImages = eventImagePaths(event.images);
+        if (eventImages.length) {
+          const imageRow = el('div', 'bench-log-images');
+          for (const imagePath of eventImages) {
+            const link = el('a');
+            link.href = ctx.api.contentUrl(project, imagePath);
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.title = imagePath;
+            const img = el('img');
+            img.src = ctx.api.contentUrl(project, imagePath);
+            img.alt = 'Step photo attachment';
+            img.loading = 'lazy';
+            link.append(img);
+            imageRow.append(link);
+          }
+          row.append(imageRow);
+        }
         logList.append(row);
       }
       logBody.append(logList);
@@ -1411,6 +1478,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.activeStepKey = key;
     state.reading = '';
     state.note = '';
+    state.pendingImages = [];
     state.diagnosis = null;
     state.probePlacements = [];
     renderGuide({ focusTarget: 'step' });
@@ -1423,6 +1491,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.activeStepKey = null;
     state.reading = '';
     state.note = '';
+    state.pendingImages = [];
     state.diagnosis = null;
     state.probePlacements = [];
     reconcileState();
@@ -1486,6 +1555,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     } else if (msg.type === 'hwb:meter-reading') {
       state.meterReading = msg.reading;
       updateMeterDisplays();
+    } else if (msg.type === 'hwb:lvs') {
+      lvsControl.setStatus(msg.status);
     } else if (msg.type === 'hwb:focus-applied') {
       state.deskReady = true;
       clearRetry();
@@ -1528,6 +1599,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     loadSeq += 1;
     clearRetry();
     fullscreen.destroy();
+    lvsControl.destroy();
     window.removeEventListener('message', onMessage);
     frame.removeEventListener('load', onFrameLoad);
     frame.removeEventListener('error', onFrameError);

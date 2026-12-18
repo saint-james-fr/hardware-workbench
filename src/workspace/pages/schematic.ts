@@ -20,7 +20,6 @@ import {
   pageHead,
   quoteCliArg,
   sectionTitle,
-  stageToken,
   statusChip,
 } from '../ui';
 
@@ -28,7 +27,7 @@ let alive = false;
 let mountSeq = 0;
 
 const PAGE_LEAD =
-  'The schematic and netlist artifacts are emitted and parity-checked here; editing and final schematic work happen in the adapter-native EDA project. The 3D desk lives on Bredbord.';
+  'Emit schematic and netlist artifacts and check parity; edit the schematic in the EDA project.';
 
 function combinedArtifacts(
   summary: SchematicSummary | null,
@@ -49,7 +48,7 @@ function combinedArtifacts(
 function statusChipFor(status: string | null | undefined): HTMLElement | null {
   if (typeof status !== 'string' || !status.trim()) return null;
   const label = status.trim();
-  const tone = /done|pass|exact|clean|verified|ok/i.test(label) ? 'done' : '';
+  const tone = /done|pass|exact|clean|verified|ok/i.test(label) ? 'ok' : '';
   const chip = statusChip(label, tone, true);
   chip.title = label;
   return chip;
@@ -117,8 +116,8 @@ function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HT
   });
   actions.push(copyEmit);
   return pageHead({
-    eyebrow: 'WORKFLOW · SCHEMATIC / EDA',
-    title: 'Schematic & EDA',
+    eyebrow: 'PROJECT',
+    title: 'Schematic / EDA',
     lead: PAGE_LEAD,
     actions,
   });
@@ -142,8 +141,8 @@ function renderSchematic(
   const handoffCard = el('section', { class: 'card' });
   const handoffHead = el('div', { class: 'card-h' });
   const handoffHeadLeft = el('div', { class: 'row wrap' });
-  handoffHeadLeft.append(el('h2', {}, 'Schematic / netlist handoff'), stageToken('eda'));
-  if (adapter) handoffHeadLeft.appendChild(el('span', { class: 'badge outline' }, adapter));
+  handoffHeadLeft.append(el('h2', {}, 'Schematic / netlist handoff'));
+  if (adapter) handoffHeadLeft.appendChild(el('span', { class: 'mut small mono' }, adapter));
   if (status) handoffHeadLeft.appendChild(status);
   handoffHead.appendChild(handoffHeadLeft);
   handoffCard.appendChild(handoffHead);
@@ -176,10 +175,10 @@ function renderSchematic(
   const info = el('div', { class: 'callout info' });
   const infoText =
     target.kind === 'easyeda'
-      ? `This page owns the emitted artifact, netlist parity, DRC and adapter handoff. The local project file ${target.primaryPath} is linked above; Reveal EDA folder opens its directory in Finder so you can open it with the EasyEDA desktop app.`
+      ? `Open ${target.primaryPath} in the EasyEDA desktop app to edit the schematic; HWB tracks emit, netlist parity and DRC.`
       : target.kind === 'kicad'
-        ? `This page owns the emitted artifact, netlist parity, ERC and adapter handoff. The local KiCad file ${target.primaryPath} is linked above; Reveal EDA folder opens its directory in Finder so you can open it with KiCad.`
-        : 'This page owns the emitted artifact, netlist parity, DRC and adapter handoff. Local EDA project files are linked directly from this project — no generic EasyEDA website is opened.';
+        ? `Open ${target.primaryPath} in KiCad to edit the schematic; HWB tracks emit, netlist parity and ERC.`
+        : 'Emit the schematic to produce artifacts; local EDA project files are linked here once they exist.';
   info.appendChild(el('div', {}, el('strong', {}, 'Local EDA handoff. '), infoText));
   handoffBody.appendChild(info);
 
@@ -233,13 +232,6 @@ function renderSchematic(
       ),
     );
   }
-  handoffBody.appendChild(
-    el(
-      'p',
-      { class: 'meta-line' },
-      'Netlist diff and full manifest stay as files under reports/schematic/ and eda/; no embedded schematic drawing or explain-notes panel.',
-    ),
-  );
   handoffCard.appendChild(handoffBody);
   left.appendChild(handoffCard);
 
@@ -250,9 +242,7 @@ function renderSchematic(
   adapterCard.appendChild(
     sectionTitle(
       'EDA adapter',
-      adapter
-        ? el('span', { class: 'badge outline' }, adapter)
-        : el('span', { class: 'badge' }, 'none'),
+      el('span', { class: 'mut small mono' }, adapter ?? 'none'),
     ),
   );
   const adapterKv = el('div', { class: 'kv' });
@@ -297,7 +287,7 @@ function renderSchematic(
     const folderRow = el('div', { class: 'kv' });
     const reveal = el(
       'button',
-      { type: 'button', class: 'datasheet-link', style: 'background:none;border:0;padding:0;cursor:pointer;font:inherit;' },
+      { type: 'button', class: 'datasheet-link' },
       `${target.folder} · Reveal in Finder`,
     );
     reveal.addEventListener('click', () => {
@@ -311,13 +301,6 @@ function renderSchematic(
     folderRow.appendChild(kvRow('Project folder', reveal));
     adapterCard.appendChild(folderRow);
   }
-  adapterCard.appendChild(
-    el(
-      'p',
-      { class: 'meta-line' },
-      'Adapter-native project owns layout and schematic edits; HWB owns emit, parity, manifest and audit trail.',
-    ),
-  );
   rail.appendChild(adapterCard);
 
   const docs = (overview.project.docs ?? ctx.project?.docs ?? []).filter((doc) =>
@@ -327,7 +310,7 @@ function renderSchematic(
   sourcesCard.appendChild(
     sectionTitle(
       'Data sources',
-      el('span', { class: `badge${docs.length ? ' ok' : ''}` }, String(docs.length)),
+      el('span', { class: 'mut small' }, String(docs.length)),
     ),
   );
   if (!docs.length) {
@@ -355,7 +338,7 @@ function renderSchematic(
             rel: 'noopener',
             'aria-label': `Open ${doc.path} in a new tab`,
           },
-          'open ↗',
+          'Open ↗',
         ),
       );
       list.appendChild(row);
@@ -367,16 +350,13 @@ function renderSchematic(
   );
   rail.appendChild(sourcesCard);
 
-  const deskCallout = el('div', { class: 'callout info' });
-  const deskInner = el('div');
-  deskInner.append(
-    el('strong', {}, 'Need the board? '),
-    'The real 3D visualizer and bench checklist are on ',
+  const deskLine = el('p', { class: 'meta-line' });
+  deskLine.append(
+    'The 3D board and bench checklist are on ',
     el('a', { href: ctx.hrefFor('bredbord') }, 'Bredbord'),
     '.',
   );
-  deskCallout.appendChild(deskInner);
-  rail.appendChild(deskCallout);
+  rail.appendChild(deskLine);
 
   const cols = el('div', { class: 'cols-2' });
   cols.append(left, rail);
@@ -387,7 +367,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'WORKFLOW · SCHEMATIC / EDA', title: 'Schematic & EDA', lead: PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: 'Schematic / EDA', lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],

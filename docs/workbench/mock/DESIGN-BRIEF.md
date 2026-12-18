@@ -63,6 +63,7 @@ addressed); real-code implementation follows PO review. Feedback synthesis:
 | `pcb.html` | PCB revision path, fab checklist, exports/orders |
 | `history.html` | compact stage-token timeline + Copy resume prompt + Observability files tab |
 | `artifacts.html` | plain file list + search/filter/sort + open/visualize links |
+| `notes.html` | **add-on mock:** notes side panel (docked / overlay / closed) + pasted images — spec benchmark with inline images, bench step photos, paste-anywhere demos and artifacts image gallery with usage chips. Self-contained interactive HTML (scenes: Spec & benchmark · Bench + step photos · Paste anywhere & gallery). |
 | `bench.html`, `bench-multimeter.html` | redirects into `bredbord.html#operate` |
 
 ## Review protocol

@@ -1,6 +1,6 @@
 // Tiny, safe markdown renderer for project docs (spec notes, checklists, audit summaries).
 // Escapes all HTML first; supports headings, lists, blockquotes, fenced code, inline code,
-// bold, and http(s) / project-relative links. Relative links are only rendered as anchors when
+// bold, images (via resolveImage), and http(s) / project-relative links. Relative links are only rendered as anchors when
 // the target exists in the project index; missing targets stay plain text instead of dead links.
 // No HTML pass-through, no raw attributes from content.
 
@@ -8,6 +8,8 @@ export type MarkdownLinkTarget = { href: string; docPath?: string };
 export type MarkdownRenderOptions = {
   /** Resolve a relative link to a URL (optionally a project doc path), or null when it is missing. */
   resolveLink?: (href: string) => MarkdownLinkTarget | string | null;
+  /** Resolve a markdown image href (`![alt](href)`) to a safe URL, or null when missing/not allowed. */
+  resolveImage?: (href: string) => string | null;
 };
 
 const escapeHtml = (s: string): string =>
@@ -58,6 +60,18 @@ const linkHtml = (
   return `<a href="${escapeHtml(target.href)}"${docAttr}${tab}>${label}</a>`;
 };
 
+const imageHtml = (alt: string, rawHref: string, options: MarkdownRenderOptions): string => {
+  const href = unescapeHtml(rawHref);
+  const cleanAlt = unescapeHtml(alt);
+  if (options.resolveImage) {
+    const resolved = options.resolveImage(href);
+    if (resolved && /^(?:\/|https?:\/\/)/i.test(resolved)) {
+      return `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(cleanAlt)}" loading="lazy" decoding="async">`;
+    }
+  }
+  return `<span class="md-missing" title="Missing image: ${escapeHtml(href)}">${escapeHtml(cleanAlt || 'image')}</span>`;
+};
+
 const inline = (
   text: string,
   options: MarkdownRenderOptions,
@@ -67,6 +81,9 @@ const inline = (
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, href: string) =>
+    imageHtml(alt, href, options),
+  );
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) =>
     linkHtml(label, href, options, anchors),
   );

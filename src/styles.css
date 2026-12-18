@@ -3703,38 +3703,6 @@ a.primary {
   white-space: nowrap;
 }
 
-.compile-lvs {
-  position: fixed;
-  right: 12px;
-  bottom: 64px;
-  z-index: 30;
-  max-width: min(420px, 92vw);
-  padding: 10px 12px;
-  border-radius: var(--r);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.compile-lvs h4 {
-  margin: 0 0 6px;
-  font-size: 12px;
-  font-weight: 600;
-}
-#compile-lvs-list {
-  margin: 0;
-  padding-left: 1.1rem;
-}
-#compile-lvs-list .ok {
-  list-style: none;
-  margin-left: -1.1rem;
-  color: var(--ok, #3a9);
-}
-#compile-lvs-list .err {
-  color: var(--bad, #e55);
-}
-
 .pinl .pin-click {
   cursor: pointer;
 }
@@ -4066,6 +4034,14 @@ a.primary {
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .md a { color: var(--ink); text-decoration: underline; }
 .md .md-missing { color: var(--ink-3); text-decoration: underline dotted; cursor: help; }
+.md img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 8px 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
 .drawer-locks { display: grid; gap: 10px; }
 .lock-card {
   display: grid;

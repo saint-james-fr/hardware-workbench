@@ -25,7 +25,18 @@ export type ProjectVariant = {
 export type ProjectDocEntry = {
   path: string;
   label: string;
-  group: 'spec' | 'bom' | 'locks' | 'events' | 'decisions' | 'reports' | 'datasheets' | 'orders' | 'eda' | 'circuits';
+  group:
+    | 'spec'
+    | 'notes'
+    | 'bom'
+    | 'locks'
+    | 'events'
+    | 'decisions'
+    | 'reports'
+    | 'datasheets'
+    | 'orders'
+    | 'eda'
+    | 'circuits';
   kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text';
   bytes: number;
 };
@@ -77,6 +88,7 @@ export type ProjectDetail = ProjectSummary & {
 
 const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
   spec: 'spec',
+  notes: 'notes',
   bom: 'bom',
   locks: 'locks',
   events: 'events',
@@ -89,7 +101,7 @@ const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
 };
 
 /** Top-level dirs a project file endpoint may serve (read-only docs drawer). */
-const READABLE_PREFIXES = Object.keys(DOC_GROUPS);
+const READABLE_PREFIXES = [...Object.keys(DOC_GROUPS), 'assets'];
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -607,6 +619,11 @@ export const resolveProjectPath = (projectDir: string, rel: string, mode: 'read'
 
 export const projectContentType = (rel: string): string => {
   if (/\.pdf$/i.test(rel)) return 'application/pdf';
+  if (/\.(jpe?g)$/i.test(rel)) return 'image/jpeg';
+  if (/\.png$/i.test(rel)) return 'image/png';
+  if (/\.webp$/i.test(rel)) return 'image/webp';
+  if (/\.gif$/i.test(rel)) return 'image/gif';
+  if (/\.svg$/i.test(rel)) return 'image/svg+xml; charset=utf-8';
   if (/\.jsonl$/i.test(rel)) return 'application/x-ndjson; charset=utf-8';
   if (/\.json$/i.test(rel)) return 'application/json; charset=utf-8';
   if (/\.ya?ml$/i.test(rel)) return 'text/yaml; charset=utf-8';

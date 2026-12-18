@@ -1,6 +1,8 @@
 // Project-document links: resolve a markdown link against the project tree and only ever
 // produce a URL for a file that actually exists in the project index.
 
+import { apiUrls } from './urls';
+
 export type ProjectDocLike = {
   readonly path: string;
   readonly group: string;
@@ -41,8 +43,7 @@ export const resolveProjectDocTarget = (currentPath: string, href: string): stri
   return normalizeProjectPath(dir ? `${dir}/${decoded}` : decoded);
 };
 
-export const projectContentUrl = (projectId: string, path: string): string =>
-  `/api/projects/${encodeURIComponent(projectId)}/content?path=${encodeURIComponent(path)}`;
+export const projectContentUrl = (projectId: string, path: string): string => apiUrls.projectContent(projectId, path);
 
 /** Link to a datasheet already fetched into the project, if the project has one for this part. */
 export const localProjectDatasheetUrl = (
@@ -52,10 +53,7 @@ export const localProjectDatasheetUrl = (
 ): string | null => {
   const wanted = `datasheets/${partId}.pdf`.toLowerCase();
   const entry = docs.find(
-    (doc) =>
-      doc.group === 'datasheets' &&
-      doc.kind === 'pdf' &&
-      doc.path.toLowerCase() === wanted,
+    (doc) => doc.group === 'datasheets' && doc.kind === 'pdf' && doc.path.toLowerCase() === wanted,
   );
   return entry ? projectContentUrl(projectId, entry.path) : null;
 };

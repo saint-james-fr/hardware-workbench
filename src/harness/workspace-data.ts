@@ -2,11 +2,12 @@
 // Reads the real project tree (files are the source of truth) and never touches the
 // legacy /api/projects helpers' write boundaries. All paths are contained to the project root.
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -17,10 +18,13 @@ import {
   writeFileSync,
   type Dirent,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { isContainedPath } from './datasheet';
+import { exportBom, importBom } from './bom';
+import { attachOrder } from './orders';
+import { appendToolEvent } from './tool-log';
 import { buildContext, createProject } from './project';
 import {
   projectDetail,
@@ -33,17 +37,33 @@ import {
   type ProjectSummary,
 } from './project-registry';
 import { parseBenchChecklist } from '../shared/bench-checklist';
-import {
-  mergeBenchScenarioResults,
-  parseDebugScenarioYaml,
-} from '../shared/debug-scenarios';
+import { mergeBenchScenarioResults, parseDebugScenarioYaml } from '../shared/debug-scenarios';
 import { normalizeProjectPath } from '../shared/project-links';
+import { apiUrls, buildWorkspaceHref, supplierUrls, type PageId } from '../shared/urls';
+import {
+  DEFAULT_WORKSPACE_SETTINGS,
+  EDA_GIT_POLICIES,
+  PROJECT_ADAPTERS,
+  cloneWorkspaceSettings,
+  defaultWorkspaceSettings,
+  isEdaGitPolicy,
+  isProjectAdapterId,
+  normalizeWorkspaceSettings,
+  type WorkspaceSettings,
+} from '../shared/workspace-settings';
 import type {
   ArtifactEntry,
   BenchWorkspaceView,
+  BomDiffEntry,
+  BomExportResultView,
+  BomImportUploadResult,
   BomItem,
   BomSummary,
+  BomVersionDetail,
+  BomVersionSummary,
+  BomWorkspaceView,
   DebugScenario,
+  OrderAttachUploadResult,
   DecisionEntry,
   DocComment,
   DocEditRequest,
@@ -61,13 +81,15 @@ import type {
   StageId,
   StageRow,
   StageState,
+  WorkspaceAsset,
   WorkspaceBenchEventInput,
   WorkspaceOverview,
+  ProjectNotes,
+  NotesEditRequest,
 } from '../shared/workspace-types';
 
 /** URL for workspace artifact content (covers pcb/, doc-locks.json as well as legacy doc groups). */
-export const workspaceContentUrl = (projectId: string, rel: string): string =>
-  `/api/workspace/projects/${encodeURIComponent(projectId)}/content?path=${encodeURIComponent(rel)}`;
+export const workspaceContentUrl = (projectId: string, rel: string): string => apiUrls.workspaceContent(projectId, rel);
 
 const WORKSPACE_READ_GROUPS = new Set([
   'spec',
@@ -82,8 +104,16 @@ const WORKSPACE_READ_GROUPS = new Set([
   'circuits',
   'pcb',
   'assets',
+  'notes',
 ]);
 const WORKSPACE_READ_ROOT_FILES = new Set(['hwb.yaml', 'doc-locks.json']);
+
+/** The one persistent project notebook (plain markdown, agent-readable). */
+export const WORKSPACE_NOTES_PATH = 'notes/notes.md';
+const WORKSPACE_NOTES_MAX_CHARS = 1_000_000;
+const WORKSPACE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const WORKSPACE_IMAGE_MAX_COUNT = 12;
+const WORKSPACE_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif)$/i;
 
 const workspaceContentType = (rel: string): string => {
   if (/\.zip$/i.test(rel)) return 'application/zip';
@@ -98,10 +128,7 @@ const workspaceContentType = (rel: string): string => {
 };
 
 /** Read a contained project file for the workspace artifact viewer (public read). */
-export const readWorkspaceContent = (
-  projectDir: string,
-  rel: string,
-): { data: Buffer; contentType: string } => {
+export const readWorkspaceContent = (projectDir: string, rel: string): { data: Buffer; contentType: string } => {
   const normalized = rel.replaceAll('\\', '/').replace(/^\/+/, '');
   if (!normalized || normalized.includes('\0')) {
     throw new WorkspaceDataError(400, 'INVALID_PATH', 'Invalid path');
@@ -153,8 +180,7 @@ export class WorkspaceDataError extends Error {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length > 0;
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const readText = (file: string): string | null => {
   try {
@@ -227,6 +253,26 @@ const atomicWriteFile = (file: string, content: string): void => {
   );
   try {
     writeFileSync(tmp, content, 'utf8');
+    renameSync(tmp, file);
+  } catch (error) {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      /* ignore cleanup failure */
+    }
+    throw error;
+  }
+};
+
+const atomicWriteBytes = (file: string, data: Buffer): void => {
+  const dir = path.dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const tmp = path.join(
+    dir,
+    `.${path.basename(file)}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  try {
+    writeFileSync(tmp, data);
     renameSync(tmp, file);
   } catch (error) {
     try {
@@ -321,6 +367,73 @@ const safeProjectPath = (projectDir: string, rel: string): string => {
     throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
   }
   return abs;
+};
+
+/** Sniff an uploaded raster image from its magic bytes; SVG/HTML/scripts are never accepted. */
+const sniffImageType = (buffer: Buffer): { ext: 'png' | 'jpg' | 'webp' | 'gif'; contentType: string } | null => {
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return { ext: 'png', contentType: 'image/png' };
+  }
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { ext: 'jpg', contentType: 'image/jpeg' };
+  }
+  if (buffer.length >= 6) {
+    const head = buffer.subarray(0, 6).toString('ascii');
+    if (head === 'GIF87a' || head === 'GIF89a') {
+      return { ext: 'gif', contentType: 'image/gif' };
+    }
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { ext: 'webp', contentType: 'image/webp' };
+  }
+  return null;
+};
+
+/** Validate project-relative image attachments referenced by comments/bench events. */
+const normalizeImagePaths = (projectDir: string, raw: unknown): string[] | undefined => {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.some((item) => typeof item !== 'string')) {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`images` must be an array of project-relative image paths');
+  }
+  if (raw.length > WORKSPACE_IMAGE_MAX_COUNT) {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', `Too many images (max ${WORKSPACE_IMAGE_MAX_COUNT})`);
+  }
+  const out: string[] = [];
+  for (const item of raw) {
+    const normalized = normalizeRelPath(item);
+    if (!normalized.startsWith('assets/') || !WORKSPACE_IMAGE_EXT_RE.test(normalized)) {
+      throw new WorkspaceDataError(400, 'INVALID_IMAGE_PATH', `Not a project image asset: ${normalized}`);
+    }
+    const abs = safeProjectPath(projectDir, normalized);
+    if (!existsSync(abs)) {
+      throw new WorkspaceDataError(400, 'INVALID_IMAGE_PATH', `Image not found: ${normalized}`);
+    }
+    let isFile = false;
+    try {
+      isFile = statSync(abs).isFile();
+    } catch {
+      isFile = false;
+    }
+    if (!isFile) {
+      throw new WorkspaceDataError(400, 'INVALID_IMAGE_PATH', `Image not found: ${normalized}`);
+    }
+    if (!out.includes(normalized)) out.push(normalized);
+  }
+  return out;
 };
 
 // --- doc-locks.json -------------------------------------------------------
@@ -426,8 +539,7 @@ const normalizeActor = (value: unknown, fallback: HistoryEvent['actor']): Histor
   return typeof value === 'string' && ACTORS.has(value) ? (value as HistoryEvent['actor']) : fallback;
 };
 
-const truncate = (text: string, max = 160): string =>
-  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+const truncate = (text: string, max = 160): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 const collectHistory = (
   projectDir: string,
@@ -602,7 +714,8 @@ const readBomAssetRules = (projectDir: string): BomAssetRule[] => {
   const out: BomAssetRule[] = [];
   for (const entry of list) {
     if (!isRecord(entry)) continue;
-    const icon = typeof entry.image === 'string' && relInsideProject(projectDir, entry.image) ? entry.image.trim() : null;
+    const icon =
+      typeof entry.image === 'string' && relInsideProject(projectDir, entry.image) ? entry.image.trim() : null;
     const datasheet =
       typeof entry.datasheet === 'string'
         ? /^https?:\/\//i.test(entry.datasheet.trim()) || relInsideProject(projectDir, entry.datasheet)
@@ -619,9 +732,7 @@ const readBomAssetRules = (projectDir: string): BomAssetRule[] => {
       imageAlt: typeof entry.image_alt === 'string' && entry.image_alt.trim() ? entry.image_alt.trim() : null,
       datasheet,
       datasheetLabel:
-        typeof entry.datasheet_label === 'string' && entry.datasheet_label.trim()
-          ? entry.datasheet_label.trim()
-          : null,
+        typeof entry.datasheet_label === 'string' && entry.datasheet_label.trim() ? entry.datasheet_label.trim() : null,
       url,
       sourceLabel: typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : null,
     });
@@ -655,7 +766,10 @@ const bomDatasheetFallback = (
   if (!key) return null;
   const candidates = docs.filter((doc) => doc.group === 'datasheets' && /\.pdf$/i.test(doc.path));
   for (const doc of candidates) {
-    const stem = doc.path.split('/').pop()!.replace(/\.pdf$/i, '');
+    const stem = doc.path
+      .split('/')
+      .pop()!
+      .replace(/\.pdf$/i, '');
     const stemKey = normalizeMpnKey(stem);
     if (!stemKey) continue;
     if (stemKey === key || stemKey.includes(key) || key.includes(stemKey)) {
@@ -666,47 +780,42 @@ const bomDatasheetFallback = (
   return null;
 };
 
-const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocEntry[] = []): BomSummary | null => {
-  const currentPath = path.join(projectDir, 'bom/current.yaml');
-  const current = readYamlObject(currentPath);
-  const revision = current && isNonEmptyString(current.revision) ? current.revision.trim() : null;
-  const reason = current && typeof current.reason === 'string' ? current.reason : null;
+type ParsedBomVersion = {
+  revision: string | null;
+  reason: string | null;
+  since: string | null;
+  status: string | null;
+  source: string | null;
+  links: Record<string, string>;
+  items: BomItem[];
+};
 
-  let currentFile: string | null = null;
-  let versionObj: Record<string, unknown> | null = null;
-  if (revision) {
-    for (const ext of ['yaml', 'yml']) {
-      const rel = `bom/versions/${revision}.${ext}`;
-      const abs = path.join(projectDir, rel);
-      if (existsSync(abs)) {
-        currentFile = rel;
-        versionObj = readYamlObject(abs);
-        break;
-      }
-    }
-  }
-  if (versionObj === null && current) versionObj = current;
-
-  const rawItems =
-    versionObj && Array.isArray(versionObj.items) ? (versionObj.items as unknown[]) : [];
+const parseBomVersionObject = (
+  projectDir: string,
+  projectId: string,
+  docs: ProjectDocEntry[],
+  raw: Record<string, unknown> | null,
+): ParsedBomVersion => {
+  const rawItems = raw && Array.isArray(raw.items) ? (raw.items as unknown[]) : [];
   const assetRules = readBomAssetRules(projectDir);
   const items: BomItem[] = [];
-  for (const raw of rawItems) {
-    if (!isRecord(raw)) continue;
-    if (!isNonEmptyString(raw.ref)) continue;
+  for (const entry of rawItems) {
+    if (!isRecord(entry)) continue;
+    if (!isNonEmptyString(entry.ref)) continue;
     const item: BomItem = {
-      ref: raw.ref.trim(),
-      mpn: typeof raw.mpn === 'string' ? raw.mpn : String(raw.mpn ?? ''),
-      description: typeof raw.description === 'string' ? raw.description : String(raw.description ?? ''),
+      ref: entry.ref.trim(),
+      mpn: typeof entry.mpn === 'string' ? entry.mpn : String(entry.mpn ?? ''),
+      description: typeof entry.description === 'string' ? entry.description : String(entry.description ?? ''),
       qty:
-        typeof raw.qty === 'number' && Number.isFinite(raw.qty)
-          ? raw.qty
-          : typeof raw.qty === 'string'
-            ? raw.qty
+        typeof entry.qty === 'number' && Number.isFinite(entry.qty)
+          ? entry.qty
+          : typeof entry.qty === 'string'
+            ? entry.qty
             : '',
     };
-    if (typeof raw.footprint === 'string' && raw.footprint.trim()) item.footprint = raw.footprint;
-    if (typeof raw.note === 'string' && raw.note.trim()) item.note = raw.note;
+    if (typeof entry.footprint === 'string' && entry.footprint.trim()) item.footprint = entry.footprint;
+    if (typeof entry.grade === 'string' && entry.grade.trim()) item.grade = entry.grade;
+    if (typeof entry.note === 'string' && entry.note.trim()) item.note = entry.note;
     const rule = assetRules.find((candidate) => bomRuleMatches(candidate, item));
     if (rule?.image) {
       item.imageUrl = workspaceContentUrl(projectId, rule.image);
@@ -729,11 +838,48 @@ const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocE
       item.sourceUrl = rule.url;
       item.sourceLabel = rule.sourceLabel ?? 'Source';
     }
-    if (item.mpn.trim()) {
-      item.searchUrl = `https://www.digikey.com/en/products/result?keywords=${encodeURIComponent(item.mpn.trim())}`;
-    }
+    if (item.mpn.trim()) item.searchUrl = supplierUrls.digikey(item.mpn.trim());
     items.push(item);
   }
+  const links: Record<string, string> = {};
+  if (raw && isRecord(raw.links)) {
+    for (const [key, value] of Object.entries(raw.links)) {
+      if (typeof value === 'string' && value.trim()) links[key] = value.trim();
+    }
+  }
+  return {
+    revision: raw && isNonEmptyString(raw.revision) ? raw.revision.trim() : null,
+    reason: raw && typeof raw.reason === 'string' ? raw.reason : null,
+    since: raw && typeof raw.since === 'string' && raw.since.trim() ? raw.since.trim() : null,
+    status: raw && typeof raw.status === 'string' && raw.status.trim() ? raw.status.trim() : null,
+    source: raw && typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : null,
+    links,
+    items,
+  };
+};
+
+const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocEntry[] = []): BomSummary | null => {
+  const currentPath = path.join(projectDir, 'bom/current.yaml');
+  const current = readYamlObject(currentPath);
+  const revision = current && isNonEmptyString(current.revision) ? current.revision.trim() : null;
+  const reason = current && typeof current.reason === 'string' ? current.reason : null;
+
+  let currentFile: string | null = null;
+  let versionObj: Record<string, unknown> | null = null;
+  if (revision) {
+    for (const ext of ['yaml', 'yml']) {
+      const rel = `bom/versions/${revision}.${ext}`;
+      const abs = path.join(projectDir, rel);
+      if (existsSync(abs)) {
+        currentFile = rel;
+        versionObj = readYamlObject(abs);
+        break;
+      }
+    }
+  }
+  if (versionObj === null && current) versionObj = current;
+  const parsed = parseBomVersionObject(projectDir, projectId, docs, versionObj);
+  const items = parsed.items;
 
   const versionsDir = path.join(projectDir, 'bom/versions');
   const versions = existsSync(versionsDir)
@@ -759,11 +905,7 @@ const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocE
         .sort()
     : [];
 
-  const hasAnything =
-    current !== null ||
-    versions.length > 0 ||
-    exportsList.length > 0 ||
-    ordersList.length > 0;
+  const hasAnything = current !== null || versions.length > 0 || exportsList.length > 0 || ordersList.length > 0;
   if (!hasAnything) return null;
 
   return {
@@ -772,6 +914,196 @@ const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocE
     currentFile,
     items,
     versions,
+    exports: exportsList,
+    orders: ordersList,
+  };
+};
+
+const bomItemField = (item: BomItem, field: string): string => {
+  const raw = (item as unknown as Record<string, unknown>)[field];
+  if (raw === undefined || raw === null) return '';
+  return typeof raw === 'string' ? raw : String(raw);
+};
+
+const diffBomItems = (before: BomItem[], after: BomItem[]): BomDiffEntry[] => {
+  const beforeByRef = new Map(before.map((item) => [item.ref, item]));
+  const afterByRef = new Map(after.map((item) => [item.ref, item]));
+  const refs = [...new Set([...beforeByRef.keys(), ...afterByRef.keys()])].sort((a, b) => a.localeCompare(b));
+  const fields = ['mpn', 'description', 'qty', 'footprint', 'grade', 'note'];
+  const entries: BomDiffEntry[] = [];
+  for (const ref of refs) {
+    const prev = beforeByRef.get(ref) ?? null;
+    const next = afterByRef.get(ref) ?? null;
+    if (!prev && next) {
+      entries.push({ ref, status: 'added', changes: [], before: null, after: next });
+      continue;
+    }
+    if (prev && !next) {
+      entries.push({ ref, status: 'removed', changes: [], before: prev, after: null });
+      continue;
+    }
+    if (!prev || !next) continue;
+    const changes = fields
+      .map((field) => ({ field, before: bomItemField(prev, field), after: bomItemField(next, field) }))
+      .filter((change) => change.before !== change.after);
+    if (changes.length > 0) entries.push({ ref, status: 'changed', changes, before: prev, after: next });
+  }
+  return entries;
+};
+
+/** Revision-aware BOM view: all revisions, selected revision items, links and diff vs previous. */
+export const readBomWorkspace = (
+  project: ProjectSummary,
+  options: { revision?: string | null } = {},
+): BomWorkspaceView => {
+  const detail = projectDetail(project);
+  const projectDir = detail.dir;
+  const projectId = detail.id;
+  const docs = detail.docs;
+
+  const currentRaw = readYamlObject(path.join(projectDir, 'bom/current.yaml'));
+  const currentRevision =
+    currentRaw && isNonEmptyString(currentRaw.revision) ? currentRaw.revision.trim() : null;
+
+  const versionsDir = path.join(projectDir, 'bom/versions');
+  const versionFiles = existsSync(versionsDir)
+    ? readdirSync(versionsDir)
+        .filter((name) => /\.ya?ml$/i.test(name) && !name.startsWith('.'))
+        .sort()
+    : [];
+
+  type VersionEntry = {
+    summary: BomVersionSummary;
+    raw: Record<string, unknown> | null;
+  };
+  const entries = new Map<string, VersionEntry>();
+  for (const file of versionFiles) {
+    const raw = readYamlObject(path.join(versionsDir, file));
+    const revision =
+      raw && isNonEmptyString(raw.revision) ? raw.revision.trim() : file.replace(/\.ya?ml$/i, '');
+    const itemsRaw = raw && Array.isArray(raw.items) ? raw.items : [];
+    const summary: BomVersionSummary = {
+      revision,
+      reason: raw && typeof raw.reason === 'string' ? raw.reason : null,
+      since: raw && typeof raw.since === 'string' && raw.since.trim() ? raw.since.trim() : null,
+      status: raw && typeof raw.status === 'string' && raw.status.trim() ? raw.status.trim() : null,
+      source: raw && typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : null,
+      file: `bom/versions/${file}`,
+      isCurrent: currentRevision === revision,
+      itemCount: itemsRaw.length,
+    };
+    entries.set(revision, { summary, raw });
+  }
+
+  // A project with only bom/current.yaml (no bom/versions files yet) still shows one revision.
+  if (entries.size === 0 && currentRaw !== null) {
+    const revision = currentRevision ?? 'current';
+    entries.set(revision, {
+      summary: {
+        revision,
+        reason: typeof currentRaw.reason === 'string' ? currentRaw.reason : null,
+        since: typeof currentRaw.since === 'string' && currentRaw.since.trim() ? currentRaw.since.trim() : null,
+        status: typeof currentRaw.status === 'string' && currentRaw.status.trim() ? currentRaw.status.trim() : null,
+        source: typeof currentRaw.source === 'string' && currentRaw.source.trim() ? currentRaw.source.trim() : null,
+        file: 'bom/current.yaml',
+        isCurrent: true,
+        itemCount: Array.isArray(currentRaw.items) ? currentRaw.items.length : 0,
+      },
+      raw: currentRaw,
+    });
+  }
+
+  const orderedRevisions = [...entries.keys()].sort();
+  const summaries = orderedRevisions.map((revision) => entries.get(revision)!.summary);
+
+  const requested =
+    typeof options.revision === 'string' && options.revision.trim() ? options.revision.trim() : null;
+  const selectedRevision = requested
+    ? requested
+    : (currentRevision && entries.has(currentRevision)
+        ? currentRevision
+        : orderedRevisions[orderedRevisions.length - 1] ?? null);
+  if (requested && !entries.has(requested)) {
+    throw new WorkspaceDataError(
+      404,
+      'BOM_REVISION_NOT_FOUND',
+      `BOM revision not found: ${requested} (known: ${orderedRevisions.join(', ') || 'none'})`,
+    );
+  }
+  if (!selectedRevision) {
+    return {
+      projectId,
+      currentRevision,
+      currentFile: null,
+      versions: [],
+      selected: null,
+      previousRevision: null,
+      diff: [],
+      exports: [],
+      orders: [],
+    };
+  }
+
+  const selectedEntry = entries.get(selectedRevision)!;
+  const parsedSelected = parseBomVersionObject(projectDir, projectId, docs, selectedEntry.raw);
+  const selected: BomVersionDetail = {
+    revision: selectedRevision,
+    reason: parsedSelected.reason,
+    since: parsedSelected.since,
+    status: parsedSelected.status,
+    source: parsedSelected.source,
+    file: selectedEntry.summary.file,
+    links: parsedSelected.links,
+    items: parsedSelected.items,
+  };
+
+  const selectedIndex = orderedRevisions.indexOf(selectedRevision);
+  const rawPrevious =
+    selectedEntry.raw && isNonEmptyString(selectedEntry.raw.previous_revision)
+      ? selectedEntry.raw.previous_revision.trim()
+      : null;
+  const previousRevision =
+    rawPrevious && entries.has(rawPrevious)
+      ? rawPrevious
+      : selectedIndex > 0
+        ? orderedRevisions[selectedIndex - 1] ?? null
+        : null;
+
+  let diff: BomDiffEntry[] = [];
+  if (previousRevision) {
+    const prevEntry = entries.get(previousRevision)!;
+    const parsedPrev = parseBomVersionObject(projectDir, projectId, docs, prevEntry.raw);
+    diff = diffBomItems(parsedPrev.items, parsedSelected.items);
+  }
+
+  const exportsDir = path.join(projectDir, 'bom/exports');
+  const exportsList = existsSync(exportsDir)
+    ? readdirSync(exportsDir, { withFileTypes: true })
+        .filter((entry) => !entry.name.startsWith('.') && entry.isFile())
+        .map((entry) => `bom/exports/${entry.name}`)
+        .sort()
+    : [];
+  const ordersDir = path.join(projectDir, 'orders');
+  const ordersList = existsSync(ordersDir)
+    ? readdirSync(ordersDir, { withFileTypes: true })
+        .filter((entry) => !entry.name.startsWith('.'))
+        .map((entry) => `orders/${entry.name}`)
+        .sort()
+    : [];
+
+  return {
+    projectId,
+    currentRevision,
+    currentFile:
+      currentRevision && entries.has(currentRevision)
+        ? entries.get(currentRevision)!.summary.file
+        : currentRaw !== null
+          ? 'bom/current.yaml'
+          : null,
+    versions: summaries,
+    selected,
+    previousRevision,
+    diff,
     exports: exportsList,
     orders: ordersList,
   };
@@ -799,29 +1131,18 @@ const readSchematicSummary = (
   manifest: Record<string, unknown> | null,
 ): SchematicSummary | null => {
   const entries = exportEntries(manifest);
-  const artifacts = entries
-    .filter((entry) => !isPcbExport(entry.kind, entry.path))
-    .map((entry) => entry.path);
+  const artifacts = entries.filter((entry) => !isPcbExport(entry.kind, entry.path)).map((entry) => entry.path);
   const schematicRaw = manifest && isRecord(manifest.schematic) ? manifest.schematic : null;
   if (manifest === null && artifacts.length === 0) return null;
 
   const easyedaRaw = manifest && isRecord(manifest.easyeda) ? manifest.easyeda : null;
-  const urlCandidates = [
-    easyedaRaw?.url,
-    schematicRaw?.url,
-    manifest?.url,
-  ];
+  const urlCandidates = [easyedaRaw?.url, schematicRaw?.url, manifest?.url];
   const easyedaUrl =
-    urlCandidates.find((value): value is string => typeof value === 'string' && /^https?:\/\//i.test(value)) ??
-    null;
+    urlCandidates.find((value): value is string => typeof value === 'string' && /^https?:\/\//i.test(value)) ?? null;
 
   return {
-    adapter:
-      manifest && isNonEmptyString(manifest.adapter)
-        ? manifest.adapter.trim()
-        : project.adapters.schematic,
-    projectPath:
-      manifest && isNonEmptyString(manifest.project_dir) ? manifest.project_dir.trim() : null,
+    adapter: manifest && isNonEmptyString(manifest.adapter) ? manifest.adapter.trim() : project.adapters.schematic,
+    projectPath: manifest && isNonEmptyString(manifest.project_dir) ? manifest.project_dir.trim() : null,
     manifest,
     artifacts,
     status: schematicRaw && isNonEmptyString(schematicRaw.status) ? schematicRaw.status.trim() : null,
@@ -829,9 +1150,7 @@ const readSchematicSummary = (
   };
 };
 
-const readPcbSummary = (
-  manifest: Record<string, unknown> | null,
-): PcbSummary | null => {
+const readPcbSummary = (manifest: Record<string, unknown> | null): PcbSummary | null => {
   const entries = exportEntries(manifest);
   const pcbRaw = manifest && isRecord(manifest.pcb) ? manifest.pcb : null;
   const exportMap: Record<string, string> = {};
@@ -909,11 +1228,15 @@ const buildArtifacts = (
   for (const rel of walkFiles(path.join(projectDir, 'pcb'), 'pcb')) {
     add(rel, 'pcb', docKindFor(rel), 0, docLocks);
   }
+  for (const rel of walkFiles(path.join(projectDir, 'assets/notes'), 'assets/notes')) {
+    add(rel, 'notes', docKindFor(rel), 0, docLocks);
+  }
   return out.sort((a, b) => a.path.localeCompare(b.path));
 };
 
 const docKindFor = (rel: string): string => {
   if (/\.pdf$/i.test(rel)) return 'pdf';
+  if (/\.(png|jpe?g|webp|gif|svg)$/i.test(rel)) return 'image';
   if (/\.md$/i.test(rel)) return 'markdown';
   if (/\.jsonl$/i.test(rel)) return 'jsonl';
   if (/\.json$/i.test(rel)) return 'json';
@@ -936,9 +1259,7 @@ const extractMarkdownTitle = (content: string, rel: string): string => {
 
 const sessionHasDocEdit = (session: Record<string, unknown>[], rel: string): boolean =>
   session.some(
-    (event) =>
-      event.kind === 'doc.edit' &&
-      (event.path === rel || event.doc === rel || event.document === rel),
+    (event) => event.kind === 'doc.edit' && (event.path === rel || event.doc === rel || event.document === rel),
   );
 
 const parseComments = (projectDir: string): DocComment[] => {
@@ -954,6 +1275,13 @@ const parseComments = (projectDir: string): DocComment[] => {
     };
     if (typeof rec.quote === 'string' && rec.quote.trim()) comment.quote = rec.quote;
     if (typeof rec.parent === 'string' && rec.parent.trim()) comment.parent = rec.parent;
+    if (Array.isArray(rec.images)) {
+      const images = rec.images.filter(
+        (item): item is string =>
+          typeof item === 'string' && item.trim().startsWith('assets/') && WORKSPACE_IMAGE_EXT_RE.test(item.trim()),
+      );
+      if (images.length) comment.images = images.map((item) => item.trim());
+    }
     out.push(comment);
   });
   return out;
@@ -1067,18 +1395,12 @@ const STAGE_STATE_DONE = 'done' as const;
 const STAGE_STATE_NEEDS = 'needs' as const;
 const STAGE_STATE_BLANK = 'blank' as const;
 
-const workspaceHref = (page: string, projectId: string, variantId: string | null): string => {
-  const params = new URLSearchParams({ page, project: projectId });
-  if (variantId) params.set('variant', variantId);
-  return `/workspace/?${params.toString()}`;
-};
-
 const makeStage = (
   id: StageId,
   state: StageState,
   latest: string,
   updated: string | null,
-  page: string,
+  page: PageId,
   projectId: string,
   variantId: string | null,
 ): StageRow => ({
@@ -1086,7 +1408,7 @@ const makeStage = (
   state,
   latest,
   updated,
-  href: workspaceHref(page, projectId, variantId),
+  href: buildWorkspaceHref(page, { project: projectId, variant: variantId }),
 });
 
 /** Aggregate the project overview view from real files on disk. */
@@ -1171,22 +1493,20 @@ export const readWorkspaceOverview = (
   const benchesCount = benchEvents.length;
   const lockedCount = detail.locks.filter((lock) => lock.effectiveStatus === 'locked').length;
 
-  const pcbStates = pcb === null
-    ? STAGE_STATE_BLANK
-    : pcb.artifacts.length > 0 &&
-        (pcb.status === null || !/draft|pending|not.?started|empty/i.test(pcb.status))
-      ? STAGE_STATE_DONE
-      : pcb.status !== null || pcb.artifacts.length > 0
-        ? STAGE_STATE_NEEDS
-        : STAGE_STATE_BLANK;
+  const pcbStates =
+    pcb === null
+      ? STAGE_STATE_BLANK
+      : pcb.artifacts.length > 0 && (pcb.status === null || !/draft|pending|not.?started|empty/i.test(pcb.status))
+        ? STAGE_STATE_DONE
+        : pcb.status !== null || pcb.artifacts.length > 0
+          ? STAGE_STATE_NEEDS
+          : STAGE_STATE_BLANK;
   const pcbUpdated = maxIso([
     mtimeIso(path.join(projectDir, 'eda/manifest.yaml')),
     ...(pcb?.artifacts ?? []).map((rel) => mtimeIso(path.join(projectDir, rel))),
   ]);
 
-  const releaseEvents = history.filter(
-    (event) => event.stage === 'release' && event.source === 'decisions',
-  );
+  const releaseEvents = history.filter((event) => event.stage === 'release' && event.source === 'decisions');
   const releaseHasDir = existsSync(path.join(projectDir, 'release'));
   const releaseState: StageState =
     releaseEvents.length > 0
@@ -1205,7 +1525,7 @@ export const readWorkspaceOverview = (
       existsSync(path.join(projectDir, 'hwb.yaml')) ? STAGE_STATE_DONE : STAGE_STATE_NEEDS,
       `Project linked — ${detail.name}${detail.mode ? ` (${detail.mode})` : ''}`,
       mtimeIso(path.join(projectDir, 'hwb.yaml')),
-      'kickoff',
+      'spec',
       detail.id,
       variantId,
     ),
@@ -1240,8 +1560,8 @@ export const readWorkspaceOverview = (
       edaState,
       schematic === null
         ? 'No EDA manifest yet'
-        : schematic.status ??
-          `${schematic.artifacts.length} schematic artifact(s)${edaManifest ? '' : ' · no manifest'}`,
+        : (schematic.status ??
+            `${schematic.artifacts.length} schematic artifact(s)${edaManifest ? '' : ' · no manifest'}`),
       edaUpdated,
       'schematic',
       detail.id,
@@ -1259,9 +1579,7 @@ export const readWorkspaceOverview = (
     makeStage(
       'pcb',
       pcbStates,
-      pcb === null
-        ? 'No PCB yet'
-        : pcb.status ?? pcb.revision ?? `${pcb.artifacts.length} PCB artifact(s)`,
+      pcb === null ? 'No PCB yet' : (pcb.status ?? pcb.revision ?? `${pcb.artifacts.length} PCB artifact(s)`),
       pcbUpdated,
       'pcb',
       detail.id,
@@ -1385,6 +1703,93 @@ export type ScaffoldOptions = {
   roots?: string[];
   repoRoot?: string | null;
   home?: string;
+  /** Workspace defaults used when the request omits adapters / edaGitPolicy. */
+  settings?: WorkspaceSettings;
+};
+
+export type WorkspaceSettingsOptions = {
+  /** Override the settings file path (tests / custom layouts). */
+  settingsPath?: string;
+};
+
+/** Local workspace settings file (gitignored): defaults for newly scaffolded projects. */
+export const workspaceSettingsPath = (root: string): string =>
+  path.join(path.resolve(root), '.hwb', 'workspace-settings.json');
+
+const settingsFileFor = (root: string, options: WorkspaceSettingsOptions = {}): string =>
+  options.settingsPath !== undefined && options.settingsPath.trim() !== ''
+    ? path.resolve(options.settingsPath)
+    : workspaceSettingsPath(root);
+
+/** Read workspace defaults; missing or malformed files/fields fall back to template defaults. */
+export const readWorkspaceSettings = (root: string, options: WorkspaceSettingsOptions = {}): WorkspaceSettings => {
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(readFileSync(settingsFileFor(root, options), 'utf8'));
+  } catch {
+    return defaultWorkspaceSettings();
+  }
+  return normalizeWorkspaceSettings(parsed);
+};
+
+const applySettingsInput = (
+  base: WorkspaceSettings,
+  input: { adapters?: unknown; edaGitPolicy?: unknown },
+): WorkspaceSettings => {
+  const next = cloneWorkspaceSettings(base);
+  if (input.adapters !== undefined) {
+    if (!isRecord(input.adapters)) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_ADAPTER',
+        '`adapters` must be an object with schematic and/or pcb adapter ids',
+      );
+    }
+    for (const key of ['schematic', 'pcb'] as const) {
+      const value = input.adapters[key];
+      if (value === undefined) continue;
+      if (!isProjectAdapterId(value)) {
+        throw new WorkspaceDataError(
+          400,
+          'INVALID_ADAPTER',
+          `Invalid ${key} adapter ${JSON.stringify(value)} (allowed: ${PROJECT_ADAPTERS.join(', ')})`,
+        );
+      }
+      next.adapters[key] = value;
+    }
+  }
+  if (input.edaGitPolicy !== undefined) {
+    if (!isEdaGitPolicy(input.edaGitPolicy)) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_GIT_POLICY',
+        `Invalid edaGitPolicy ${JSON.stringify(input.edaGitPolicy)} (allowed: ${EDA_GIT_POLICIES.join(', ')})`,
+      );
+    }
+    next.edaGitPolicy = input.edaGitPolicy;
+  }
+  return next;
+};
+
+/** Validate + persist workspace defaults; fields omitted merge from the current settings. */
+export const writeWorkspaceSettings = (
+  root: string,
+  input: unknown,
+  options: WorkspaceSettingsOptions = {},
+): WorkspaceSettings => {
+  if (!isRecord(input)) {
+    throw new WorkspaceDataError(
+      400,
+      'INVALID_SETTINGS',
+      'Settings body must be a JSON object with adapters and/or edaGitPolicy',
+    );
+  }
+  const next = applySettingsInput(readWorkspaceSettings(root, options), {
+    adapters: input.adapters,
+    edaGitPolicy: input.edaGitPolicy,
+  });
+  atomicWriteFile(settingsFileFor(root, options), `${JSON.stringify(next, null, 2)}\n`);
+  return next;
 };
 
 const expandHome = (dir: string, home: string): string => {
@@ -1396,10 +1801,7 @@ const expandHome = (dir: string, home: string): string => {
 };
 
 /** Scaffold a new project via createProject() under a configured project root. */
-export const scaffoldWorkspaceProject = (
-  input: ScaffoldRequest,
-  options: ScaffoldOptions = {},
-): ScaffoldResult => {
+export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: ScaffoldOptions = {}): ScaffoldResult => {
   if (!isRecord(input) || !isNonEmptyString(input.dir)) {
     throw new WorkspaceDataError(400, 'INVALID_DIR', 'Scaffold `dir` is required');
   }
@@ -1416,9 +1818,7 @@ export const scaffoldWorkspaceProject = (
     return real;
   });
   const targetReal = realpathOfExistingAncestor(target);
-  const contained = rootReal.some(
-    (root) => targetReal !== root && isContainedPath(root, targetReal),
-  );
+  const contained = rootReal.some((root) => targetReal !== root && isContainedPath(root, targetReal));
   if (!contained) {
     throw new WorkspaceDataError(
       400,
@@ -1444,23 +1844,374 @@ export const scaffoldWorkspaceProject = (
 
   const name = isNonEmptyString(input.name) ? input.name.trim() : path.basename(target);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
-    throw new WorkspaceDataError(
-      400,
-      'INVALID_NAME',
-      `Project name must be kebab-case (letters, digits, -): ${name}`,
-    );
+    throw new WorkspaceDataError(400, 'INVALID_NAME', `Project name must be kebab-case (letters, digits, -): ${name}`);
   }
+  const baseSettings = normalizeWorkspaceSettings(
+    options.settings ?? (options.repoRoot ? readWorkspaceSettings(options.repoRoot) : DEFAULT_WORKSPACE_SETTINGS),
+  );
+  const resolved = applySettingsInput(baseSettings, {
+    adapters: input.adapters,
+    edaGitPolicy: input.edaGitPolicy,
+  });
   try {
     if (existsSync(target)) rmdirSync(target);
-    createProject(target, { name, ...(options.repoRoot ? { visualizerRepo: options.repoRoot } : {}) });
+    createProject(target, {
+      name,
+      ...(options.repoRoot ? { visualizerRepo: options.repoRoot } : {}),
+      schematicAdapter: resolved.adapters.schematic,
+      pcbAdapter: resolved.adapters.pcb,
+      edaGitPolicy: resolved.edaGitPolicy,
+    });
+  } catch (error) {
+    throw new WorkspaceDataError(400, 'SCAFFOLD_FAILED', error instanceof Error ? error.message : String(error));
+  }
+  return { id: name, dir: target, name };
+};
+
+/** Result of moving a project folder to the recoverable `.hwb-trash/` folder under its root. */
+export type DeleteWorkspaceProjectResult = {
+  ok: true;
+  id: string;
+  dir: string;
+  trashedTo: string;
+};
+
+/**
+ * Delete a project from the workspace by moving its folder to `<root>/.hwb-trash/<id>-<timestamp>`.
+ * The folder is hidden from discovery (dot-prefixed) and stays recoverable on disk.
+ * Refuses project roots themselves and paths outside configured roots.
+ */
+export const deleteWorkspaceProject = (
+  project: Pick<ProjectSummary, 'id' | 'name' | 'dir'>,
+  options: { roots?: string[]; home?: string; now?: Date } = {},
+): DeleteWorkspaceProjectResult => {
+  const roots = (options.roots ?? projectRoots()).map((root) => path.resolve(root));
+  if (roots.length === 0) {
+    throw new WorkspaceDataError(400, 'NO_PROJECT_ROOTS', 'No project roots are configured (HWB_PROJECT_ROOTS)');
+  }
+  const projectDir = path.resolve(project.dir);
+  if (!existsSync(path.join(projectDir, 'hwb.yaml'))) {
+    throw new WorkspaceDataError(404, 'PROJECT_NOT_FOUND', `Project folder has no hwb.yaml: ${projectDir}`);
+  }
+  const projectReal = realpathSync(projectDir);
+  let parentRoot: string | null = null;
+  for (const root of roots) {
+    let rootReal: string;
+    try {
+      rootReal = realpathSync(root);
+    } catch {
+      continue;
+    }
+    if (projectReal === rootReal) {
+      throw new WorkspaceDataError(
+        400,
+        'PROJECT_IS_ROOT',
+        `Project "${project.id}" is itself a configured project root (${root}); delete it manually.`,
+      );
+    }
+    if (isContainedPath(rootReal, projectReal)) {
+      // Keep the configured root spelling in the returned path (symlinks like /var -> /private/var).
+      parentRoot = root;
+      break;
+    }
+  }
+  if (parentRoot === null) {
+    throw new WorkspaceDataError(
+      400,
+      'OUTSIDE_ROOTS',
+      `Project "${project.id}" is outside configured project roots (${roots.join(', ')})`,
+    );
+  }
+  const trashRoot = path.join(parentRoot, '.hwb-trash');
+  mkdirSync(trashRoot, { recursive: true });
+  const stamp = (options.now ?? new Date()).toISOString().replace(/[:.]/g, '-');
+  let trashedTo = path.join(trashRoot, `${project.id}-${stamp}`);
+  let suffix = 1;
+  while (existsSync(trashedTo)) trashedTo = path.join(trashRoot, `${project.id}-${stamp}-${suffix++}`);
+  try {
+    renameSync(projectReal, trashedTo);
+  } catch (error) {
+    throw new WorkspaceDataError(
+      500,
+      'DELETE_FAILED',
+      `Could not move project folder to trash: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  return { ok: true, id: project.id, dir: projectDir, trashedTo };
+};
+
+/** Max upload size (base64 data URLs) for BOM imports and order attachments. */
+const WORKSPACE_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+
+const sha256BufferHex = (data: Buffer | string): string => createHash('sha256').update(data).digest('hex');
+
+const decodeWorkspaceUpload = (
+  input: { name?: unknown; dataUrl?: unknown },
+  label: string,
+): { name: string; buffer: Buffer } => {
+  const rawName = typeof input.name === 'string' ? input.name.trim() : '';
+  if (!rawName || rawName.includes('/') || rawName.includes('\\') || rawName.includes('\0') || /^\.+$/.test(rawName)) {
+    throw new WorkspaceDataError(400, 'INVALID_FILE_NAME', `${label}: invalid file name`);
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(rawName)) {
+    throw new WorkspaceDataError(400, 'INVALID_FILE_NAME', `${label}: unsupported characters in file name`);
+  }
+  if (typeof input.dataUrl !== 'string') {
+    throw new WorkspaceDataError(400, 'INVALID_UPLOAD', `${label}: missing file data`);
+  }
+  const match = /^data:[a-z0-9.+/-]+;base64,([A-Za-z0-9+/=\r\n]+)$/i.exec(input.dataUrl.trim());
+  if (!match) {
+    throw new WorkspaceDataError(400, 'INVALID_UPLOAD', `${label}: expected a base64 data URL`);
+  }
+  const buffer = Buffer.from(match[1]!.replace(/\s+/g, ''), 'base64');
+  if (buffer.length === 0) throw new WorkspaceDataError(400, 'EMPTY_UPLOAD', `${label}: empty upload`);
+  if (buffer.length > WORKSPACE_UPLOAD_MAX_BYTES) {
+    throw new WorkspaceDataError(413, 'UPLOAD_TOO_LARGE', `${label}: file is larger than 25 MB`);
+  }
+  return { name: rawName, buffer };
+};
+
+const withTempUploadFiles = <T>(
+  files: Array<{ name: string; buffer: Buffer }>,
+  run: (paths: string[]) => T,
+): T => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hwb-upload-'));
+  try {
+    const paths = files.map((file) => {
+      const abs = path.join(dir, file.name);
+      writeFileSync(abs, file.buffer);
+      return abs;
+    });
+    return run(paths);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/** Export a BOM revision to an immutable vendor CSV from the workspace UI (tool-logged). */
+export const exportWorkspaceBom = (
+  projectDir: string,
+  input: { vendor?: unknown; revision?: unknown },
+): BomExportResultView => {
+  if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  const vendor = typeof input.vendor === 'string' ? input.vendor.trim().toLowerCase() : '';
+  if (vendor !== 'digikey' && vendor !== 'jlcpcb') {
+    throw new WorkspaceDataError(400, 'INVALID_VENDOR', '`vendor` must be digikey or jlcpcb');
+  }
+  const revision =
+    typeof input.revision === 'string' && input.revision.trim() ? input.revision.trim() : undefined;
+  let result;
+  try {
+    result = exportBom(projectDir, { vendor, ...(revision ? { revision } : {}) });
   } catch (error) {
     throw new WorkspaceDataError(
       400,
-      'SCAFFOLD_FAILED',
+      'BOM_EXPORT_FAILED',
       error instanceof Error ? error.message : String(error),
     );
   }
-  return { id: name, dir: target, name };
+  appendToolEvent(projectDir, {
+    tool: 'hwb bom export',
+    by: 'human',
+    inputs: { vendor, revision: result.revision, source: 'workspace-ui' },
+    outputs: {
+      artifact: result.artifact,
+      sha256: result.sha256,
+      artifacts: [{ path: result.artifact, sha256: result.sha256 }],
+      vendor: result.vendor,
+      revision: result.revision,
+      rows: result.rows,
+      format: result.format,
+    },
+    exit: 0,
+  });
+  return {
+    vendor: result.vendor,
+    revision: result.revision,
+    artifact: result.artifact,
+    sha256: result.sha256,
+    rows: result.rows,
+    format: result.format,
+  };
+};
+
+/** Import an uploaded supplier BOM/SBOM CSV or JSON as a new revision (tool-logged). */
+export const importWorkspaceBom = (
+  projectDir: string,
+  input: { fileName?: unknown; dataUrl?: unknown; reason?: unknown; revision?: unknown },
+): BomImportUploadResult => {
+  if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  const file = decodeWorkspaceUpload(
+    { name: input.fileName, dataUrl: input.dataUrl },
+    'BOM import',
+  );
+  if (!/\.(csv|tsv|json)$/i.test(file.name)) {
+    throw new WorkspaceDataError(400, 'INVALID_FILE_TYPE', 'BOM import expects a .csv, .tsv or .json file');
+  }
+  const reason =
+    typeof input.reason === 'string' && input.reason.trim()
+      ? input.reason.trim()
+      : `Imported ${file.name}`;
+  const revision =
+    typeof input.revision === 'string' && input.revision.trim() ? input.revision.trim() : undefined;
+  return withTempUploadFiles([file], ([tmpPath]) => {
+    let result;
+    try {
+      result = importBom(projectDir, {
+        file: tmpPath!,
+        reason,
+        ...(revision ? { revision } : {}),
+      });
+    } catch (error) {
+      throw new WorkspaceDataError(
+        400,
+        'BOM_IMPORT_FAILED',
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+    if (result.versionPath !== null && result.currentPath !== null) {
+      const versionSha = sha256BufferHex(readFileSync(path.join(projectDir, result.versionPath)));
+      const currentSha = sha256BufferHex(readFileSync(path.join(projectDir, result.currentPath)));
+      appendToolEvent(projectDir, {
+        tool: 'hwb bom import',
+        by: 'human',
+        inputs: {
+          file: file.name,
+          reason,
+          ...(revision ? { revision } : {}),
+          ...(result.revision !== null ? { imported_revision: result.revision } : {}),
+          dry_run: false,
+          source_sha256: result.sourceSha256,
+        },
+        outputs: {
+          artifact: result.versionPath,
+          sha256: versionSha,
+          artifacts: [
+            { path: result.versionPath, sha256: versionSha },
+            { path: result.currentPath, sha256: currentSha },
+          ],
+          revision: result.revision,
+          items: result.items.length,
+          warnings: result.warnings.length,
+          warning_codes: result.warnings.map((warning) => warning.code),
+          source_sha256: result.sourceSha256,
+        },
+        exit: 0,
+      });
+    }
+    return {
+      revision: result.revision,
+      versionPath: result.versionPath,
+      currentPath: result.currentPath,
+      items: result.items.length,
+      warnings: result.warnings.map((warning) => ({
+        code: warning.code,
+        severity: warning.severity,
+        ...(warning.row !== undefined ? { row: warning.row } : {}),
+        ...(warning.ref !== undefined ? { ref: warning.ref } : {}),
+        message: warning.message,
+      })),
+      source: file.name,
+      dryRun: result.dryRun,
+    };
+  });
+};
+
+/** Attach uploaded order files (PDF/CSV/invoice) to a BOM revision (tool-logged). */
+export const attachWorkspaceOrder = (
+  projectDir: string,
+  input: {
+    files?: unknown;
+    vendor?: unknown;
+    bomRevision?: unknown;
+    kind?: unknown;
+    orderId?: unknown;
+    placed?: unknown;
+    note?: unknown;
+  },
+): OrderAttachUploadResult => {
+  if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  if (!Array.isArray(input.files) || input.files.length === 0) {
+    throw new WorkspaceDataError(400, 'MISSING_FILES', 'Upload at least one order file');
+  }
+  const files = input.files.map((entry, index) =>
+    decodeWorkspaceUpload(isRecord(entry) ? entry : {}, `Order file #${index + 1}`),
+  );
+  const vendor = typeof input.vendor === 'string' ? input.vendor.trim() : '';
+  if (!vendor) throw new WorkspaceDataError(400, 'INVALID_VENDOR', '`vendor` is required');
+  const bomRevision = typeof input.bomRevision === 'string' ? input.bomRevision.trim() : '';
+  if (!bomRevision) throw new WorkspaceDataError(400, 'INVALID_REVISION', '`bomRevision` is required');
+  const kindRaw = typeof input.kind === 'string' && input.kind.trim() ? input.kind.trim() : 'parts';
+  if (kindRaw !== 'parts' && kindRaw !== 'pcb-fab') {
+    throw new WorkspaceDataError(400, 'INVALID_KIND', '`kind` must be parts or pcb-fab');
+  }
+  const orderId =
+    typeof input.orderId === 'string' && input.orderId.trim() ? input.orderId.trim() : undefined;
+  const placed = typeof input.placed === 'string' && input.placed.trim() ? input.placed.trim() : undefined;
+  const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim() : undefined;
+  return withTempUploadFiles(files, (paths) => {
+    let result;
+    try {
+      result = attachOrder(projectDir, {
+        files: paths,
+        vendor,
+        bomRevision,
+        kind: kindRaw,
+        ...(orderId ? { orderId } : {}),
+        ...(placed ? { placed } : {}),
+        ...(note ? { note } : {}),
+      });
+    } catch (error) {
+      throw new WorkspaceDataError(
+        400,
+        'ORDER_ATTACH_FAILED',
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+    const indexSha = sha256BufferHex(readFileSync(path.join(projectDir, result.indexPath)));
+    const artifacts = [
+      { path: result.indexPath, sha256: indexSha },
+      ...result.files.map((file) => ({
+        path: file.path,
+        sha256: sha256BufferHex(readFileSync(path.join(projectDir, file.path))),
+      })),
+    ];
+    appendToolEvent(projectDir, {
+      tool: 'hwb order attach',
+      by: 'human',
+      inputs: {
+        vendor: result.orderId ? vendor : vendor,
+        bom_revision: bomRevision,
+        kind: kindRaw,
+        order_id: result.orderId,
+        ...(placed ? { placed } : {}),
+        ...(note ? { note } : {}),
+        files: result.files.map((file) => file.path),
+      },
+      outputs: {
+        artifact: result.indexPath,
+        sha256: indexSha,
+        artifacts,
+        order_id: result.orderId,
+        order_dir: result.orderDir,
+        mapping_status: result.mappingStatus,
+        lines: result.lines.length,
+        lines_matched: result.lines.filter((line) => line.bom_ref !== null).length,
+        warnings: result.warnings.length,
+        ...(result.warnings.length > 0 ? { warning_messages: result.warnings } : {}),
+      },
+      exit: 0,
+    });
+    return {
+      orderId: result.orderId,
+      orderDir: result.orderDir,
+      indexPath: result.indexPath,
+      files: result.files,
+      mappingStatus: result.mappingStatus,
+      lines: result.lines,
+      warnings: result.warnings,
+    };
+  });
 };
 
 /** Write a spec markdown file (human channel) + append a validate-compatible `doc.edit` event. */
@@ -1506,7 +2257,7 @@ export const editSpecDoc = (
 /** Append a human comment to `events/comments.jsonl` for an existing project doc. */
 export const addDocComment = (
   projectDir: string,
-  input: { doc: string; body: string; quote?: string; parent?: string },
+  input: { doc: string; body: string; quote?: string; parent?: string; images?: string[] },
   options: WorkspaceWriteOptions & { id?: string } = {},
 ): DocComment => {
   if (!isRecord(input) || !isNonEmptyString(input.doc)) {
@@ -1525,6 +2276,7 @@ export const addDocComment = (
   if (!existsSync(abs)) {
     throw new WorkspaceDataError(404, 'DOC_NOT_FOUND', `Document not found: ${rel}`);
   }
+  const images = normalizeImagePaths(projectDir, input.images);
   const comment: DocComment = {
     id: options.id ?? randomUUID(),
     ts: options.now ?? new Date().toISOString(),
@@ -1534,6 +2286,7 @@ export const addDocComment = (
   };
   if (isNonEmptyString(input.quote)) comment.quote = input.quote;
   if (isNonEmptyString(input.parent)) comment.parent = input.parent.trim();
+  if (images && images.length > 0) comment.images = images;
   appendJsonlLine(path.join(projectDir, 'events/comments.jsonl'), {
     id: comment.id,
     ts: comment.ts,
@@ -1542,6 +2295,7 @@ export const addDocComment = (
     ...(comment.quote !== undefined ? { quote: comment.quote } : {}),
     body: comment.body,
     ...(comment.parent !== undefined ? { parent: comment.parent } : {}),
+    ...(comment.images !== undefined ? { images: comment.images } : {}),
   });
   return comment;
 };
@@ -1635,8 +2389,7 @@ export const appendWorkspaceBenchEvent = (
   }
   const rawStep = input.step;
   const validStep =
-    (typeof rawStep === 'number' && Number.isFinite(rawStep) && Number.isInteger(rawStep)) ||
-    isNonEmptyString(rawStep);
+    (typeof rawStep === 'number' && Number.isFinite(rawStep) && Number.isInteger(rawStep)) || isNonEmptyString(rawStep);
   if (!validStep) {
     throw new WorkspaceDataError(400, 'INVALID_BODY', '`step` must be an integer or non-empty string');
   }
@@ -1683,6 +2436,100 @@ export const appendWorkspaceBenchEvent = (
     const selection = input.selection.map((item) => item.trim()).filter(Boolean);
     if (selection.length > 0) record.selection = selection;
   }
+  if (input.images !== undefined) {
+    const images = normalizeImagePaths(projectDir, input.images);
+    if (images && images.length > 0) record.images = images;
+  }
   appendJsonlLine(path.join(projectDir, 'events/bench.jsonl'), record);
   return record;
+};
+
+/** Save an uploaded raster image under assets/notes/<sha256-16>.<ext> (content-addressed). */
+export const saveWorkspaceAsset = (
+  projectDir: string,
+  projectId: string,
+  input: { dataUrl?: unknown },
+): WorkspaceAsset => {
+  if (!isRecord(input) || typeof input.dataUrl !== 'string') {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`dataUrl` must be a base64 image data URL');
+  }
+  const match = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\r\n]+)$/i.exec(input.dataUrl.trim());
+  if (!match) {
+    throw new WorkspaceDataError(
+      400,
+      'INVALID_IMAGE',
+      'Only PNG, JPEG, WebP or GIF image data URLs are accepted (no SVG or HTML uploads)',
+    );
+  }
+  const base64 = match[2]!.replace(/\s+/g, '');
+  if (base64.length > Math.ceil(WORKSPACE_IMAGE_MAX_BYTES / 3) * 4 + 16) {
+    throw new WorkspaceDataError(413, 'IMAGE_TOO_LARGE', 'Image is larger than the 10 MB limit');
+  }
+  const buffer = Buffer.from(base64, 'base64');
+  if (buffer.length === 0) {
+    throw new WorkspaceDataError(400, 'INVALID_IMAGE', 'Empty image upload');
+  }
+  if (buffer.length > WORKSPACE_IMAGE_MAX_BYTES) {
+    throw new WorkspaceDataError(413, 'IMAGE_TOO_LARGE', 'Image is larger than the 10 MB limit');
+  }
+  const type = sniffImageType(buffer);
+  if (!type) {
+    throw new WorkspaceDataError(400, 'INVALID_IMAGE', 'Uploaded bytes are not a PNG, JPEG, WebP or GIF image');
+  }
+  const sha256 = createHash('sha256').update(buffer).digest('hex');
+  const rel = `assets/notes/${sha256.slice(0, 16)}.${type.ext}`;
+  const abs = safeProjectPath(projectDir, rel);
+  if (!existsSync(abs)) {
+    atomicWriteBytes(abs, buffer);
+  }
+  return {
+    path: rel,
+    url: workspaceContentUrl(projectId, rel),
+    sha256,
+    bytes: buffer.length,
+    contentType: type.contentType,
+  };
+};
+
+/** Read the project notebook at notes/notes.md (missing file reads as empty). */
+export const readWorkspaceNotes = (projectDir: string): ProjectNotes => {
+  const abs = safeProjectPath(projectDir, WORKSPACE_NOTES_PATH);
+  const content = readText(abs);
+  const stat = statFile(abs);
+  return {
+    path: WORKSPACE_NOTES_PATH,
+    content: content ?? '',
+    exists: content !== null,
+    updatedAt: stat.updatedAt,
+  };
+};
+
+/** Write notes/notes.md atomically + append a validate-compatible `doc.edit` session event. */
+export const writeWorkspaceNotes = (
+  projectDir: string,
+  input: NotesEditRequest,
+  options: WorkspaceWriteOptions = {},
+): ProjectNotes => {
+  if (!isRecord(input) || typeof input.content !== 'string') {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`content` must be a string');
+  }
+  if (input.content.length > WORKSPACE_NOTES_MAX_CHARS) {
+    throw new WorkspaceDataError(413, 'NOTES_TOO_LARGE', 'Notes are larger than the 1,000,000 character limit');
+  }
+  const abs = safeProjectPath(projectDir, WORKSPACE_NOTES_PATH);
+  const previous = readText(abs);
+  if (previous === input.content) return readWorkspaceNotes(projectDir);
+  const now = options.now ?? new Date().toISOString();
+  const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
+  atomicWriteFile(abs, input.content);
+  appendJsonlLine(path.join(projectDir, 'events/session.jsonl'), {
+    ts: now,
+    kind: 'doc.edit',
+    scene: 1,
+    by: 'human',
+    body: summary ?? `Edited ${WORKSPACE_NOTES_PATH}`,
+    path: WORKSPACE_NOTES_PATH,
+    ...(summary ? { summary } : {}),
+  });
+  return readWorkspaceNotes(projectDir);
 };

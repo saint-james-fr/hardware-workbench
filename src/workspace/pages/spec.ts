@@ -4,8 +4,16 @@
 
 import type { DecisionEntry, DocLock, SpecDocView, SpecWorkspaceView } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import { renderProjectMarkdownHtml } from '../markdown-preview';
 import {
-  actorChip,
+  bindImageAttach,
+  bindImageMarkdownTextarea,
+  insertTextIntoTextarea,
+  markdownImageRef,
+  pickImage,
+  relativeMarkdownAssetPath,
+} from '../attachments';
+import {
   buildSpecHandoffPrompt,
   copyWithToast,
   el,
@@ -15,7 +23,6 @@ import {
   openQuestionInfo,
   pageHead,
   sectionTitle,
-  stageToken,
   statusChip,
 } from '../ui';
 
@@ -30,10 +37,11 @@ type SpecState = {
   drafts: Map<string, string>;
   busy: 'save' | 'lock' | null;
   docError: string | null;
+  viewMode: 'edit' | 'preview';
 };
 
 const PAGE_LEAD =
-  'Spec files and decision items live separately. Both stay editable and commentable in place; locking freezes a document for agents while physical-fact locks remain a separate evidence gate.';
+  'Edit spec files and decisions in place, comment on them, and freeze documents to block agent edits.';
 
 function decisionTopic(decision: DecisionEntry): string {
   if (typeof decision.topic === 'string' && decision.topic.trim()) return decision.topic.trim();
@@ -115,7 +123,7 @@ function questionsPrompt(ctx: WorkspacePageContext, view: SpecWorkspaceView): st
 async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   if (!ctx.projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'WORKFLOW · SPEC & DECISIONS', title: 'Spec & decisions', lead: PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: 'Spec & decisions', lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
@@ -135,8 +143,18 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     drafts: new Map(),
     busy: null,
     docError: null,
+    viewMode: 'edit',
   };
   const isCurrent = (): boolean => alive && token === mountSeq;
+  const toast = (message: string, tone?: 'info' | 'ok' | 'warn' | 'bad'): void => ctx.toast(message, tone);
+  const insertAssetIntoTextarea = (
+    textarea: HTMLTextAreaElement,
+    docPath: string,
+    assetPath: string,
+  ): void => {
+    const rel = relativeMarkdownAssetPath(docPath, assetPath);
+    insertTextIntoTextarea(textarea, markdownImageRef('pasted image', rel), { block: true });
+  };
 
   function reconcileSelection(view: SpecWorkspaceView): void {
     const docs = view.docs ?? [];
@@ -192,7 +210,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
   function buildHead(): HTMLElement {
     return pageHead({
-      eyebrow: 'WORKFLOW · SPEC & DECISIONS',
+      eyebrow: 'PROJECT',
       title: 'Spec & decisions',
       lead: PAGE_LEAD,
     });
@@ -230,6 +248,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       state.selectedPath = selectedDoc.path;
     }
     const handoff = handoffPrompt(ctx, view);
+    const openQuestions = view.openQuestions ?? [];
+    const unresolvedQuestions = openQuestions.filter((q) => openQuestionInfo(q).needsYou !== false).length;
 
     // ---- Left navigation (spec files, decision items, open questions) ----
     const nav = el('nav', { class: 'doc-nav', 'aria-label': 'Spec files and decisions' });
@@ -252,8 +272,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         },
         el('span', {}, doc.path.replace(/^spec\//, '') || doc.title || doc.path),
       );
-      if (docEdited) button.appendChild(el('span', { class: 'mut', title: 'edited' }, ' ✎'));
-      if (docLocked) button.appendChild(el('span', { class: 'mut', title: 'locked' }, ' ⛔'));
+      if (docEdited) button.appendChild(el('span', { class: 'doc-nav-state' }, 'edited'));
+      if (docLocked) button.appendChild(el('span', { class: 'doc-nav-state' }, 'frozen'));
       button.addEventListener('click', () => {
         state.selectedPath = doc.path;
         state.docError = null;
@@ -270,13 +290,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       const states = decisionStates(decision, lockedMap);
       const link = el('a', { href: '#decisions', title: `Jump to decision ${topic}` });
       link.appendChild(el('span', {}, topic));
-      if (states.locked) link.appendChild(statusChip('locked', 'locked', true));
-      else if (states.edited) link.appendChild(statusChip('edited', 'edited', true));
+      if (states.locked) link.appendChild(el('span', { class: 'doc-nav-state' }, 'frozen'));
+      else if (states.edited) link.appendChild(el('span', { class: 'doc-nav-state' }, 'edited'));
       nav.appendChild(link);
     }
     nav.appendChild(el('div', { class: 'dn-label dn-label-gap' }, 'Other'));
     const questionsLink = el('a', { href: '#questions' });
-    questionsLink.append('Open questions ', el('span', { class: 'mut' }, String(view.openQuestions.length)));
+    questionsLink.append('Open questions ', el('span', { class: 'mut' }, String(unresolvedQuestions)));
     nav.appendChild(questionsLink);
 
     // ---- Center column: selected spec doc ----
@@ -285,7 +305,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
     if (!selectedDoc) {
       const emptyHead = el('div', { class: 'card-h' });
-      emptyHead.append(el('h2', {}, 'Spec documents'), el('span', { class: 'status-chip' }, 'no files'));
+      emptyHead.append(el('h2', {}, 'Spec documents'), el('span', { class: 'mut small' }, 'No files'));
       docCard.append(
         emptyHead,
         el(
@@ -308,11 +328,10 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       const docHead = el('div', { class: 'card-h' });
       const leftHead = el('div', { class: 'row wrap' });
       leftHead.appendChild(el('h2', { class: 'mono spec-doc-path' }, doc.path));
-      const editedChip = statusChip('Edited', 'edited', true);
+      const editedChip = el('span', { class: 'doc-state edited' }, 'Edited');
       editedChip.hidden = !(dirty || (doc.edited && !locked));
       leftHead.appendChild(editedChip);
-      if (locked) leftHead.appendChild(statusChip('Locked', 'locked', true));
-      leftHead.appendChild(el('span', { class: 'actor-chip' }, 'file · source of truth'));
+      if (locked) leftHead.appendChild(el('span', { class: 'doc-state frozen' }, 'Frozen'));
       docHead.appendChild(leftHead);
 
       const docActions = el('div', { class: 'actions' });
@@ -326,13 +345,51 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         },
         state.busy === 'lock'
           ? locked
-            ? 'Unlocking…'
-            : 'Locking…'
+            ? 'Unfreezing…'
+            : 'Freezing…'
           : locked
-            ? 'Unlock to edit'
-            : 'Lock document',
+            ? 'Unfreeze to edit'
+            : 'Freeze for agents',
       ) as HTMLButtonElement;
       lockBtn.disabled = state.busy !== null;
+      const editModeBtn = el(
+        'button',
+        {
+          type: 'button',
+          class: `doc-mode-btn${state.viewMode === 'edit' ? ' on' : ''}`,
+          'aria-pressed': String(state.viewMode === 'edit'),
+          'data-testid': 'doc-mode-edit',
+        },
+        'Edit',
+      );
+      editModeBtn.addEventListener('click', () => {
+        if (state.viewMode === 'edit') return;
+        state.viewMode = 'edit';
+        render();
+      });
+      const previewModeBtn = el(
+        'button',
+        {
+          type: 'button',
+          class: `doc-mode-btn${state.viewMode === 'preview' ? ' on' : ''}`,
+          'aria-pressed': String(state.viewMode === 'preview'),
+          'data-testid': 'doc-mode-preview',
+        },
+        'Preview',
+      );
+      previewModeBtn.addEventListener('click', () => {
+        if (state.viewMode === 'preview') return;
+        state.viewMode = 'preview';
+        render();
+      });
+      docActions.appendChild(
+        el(
+          'span',
+          { class: 'doc-mode-toggle', role: 'group', 'aria-label': 'Document view' },
+          editModeBtn,
+          previewModeBtn,
+        ),
+      );
       docActions.appendChild(lockBtn);
       docHead.appendChild(docActions);
       docCard.appendChild(docHead);
@@ -351,7 +408,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           el(
             'div',
             {},
-            `This document is locked (frozen for agents)${lockSummaryText(docLock)}. Unlock to edit; comments are still available.`,
+            `This document is frozen for agents${lockSummaryText(docLock)}. Unfreeze to edit; comments are still available.`,
           ),
         );
         body.appendChild(lockMsg);
@@ -380,6 +437,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         'Cancel',
       ) as HTMLButtonElement;
 
+      let docAttachBtn: HTMLButtonElement | null = null;
       const syncEditor = (): void => {
         dirty = textarea.value !== doc.content;
         if (dirty) state.drafts.set(doc.path, textarea.value);
@@ -387,6 +445,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         editedChip.hidden = !(dirty || (doc.edited && !locked));
         saveBtn.disabled = locked || !dirty || state.busy !== null;
         cancelBtn.disabled = locked || !dirty || state.busy !== null;
+        if (docAttachBtn) docAttachBtn.disabled = locked || state.busy !== null;
       };
 
       textarea.addEventListener('input', () => {
@@ -403,7 +462,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
       async function doSave(): Promise<void> {
         if (locked) {
-          state.docError = 'This document is locked. Unlock it before editing.';
+          state.docError = 'This document is frozen. Unfreeze it before editing.';
           render();
           return;
         }
@@ -443,7 +502,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         if (state.busy) return;
         if (locked) {
           const confirmed = window.confirm(
-            'Unlock this document for editing? Agents will be able to edit it again until you lock it.',
+            'Unfreeze this document for editing? Agents will be able to edit it again until you freeze it.',
           );
           if (!confirmed) return;
         }
@@ -456,8 +515,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           state.busy = null;
           ctx.toast(
             locked
-              ? 'Document unlocked — edits mark it Edited'
-              : 'Document locked — frozen for agents until unlocked',
+              ? 'Document unfrozen — edits mark it Edited'
+              : 'Document frozen for agents until unfrozen',
             'ok',
           );
           await reloadAfterMutation();
@@ -465,15 +524,59 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           if (!isCurrent()) return;
           state.busy = null;
           state.docError = error instanceof Error ? error.message : String(error);
-          ctx.toast(`Could not update document lock: ${state.docError}`, 'bad');
+          ctx.toast(`Could not update document freeze: ${state.docError}`, 'bad');
           render();
         }
       };
       lockBtn.addEventListener('click', () => void doLock());
 
-      syncEditor();
-      body.appendChild(textarea);
-      body.appendChild(el('div', { class: 'actions' }, saveBtn, cancelBtn));
+      if (state.viewMode === 'preview') {
+        const preview = el('div', {
+          class: 'md doc-preview',
+          'data-testid': 'spec-doc-preview',
+          'aria-label': `Preview ${doc.path}`,
+        });
+        preview.innerHTML = renderProjectMarkdownHtml(draftValue, {
+          api: ctx.api,
+          projectId,
+          docPath: doc.path,
+        });
+        body.appendChild(preview);
+        if (draftValue !== doc.content) {
+          body.appendChild(
+            el('p', { class: 'mut small' }, 'Showing the unsaved draft — switch to Edit and Save to persist it.'),
+          );
+        }
+      } else {
+        syncEditor();
+        if (!locked) {
+          bindImageMarkdownTextarea({
+            textarea,
+            docPath: doc.path,
+            api: ctx.api,
+            projectId,
+            toast,
+            onUploaded: () => syncEditor(),
+          });
+        }
+        docAttachBtn = el(
+          'button',
+          { type: 'button', class: 'btn sm', 'data-testid': 'doc-attach-image' },
+          'Attach image',
+        ) as HTMLButtonElement;
+        docAttachBtn.disabled = locked || state.busy !== null;
+        docAttachBtn.title = 'Paste or drop an image into the editor; it is stored under assets/notes/';
+        docAttachBtn.addEventListener('click', () => {
+          if (locked || state.busy) return;
+          void pickImage(ctx.api, projectId, toast).then((asset) => {
+            if (!asset || !isCurrent() || locked) return;
+            insertAssetIntoTextarea(textarea, doc.path, asset.path);
+            toast(`Image saved to ${asset.path}`, 'ok');
+          });
+        });
+        body.appendChild(textarea);
+        body.appendChild(el('div', { class: 'actions' }, docAttachBtn, saveBtn, cancelBtn));
+      }
 
       const commentsForDoc = (view.comments ?? []).filter((comment) =>
         sameDocPath(comment.doc, doc.path),
@@ -485,9 +588,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         el('span', {}, `${commentsForDoc.length} comment${commentsForDoc.length === 1 ? '' : 's'}`),
       );
       if (docLock) {
-        meta.append(el('span', {}, '·'), el('span', {}, `Lock ${lockSummaryText(docLock)}`));
-      } else {
-        meta.append(el('span', {}, '·'), el('span', { class: 'mono' }, 'unlock to edit · lock freezes for agents'));
+        meta.append(el('span', {}, '·'), el('span', {}, `Frozen${lockSummaryText(docLock)}`));
       }
       body.appendChild(meta);
 
@@ -505,11 +606,31 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         commentHead.append(
           el('strong', {}, comment.by === 'agent' ? 'Agent' : 'Human'),
           el('span', {}, formatTimestamp(comment.ts)),
-          el('span', { class: 'actor-chip' }, comment.parent ? 'reply' : 'comment'),
+          el('span', { class: 'mut' }, comment.parent ? 'reply' : 'comment'),
         );
         inner.appendChild(commentHead);
         if (comment.quote) inner.appendChild(el('blockquote', { class: 'c-quote' }, comment.quote));
         inner.appendChild(el('div', { class: 'c-body' }, comment.body));
+        if (comment.images?.length) {
+          const gallery = el('div', { class: 'comment-images' });
+          for (const imagePath of comment.images) {
+            const link = el('a', {
+              href: ctx.api.contentUrl(projectId, imagePath),
+              target: '_blank',
+              rel: 'noopener',
+              title: imagePath,
+            });
+            link.appendChild(
+              el('img', {
+                src: ctx.api.contentUrl(projectId, imagePath),
+                alt: 'Comment attachment',
+                loading: 'lazy',
+              }),
+            );
+            gallery.appendChild(link);
+          }
+          inner.appendChild(gallery);
+        }
         item.appendChild(inner);
         thread.appendChild(item);
       }
@@ -534,6 +655,60 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         placeholder: 'Add a comment for the agent…',
       }) as HTMLTextAreaElement;
       bodyField.append(el('label', { for: bodyId }, 'Comment'), bodyInput);
+      const pendingImages: string[] = [];
+      const attachRow = el('div', { class: 'comment-attach-row' });
+      const commentAttachBtn = el(
+        'button',
+        { type: 'button', class: 'btn sm', 'data-testid': 'comment-attach-image' },
+        'Attach image',
+      ) as HTMLButtonElement;
+      const pendingHost = el('div', { class: 'attach-thumbs', 'data-testid': 'comment-pending-images' });
+      const renderPendingImages = (): void => {
+        pendingHost.replaceChildren();
+        for (const imagePath of pendingImages) {
+          const chip = el('span', { class: 'attach-thumb', title: imagePath });
+          chip.appendChild(
+            el('img', {
+              src: ctx.api.contentUrl(projectId, imagePath),
+              alt: 'Comment attachment',
+              loading: 'lazy',
+            }),
+          );
+          const remove = el('button', {
+            type: 'button',
+            class: 'attach-remove',
+            'aria-label': 'Remove attached image',
+          }, '✕');
+          remove.addEventListener('click', () => {
+            const index = pendingImages.indexOf(imagePath);
+            if (index >= 0) pendingImages.splice(index, 1);
+            renderPendingImages();
+          });
+          chip.appendChild(remove);
+          pendingHost.appendChild(chip);
+        }
+      };
+      const addPendingImage = (assetPath: string): void => {
+        if (!pendingImages.includes(assetPath)) pendingImages.push(assetPath);
+        renderPendingImages();
+      };
+      commentAttachBtn.addEventListener('click', () => {
+        void pickImage(ctx.api, projectId, toast).then((asset) => {
+          if (asset && isCurrent()) addPendingImage(asset.path);
+        });
+      });
+      bindImageAttach({
+        target: bodyInput,
+        api: ctx.api,
+        projectId,
+        toast,
+        onAsset: (asset) => addPendingImage(asset.path),
+      });
+      attachRow.append(
+        commentAttachBtn,
+        el('span', { class: 'mut small' }, 'Paste or drop images into the comment'),
+        pendingHost,
+      );
       const commentError = el('p', { class: 'form-error', role: 'alert', hidden: true });
       const addCommentBtn = el(
         'button',
@@ -543,6 +718,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       commentForm.append(
         quoteField,
         bodyField,
+        attachRow,
         commentError,
         el('div', { class: 'actions' }, addCommentBtn),
       );
@@ -568,8 +744,10 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
               doc: doc.path,
               body: bodyText,
               ...(quote ? { quote } : {}),
+              ...(pendingImages.length ? { images: pendingImages.slice() } : {}),
             });
             if (!isCurrent()) return;
+            pendingImages.length = 0;
             commenting = false;
             addCommentBtn.disabled = false;
             addCommentBtn.textContent = 'Add comment';
@@ -600,10 +778,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       el('h2', {}, 'Decisions'),
       el('span', { class: 'mut small mono' }, 'decisions/log.jsonl'),
     );
-    decisionsHead.append(
-      decisionsLeft,
-      el('span', { class: 'mut small' }, 'separate items · linked to stage + state'),
-    );
+    decisionsHead.append(decisionsLeft);
     decisionsCard.appendChild(decisionsHead);
     const decisionList = el('div', { class: 'decision-list' });
     if (!view.decisions.length) {
@@ -622,57 +797,45 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     for (const decision of view.decisions) {
       const item = el('div', { class: 'decision-item' });
       const dHead = el('div', { class: 'decision-head' });
-      dHead.appendChild(stageToken('spec', { compact: true }));
       dHead.appendChild(el('span', { class: 'decision-id' }, decisionTopic(decision)));
       const states = decisionStates(decision, lockedMap);
-      if (states.locked) dHead.appendChild(statusChip('locked', 'locked', true));
-      if (states.edited) dHead.appendChild(statusChip('edited', 'edited', true));
-      if (decision.seeded === true) dHead.appendChild(el('span', { class: 'badge outline' }, 'seeded'));
+      const state = states.locked ? 'frozen' : states.edited ? 'edited' : '';
+      if (state) dHead.appendChild(el('span', { class: `decision-state ${state}` }, state));
       dHead.appendChild(el('span', { class: 'decision-when' }, formatTimestamp(decision.ts)));
       item.appendChild(dHead);
 
       const dBody = el('div', { class: 'decision-body' });
       if (typeof decision.decision === 'string' && decision.decision.trim()) {
-        dBody.appendChild(el('strong', {}, decision.decision.trim()));
+        dBody.textContent = decision.decision.trim();
       } else {
-        dBody.textContent = JSON.stringify(decision);
+        dBody.classList.add('mut');
+        dBody.textContent = 'No decision text';
       }
       item.appendChild(dBody);
 
-      const dLinks = el('div', { class: 'decision-links' });
-      if (Array.isArray(decision.rejected) && decision.rejected.length) {
-        dLinks.appendChild(
-          el('span', { class: 'chip' }, `Rejected: ${decision.rejected.map(String).join(', ')}`),
-        );
-      }
+      const meta: string[] = [];
+      if (decision.by !== undefined && String(decision.by).trim()) meta.push(String(decision.by).trim());
       if (Array.isArray(decision.refs)) {
         for (const ref of decision.refs) {
-          dLinks.appendChild(el('span', { class: 'chip' }, String(ref)));
+          const clean = String(ref).trim();
+          if (clean) meta.push(clean);
         }
       }
-      if (typeof decision.scene === 'number') {
-        dLinks.appendChild(el('span', { class: 'chip' }, `scene ${decision.scene}`));
-      }
-      if (decision.by !== undefined) dLinks.appendChild(actorChip(String(decision.by)));
+      if (typeof decision.scene === 'number') meta.push(`scene ${decision.scene}`);
+      if (decision.seeded === true) meta.push('seeded');
       if (typeof decision.supersedes === 'string' && decision.supersedes.trim()) {
-        dLinks.appendChild(el('span', { class: 'chip' }, `supersedes ${decision.supersedes}`));
+        meta.push(`supersedes ${decision.supersedes.trim()}`);
       }
-      if (typeof decision.note === 'string' && decision.note.trim()) {
-        dLinks.appendChild(el('span', { class: 'chip' }, decision.note.trim()));
+      if (typeof decision.note === 'string' && decision.note.trim()) meta.push(decision.note.trim());
+      if (meta.length) item.appendChild(el('div', { class: 'decision-meta' }, meta.join(' · ')));
+      if (Array.isArray(decision.rejected) && decision.rejected.length) {
+        item.appendChild(
+          el('div', { class: 'decision-rejected' }, `Rejected: ${decision.rejected.map(String).join(', ')}`),
+        );
       }
-      item.appendChild(dLinks);
       decisionList.appendChild(item);
     }
     decisionsCard.appendChild(decisionList);
-    const decisionsFoot = el('div', { class: 'card-b tight' });
-    decisionsFoot.appendChild(
-      el(
-        'p',
-        { class: 'meta-line', style: { padding: '4px 8px' } },
-        'Decisions sit in the middle column as their own artifact type; spec files are on the left. Locking a doc freezes it for agents until a human unlocks it.',
-      ),
-    );
-    decisionsCard.appendChild(decisionsFoot);
     center.appendChild(decisionsCard);
 
     // ---- Add decision form ----
@@ -823,62 +986,33 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     const questionsCard = el('div', { class: 'card pad stack-sm', id: 'questions' });
     questionsCard.appendChild(
       sectionTitle(
-        'Open — needs you',
-        el(
-          'span',
-          { class: `badge${view.openQuestions.length ? ' warn' : ''}` },
-          String(view.openQuestions.length),
-        ),
+        'Open questions',
+        el('span', { class: 'mut small' }, `${unresolvedQuestions} open`),
       ),
     );
-    if (!view.openQuestions.length) {
+    if (!openQuestions.length) {
       questionsCard.appendChild(el('p', { class: 'small mut' }, 'No open questions recorded yet.'));
     } else {
       const questionList = el('div', { class: 'list' });
-      for (const question of view.openQuestions) {
+      for (const question of openQuestions) {
         const info = openQuestionInfo(question);
         const row = el('div', { class: 'list-row' });
         const grow = el('span', { class: 'grow' });
         grow.appendChild(el('span', { class: 'title' }, info.title));
         if (info.detail) grow.appendChild(el('span', { class: 'sub' }, info.detail));
         row.appendChild(grow);
-        if (info.needsYou === true) row.appendChild(statusChip('needs you', 'needs', true));
-        else if (info.needsYou === false) row.appendChild(statusChip('resolved', 'done', true));
+        if (info.needsYou === true) row.appendChild(statusChip('Needs you', 'warn', true));
+        else if (info.needsYou === false) row.appendChild(statusChip('Resolved', 'ok', true));
         questionList.appendChild(row);
       }
       questionsCard.appendChild(questionList);
-      const copyQuestions = el('button', { type: 'button', class: 'btn sm' }, 'Copy prompt for agent');
+      const copyQuestions = el('button', { type: 'button', class: 'btn sm' }, 'Copy questions prompt');
       copyQuestions.addEventListener('click', () => {
-        void copyWithToast(ctx, questionsPrompt(ctx, view), 'Open-questions prompt copied');
+        void copyWithToast(ctx, questionsPrompt(ctx, view), 'Questions prompt copied');
       });
       questionsCard.appendChild(el('div', { class: 'actions' }, copyQuestions));
     }
     rail.appendChild(questionsCard);
-
-    const collabCard = el('div', { class: 'card pad stack-sm' });
-    collabCard.appendChild(sectionTitle('How collaboration works'));
-    const collabList = el('div', { class: 'list' });
-    const collabRow = (chip: HTMLElement, text: string): HTMLElement => {
-      const row = el('div', { class: 'list-row' });
-      row.append(chip, el('span', { class: 'grow' }, el('span', { class: 'sub' }, text)));
-      return row;
-    };
-    collabList.append(
-      collabRow(
-        statusChip('Edited', 'edited', true),
-        'Human/agent edit; agents see it and can look up how to implement or revise.',
-      ),
-      collabRow(
-        statusChip('Locked', 'locked', true),
-        'Frozen prose/decision; unlock to edit. Separate from hardware fact locks in Bredbord.',
-      ),
-      collabRow(
-        el('span', { class: 'actor-chip' }, 'comment'),
-        'Inline comments stay attached to the highlighted text and live in events/comments.jsonl.',
-      ),
-    );
-    collabCard.appendChild(collabList);
-    rail.appendChild(collabCard);
 
     const handoffCard = el('div', { class: 'card pad stack-sm' });
     handoffCard.appendChild(sectionTitle('Agent handoff'));
@@ -886,28 +1020,27 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       el(
         'p',
         { class: 'small' },
-        'Copy a prompt that lists the spec files, locked docs, decisions and open questions so an agent can pick up immediately.',
+        'Copy a prompt with the spec files, open questions and decisions so an agent can pick up immediately.',
       ),
     );
     const copyHandoff = el(
       'button',
       { type: 'button', class: 'btn sm primary', 'data-testid': 'copy-agent-handoff' },
-      'Copy agent handoff',
+      'Copy spec handoff',
     );
     copyHandoff.addEventListener('click', () => {
-      void copyWithToast(ctx, handoff, 'Agent handoff copied');
+      void copyWithToast(ctx, handoff, 'Spec handoff copied');
     });
     handoffCard.appendChild(el('div', { class: 'actions' }, copyHandoff));
     rail.appendChild(handoffCard);
 
-    const callout = el('div', { class: 'callout info' });
-    const calloutBody = el('div');
-    calloutBody.append(
-      el('strong', {}, 'No in-app agent chat. '),
-      'Files and comments are the handoff; copy the handoff prompt or let the agent read the files directly.',
+    rail.appendChild(
+      el(
+        'p',
+        { class: 'meta-line' },
+        'Comments and freezes live with the project files; agents read them directly.',
+      ),
     );
-    callout.appendChild(calloutBody);
-    rail.appendChild(callout);
 
     const layout = el('div', { class: 'doc-shell' });
     layout.append(nav, center, rail);

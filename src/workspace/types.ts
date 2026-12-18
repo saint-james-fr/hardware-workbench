@@ -1,9 +1,15 @@
 // Workspace page module contract shared by the shell/router and page implementations.
 // No framework: each page mounts DOM into the shell's root and cleans up on unmount.
 
+import type { PageId } from '../shared/urls';
 import type { ProjectDetail, ProjectSummary } from '../ui/project-client';
 import type {
   BenchWorkspaceView,
+  BomExportRequest,
+  BomExportResultView,
+  BomImportUploadRequest,
+  BomImportUploadResult,
+  BomWorkspaceView,
   CommentRequest,
   DocComment,
   DecisionEntry,
@@ -15,22 +21,19 @@ import type {
   ScaffoldResult,
   SpecDocView,
   SpecWorkspaceView,
+  WorkspaceAsset,
+  WorkspaceAssetUploadRequest,
   WorkspaceBenchEventInput,
+  OrderAttachUploadRequest,
+  OrderAttachUploadResult,
   WorkspaceOverview,
+  ProjectNotes,
+  NotesEditRequest,
+  WorkspaceSettings,
+  WorkspaceSettingsResponse,
 } from '../shared/workspace-types';
 
-export type PageId =
-  | 'projects'
-  | 'kickoff'
-  | 'home'
-  | 'spec'
-  | 'bom'
-  | 'schematic'
-  | 'bredbord'
-  | 'bench'
-  | 'pcb'
-  | 'history'
-  | 'artifacts';
+export type { PageId };
 
 export type WorkspaceApi = {
   listProjects(): Promise<{ items: ProjectSummary[]; roots: string[] }>;
@@ -38,6 +41,10 @@ export type WorkspaceApi = {
   overview(projectId: string): Promise<WorkspaceOverview>;
   spec(projectId: string): Promise<SpecWorkspaceView>;
   bench(projectId: string): Promise<BenchWorkspaceView>;
+  bom(projectId: string, revision?: string | null): Promise<BomWorkspaceView>;
+  exportBom(projectId: string, input: BomExportRequest): Promise<BomExportResultView>;
+  importBom(projectId: string, input: BomImportUploadRequest): Promise<BomImportUploadResult>;
+  attachOrder(projectId: string, input: OrderAttachUploadRequest): Promise<OrderAttachUploadResult>;
   saveSpec(projectId: string, input: DocEditRequest): Promise<{ doc: SpecDocView }>;
   addComment(projectId: string, input: CommentRequest): Promise<{ comment: DocComment }>;
   setDocLock(
@@ -47,10 +54,18 @@ export type WorkspaceApi = {
   ): Promise<{ lock: DocLock; docLocks: Record<string, DocLock> }>;
   addDecision(projectId: string, input: DecisionRequest): Promise<{ decision: DecisionEntry }>;
   logBench(projectId: string, input: WorkspaceBenchEventInput): Promise<{ event: Record<string, unknown> }>;
+  notes(projectId: string): Promise<ProjectNotes>;
+  saveNotes(projectId: string, input: NotesEditRequest): Promise<ProjectNotes>;
+  uploadAsset(projectId: string, input: WorkspaceAssetUploadRequest): Promise<WorkspaceAsset>;
   scaffoldProject(input: ScaffoldRequest): Promise<ScaffoldResult>;
+  getSettings(): Promise<WorkspaceSettingsResponse>;
+  saveSettings(input: WorkspaceSettings): Promise<{ settings: WorkspaceSettings }>;
   fetchText(projectId: string, path: string): Promise<string>;
   contentUrl(projectId: string, path: string): string;
   revealPath(projectId: string, path: string): Promise<{ ok: boolean; path: string }>;
+  deleteProject(
+    projectId: string,
+  ): Promise<{ ok: boolean; id: string; dir: string; trashedTo: string }>;
 };
 
 export type ToastTone = 'info' | 'ok' | 'warn' | 'bad';

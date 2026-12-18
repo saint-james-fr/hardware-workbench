@@ -15,9 +15,21 @@ import {
   readSpecWorkspace,
   readWorkspaceContent,
   readWorkspaceOverview,
+  attachWorkspaceOrder,
+  deleteWorkspaceProject,
+  exportWorkspaceBom,
+  importWorkspaceBom,
+  readBomWorkspace,
+  readWorkspaceNotes,
+  readWorkspaceSettings,
+  saveWorkspaceAsset,
   scaffoldWorkspaceProject,
   setDocLock,
+  writeWorkspaceNotes,
+  writeWorkspaceSettings,
 } from '../src/harness/workspace-data.js';
+import { isWorkspaceSurfacePath } from '../src/shared/urls.js';
+import { defaultWorkspaceSettings } from '../src/shared/workspace-settings.js';
 import type {
   CommentRequest,
   DecisionRequest,
@@ -35,6 +47,8 @@ export type WorkspaceApiOptions = {
   humanToken?: string;
   /** Override how a local project folder is revealed (tests inject a spy). */
   reveal?: (absPath: string) => void;
+  /** Override the local workspace settings file (tests). */
+  settingsPath?: string;
 };
 
 const revealInFinder = (absPath: string): void => {
@@ -77,6 +91,7 @@ const tokenMatches = (expected: string, actual: string | string[] | undefined): 
 export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): Plugin => {
   const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
   const reveal = options.reveal ?? revealInFinder;
+  const settingsOptions = options.settingsPath ? { settingsPath: options.settingsPath } : {};
 
   const json = (res: ServerResponse, status: number, body: unknown): void => {
     res.statusCode = status;
@@ -99,12 +114,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
     transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
       const pathname = (ctx.path ?? '').split('?')[0] ?? '';
       const filename = (ctx.filename ?? '').replaceAll('\\', '/');
-      const isWorkspacePage =
-        pathname === '/workspace' ||
-        pathname === '/workspace/' ||
-        pathname.startsWith('/workspace/') ||
-        filename.endsWith('/workspace/index.html');
-      if (!isWorkspacePage) return html;
+      if (!isWorkspaceSurfacePath(pathname) && !filename.endsWith('/workspace/index.html')) return html;
       const meta = `<meta name="hwb-workspace-token" content="${humanToken}" />`;
       return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
     },
@@ -116,6 +126,29 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
 
         try {
           const method = req.method ?? 'GET';
+
+          if (url.pathname === '/api/workspace/settings') {
+            if (method === 'GET') {
+              json(res, 200, {
+                settings: readWorkspaceSettings(root, settingsOptions),
+                defaults: defaultWorkspaceSettings(),
+              });
+              return;
+            }
+            if (method === 'PUT') {
+              if (!requireWorkspaceToken(req, res)) return;
+              const body = parseBody(await readBody(req));
+              if (body === null) {
+                json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
+                return;
+              }
+              const settings = writeWorkspaceSettings(root, body, settingsOptions);
+              json(res, 200, { settings });
+              return;
+            }
+            json(res, 405, { error: 'Method not allowed' });
+            return;
+          }
 
           if (url.pathname === '/api/workspace/scaffold') {
             if (method !== 'POST') {
@@ -131,14 +164,16 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             const result = scaffoldWorkspaceProject(body as unknown as ScaffoldRequest, {
               roots: projectRoots(),
               repoRoot: root,
+              settings: readWorkspaceSettings(root, settingsOptions),
             });
             json(res, 200, result);
             return;
           }
 
-          const projectMatch = /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|comments|doc-lock|decisions|content|reveal))?$/.exec(
-            url.pathname,
-          );
+          const projectMatch =
+            /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|bom|bom-export|bom-import|order-attach|comments|doc-lock|decisions|content|reveal|notes|assets))?$/.exec(
+              url.pathname,
+            );
           if (!projectMatch) {
             json(res, 404, { error: 'Not found' });
             return;
@@ -215,21 +250,87 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             const file = readWorkspaceContent(project.dir, rel);
             res.statusCode = 200;
             res.setHeader('Content-Type', file.contentType);
+            res.setHeader('X-Content-Type-Options', 'nosniff');
             res.end(file.data);
             return;
           }
 
+          if (action === 'notes' && method === 'GET') {
+            const project = loadProject();
+            if (!project) return;
+            json(res, 200, readWorkspaceNotes(project.dir));
+            return;
+          }
+
+          if (action === 'assets' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const asset = saveWorkspaceAsset(project.dir, projectId, { dataUrl: body.dataUrl });
+            json(res, 200, { asset });
+            return;
+          }
+
           // --- read endpoints (public) ---
-          if (method === 'GET' && (action === 'overview' || action === 'spec' || action === 'bench')) {
+          if (method === 'GET' && (action === 'overview' || action === 'spec' || action === 'bench' || action === 'bom')) {
             const project = loadProject();
             if (!project) return;
             if (action === 'overview') {
               json(res, 200, readWorkspaceOverview(project, root));
             } else if (action === 'spec') {
               json(res, 200, readSpecWorkspace(project));
+            } else if (action === 'bom') {
+              json(res, 200, readBomWorkspace(project, { revision: url.searchParams.get('revision') }));
             } else {
               json(res, 200, readBenchWorkspace(project));
             }
+            return;
+          }
+
+          if (action === 'bom-export' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const result = exportWorkspaceBom(project.dir, body);
+            json(res, 200, result);
+            return;
+          }
+
+          if (action === 'bom-import' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const result = importWorkspaceBom(project.dir, body);
+            json(res, 200, result);
+            return;
+          }
+
+          if (action === 'order-attach' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const result = attachWorkspaceOrder(project.dir, body);
+            json(res, 200, result);
             return;
           }
 
@@ -272,6 +373,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               body: body.body as string,
               ...(typeof body.quote === 'string' ? { quote: body.quote } : {}),
               ...(typeof body.parent === 'string' ? { parent: body.parent } : {}),
+              ...(Array.isArray(body.images) ? { images: body.images as string[] } : {}),
             };
             const comment = addDocComment(project.dir, input);
             json(res, 200, { comment });
@@ -342,7 +444,32 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             return;
           }
 
+          if (action === 'notes' && method === 'PUT') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const notes = writeWorkspaceNotes(project.dir, {
+              content: body.content as string,
+              ...(typeof body.summary === 'string' ? { summary: body.summary } : {}),
+            });
+            json(res, 200, notes);
+            return;
+          }
+
           if (action === null) {
+            if (method === 'DELETE') {
+              if (!requireWorkspaceToken(req, res)) return;
+              const project = loadProject();
+              if (!project) return;
+              const result = deleteWorkspaceProject(project, { roots: projectRoots() });
+              json(res, 200, result);
+              return;
+            }
             json(res, 404, { error: 'Not found' });
             return;
           }
