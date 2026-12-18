@@ -1,34 +1,52 @@
 # HWB conventions (all hardware projects)
 
-Normative **shape** of a hardware project repo (tape-echo and future products). Implementation of `hwb` CLI comes later; agents and humans follow these paths now.
+Normative **shape** of any hardware project repo (tape-echo, greenfield pedals, etc.). The `hwb` CLI will enforce this later; agents follow it now.
 
-**Status:** convention pack v0 (in progress). Product story: `docs/workbench/product-definition.md`.
+**Status:** convention pack **v0** (2026-12-19).
+
+## Doc index
+
+| Doc | Topic |
+| --- | --- |
+| [hwb-yaml.md](./hwb-yaml.md) | Project manifest, required keys, **EDA git policy** (`track` \| `ignore` \| `manifest_only`) |
+| [jsonl-events.md](./jsonl-events.md) | Required fields per `decisions/` / `events/` stream |
+| [bom.md](./bom.md) | YAML revisions + `bom/current.yaml` |
+| [locks.md](./locks.md) | One YAML per ref |
+| [eda-storage.md](./eda-storage.md) | `.eprj3` in git vs ignored + `eda/manifest.yaml` |
+| [templates/project/](./templates/project/) | Copyable tree |
+
+## PO decisions (delegated)
+
+| # | Topic | Choice |
+| --- | --- | --- |
+| 4 | `hwb.yaml` strictness | **Commented template + required keys** now; JSON Schema in first `hwb validate` slice (`schemas/`) |
+| 5 | JSONL | **Required keys documented** per stream (not full Schema yet) |
+| 6 | BOM | **YAML** `bom/versions/` + `bom/current.yaml` |
+| 7 | EasyEDA tree | **User chooses** via `eda.git_policy`; default **`ignore`** + manifest in git; use **`track`** for PROOF snapshots |
+| 8 | Locks | **One file per ref** (`locks/<ref>-<mpn>.yaml`) |
+| 9 | GitHub issues | **Not** used for convention rollout yet |
 
 ## Principles
 
-1. **Git tracks intent and trace** — spec, YAML, JSONL, locks, small sidecars (sha256 refs), versioned BOM/schematic manifests, `circuits/*.yaml`.
-2. **Bulky or vendor blobs** may live on disk under known dirs but stay **gitignored**; the harness **scans** the tree and records paths + hashes in `events/tool.jsonl` (and later `.hwb/index.sqlite` if added).
-3. **Directory shells** use `.gitkeep` so empty stages exist in git; content fills in per scene.
-4. **One PROOF adapter per project** in `hwb.yaml` (tape-echo: `easyeda-mcp`).
+1. Git tracks intent, trace, YAML, JSONL, locks, manifests, `circuits/*.yaml`.
+2. Bulky blobs on disk under known dirs; gitignore + **scan** + hashes in `events/tool.jsonl`.
+3. Directory shells: `.gitkeep` until scene fills them.
+4. One schematic+PCB adapter pair per project in `hwb.yaml`.
 
-## Workspace scan (your model)
+## Workspace scan
 
-| In git | On disk, often gitignored | Indexed by |
+| In git | Often gitignored | Indexed |
 | --- | --- | --- |
-| `bom/versions/*.yaml`, `bom/current` | — | git + scan |
-| `bom/exports/*.csv` | optional ignore if huge | scan + hash in tool log |
-| `datasheets/*.sha256.json` | `datasheets/*.pdf` | scan finds PDF if present |
-| `orders/index.yaml` (manifest) | `orders/**/**.pdf`, raw vendor CSV copies | scan |
-| `eda/manifest.yaml` | `.eprj3` editor tree (optional ignore while iterating) | scan + EasyEDA MCP logs |
+| `bom/versions/*.yaml`, `bom/current.yaml` | — | git |
+| `bom/exports/*.csv` | optional | scan + tool log |
+| `datasheets/*.sha256.json` | `datasheets/*.pdf` | scan |
+| `orders/index.yaml` | order PDFs/CSVs | scan |
+| `eda/manifest.yaml` | `.eprj3` when `git_policy: ignore` | scan + MCP logs |
 | `circuits/*.yaml` | — | git |
-| `events/*.jsonl`, `decisions/*.jsonl` | — | git |
-
-**PO rule of thumb:** if losing the file would break audit / reorder / PROOF demo, keep a **hash + path** in git even when the blob is ignored.
-
-Templates: `templates/project/` (added in convention pack pass).
+| `decisions/`, `events/*.jsonl` | — | git |
 
 ## Related
 
-- `GLOSSARY.md` — vocabulary  
-- `docs/agents/agent-routing.md` — which repo + skills  
-- `docs/adr/0001-tape-echo-proof-adapter-easyeda.md`
+- `GLOSSARY.md`
+- `docs/agents/agent-routing.md`
+- `docs/workbench/product-definition.md`

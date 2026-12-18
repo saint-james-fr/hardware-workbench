@@ -1,0 +1,20 @@
+# Copy to hardware project root as hwb.yaml
+name: my-project
+mode: full # full | desk
+
+adapters:
+  schematic: easyeda-mcp # easyeda-mcp | kicad | skidl | import-only
+  pcb: easyeda-mcp
+
+eda:
+  project_dir: eda/my-project.eprj3
+  git_policy: ignore # track | ignore | manifest_only
+
+visualizer:
+  repo: /absolute/path/to/hardware-workbench
+  circuits_dir: circuits
+
+# optional:
+# revision: 0
+# links:
+#   firmware: ../my-project-fw

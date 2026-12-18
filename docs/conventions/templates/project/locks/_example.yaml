@@ -1,0 +1,12 @@
+ref: U2
+mpn: PT2399
+package: DIP-16
+status: draft
+pinout:
+  "1": VCO
+  "2": GND
+evidence:
+  - type: datasheet
+    mpn: PT2399
+    page: 4
+    sha256_file: datasheets/PT2399.sha256.json

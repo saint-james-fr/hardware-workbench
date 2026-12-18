@@ -1,0 +1,12 @@
+# Match hwb.yaml eda.git_policy: ignore | manifest_only
+# For git_policy: track — comment out the eda/ block below.
+
+datasheets/*.pdf
+orders/**/*.pdf
+orders/**/*.csv
+.hwb/
+
+eda/**/*.eprj3/
+eda/**/.eprj3/
+
+.DS_Store

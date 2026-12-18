@@ -1,0 +1,35 @@
+# EasyEDA / `.eprj3` storage
+
+Controlled by `hwb.yaml` → `eda.git_policy` (see [hwb-yaml.md](./hwb-yaml.md)).
+
+## Always in git
+
+`eda/manifest.yaml` — even when the project tree is gitignored:
+
+```yaml
+project_dir: eda/tape-echo.eprj3
+git_policy: ignore
+adapter: easyeda-mcp
+last_opened_session: null
+exports:
+  - ts: "2026-12-19T00:00:00Z"
+    kind: gerber
+    path: pcb/versions/2026-03-25/gerbers.zip
+    sha256: "…"
+easyeda:
+  bridge_version: "4.1.128.eafc08c8"
+```
+
+Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
+
+## Policies in practice
+
+| Policy | Developer experience |
+| --- | --- |
+| **ignore** (default) | Edit in EasyEDA GUI; disk sync; git sees manifest + exports in `pcb/`, not live `.eprj3` churn |
+| **track** | Full folder in git; commit at milestones; heed vendor warning about concurrent disk edits |
+| **manifest_only** | Same as ignore; CI/agents refuse mystery files not listed in manifest |
+
+## tape-echo default
+
+`ignore` + manifest — switch to `track` for a tagged PROOF snapshot when you want a reproducible `.eprj3` commit.
