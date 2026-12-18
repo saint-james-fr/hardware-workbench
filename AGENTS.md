@@ -163,7 +163,7 @@ project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`
 `http://localhost:5173/app/?circuit=clocker/clocker-breadboard-2x830`.
 **Workspace frontend (implemented):** `/workspace/?page=home&project=tape-echo&variant=prototype-v1` — project shell/pages, pure fullscreen Bredbord (`/app/?...&embed=breadboard`), Bench debug page with agent scenarios + live desk bridge (`embed=bench`), file-backed spec edits/comments/doc-lock/decisions/debug scenarios (`docs/conventions/workspace-files.md`, `docs/workbench/workspace-frontend.md`, `docs/workbench/desk-bridge.md`).
 **Linked hardware projects:** `/api/projects` discovers `hwb.yaml` projects under `HWB_PROJECT_ROOTS`
-(default `~/code/hw`); deep link `?project=tape-echo&variant=prototype-v1`. The `project ▸ variant` bar
+(default `~/code/hw` + `~/code/micro`; Clocker is a normal project at `~/code/micro/clocker`); deep link `?project=tape-echo&variant=prototype-v1`. The `project ▸ variant` bar
 opens **Docs** (read-only docs drawer, human lock/unlock, stale hash detection) and **Bench**
 (selection context, checklist, human results appended to `events/bench.jsonl`). The Pico card in
 the inspector exposes power source (USB / external 5 V), MicroPython code, serial output and `.uf2`

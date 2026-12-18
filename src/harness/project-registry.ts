@@ -130,7 +130,7 @@ const readJsonl = (file: string): Record<string, unknown>[] => {
   return out;
 };
 
-/** Project roots from env (`HWB_PROJECT_ROOTS`, colon separated), else `~/code/hw`. */
+/** Project roots from env (`HWB_PROJECT_ROOTS`, colon separated), else `~/code/hw` + `~/code/micro`. */
 export const projectRoots = (env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string[] => {
   const raw = env.HWB_PROJECT_ROOTS ?? env.HWB_PROJECTS;
   if (raw && raw.trim()) {
@@ -140,7 +140,7 @@ export const projectRoots = (env: NodeJS.ProcessEnv = process.env, home: string 
       .filter(Boolean)
       .map((p) => path.resolve(p));
   }
-  return [path.resolve(home, 'code', 'hw')];
+  return [path.resolve(home, 'code', 'hw'), path.resolve(home, 'code', 'micro')];
 };
 
 const projectIdFromManifest = (dir: string, manifest: Record<string, unknown> | null): string => {
