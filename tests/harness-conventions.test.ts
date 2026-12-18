@@ -118,7 +118,10 @@ describe('hwb conventions v0', () => {
     );
     writeFileSync(
       join(base, 'events/session.jsonl'),
-      '{"ts":"2026-12-18T00:00:00Z","kind":"open_question","scene":1,"body":"Bypass topology?","needs_you":true}\n',
+      [
+        '{"ts":"2026-12-18T00:00:00Z","kind":"open_question","scene":1,"body":"Bypass topology?","needs_you":true}',
+        '{"ts":"2026-12-18T00:01:00Z","kind":"open_question","scene":1,"body":"Resolved question","needs_you":true,"resolved":true}',
+      ].join('\n') + '\n',
     );
     const context = buildContext(base);
     expect(context.specFiles).toEqual(['spec/benchmark.md', 'spec/goals.md']);

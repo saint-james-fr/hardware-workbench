@@ -19,9 +19,9 @@ You are in (or advising) a **hardware project repo** (`~/code/hw/tape-echo`, etc
 ## Check the tree before acting
 
 ```bash
-cd ~/code/hw/tape-echo
-npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- validate .
-npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- context .
+# npm --prefix changes cwd — pass the project path explicitly
+npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- validate ~/code/hw/tape-echo
+npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- context ~/code/hw/tape-echo
 ```
 
 `validate` checks `hwb.yaml`, dirs, JSONL required fields, BOM pointer, lock fields, EDA manifest, and warns if the benchmark note is missing. `context` is the cold-agent resume pack (decisions, open questions, BOM, locks, bench, recent tool runs).

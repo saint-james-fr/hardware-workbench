@@ -41,7 +41,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 | `events/session.jsonl` | `events/session.jsonl` (14 seeded events incl. open questions, 3D suggested task) | **seeded** |
 | `events/bench.jsonl` | `events/bench.jsonl` (5 seeded bench steps) + `reports/bench-checklist-2026-12-18.md` | **seeded** |
 | `locks/*.yaml` | `locks/u2-pt2399.yaml` — `status: draft`; pinout matches PT2399 datasheet p.3; human must set `locked` (G2) | **partial** (draft; human gate open) |
-| `hwb context` resume pack | `npm run hwb -- context <project>` (markdown / `--json`) | **implemented** (live demo pending) |
+| `hwb context` resume pack | `npm run hwb -- context <project>` (markdown / `--json`); real cold-agent run logged in tape-echo `events/tool.jsonl` + `events/session.jsonl` (`cold_agent_resume`); resolves `resolved: true` open questions | **live** |
 
 ---
 
@@ -81,7 +81,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
-| `datasheet fetch` + sha256 sidecar | `datasheets/PT2399.pdf`, `datasheets/OPA2134PA.pdf`, `datasheets/LM78L05.pdf` (gitignored) + `datasheets/*.sha256.json` sidecars in git | **live** |
+| `datasheet fetch` + sha256 sidecar | `datasheets/PT2399.pdf`, `datasheets/OPA2134PA.pdf`, `datasheets/LM78L05.pdf` (gitignored) + `datasheets/*.sha256.json` sidecars in git; **`hwb datasheet fetch <mpn> --url|--file`** implemented and `hwb validate` verifies sidecar shape + on-disk hash (`tests/harness-datasheet.test.ts`) | **live** |
 | `bredbord audit` report (archived) | `reports/bredbord-audit-2026-12-18.json` (manual agent audit; findings: `PINOUT_DRAFT_ONLY`, `OFFBOARD_OK`, `3D_GAP`, `ANALOG_TOPOLOGY_PROOF_ONLY`) | **seeded / refreshed** |
 | Structured findings schema | `reports/bredbord-audit-2026-12-18.json` findings use `code`, `ref`, `expected`, `actual`, `next_action` | **seeded** |
 | Human lock | `locks/u2-pt2399.yaml` — `status: draft` (pinout from datasheet p.3, evidence sidecar linked); human gate G2 still open | **partial** |
@@ -122,7 +122,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Layer | PROOF requirement | State |
 | --- | --- | --- |
-| Harness (`hwb`, conventions, project tree, logs) | `hwb project new --full`, `hwb validate`, `hwb context` | **implemented** (v0 thin slice, conventions only) |
+| Harness (`hwb`, conventions, project tree, logs) | `hwb project new --full`, `hwb validate`, `hwb context`, `hwb datasheet fetch` | **implemented** (v0 thin slice; conventions + datasheet sidecar checks) |
 | Visualizer (`bredbord-compile`) | LVS, compile, desk, selection for bench | **live** for tape-echo prototype (PT2399/op-amps/regulator/1/4 in jacks, LVS clean); selection-for-bench UX still **open** |
 
 ---
@@ -136,7 +136,7 @@ No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard sess
 3. **Analog topology review** — `circuits/prototype-v1.yaml` is a block-level harness/LVS proof netlist; J1 ring is tied to GND (mono source on TRS jack) and support cap values are simplified. Review against the PT2399 datasheet application circuit before building or first power-up.
 4. **Live bench pass** — replay scene 5 against the real breadboard (or deliberately accept role-play mock), replacing seeded `events/bench.jsonl` and checklist values.
 5. **Real BOM/order values** — replace mock MPNs/order lines with actual vendor data, keep exports immutable, resolve `mapping.status`.
-6. **Cold-agent resume test** — fresh agent runs `npm run hwb -- context ~/code/hw/tape-echo`, continues from files only; record `session.scene_complete` for validation.
+6. ~~**Cold-agent resume test**~~ — **live**: fresh process ran `npm run hwb -- context ~/code/hw/tape-echo` from files only (0 convention findings; resume pack showed benchmark, BOM rev D, draft lock, decisions, tool runs, open questions); logged as `cold_agent_resume` in `events/session.jsonl` and `events/tool.jsonl`.
 7. ~~**Skills packaging**~~ — **live**: `.cursor/skills/hardware-{workbench,datasheet,pin-bridge,bom-order,eda-sync}/SKILL.md` added alongside `bredbord-visualization`; review/install into the user's Cursor global skill path if desired.
 8. ~~**MCP round-trip**~~ — **live**: `tests/mcp-roundtrip.test.ts` spawns `scripts/bredbord-mcp.ts` over stdio and calls `netlist_lvs` + `netlist_compile` on the tape-echo prototype (both LVS OK); logged in `events/tool.jsonl`.
 

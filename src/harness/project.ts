@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { validateDatasheets } from './datasheet.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
@@ -557,6 +558,7 @@ export const validateProject = (projectDir: string): { findings: Finding[]; mani
   }
   validateLocks(root, findings);
   validateEda(root, manifest, findings);
+  findings.push(...validateDatasheets(root));
 
   return { findings, manifest };
 };
@@ -602,7 +604,9 @@ export const buildContext = (projectDir: string): HwbContext => {
     : [];
 
   const session = readJsonl(join(root, 'events/session.jsonl'));
-  const openQuestions = session.filter((event) => event.kind === 'open_question' || event.needs_you === true);
+  const openQuestions = session.filter(
+    (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
+  );
 
   const bomCurrent = readYamlObject(join(root, 'bom/current.yaml'));
   const versionsDir = join(root, 'bom/versions');

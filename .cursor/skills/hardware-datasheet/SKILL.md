@@ -13,9 +13,18 @@ Always get the **manufacturer's own datasheet** (PDF) when possible; vendor prod
 ## Workflow
 
 1. **Confirm MPN/package** from `bom/current.yaml` → `bom/versions/<rev>.yaml` and `hwb.yaml`.
-2. **Download** to `datasheets/<MPN>.pdf` (gitignored in templates; keep the file on disk).
+2. **Use the harness command** when available (it validates `%PDF-`, writes the PDF and sha256 sidecar):
+   ```bash
+   npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- \
+     datasheet fetch <MPN> --url <official-url> --project ~/code/hw/<project> --note "datasheet revision/page note"
+   # or from an already-downloaded PDF:
+   npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- \
+     datasheet fetch <MPN> --file /path/to/<MPN>.pdf --source <official-url> --project ~/code/hw/<project>
+   ```
+   This writes `datasheets/<MPN>.pdf` (gitignored in templates) and `datasheets/<MPN>.sha256.json` (tracked).
+3. **Or download manually** to `datasheets/<MPN>.pdf` (gitignored in templates; keep the file on disk).
    - Prefer official manufacturer URL; if TLS cert chain locally fails, verify the document content/title/revision before trusting a mirror. Record the canonical source URL.
-3. **Hash + sidecar in git:** `datasheets/<MPN>.sha256.json`
+4. **Hash + sidecar in git:** `datasheets/<MPN>.sha256.json`
    ```json
    {
      "mpn": "PT2399",
@@ -28,13 +37,13 @@ Always get the **manufacturer's own datasheet** (PDF) when possible; vendor prod
    }
    ```
    Compute with `shasum -a 256`/`sha256sum`; never write a placeholder hash.
-4. **Extract evidence** with `pdftotext -layout datasheets/<MPN>.pdf -` (or equivalent). Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
-5. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. **Do not set `locked_by: human` / `status: locked`** — human gate G2.
-6. **Log** the fetch/hash in `events/tool.jsonl` and note any stale/contradictory source.
+5. **Extract evidence** with `pdftotext -layout datasheets/<MPN>.pdf -` (or equivalent). Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
+6. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. **Do not set `locked_by: human` / `status: locked`** — human gate G2.
+7. **Log** the fetch/hash in `events/tool.jsonl` and note any stale/contradictory source.
 
 ## Checks
 
-- `hwb validate` checks lock shape (`ref`, `mpn`, `status`, non-empty pinout/evidence, human-only `locked_by` for `locked`).
+- `hwb validate` checks lock shape (`ref`, `mpn`, `status`, non-empty pinout/evidence, human-only `locked_by` for `locked`) and validates datasheet sidecars (required fields, 64-hex sha256, on-disk PDF hash match when present).
 - If the PDF hash changes or netlist refs/nets touching a lock change, mark the lock `status: stale` in a commit until a human re-locks.
 
 ## Pitfalls

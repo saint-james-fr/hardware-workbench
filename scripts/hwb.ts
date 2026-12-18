@@ -4,12 +4,15 @@
  * Commands: project new, validate, context.
  */
 import { resolve } from 'node:path';
+import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 
 const usage = `Usage:
   npm run hwb -- project new <dir> [--name <slug>] [--full] [--visualizer <path>]
   npm run hwb -- validate [<project-dir>] [--json]
   npm run hwb -- context [<project-dir>] [--json]
+  npm run hwb -- datasheet fetch <mpn> --url <url> [--project <dir>] [--note <text>]
+  npm run hwb -- datasheet fetch <mpn> --file <path> [--source <label>] [--project <dir>] [--note <text>]
 
 Defaults: <project-dir> is the current directory.
 `;
@@ -26,7 +29,7 @@ const positional = (startIndex: number): string | null => {
   for (let i = startIndex; i < args.length; i++) {
     const arg = args[i]!;
     if (arg.startsWith('--')) {
-      if (['--name', '--visualizer'].includes(arg)) i++;
+      if (['--name', '--visualizer', '--url', '--file', '--source', '--note', '--project'].includes(arg)) i++;
       continue;
     }
     return arg;
@@ -36,7 +39,7 @@ const positional = (startIndex: number): string | null => {
 
 const formatFinding = (finding: ReturnType<typeof validateProject>['findings'][number]): string => {
   const parts = [
-    $finding.severity === 'error' ? 'ERROR' : 'WARN',
+    finding.severity === 'error' ? 'ERROR' : 'WARN',
     `[${finding.code}]`,
     finding.ref + ':',
     finding.message,
@@ -91,6 +94,35 @@ if (command === 'context') {
   const dir = resolve(positional(1) ?? process.cwd());
   const context = buildContext(dir);
   console.log(args.includes('--json') ? JSON.stringify(context, null, 2) : formatContextMarkdown(context));
+  process.exit(0);
+}
+
+if (command === 'datasheet' && args[1] === 'fetch') {
+  const mpn = positional(2);
+  const url = flagValue('--url');
+  const file = flagValue('--file');
+  if (mpn === null || (url === null) === (file === null)) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const note = flagValue('--note') ?? undefined;
+  try {
+    const sidecar =
+      url !== null
+        ? await fetchDatasheetUrl(projectDir, mpn, url, {
+            ...(note !== undefined ? { note } : {}),
+            ...(flagValue('--source') !== null ? { source: flagValue('--source')! } : {}),
+          })
+        : importDatasheetFile(projectDir, mpn, file!, {
+            ...(note !== undefined ? { note } : {}),
+            ...(flagValue('--source') !== null ? { source: flagValue('--source')! } : {}),
+          });
+    console.log(JSON.stringify(sidecar, null, 2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
   process.exit(0);
 }
 
