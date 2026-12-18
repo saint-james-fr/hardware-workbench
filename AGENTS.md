@@ -93,6 +93,10 @@ under `src/engine/compile/` and a 3D breadboard desk.
 - Read the brief + the relevant plan/doc before touching code; the user should not need to repeat
   context. Work plan items **one by one without re-asking** when docs/plans answer the question; ask
   only when a missing user decision would materially change the result.
+- **Kickoff questions for a new hardware idea:** use
+  [docs/conventions/kickoff-questionnaire.md](docs/conventions/kickoff-questionnaire.md) — 5–6
+  questions per round, QCM tables with pros/cons and example links, recommended default with reason,
+  no emojis or text walls; log answers as decisions and update spec docs (never invent answers).
 - **Design first when visual:** for shell/UI changes, propose or update static HTML mocks under
   `docs/workbench/mock/` before editing `ui.ts`; offer layouts/mocks for the user to choose.
 - **Trim only what the plan says is safe** ([trim list](docs/workbench/bredbord-fork-trim-list.md)):

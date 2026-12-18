@@ -6,6 +6,7 @@ Hardware project repo (not `hardware-workbench`).
 - Vocabulary: `hardware-workbench/GLOSSARY.md`
 - Conventions: `hardware-workbench/docs/conventions/`
 - Routing: `hardware-workbench/docs/agents/agent-routing.md` (section B)
+- Kickoff PO questions: `hardware-workbench/docs/conventions/kickoff-questionnaire.md` (short QCM rounds, pros/cons, links, recommended default; record answers with `hwb log decision`)
 
 Skills: `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `bredbord-visualization`.
 

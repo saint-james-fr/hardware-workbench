@@ -7,7 +7,7 @@ Normative **shape** of any hardware project repo (tape-echo, greenfield pedals, 
 ## Harness CLI (v0 slice)
 
 ```bash
-npm run hwb -- project new ~/code/hw/my-pedal --name my-pedal --full
+npm run hwb -- project new ~/code/hw/my-pedal --name my-pedal --full [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb ...] [--git-policy track|ignore|manifest_only]
 npm run hwb -- validate ~/code/hw/tape-echo
 npm run hwb -- context ~/code/hw/tape-echo        # cold-agent resume pack
 npm run hwb -- context ~/code/hw/tape-echo --json
@@ -21,7 +21,7 @@ npm run hwb -- log decision --project ~/code/hw/tape-echo --topic <topic> --deci
 npm run hwb -- log session --project ~/code/hw/tape-echo --kind <kind> --body <text>
 npm run hwb -- status ~/code/hw/tape-echo              # gates + needs-you + next step
 npm run hwb -- prime ~/code/hw/tape-echo               # session primer: skills + project state
-npm run hwb -- bom new-revision --reason "reason" --project ~/code/hw/tape-echo
+npm run hwb -- bom new-revision --reason "reason" --project ~/code/hw/tape-echo   # also creates the first revision on a fresh project
 npm run hwb -- bom diff <from-rev> <to-rev> --project ~/code/hw/tape-echo
 npm run hwb -- bom export --vendor digikey --revision <rev> --project ~/code/hw/tape-echo
 npm run hwb -- bom export --vendor jlcpcb --revision <rev> --smt-assembly off --project ~/code/hw/tape-echo
@@ -32,8 +32,13 @@ npm run hwb -- schematic plan --project ~/code/hw/tape-echo
 npm run hwb -- schematic emit --project ~/code/hw/tape-echo       # adapter/project readiness wrapper
 npm run hwb -- schematic explain --net CLK_O --ref U2 --project ~/code/hw/tape-echo
 npm run hwb -- adapter list
+npm run hwb -- parts [--json]                      # supported YAML part types + desk palette + sim-model availability
 npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --out circuits/board.yaml --project ~/code/hw/my-project
 ```
+
+`project new` scaffolds `hwb.yaml` (with adapter/git-policy flags), empty `decisions/log.jsonl`, and Scene-1 spec templates (`goals.md`, `signal-chain.md`, `power.md`, `open-questions.md`, `benchmark.md`); the workspace Kickoff page exposes the same options prefilled from workspace Settings.
+
+`lvs` (`npm run lvs` / MCP `netlist_lvs`) now auto-places/routes netlist-only YAML and runs real geometry LVS (declaration lint is merged in). `compile` rejects parts whose YAML type/part maps to a missing desk def instead of emitting a document the desk would silently drop. `hwb parts` lists the YAML types, desk DIP ids and simulator-model availability.
 
 `bom export` writes immutable vendor CSVs under `bom/exports/`; `bom import` normalizes a supplier CSV/JSON into a new `bom/versions/<rev>.yaml` with `source: import` and mapping warnings (`--dry-run` previews). `order attach` copies order blobs under `orders/<id>/` and writes the index manifest (`mapping.status: needs-human-check`). `schematic explain` is file-based over circuits/locks/datasheets; `schematic emit` is a thin readiness wrapper over `hwb.yaml`/`eda/manifest.yaml` (actual emit uses the configured adapter CLI/MCP).
 
@@ -53,6 +58,8 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | [adapters.md](./adapters.md) | Pluggable EDA adapters (EasyEDA PROOF / KiCad-SKiDL PRODUCT / import-only) |
 | [3d-models.md](./3d-models.md) | Project 3D assets (`assets/parts/*.glb` + manifest), model gaps, `hardware-3d-model` skill |
 | [bench-checklist.md](./bench-checklist.md) | Legacy + typed bench checklist, expected ranges, advisory simulator cross-check |
+| [verification-policy.md](./verification-policy.md) | PO verification modes: full bench measurements vs desk/datasheet-analysis verification |
+| [kickoff-questionnaire.md](./kickoff-questionnaire.md) | Scene-1 PO question format (short QCM rounds with pros/cons/links/recommendations), Round 1/2 banks, answer consequence map, recording procedure |
 
 ## PO decisions (delegated)
 
@@ -64,10 +71,12 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | 7 | EasyEDA tree | **User chooses** via `eda.git_policy`; default **`ignore`** + manifest in git; use **`track`** for PROOF snapshots |
 | 8 | Locks | **One file per ref** (`locks/<ref>-<mpn>.yaml`) |
 | 9 | GitHub issues | **Not** used for convention rollout yet |
+| 10 | Workspace project defaults | Stored in `.hwb/workspace-settings.json`; editable in workspace Settings and prefilled on New project (`adapters`, `edaGitPolicy`) |
+| 11 | Verification modes | PO choice per project: physical bench measurements can be waived; datasheet-analysis review (pinout/package/evidence quote) + human lock remain required (see [verification-policy.md](./verification-policy.md)) |
 
 ## Principles
 
-1. Git tracks intent, trace, YAML, JSONL, locks, manifests, `circuits/*.yaml`.
+1. Git tracks intent, trace, YAML, JSONL, locks, manifests, `circuits/*.yaml`. Use the [kickoff questionnaire](./kickoff-questionnaire.md) for Scene-1 PO decisions: short numbered rounds, QCM tables with pros/cons and example links, a recommended default with reason, then log answers as decisions.
 2. Bulky blobs on disk under known dirs; gitignore + **scan** + hashes in `events/tool.jsonl`.
 3. Directory shells: `.gitkeep` until scene fills them.
 4. One schematic+PCB adapter pair per project in `hwb.yaml`; never force one EDA across projects ([adapters.md](./adapters.md)).
