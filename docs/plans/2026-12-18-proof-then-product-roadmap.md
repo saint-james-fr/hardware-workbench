@@ -39,124 +39,118 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ---
 
-## 1. Snapshot — 2026-12-18 09:27 CET (PO decisions recorded; all agents finished)
+## 1. Snapshot — 2026-12-18 09:50 CET (agent-side PROOF close-out complete; G2 PO lock open)
 
-> History: polling window 02:25 → 02:48 CET (monitor every 60 s), Pico option c landed 02:54 CET
-> (PO-reordered), then PO decision session 2026-12-18 09:27 CET recorded DS-1/DS-2/DS-3 and the
-> net-label wiring decision in tape-echo `decisions/log.jsonl`. Details in §1.6.
+> History: polling window 02:25 → 02:48 CET; Pico option c 02:54 CET; PO decision session 09:27 CET
+> recorded DS-1/DS-2/DS-3 + net-label wiring; serial PROOF chain W1.3–W1.7 executed 09:34–09:50 CET.
+> Details in §1.6.
 
 ### 1.1 Verdict
 
-**Strategy followed in substance; decisions are now recorded; execution moves to one serial PROOF
-close-out lane.**
+**Agent-side tape-echo PROOF close-out is complete; every PROOF row is live or explicitly
+PO-waived except PO-only human lock G2 (lock still draft), so “HWB v1 PROOF validated” is
+intentionally NOT claimed until the PO locks `locks/u2-pt2399.yaml`.**
 
-- **Decisions closed (PO, 2026-12-18):** DS-1 accepted = proof-only `prototype-v1.yaml` topology
-  for v1 PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
-  order/bench waived while real DigiKey export from BOM rev D + SBOM create/resolve remain work
-  items; DS-2(b) `eda.git_policy: track` for tagged PROOF snapshot; DS-2(c) rev-2 tap-tempo
-  confirmed; DS-3 Option B minimal lock↔circuit validation check accepted (fallback Option A +
-  Phase 2 if it grows). Recorded in `decisions/log.jsonl`; specs/plans/ledger synced.
-- **Hardware PROOF remaining (one serial chain):** W1.3 grounding-gate implementation → W1.4
-  EasyEDA netlist export check/DRC + live explain → W1.5 PCB layout/DRC + exports + tracked
-  `hwb/proof/v1` snapshot → W1.6 real DigiKey export, SBOM create/resolve, order mapping, audit
-  refresh, desk evidence (bench waived) → W1.7 ledger close-out + cold-agent resume #2. Only PO
-  human gate left: **G2** PT2399 pinout lock.
-- **Frontend:** Pico option c landed ahead of the roadmap via PO reorder (real RP2040 emulation,
-  MicroPython/`.uf2`, explicit MCU power; `sim.pins` removed); design-lab multi-page mocks + shell
-  directions A–E are under PO review, implementation still parked until a direction is chosen and
-  PROOF closes (unless PO explicitly reorders again).
-- **Remaining drift:** audit report still `seeded: true`/BOM rev B; proof-ledger some stale
-  details; circuit uses OPA2134PA while BOM D defaults TL072CP; `.eprj3` still `ignore` until W1.5
-  applies `track`; Clocker reference lane still has 10 uncommitted files (separate lane, don't mix).
-- Strong adherence continues: canon/conventions, benchmark-before-BOM, EasyEDA-only PROOF adapter,
-  evidence honesty (seeds labeled; bench/order waiver explicit), Git-files SoT, no in-app agents,
-  human-only locks, tests/typecheck gate.
+- **W1.3 grounding gate:** DS-3 Option B minimal deterministic lock↔circuit check implemented in
+  `hwb validate` + tests/docs (`LOCK_PINOUT_MISSING`/`EXTRA`, `LOCK_MPN_MISMATCH`,
+  `LOCK_PACKAGE_MISMATCH`; no pin-function↔net-name inference; stale stays manual).
+- **W1.4 schematic live (proof-only):** EasyEDA P1 has 28 symbols + 83 net labels across 25 nets;
+  JLCEDA netlist export corroborates exact 25-net/83-pin parity; schematic DRC 0 errors / 1 expected
+  warning (single-pin `LPF1_OUT`); format validate 0 errors; live `CLK_O` explain cites PT2399
+  datasheet p.3; artifacts + sha256 in `reports/schematic/`, `eda/manifest.yaml`,
+  `events/tool.jsonl`.
+- **W1.5 PCB/fab live (proof-only):** 2-layer 101.6×58.42 mm 1590B-friendly board, 28 footprints,
+  215 copper segments, auto-route 24/25 nets (single-pin `LPF1_OUT` none); PCB DRC 0 errors /
+  0 warnings (strict gate true); Gerber zip + pick-and-place + DRC report in
+  `pcb/versions/2026-12-18-proof-v1/`; JLC fab CSV from current BOM rev D; **DS-2(b) applied:
+  `eda.git_policy: track`, `eda/tape-echo/` committed, tag `hwb/proof/v1`**.
+- **W1.6 BOM/order/audit/desk live:** real DigiKey CSV from BOM rev D (38 rows); normalized SBOM
+  `bom/sbom/tape-echo-sbom-2026-12-18-d.json` (38 items: 28 resolved, 10 bom-only, 0 unresolved,
+  5 warnings; precise `hwb bom import` Phase 2 follow-up logged); seeded historical order mapping
+  `matched` against BOM rev B (live physical order/bench PO-waived, seeds stay labeled); circuit +
+  visualizer mirror synced to TL072CP; audit refreshed `seeded:false` / BOM rev D / 12 findings;
+  desk compile 28 parts/55 wires 0 findings, LVS OK, bench selection/checklist panel verified;
+  rev-2 confirmed.
+- **W1.7 close-out:** every proof-ledger row updated with evidence links (G2 human-lock row remains
+  partial/PO-only); fresh-process `hwb context` cold-agent resume #2 logged (0 convention findings,
+  only G2 NEEDS YOU); `npm run typecheck` pass; `npm test` 63 files / 553 tests passed (1 file /
+  2 tests skipped); `hwb validate` 0/0; `LVS: OK`; validation summary archived at
+  `reports/validation-summary-2026-12-18.md`; both repos and tag pushed.
+- **Only open gate:** **G2** PT2399 human lock (PO-only: `locks/u2-pt2399.yaml` draft → `locked`,
+  `locked_by: human`, `locked_at`). Remaining honest warnings: `PINOUT_DRAFT_ONLY` (G2) and
+  `BOM_PROCUREMENT_UNVERIFIED` (BOM rev D draft/generic MPNs; no physical order in v1 PROOF).
+- **Frontend:** Pico option c landed earlier via PO reorder; design-lab mocks are input only under
+  PO review — no visualizer feature breadth touched in this chain.
+- **Clocker reference lane:** separate uncommitted work untouched (do not mix into HWB commits).
+- Strong adherence throughout: canon/conventions, benchmark-before-BOM, EasyEDA-only PROOF adapter,
+  evidence honesty (seeds labeled, PO waivers explicit, validated claim withheld while G2 open),
+  Git-files source of truth, human-only locks, tests/typecheck gate.
 
 ### 1.2 Workspaces, HEADs, verification
 
 | Repo / workspace | State at snapshot | Notes |
 | --- | --- | --- |
-| `~/code/apps/bredbord-compile` (hardware-workbench) | `a05591b` (Pico option c + playbook/blink demo/case-study links) + this decision-record docs update on top; pushed/origin synced | `npm run typecheck` pass; `npm test` **63 passed / 1 skipped files; 549 passed / 2 skipped tests**; `hwb validate ~/code/hw/tape-echo` **0 errors / 0 warnings**; `hwb context` shows only expected open questions (G2 NEEDS YOU + vendor mapping W1.6 + EasyEDA W1.4/W1.5); `hwb lvs` **LVS: OK**. |
-| `~/code/hw/tape-echo` | `c66f588` + this decision-record commit on top; pushed/origin synced at snapshot | 23 decisions (11 roleplay-seed + 12 live benchmark/cost/DS/net-label); 23 tool lines (8 seeded + 15 live); 25 session lines (14 seeded + 11 live incl. resolved DS needs-you + decision_session); 5 bench lines seeded/waived; BOM rev A→D current D; EasyEDA P1 proof-only net-label wired (33 symbols, 83 net labels/25 nets, exact 25/25 nets + 83/83 pins parity, format validate 0 errors, headless readback); PCB empty-pending-layout; manifest schematic rev `proof-only-netlabel-wired` ↔ BOM D; audit report still `bom_revision: 2026-12-18-b` and `seeded: true`. |
-| `~/code/micro/clocker` (reference only) | `250318f` + **uncommitted** 10 status files: modified `hardware/perfboard/{README,bom,composants,proto}.md`, `.vscode/settings.json`; untracked `docs/brainstorms/*` (5 files), `hardware/perfboard/assets/`, `bom-illustrated.html`, `bringup.html`, `opto-bob-3d.html` | Reference project, not HWB product. Contains the TLP2355/BOB-13655 pin-mapping correction and bring-up playbook. Commit separately (another lane owns it); do not mix into HWB commits. |
-| Agent lanes | **All agents finished current lanes.** Next: one hardware lane runs **W1.3 → W1.4 → W1.5 → W1.6 → W1.7** serially; PO reviews design mocks; PO human action **G2** lock. No active implementation lanes. |
+| `~/code/apps/bredbord-compile` (hardware-workbench) | `840bf8d` (W1.6) + this W1.7 snapshot/close-out commit on top; pushed/origin synced | `npm run typecheck` pass; `npm test` **63 passed / 1 skipped files; 553 passed / 2 skipped tests**; `hwb validate ~/code/hw/tape-echo` **0 errors / 0 warnings**; `hwb context` 0 findings and only **G2 NEEDS YOU** open; `npm run lvs -- circuits/tape-echo/prototype-v1.yaml` **LVS: OK**. |
+| `~/code/hw/tape-echo` | `db7257e` (W1.6) + W1.7 close-out commit on top; pushed/origin synced; tag `hwb/proof/v1` → `d710f3a` | 24 decisions (11 seeded origin + 13 live), 49 tool lines (8 seeded + 41 live), 30 session lines (14 seeded + 16 live), 5 bench lines seeded/PO-waived; BOM rev A→D current D (draft); EasyEDA P1 proof-only 28 symbols/83 net labels/25 nets + netlist export parity + schematic DRC 0 errors/1 expected warning; PCB routed proof-only 28 footprints/215 segments/DRC clean; tracked `eda/tape-echo/`; 7 hashed manifest exports; audit `seeded:false` BOM D; SBOM/DigiKey/validation summary; lock U2 still draft (G2 PO-only). |
+| `~/code/micro/clocker` (reference only) | unchanged separate reference lane (10 uncommitted status files) | Reference project, not HWB product; do not mix into HWB commits. |
+| Agent lanes | **Serial PROOF chain W1.3–W1.7 complete.** Only open action: PO human lock **G2**; design mocks under PO review; no active implementation lanes. | |
 
-Landed during the session: **Pico option c** (`d326423`, PO-reordered) — real RP2040 emulation via
-`rp2040-wasm@0.1.2`, MicroPython + `.uf2`, GPIO/ADC/serial, overvoltage checks, explicit
-`usbPower`, static `sim.pins` removed (TFT/amp/Doom extras not ported); design-lab mock suite +
-5 shell directions (input only, under PO review); point multimeter removed; EasyEDA proof-only
-net-label schematic + exact 25-net/83-pin parity; PO decisions DS-1/2/3 + net-label wiring recorded
-in `decisions/log.jsonl`; specs/open-questions/benchmark synced.
+Landed during the session: W1.3 lock↔circuit gate (`c6c5d36`/`e622b27`); W1.4 schematic
+netlist/DRC/live explain (`0bca0c3`/`1045dab`); W1.5 PCB/fab + tracked snapshot/tag
+(`fab27d5`/`d710f3a`); W1.6 DigiKey/SBOM/order/audit/MPN sync (`840bf8d`/`db7257e`); W1.7
+close-out docs/evidence (`this commit`, final SHAs in §1.6).
 
 ### 1.3 PROOF status by scene (see proof-ledger for the authoritative row table)
 
 | Area | State now | Remaining to be `live` |
 | --- | --- | --- |
-| Cross-cutting observability | Scaffold **live**; `hwb project new`, `validate`, `context`, `datasheet fetch`, `bom new-revision/diff` **implemented**; decisions **23 lines** (11 roleplay-seed + 12 live incl. DS-1/2/3 + net-label), tool **23** (8 seeded + 15 live), session **25** (14 seeded + 11 live incl. resolved DS needs-you + decision_session); `hwb context` **live**; PO decisions recorded 2026-12-18 | Keep seed provenance explicit in ledger; W1.7 final counts/links; final cold-agent resume. |
-| Scene 1 — Kickoff/spec | Spec files **seeded origin + synced with PO decisions 2026-12-18** (DS-1 proof-only topology; 3PDT true bypass; 1590B; TL072CP default; rev-2 STM32 confirmed); benchmark **live**; interview skill package present | Reconcile netlist/BOM MPN drift (OPA2134PA vs TL072CP) and stale proof-ledger details. |
-| Scene 2 — BOM/orders | BOM rev A–D files **draft/seeded**; CLI new-revision/diff **implemented** + real diff logged; DigiKey exports A/B and order index **seeded**; `mapping.status: needs-human-check`; **current BOM rev D has no export**; `hwb bom export`/`order attach` not implemented; **DS-2(a) accepted: live physical order/bench waived, seeds stay seeds; real DigiKey CSV export from BOM rev D + SBOM create/resolve (warnings + ref/mapping resolution) remain W1.6 work items** | W1.6: real export from current rev; SBOM create/resolve; resolve/waive order mapping; log waiver labels. |
-| Scene 3 — Schematic | Adapter flag **live**; **EasyEDA P1 proof-only net-label wired** (33 symbols, **83 net labels/25 nets**, exact parity, format validate 0 errors, readback, placeholders); manifest rev `proof-only-netlabel-wired` ↔ BOM D (metadata **live**); net-label wiring = PO standard (recorded in decisions log + conventions + session); **DS-1 accepted: proof-only topology is v1 PROOF** (production deferred PRODUCT/rev-2); `schematic explain` **seeded**; **EasyEDA netlist export/DRC + live explain pending W1.4** | W1.4: EasyEDA netlist export check + schematic DRC corroborating connectivity; live explain (`CLK_O`) with page citation; export hashes into manifest/events; align placeholder symbols/footprints as needed. |
-| Scene 4 — Bredbord/verification | Datasheets **live**; MCP LVS/compile **live**; circuit + desk URL **live**; audit report refreshed with `EDA_SCHEMATIC_PLACED_PROOF_ONLY` but still **`seeded: true` / BOM rev B**; lock **draft (G2 PO-only action)**; `validate` **implemented (conventions + hardening; DS-3 Option B minimal lock↔circuit check accepted, implementation W1.3 pending)**; 3D suggestion line seeded; bench selection/checklist UI **implemented** in visualizer | W1.3 grounding gate; G2 human lock; W1.1/W1.6 sync MPN drift + refresh audit against current circuit/BOM and mark live/waived honestly; fix proof-ledger stale rows. |
-| Scene 5 — Bench | Checklist + 5 steps **seeded / PO-waived** — **DS-2(a) explicitly waives live physical bench**; seeds stay labeled, never claimed live; visualizer bench selection/checklist UX implemented | W1.6 note waiver in ledger; no live physical bench expected this cycle. |
-| Scene 6 — PCB | PCB docs **partial** (`pcb.status: empty-pending-layout`); `pcb/versions/` empty; JLC fab CSV **seeded**; EasyEDA schematic proof-only partial / PCB empty; **DS-2(b) accepted: `eda.git_policy: track` for tracked PROOF snapshot (apply W1.5)**; current `eda.git_policy: ignore` means `.eprj3` not in git yet | W1.5: PCB layout/DRC, Gerber/fab export hashes in manifest + tool log, JLC export from current rev, switch `track`, commit `eda/tape-echo/`, tag `hwb/proof/v1`. |
-| Scene 7 — Firmware/rev 2 | Decision line **confirmed / live (DS-2c)**: STM32 candidate, tempo PLL into PT2399 VCO, separate firmware repo, no firmware build in HWB | No further work in v1 PROOF. |
+| Cross-cutting observability | **Live:** scaffold; decisions 24 lines (11 seeded origin + 13 live incl. DS-1/2/3 + net-label + explain); tool 49 (8 seeded + 41 live); session 30 (14 seeded + 16 live); bench 5 seeded/PO-waived; `hwb context` live + cold-agent resume #2 fresh process logged; seeds explicitly labeled | None (G2 lock row tracked under Scene 4) |
+| Scene 1 — Kickoff/spec | Specs **live** (PO-synced 2026-12-18: DS-1 proof-only topology, 3PDT, 1590B, TL072CP default, rev-2 STM32 confirmed; seeded origin noted); benchmark live; interview skill present; project scaffold live (`hwb project new` tested) | None |
+| Scene 2 — BOM/orders | BOM rev A–D (current D, procurement-draft) with `hwb bom new-revision`/`diff` live/tested + real C→D diff logged; **real DigiKey CSV from rev D live** (`bom/exports/digikey-2026-12-18-d-20261218T084631Z.csv`, 38 rows, seeded A/B preserved); **normalized SBOM live** (`bom/sbom/tape-echo-sbom-2026-12-18-d.json`, 0 unresolved, 5 warnings, `hwb bom import` follow-up logged); order historical seed/PO-waived with **mapping status matched** to BOM rev B | None (`hwb bom export/import` CLI Phase 2 follow-up; no live physical order by DS-2a) |
+| Scene 3 — Schematic | **Live (proof-only):** EasyEDA P1 28 symbols + 83 net labels/25 nets exact parity corroborated by JLCEDA netlist export; schematic DRC 0 errors/1 expected warning; format validate 0 errors; live `CLK_O` explain cites PT2399 p.3; manifest rev↔BOM D + 3 export hashes; tracked snapshot/tag | None |
+| Scene 4 — Bredbord/verification | Datasheets live; MCP LVS/compile live; circuit+mirror byte-identical synced to **TL072CP**; compile 28 parts/55 wires 0 findings + LVS OK; **validate live** incl. DS-3 lock↔circuit gate + EDA export hashes; **audit refreshed `seeded:false` / BOM D / 12 findings**; lock **draft (G2 PO-only open)**; 3D suggestion seeded non-blocking; bench selection/checklist panel verified | **G2 PT2399 human lock** (PO-only; only partial row); production topology review deferred PRODUCT/rev-2 |
+| Scene 5 — Bench | Checklist + 5 steps **seeded / PO-waived** (DS-2a waives live physical bench); seeds stay labeled; project registry + bench selection/checklist panel verified live against tape-echo | None (no live physical bench this cycle by DS-2a) |
+| Scene 6 — PCB | **Live (proof-only):** routed 2-layer 101.6×58.42 mm board, 28 footprints, 215 copper segments, 24/25 nets (single-pin `LPF1_OUT` none), PCB DRC 0/0 strict gate true, format validate 0 errors; Gerber zip + pick-and-place + DRC artifacts in `pcb/versions/2026-12-18-proof-v1/` with sha256 in manifest/tool log; JLC fab CSV from BOM rev D live; **DS-2(b) applied: track + committed + tag `hwb/proof/v1`** | None |
+| Scene 7 — Firmware/rev 2 | Decision **confirmed / live (DS-2c)**: STM32 candidate, tempo PLL into PT2399 VCO, separate firmware repo, no firmware build in HWB | None |
 
 ### 1.4 Adherence scorecard
 
 | Principle / doc | Status | Evidence / action |
 | --- | --- | --- |
-| Git files are source of truth; SQLite optional derived | **Followed** | All artifacts live in git trees; no SQLite work started; `agent-out/` scratch only. |
-| No in-app agent pipelines | **Followed** | Visualizer has no agent chat/pipeline; agents drive via CLI/MCP/skills; UI bench flow records human actions. |
-| Emit before explain (scene 3) | **Intent followed; emit partial** | EasyEDA proof-only schematic populated + net-label wired with exact parity; explain note seeded; live explain with citation still W1.4. |
-| Three-layer grounding never collapses | **Mostly followed; gate accepted** | Datasheets + sidecars, draft lock, lock evidence validation; schematic net-label parity exact against YAML (file-level); **DS-3 Option B minimal deterministic lock↔circuit check accepted — W1.3 pending**; EasyEDA netlist export/DRC pending W1.4; Clocker TLP2355 BOB pin-swap remains the grounding lesson/regression fixture. |
-| Catalog tags / PROOF-first | **Followed / controlled drift** | Harness work matches PROOF; PO reordered Pico option c (now landed) ahead of the park; point multimeter removed after PO review; design-lab mocks are **input only under PO review**, no implementation until a direction is chosen and PROOF closes. Park further feature breadth. |
-| EasyEDA sole PROOF adapter (ADR-0001) | **Followed** | EasyEDA Pro 4.1.128 bridge used for project + proof-only net-label schematic; no KiCad fallback in tape-echo. If netlist/DRC/PCB blocks, escalate ADR — do not silently swap. |
-| Bredbord/LVS YAML-first | **Followed** | `circuits/prototype-v1.yaml` + LVS OK + compile MCP round-trip; EDA owns schematic/PCB artifact only. |
-| Fork trim | **Followed** | Visualizer rework item 2 + `tests/rework-trim.test.ts`; phone/community/cloud removed or demoted. |
-| Benchmark before BOM | **Followed** | `spec/circuit-benchmark.md` live; `BENCHMARK_MISSING` warning; rev C/D benchmark-driven; PO cost decisions logged; DS-1 deferred optional LED/filters to PRODUCT/rev-2. |
-| Human-only locks / first power | **Followed in rule; gate still PO-only** | `locks/u2-pt2399.yaml` draft; `hwb validate` rejects non-human locked_by; **G2 remains the only open PO human action**; DS-3 gate implementation W1.3. |
-| Evidence honesty (`seeded` ≠ live) | **Mostly followed; docs sync in progress** | DS-1/2/3 + net-label decisions recorded in `decisions/log.jsonl`; seeds and DS-2a waiver explicit in ledger/open-questions/session; resolved stale NEEDS YOU; still stale: audit report rev B/`seeded: true`, proof-ledger some counts/skill details, MPN drift, `.eprj3` `ignore` until W1.5 applies `track`. EasyEDA proof-only honestly labeled. |
-| Observability / cold-agent resume | **Live (first pass)** | `hwb context` cold run logged; all streams exist; PO decisions resolve DS open questions; final resume test W1.7. |
-| Workspace/scope discipline | **Followed after cleanup** | All agents finished current lanes; next is one serial hardware PROOF lane; design mocks under PO review; Clocker reference lane still 10 uncommitted files (separate, do not mix). |
+| Git files are source of truth; SQLite optional derived | **Followed** | All artifacts + tracked `eda/tape-echo/` + hashes in git trees; no SQLite work; `agent-out/` scratch only. |
+| No in-app agent pipelines | **Followed** | Visualizer has no agent chat/pipeline; agents drive via CLI/MCP/skills; bench UI records human actions. |
+| Emit before explain (scene 3) | **Followed** | Proof-only schematic emitted + netlist-export/DRC verified; live `CLK_O` explain with datasheet p.3 citation logged. |
+| Three-layer grounding never collapses | **Followed; G2 PO-only open** | Datasheets + sidecars, draft lock, DS-3 Option B deterministic lock↔circuit validate gate with tests, schematic netlist-export parity + DRC; no pin-function↔net-name inference; Clocker TLP2355 lesson preserved. G2 human lock still draft (PO-only). |
+| Catalog tags / PROOF-first | **Followed** | All work maps to roadmap W1.3–W1.7; visualizer feature breadth stayed parked; design mocks input only. |
+| EasyEDA sole PROOF adapter (ADR-0001) | **Followed** | EasyEDA Pro 4.1.128 used for schematic + PCB + netlist/DRC/Gerber/pick-place; no KiCad fallback in tape-echo. |
+| Bredbord/LVS YAML-first | **Followed** | `circuits/prototype-v1.yaml` + mirror byte-identical (TL072CP), compile 28 parts/55 wires 0 findings + LVS OK + MCP round-trip. |
+| Fork trim | **Followed** | Visualizer rework item 2 + `tests/rework-trim.test.ts`; no new visualizer features. |
+| Benchmark before BOM | **Followed** | `spec/circuit-benchmark.md` live; `BENCHMARK_MISSING` warning; rev C/D benchmark-driven; PO cost decisions logged; DS-1 deferred optional LED/filters. |
+| Human-only locks / first power | **Followed in rule; G2 still open** | `locks/u2-pt2399.yaml` draft; `hwb validate` rejects non-human locked_by; audit warning `PINOUT_DRAFT_ONLY`; **G2 is the only open PO human action**; agents did not set lock. |
+| Evidence honesty (`seeded` ≠ live) | **Followed** | Seeded order/bench stay labeled/PO-waived; audit refreshed `seeded:false`; BOM procurement draft warning explicit; no seeded row claimed live; “HWB v1 PROOF validated” claim withheld while G2 open. |
+| Observability / cold-agent resume | **Live** | `hwb context` cold-agent resume #2 fresh process logged (0 findings, only G2 NEEDS YOU); all streams counts synced in proof-ledger. |
+| Workspace/scope discipline | **Followed** | Serial PROOF lane only; Clocker reference lane untouched; design mocks under PO review; explicit-path commits per item in both repos. |
 
-### 1.5 Things that make the current state feel confusing (and the fix)
+### 1.5 Remaining caveats / open items
 
-1. **Decisions are done, implementation isn't:** DS-1/DS-2/DS-3 and net-label wiring are accepted
-   and recorded; remaining gates are concrete work items W1.3–W1.7 plus PO human lock G2. Follow
-   §3.3; do not reopen brainstorming.
-2. **Stale artifacts remain:** audit report still says `seeded: true` / BOM rev B; proof-ledger has
-   some stale count/skill details; circuit uses OPA2134PA while BOM D defaults TL072CP; `.eprj3`
-   still `ignore` until W1.5 applies `track`. Fix inside W1.1/W1.5/W1.6, not a new brainstorm.
-3. **Proof-only vs production:** resolved by DS-1 — EasyEDA stays on proof-only
-   `prototype-v1.yaml` for v1 PROOF; production pedal topology (stereo input/dry split, filters,
-   optional LED, final values) is PRODUCT/rev-2. Do not emit production topology now.
-4. **Seeds vs waived vs live:** order/bench seeds stay seeds; DS-2(a) explicitly waives live
-   physical order/bench pass. Real DigiKey export from BOM D + SBOM create/resolve remain W1.6
-   work items. Never label seeds live.
-5. **Frontend scope:** Pico option c landed via PO reorder; design-lab mocks are input only under
-   PO review — do not implement a shell direction until chosen and PROOF closes (unless PO
-   reorders again).
-6. **Old brainstorms conflict with newer canon** (DB/ops/Compare wall vs files-first/lock UI). Fix:
-   §0 precedence; the roadmap references canon, not old brainstorms.
-7. **Clocker reference work** (TLP2355 BOB pinout fix/bring-up HTML/assets) is still uncommitted
-   and separate; commit separately, not product scope.
+1. **G2 human lock is the only open PROOF row:** PO verifies PT2399 p.3 and flips `locks/u2-pt2399.yaml` to `status: locked`, `locked_by: human`, `locked_at`. Do not claim “HWB v1 PROOF validated” until then; all other rows live or PO-waived.
+2. **BOM rev D is procurement-draft:** 38 items, generic proof MPNs, no supplier SKUs/stock/price; DigiKey CSV is a proof export, not orderable vendor data (`BOM_PROCUREMENT_UNVERIFIED`). Ten BOM-only items (D1/D2/LED1/DC1/RLED/FSW/XU1–XU4) are not in the accepted proof-only netlist/schematic.
+3. **Proof-only vs production:** DS-1 keeps EasyEDA/prototype on proof-only `prototype-v1.yaml`; production pedal topology/filters/optional LED/final values are PRODUCT/rev-2.
+4. **Phase 2 follow-ups logged not hidden:** `hwb bom export`/`hwb bom import` CLI, `hwb order attach`, `hwb bredbord audit` wrappers, `hwb schematic explain` wrapper, and visualizer design direction remain Phase 2 (P2.1/P2.4/P2.7).
+5. **Design mocks + Clocker:** design-lab mocks stay input only under PO review; Clocker reference lane stays separate/uncommitted.
 
-### 1.6 Poll window & decision update — observed commits
+### 1.6 Poll window & close-out commits
 
 | Time (CET) | Repo | Commit / change | What it means for the roadmap |
 | --- | --- | --- | --- |
-| 02:25 | workbench | `d2b5816` harden validate; tests green | W1.3 groundwork done (locks evidence/path, ref-in-circuit, EDA export hashes). |
-| 02:25 | tape-echo | `70e10e0` log hardened validate; validate 0/0 | Evidence log updated. |
-| 02:34 | workbench | `436d721` document populated proof-only EasyEDA schematic + ledger updates (pushed) | Scene 3 emit partial proof-only documented; rev↔BOM metadata row updated to live. |
-| 02:34 | tape-echo | `2b7e321` record populated proof-only schematic: 33 symbols, 83 net stubs, format validate 0 errors, readback; manifest/events/audit updated | W1.4 partial: proof-only placed stubs; EasyEDA netlist/DRC/PCB/exports open. |
-| 02:34 | workbench | `03cbdce` multi-page design-lab mock suite + 5 shell directions; remove point multimeter (code/tests/UI); `ef8ba30` CSS polish | Design input only; point multimeter removed after PO review. |
-| 02:43 | workbench | `c7ada0d` net-label-only schematic wiring convention; pushed | PO decision: net labels always; point-to-point routing not required. |
-| 02:43 | tape-echo | `3cba8ef` adopt net-label standard; manifest rev `proof-only-netlabel-wired` (83 labels/25 nets exact parity), events/session/audit updated; pushed | Scene 3 proof-only net-label wiring done; origin synced. |
-| 02:54 | workbench | `d326423` **Pico option c** real RP2040 emulation landed (PO-reordered) | Static `sim.pins` removed; real MicroPython/`.uf2`; TFT/amp/Doom extras not ported. |
-| 09:30 | workbench | `7438ac9` Pico missing-component case study + blink demo; `a05591b` link case study from rework plan | Pico follow-ups landed in same lane; pushed with this decision update. |
-| 08:27 | tape-echo | `c66f588` logged 3 NEEDS YOU open questions for missing DS-1/2/3 | Resolved by the 09:27 decision record below. |
-| 09:27 | tape-echo | **this decision record commit**: 6 PO decision lines appended (DS-1/DS-2a/DS-2b/DS-2c/DS-3 + net-label wiring), NEEDS YOU resolved, `spec/goals.md`/`signal-chain.md`/`schematic-plan.md`/`open-questions.md`/`circuit-benchmark.md` synced | Decisions closed; seeds/waivers explicit; **W1.3–W1.7 not started**. |
-| 09:27 | workbench | **this docs commit**: roadmap §1 + DS statuses/§4 + W1.1/W1.4/W1.6 wording, proof-ledger, AGENTS/PROJECT-BRIEF, EasyEDA run notes/skill/conventions synced | Snapshot/decision sync; checks in §1.2. |
+| 02:25–02:48 | all | earlier polling window commits (`d2b5816`/`70e10e0`; `436d721`/`2b7e321`; `03cbdce`/`ef8ba30`; `c7ada0d`/`3cba8ef`) | Groundwork + proof-only net-label schematic; see prior history above. |
+| 02:54–09:30 | workbench | `d326423` Pico option c; `7438ac9`/`a05591b` Pico playbook/case study; `b6df72b`/`5a9c750` decision sync | Pico reordered by PO; design mocks still input only. |
+| 09:27 | both | PO decision record: DS-1/2/3 + net-label wiring in `decisions/log.jsonl`, specs/roadmap/ledger synced | Decisions closed; W1.3–W1.7 unblocked. |
+| 09:34–09:36 | workbench / tape-echo | `c6c5d36` W1.3 lock↔circuit gate + tests/docs; `e622b27` validate evidence | W1.3 done: grounding gate live. |
+| 09:39–09:40 | workbench / tape-echo | `0bca0c3` W1.4 docs; `1045dab` netlist export/DRC/live explain evidence | W1.4 done: schematic live (proof-only). |
+| 09:44–09:45 | workbench / tape-echo | `fab27d5` W1.5 docs; `d710f3a` PCB/fab/tracked snapshot + tag `hwb/proof/v1` | W1.5 done: PCB live, tracked snapshot/tag. |
+| 09:46–09:47 | workbench / tape-echo | `840bf8d` W1.6 docs/MPN sync; `db7257e` DigiKey/SBOM/order/audit evidence | W1.6 done: BOM/order/audit/desk live (bench PO-waived). |
+| 09:48–09:50 | workbench / tape-echo | W1.7 close-out commits (this snapshot + tape-echo cold-resume/verification logs + validation summary) | W1.7 agent close-out done; typecheck/tests/validate/LVS pass; cold resume #2 logged; G2 remains PO-only open; tag pushed. |
 
 ---
 
@@ -227,7 +221,7 @@ items below.
 | **W1.4** | **EasyEDA live schematic — proof-only — done:** P1 has **28 library symbols + 83 net labels across 25 nets** matching `prototype-v1.yaml` (DS-1 accepted proof-only topology); EasyEDA JLCEDA netlist export corroborates exact 25-net/83-pin parity; schematic DRC 0 errors / 1 expected warning (single-pin `LPF1_OUT`); `format validate` 0 errors; 1 nF caps aligned to real film device; BOM-only unconnected symbols removed; export artifacts + sha256 in `eda/manifest.yaml` + `events/tool.jsonl`; live `CLK_O` explain with PT2399 p.3 citation | DS-1 accepted (proof-only) | harness + tape-echo | **Done** — Scene 3 PROOF rows **live** (evidence in `proof-ledger.md`, `reports/schematic/`, `eda/manifest.yaml`, `events/tool.jsonl`); PCB pending W1.5. |
 | **W1.5** | **EasyEDA live PCB + fab export + tracked snapshot — done:** proof-only PCB routed on 2 layers inside 101.6x58.42 mm 1590B-friendly outline (28 footprints, 215 copper segments, auto-route 24/25 nets; single-pin `LPF1_OUT` needs none), PCB DRC 0 errors/0 warnings (strict gate true), format validate 0 errors after minimal schema-field patch; Gerber zip + pick-and-place + DRC report in `pcb/versions/2026-12-18-proof-v1/` with sha256 in `eda/manifest.yaml` + `events/tool.jsonl`; new JLC fab CSV from BOM rev D; **DS-2(b) applied: `eda.git_policy: track` (hwb.yaml/manifest/.gitignore), `eda/tape-echo/` committed, tag `hwb/proof/v1`** | DS-2(b) accepted | harness + tape-echo | **Done** — Scene 6 rows **live**; manifest hashes verify (`hwb validate`); `.eprj3` snapshot in git + tag `hwb/proof/v1`. |
 | **W1.6** | **BOM/export/SBOM/orders/audit/desk evidence — done:** real DigiKey CSV export from BOM rev D (`bom/exports/digikey-2026-12-18-d-20261218T084631Z.csv`, 38 rows); normalized SBOM artifact `bom/sbom/tape-echo-sbom-2026-12-18-d.json` (28 resolved, 10 bom-only, 0 unresolved, 5 warnings) with precise `hwb bom import` Phase 2 follow-up logged; seeded historical order mapping resolved `matched` against BOM rev B (live physical order/bench PO-waived, seeds labelled); circuit/mirror synced to TL072CP; audit refreshed `seeded:false` / BOM rev D with 12 structured findings; desk compile 28 parts/55 wires 0 findings, LVS OK, bench selection/checklist panel verified; rev-2 confirmed | DS-2 accepted | harness + tape-echo | **Done** — Scene 2, 4, 5, 7 rows **live** or explicitly PO-waived with links; every logged run in `events/tool.jsonl`; no seeded row claimed live. |
-| **W1.7** | **PROOF close-out & cold-agent resume #2:** update every proof-ledger row to live/waived with links; final `hwb validate`/tests/typecheck/LVS; fresh process `hwb context` and confirm it can continue; tag tape-echo `hwb/proof/v1`; update PROJECT-BRIEF/AGENTS current state; archive validation summary | After W1.1–W1.6 | harness + PO | Every PROOF row live or PO-waived; tag pushed; cold-agent run logged; **only then** mark "HWB v1 PROOF validated". |
+| **W1.7** | **PROOF close-out & cold-agent resume #2 — agent side done:** every proof-ledger row updated to live/PO-waived with evidence links (G2 human-lock row remains partial/PO-only); fresh-process `hwb context` cold-agent resume #2 logged (0 findings, only G2 NEEDS YOU); final typecheck pass, `npm test` 63 files/553 tests passed, `hwb validate` 0/0, LVS OK; roadmap §1 + PROJECT-BRIEF/AGENTS updated; validation summary archived (`reports/validation-summary-2026-12-18.md`); tag `hwb/proof/v1` pushed | After W1.1–W1.6 | harness + PO | **Agent side done** — all PROOF rows live or PO-waived except G2 PO-only lock; tag pushed; cold-agent run logged; **“HWB v1 PROOF validated” claim withheld until PO locks G2.** |
 
 **Definition of PROOF validated:** all catalog PROOF rows `live` or explicitly waived by the PO;
 `hwb validate` clean; tape-echo PROOF tag; cold agent resumes from files alone.
@@ -253,7 +247,7 @@ items below.
 | **DS-1** circuit scope/topology | PO + agent | **RESOLVED 2026-12-18** — proof-only `prototype-v1.yaml` topology accepted for v1 PROOF; production deferred to PRODUCT/rev-2; recorded in `decisions/log.jsonl`; specs synced. |
 | **DS-2** reality/waiver + `.eprj3` track + rev-2 confirm | PO | **RESOLVED 2026-12-18** — live physical order/bench waived; seeds stay seeds; real DigiKey export from BOM D + SBOM create/resolve remain W1.6 work items; `eda.git_policy: track` for PROOF snapshot (W1.5); rev-2 confirmed. Recorded. |
 | **DS-3** grounding gate depth | PO + agent | **RESOLVED 2026-12-18** — Option B minimal deterministic lock↔circuit check accepted; W1.3 implements (fallback Option A + Phase 2 if it grows). Recorded. |
-| **G2** human lock | **PO only** | **OPEN — only remaining PO human action:** verify PT2399 pinout from `datasheets/PT2399.pdf` p.3 and flip `locks/u2-pt2399.yaml` to `status: locked`, `locked_by: human`, `locked_at`. Agents must not set it. |
+| **G2** human lock | **PO only** | **OPEN — only remaining PO human action and only partial PROOF row:** verify PT2399 pinout from `datasheets/PT2399.pdf` p.3 and flip `locks/u2-pt2399.yaml` to `status: locked`, `locked_by: human`, `locked_at`. Agents must not set it; “HWB v1 PROOF validated” claim withheld until PO completes G2. |
 | Frontend design direction | PO | Under PO review of design-lab mocks; implementation parked (P2.4) until chosen + PROOF closed or PO explicit reorder. |
 
 ---

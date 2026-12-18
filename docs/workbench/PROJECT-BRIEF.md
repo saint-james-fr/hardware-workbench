@@ -35,15 +35,23 @@ agent can resume. See [product-definition.md](./product-definition.md),
 | `/Users/maxencerobinet/code/hw/tape-echo` | Golden-path hardware project (delay pedal) — harness artifacts |
 | `/Users/maxencerobinet/code/micro/clocker` | Reference project only (not cloned/templated for new ideas) |
 
-**Current state & order (2026-12-18 09:27 CET):** read the
+**Current state & order (2026-12-18 09:50 CET):** read the
 **[PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md)** first — it holds
-the live snapshot, the execution order, decision status and parked work. In short: PO decision
-session **DS-1/DS-2/DS-3 recorded 2026-12-18** in `~/code/hw/tape-echo/decisions/log.jsonl` (DS-1
-proof-only topology accepted; DS-2 live physical order/bench waived + real DigiKey export/SBOM
-work items + `eda.git_policy: track` tagged PROOF snapshot + rev-2 confirmed; DS-3 Option B
-minimal lock↔circuit gate accepted). All agents finished current lanes; next is a **single
-hardware PROOF chain W1.3 → W1.7**; the only PO human action left is PT2399 lock **G2**. The
-**visualizer** rework
+the live snapshot, execution order, decision status and parked work. In short: **agent-side
+tape-echo PROOF close-out is complete (W1.3–W1.7 landed)** — DS-1 proof-only topology; DS-2(a) live
+physical order/bench waived (seeds stay labelled) with real DigiKey CSV from BOM rev D + normalized
+SBOM (`bom/sbom/tape-echo-sbom-2026-12-18-d.json`, 0 unresolved refs, warnings) + order mapping
+matched + refreshed audit `seeded:false`; DS-2(b) `eda.git_policy: track` with committed
+`eda/tape-echo/` snapshot and tag `hwb/proof/v1`; DS-2(c) rev-2 confirmed; DS-3 Option B
+lock↔circuit validate gate live with tests. EasyEDA proof-only schematic has 28 symbols / 83 net
+labels across 25 nets with JLCEDA netlist-export parity exact, schematic DRC 0 errors/1 expected
+warning, live `CLK_O` explain citing PT2399 p.3; routed 2-layer 101.6×58.42 mm proof-only PCB has
+28 footprints, 215 copper segments and clean PCB DRC, with hashed Gerber/pick-and-place/DRC
+artifacts and JLC fab CSV. `hwb validate` 0/0, typecheck/tests/LVS pass, cold-agent resume #2
+logged. **Only open PO human action: G2 PT2399 pinout lock** (`locks/u2-pt2399.yaml` draft →
+`status: locked`, `locked_by: human`, `locked_at`); **do NOT claim “HWB v1 PROOF validated” until
+the PO completes G2**. BOM rev D stays procurement-draft (generic MPNs warning); `hwb bom
+export/import` CLI follow-ups are Phase 2. The **visualizer** rework
 ([../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md))
 landed all 10 items; **new feature breadth is parked** until tape-echo PROOF closes or the PO
 reorders. The PO reordered **Pico option c** ahead of the park: real RP2040 emulation via

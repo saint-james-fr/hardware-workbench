@@ -29,21 +29,28 @@ under `src/engine/compile/` and a 3D breadboard desk.
 8. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
    catalog review, or product doc.
 
-## Current state (snapshot 2026-12-18 09:27 CET — see roadmap §1)
+## Current state (snapshot 2026-12-18 09:50 CET — see roadmap §1)
 
-- **PO decisions recorded (2026-12-18):** DS-1 accepted proof-only `prototype-v1.yaml` topology for
+- **tape-echo PROOF agent close-out complete (2026-12-18):** roadmap **W1.3–W1.7** landed in order
+  — DS-3 Option B lock↔circuit validate gate + tests; EasyEDA proof-only schematic verified (28
+  symbols, 83 net labels/25 nets, JLCEDA netlist-export parity exact, schematic DRC 0 errors/1
+  expected warning, live `CLK_O` explain with PT2399 p.3 citation); proof-only PCB routed 2-layer
+  101.6×58.42 mm (28 footprints, 215 copper segments, DRC clean) with hashed Gerber/pick-place/DRC
+  artifacts + JLC fab CSV from BOM rev D; real DigiKey CSV from BOM rev D + normalized SBOM
+  (`bom/sbom`, 0 unresolved refs, warnings) + seeded order mapping `matched` + refreshed audit
+  (`seeded:false`, BOM rev D) + TL072CP circuit/mirror sync + desk/bench-panel verification;
+  `eda.git_policy: track`, `eda/tape-echo/` committed, tag `hwb/proof/v1`. **Only open PO human
+  action: G2 PT2399 lock** (`locks/u2-pt2399.yaml` draft → `status: locked`, `locked_by: human`,
+  `locked_at`). Do NOT claim “HWB v1 PROOF validated” until G2 is locked; proof-ledger is the
+  evidence truth (seeds/order/bench labeled PO-waived per DS-2a).
+- **PO decisions recorded (2026-12-18):** DS-1 proof-only `prototype-v1.yaml` topology for
   tape-echo PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
-  order/bench waived while real DigiKey export from BOM rev D + SBOM create/resolve remain work
-  items; DS-2(b) `eda.git_policy: track` for tagged PROOF snapshot; DS-2(c) rev-2 tap-tempo
-  confirmed; DS-3 Option B minimal lock↔circuit validation check accepted. Recorded in
-  `~/code/hw/tape-echo/decisions/log.jsonl`; all agents finished current lanes.
-- **Next work:** one hardware PROOF lane runs roadmap **W1.3 → W1.4 → W1.5 → W1.6 → W1.7** serially
-  (grounding gate; EasyEDA netlist export/DRC + live explain; PCB layout/DRC + exports + tracked
-  `hwb/proof/v1` snapshot; DigiKey export + SBOM create/resolve + audit/desk evidence with bench
-  waived; proof-ledger close-out + cold-agent resume #2). Only PO human action left: **G2** PT2399
-  lock (`locks/u2-pt2399.yaml` → `status: locked`, `locked_by: human`, `locked_at`).
+  order/bench waived with real DigiKey export/SBOM work done; DS-2(b) `eda.git_policy: track` for
+  tagged PROOF snapshot; DS-2(c) rev-2 tap-tempo confirmed; DS-3 Option B minimal lock↔circuit
+  validation check implemented. Recorded in `~/code/hw/tape-echo/decisions/log.jsonl`;
+  seeds/waivers stay explicit.
 - **Execution order:** [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)
-  is the live snapshot + order: **close tape-echo PROOF first, then PRODUCT**. Visualizer design-lab
+  is the live snapshot + order: **close tape-echo PROOF first (only G2 PO lock open), then PRODUCT**. Visualizer design-lab
   mocks are under PO review; implementation stays parked until a direction is chosen and PROOF
   closes (unless the PO explicitly reorders).
 - **Product canon** is `docs/workbench/` (2026-12-18 synthesis + signed catalog review). Older
@@ -61,9 +68,10 @@ under `src/engine/compile/` and a 3D breadboard desk.
   textarea, bundled `public/pico/micropython.uf2`, user-loaded `.uf2` (session only), real GPIO,
   ADC, serial, overvoltage checks and per-part `usbPower` (default USB; `false` = external 5 V on
   VBUS). Static option-a `sim.pins` plumbing is gone. TFT/amp/Doom extras were not ported.
-- **Harness + tape-echo delay-pedal example:** all agents finished current lanes; next is the single
-  hardware PROOF chain above. Do not duplicate or revert another lane's work; proof-ledger is the
-  evidence truth (seeds/waivers labeled per DS-2).
+- **Harness + tape-echo delay-pedal example:** PROOF chain complete except G2 PO lock; BOM rev D is
+  procurement-draft (`BOM_PROCUREMENT_UNVERIFIED` audit warning) and `hwb bom export/import` CLI are
+  Phase 2 follow-ups. Do not duplicate or revert another lane's work; proof-ledger is the evidence
+  truth (seeds/waivers labeled per DS-2).
 - **Future / background:** upstream Pico TFT/amp/Doom extras (not ported), SQLite index (LATER),
   in-app agent pipelines (OUT), custom mesh pipeline (OUT), Flux MCP (OUT).
 
