@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "version": 1,
+    "title": "HWB catalog review v1",
+    "updatedAt": "2026-12-19T00:33:00Z",
+    "note": "PO confirmed catalog in chat; merge with UI Save if you re-run index.html"
+  },
+  "signoff": {
+    "tagsOk": true,
+    "proofAchievable": true,
+    "outAcceptable": true,
+    "readyFreeze": true,
+    "notes": "Verbal sign-off 2026-12-19. Default table in catalog-review-v1.md accepted; tape-echo PROOF adapter = EasyEDA MCP."
+  },
+  "global": {
+    "decisions": "EDA: pluggable adapters (EasyEDA Pro MCP PROOF-tier for tape-echo; KiCad/SKiDL PRODUCT alternates). Flux = competitor product analysis only — NOT Flux MCP integration in HWB. Default kickoff: full project + observability JSONL. BOM/schematic/PCB versioned; emit before explain OK.",
+    "notes": ""
+  },
+  "items": {
+    "easyeda": {
+      "tag": "PROOF",
+      "proposed": "LATER",
+      "comment": "EasyEDA MCP (official in Pro desktop — easyeda-pro --mcp). Insta demo: describe product in MCP → schematics + PCB. Direction we want. Not rigid KiCad vs EasyEDA."
+    }
+  }
+}

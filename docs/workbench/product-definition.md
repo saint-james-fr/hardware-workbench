@@ -1,0 +1,193 @@
+---
+date: 2026-12-18
+topic: hardware-workbench-product-definition
+status: catalog-signed-2026-12-19
+audience: product owner + agents
+related:
+  - roleplay-product-scenes.md
+  - 00-global-architecture.md
+---
+
+# Hardware Workbench — product definition (not a roadmap)
+
+This document **defines what the product is**: scenes, capabilities, observability, and a **concrete validation story**. It does **not** sequence implementation work.
+
+**Reference project:** [Clocker](/Users/maxencerobinet/code/micro/clocker) — consult anytime; **not** the template for new ideas.
+
+**Validation objective (north star):** walk a **delay pedal** from **idea → spec → versioned BOM → schematic → bredbord prototype → PCB artifacts**, using everything HWB is meant to offer, with **full trace** so any agent can resume cold.
+
+---
+
+## Kickoff modes (plain language)
+
+You asked what “A vs D” meant — only two ways people start:
+
+| Mode | What you mean | What HWB does |
+| --- | --- | --- |
+| **Full project** | “I have a new product idea; track the whole journey.” | New repo or branch, `hwb.yaml`, spec/BOM/orders/schematic dirs, **observability log** from day one. This is the **default product**. |
+| **Desk experiment** | “Skip paperwork; just try a layout on the breadboard.” | Netlist YAML + compile/MCP in the visualizer repo only — **no** procurement trail. Valid shortcut; not the full HWB story. |
+
+**Your direction:** default **full project** + **full observability** (decisions, tool runs, human approvals, exports, locks). Desk experiment remains allowed but does not replace the project record.
+
+---
+
+## Observability (cross-cutting — PO requirement)
+
+Agents must resume without chat memory. **Git files are source of truth;** the event stream is the **narrative + index**.
+
+| Stream | Role | Example events |
+| --- | --- | --- |
+| `decisions/log.jsonl` | **Why** — human/agent choices, alternatives rejected, links to spec sections | `spec.mcu = stm32` · `rejected: esp32` · `by: human` |
+| `events/tool.jsonl` (or unified log) | **What ran** — CLI/MCP, inputs/outputs hashes, exit codes | `hwb bom export` · `artifact: bom/exports/digikey-2026-03-12.csv` |
+| `events/session.jsonl` | **Interview / brainstorm** — prompts, open questions, `NEEDS YOU` | `scene: 1` · `open: enclosure size` |
+| `locks/*.yaml` | **Verified facts** — pinout, breakout, with evidence refs + pdf sha256 | `status: locked` · `evidence: datasheet p.4` |
+| Git commits | **Milestones** — optional tags `hwb/bom/v3` aligned with BOM revisions |
+
+Optional `.hwb/index.sqlite` (rebuildable) — **queries only**, not the write target.
+
+**Product capability:** `hwb prime` / `hwb context` returns a **structured resume pack** (last decisions, open questions, active BOM revision, schematic revision, last validate, dirty gates).
+
+---
+
+## Versioned artifacts (not “one BOM”)
+
+Projects **evolve**. BOMs and schematics are **versioned in time**, not overwritten silently.
+
+| Concept | Behavior |
+| --- | --- |
+| **Project revision** | Optional `project.yaml` `revision: 7` or git tags; spec sections can cite `since: rev 5`. |
+| **BOM lineage** | `bom/versions/` or `bom/v2026-03-12T1430Z.yaml` + `bom/current` pointer (symlink or manifest field). Agent **creates new BOM revision** when spec/schematic changes; diffs vs previous. |
+| **Exports** | `bom/exports/digikey-<bomRev>-<timestamp>.csv` — immutable once generated. |
+| **Orders** | `orders/<timestamp>-<vendor>/` — attach PDF/CSV; index links **order line → BOM rev + ref** (may differ from latest BOM if you ordered an older rev). |
+| **Schematic** | Same pattern: `schematic/versions/` tied to adapter (SKiDL, KiCad). Emit **before** explain is the usual flow; explain can target any revision. |
+
+**Product capability:** `hwb bom new-revision --reason "added PT2399"` · `hwb bom diff` · `hwb order attach` references explicit BOM rev.
+
+---
+
+## Product scenes (summary)
+
+Detail and mock dialogue: [roleplay-product-scenes.md](./roleplay-product-scenes.md).
+
+| Scene | Purpose |
+| --- | --- |
+| **1** | Idea kickoff, guided spec/brainstorm, decisions logged |
+| **2** | BOM generate (JLC/DigiKey CSV) · import SBOM · attach orders |
+| **3** | Schematic **emit** (from spec+BOM) · **explain** (first-class) |
+| **4** | Bredbord fidelity: datasheet audit, locks, LVS/compile; **3D suggestions** (agent-driven, see below) |
+
+**Scene 3 PO note:** **emit before explain** in typical flow; both are product features — no strict priority war.
+
+---
+
+## 3D representation (agent-suggested — early definition)
+
+**Not** an in-app pipeline. **Not** a blocker for functional prototype by default.
+
+| Layer | Expectation |
+| --- | --- |
+| **Functional** | Breadboard/perfboard compile, correct pins/nets — **required** for scene 4 pass. |
+| **Catalog mesh** | Use bredbord parts catalog when MPN maps to existing def. |
+| **Gap signal** | `bredbord audit` reports **missing or approximate** 3D; notifies agent. |
+| **Agent follow-up** | Separate skill/agent may: read datasheet dimensions, adapt CAD/STEP from vendor, simplify mesh for Three.js — **suggested work**, tracked in events. |
+| **Human** | Validate custom model when accuracy matters (enclosure, jack placement); lock or attach `assets/parts/<ref>.glb` in project — UX TBD. |
+
+High-level desk fidelity is enough for v0 product story; polish is **optional depth**.
+
+---
+
+## Feature catalog (capabilities to define the product)
+
+Use as a checklist for “does HWB offer X?” — **unordered**.
+
+### Scene 1 — Kickoff & spec
+
+- [ ] `hwb project new` (full project mode)
+- [ ] Guided brainstorm / interview skill (open questions → spec files)
+- [ ] `decisions/log.jsonl` append on every material choice
+- [ ] `hwb status` — gates + open questions + **no Clocker assumptions**
+- [ ] `hwb context` — agent resume pack
+- [ ] Link external notes (URLs, PDFs) into observability index
+
+### Scene 2 — BOM & procurement
+
+- [ ] BOM **revision** create / diff / set current
+- [ ] `hwb bom export` — **DigiKey** CSV format
+- [ ] `hwb bom export` — **JLCPCB** CSV format
+- [ ] `hwb bom import` — SBOM normalize + warnings
+- [ ] `hwb order attach` — invoice/export PDF/CSV → project index
+- [ ] Trace: order line ↔ BOM revision ↔ schematic ref
+
+### Scene 3 — Schematic
+
+- [ ] Pluggable schematic adapter (`skidl` | `kicad` | `import-only` in `hwb.yaml`)
+- [ ] `hwb schematic plan` → human review → **emit**
+- [ ] `hwb schematic explain` (ref, net, block) with citations
+- [ ] Schematic revision lineage + link to BOM revision
+
+### Scene 4 — Bredbord & verification
+
+- [ ] `hwb datasheet fetch` — PDF + sha256 sidecar per MPN
+- [ ] `hwb bredbord audit` — catalog, pins, bridges, stale vs PDF
+- [ ] Per-component attestation + structured findings
+- [ ] Human **lock** on physical facts
+- [ ] `hwb validate` before `netlist_compile` / LVS (policy)
+- [ ] 3D gap report → agent task suggestion (not automatic mesh pipeline)
+- [ ] Open desk JSON / circuit library URL from project
+
+### Cross-cutting
+
+- [ ] MCP + CLI parity for read/write classes
+- [ ] Skills package (`hardware-workbench`, datasheet, BOM, bredbord viz, …)
+- [ ] No in-app agent pipelines (orchestration outside visualizer)
+- [ ] Optional SQLite index rebuilt from JSONL + git
+
+### Scenes 5–7 (product — see role-play)
+
+| Scene | Purpose |
+| --- | --- |
+| **5** | Bench debug: checklist from selection, measurements logged, fix trace |
+| **6** | PCB: emit layout adapter, fab BOM (JLC), `eda diff`, attach PCB order |
+| **7** | Firmware / rev-2 scope: link repo, decisions only — not duplicate IDE |
+
+Walkthrough: [roleplay-delay-pedal-session.md](./roleplay-delay-pedal-session.md)
+
+---
+
+## Validation objective — delay pedal (golden path story)
+
+**Start:** “I want a guitar delay pedal — bucket-brigade or digital, stereo I/O, tap tempo, 9 V DC.”
+
+**End (definition of “HWB validated” for v1 product story):**
+
+| Artifact | Exists in project git |
+| --- | --- |
+| Spec | Goals, signal chain, power, interfaces, mechanical constraints |
+| Decisions | MCU/DSP choice, delay architecture — full `decisions/log.jsonl` |
+| BOM rev | At least two revisions (e.g. prototype vs pedal-friendly passives) + DigiKey **or** JLC export |
+| Order trace | Optional attached order matching a BOM rev |
+| Schematic rev | Emitted (adapter of choice) + explain used at least once on a net/block |
+| Datasheets | Fetched + hashed for non-trivial ICs |
+| Bredbord | Netlist YAML, LVS clean after locks, desk JSON compiled |
+| Audit | `bredbord audit` report archived; locks on at least one critical IC pinout |
+| Bench | At least one debug session logged (`events/bench.jsonl`) with checklist |
+| PCB | Versioned PCB tree via **chosen adapter**; **tape-echo PROOF** = EasyEDA Pro MCP (schematic + PCB in `.eprj3`); JLC fab export + optional PCB order attach |
+| Rev 2 | Tap-tempo MCU **decision logged**; firmware scene 7 may stay deferred |
+| Observability | New agent runs `hwb context` and continues without prior chat |
+
+Clocker remains a **parallel reference**; delay pedal walkthrough: [roleplay-delay-pedal-session.md](./roleplay-delay-pedal-session.md) (scenes 1–7).
+
+---
+
+## PO sign-off snapshot (2026-12-18)
+
+| Topic | Decision |
+| --- | --- |
+| Default kickoff | **Full project** + observability |
+| BOM | **Versioned**; exports/orders timestamped and linked |
+| Schematic | **Emit** usual before **explain**; both in product |
+| 3D | Agent-suggested; user validation when custom; not blocking pipeline v0 |
+| Clocker | Reference only; blank page for new ideas |
+| Catalog review | **Signed** [catalog-review-v1.md](./catalog-review-v1.md); tape-echo PROOF adapter = EasyEDA MCP |
+| EDA | Pluggable; **PROOF** = EasyEDA-only on tape-echo; KiCad/SKiDL depth = **PRODUCT** (not gating validation) |
+| Bench vs EDA | Bredbord/LVS uses **YAML netlist**; EasyEDA owns schematic+PCB artifacts, not the prototype layout source |

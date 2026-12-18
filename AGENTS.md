@@ -67,3 +67,17 @@ Clocker-specific notes: `catalog/extensions/clocker/`.
 - **Emit:** `CircuitDoc` for the bredbord desk (`compile/emit/`, hole names `f30` not `30f`)
 
 Do not import Three.js from `src/engine/compile/`.
+
+## Agent skills
+
+### Issue tracker
+
+**GitHub Issues** on [saint-james-fr/hardware-workbench](https://github.com/saint-james-fr/hardware-workbench) (`gh issue …`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) — on local tickets as a `Status:` line. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+**Vocabulary:** `GLOSSARY.md`. **Hardware project layout:** `docs/conventions/`. **Which skills when:** `docs/agents/agent-routing.md`. See `docs/agents/domain.md`.

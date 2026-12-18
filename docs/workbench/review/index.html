@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HWB — Catalog review v1</title>
+    <style>
+      :root {
+        --bg: #0b0d10;
+        --surface: #13171e;
+        --surface2: #1a2030;
+        --border: #2a3344;
+        --text: #e9ecf2;
+        --muted: #8d99ad;
+        --accent: #a78bfa;
+        --accent2: #5eead4;
+        --human: #fb923c;
+        --proof: #4ade80;
+        --later: #94a3b8;
+        --out: #f87171;
+        --nav-w: 260px;
+        --font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --mono: ui-monospace, Menlo, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 3.5rem;
+      }
+      body {
+        margin: 0;
+        font-family: var(--font);
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+        font-size: 0.95rem;
+      }
+      .top-bar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(11, 13, 16, 0.94);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+        padding: 0.5rem 1rem;
+        font-size: 0.8rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        align-items: center;
+      }
+      .top-bar button {
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 0.35rem 0.65rem;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.78rem;
+      }
+      .top-bar button:hover {
+        border-color: var(--accent);
+      }
+      .sync-ok {
+        color: var(--accent2);
+      }
+      .sync-off {
+        color: var(--human);
+      }
+      .stats {
+        color: var(--muted);
+        margin-left: auto;
+      }
+      .layout {
+        display: flex;
+        min-height: calc(100vh - 2.5rem);
+      }
+      nav {
+        position: sticky;
+        top: 2.5rem;
+        align-self: flex-start;
+        width: var(--nav-w);
+        max-height: calc(100vh - 2.5rem);
+        overflow-y: auto;
+        border-right: 1px solid var(--border);
+        background: var(--surface);
+        padding: 1rem 0.6rem 2rem;
+        flex-shrink: 0;
+      }
+      nav .brand {
+        font-weight: 650;
+        font-size: 0.9rem;
+        padding: 0 0.4rem 0.85rem;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 0.5rem;
+      }
+      nav .brand span {
+        display: block;
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 0.72rem;
+        margin-top: 0.3rem;
+      }
+      nav ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      nav .group {
+        font-size: 0.65rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        padding: 0.75rem 0.4rem 0.25rem;
+      }
+      nav a {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.3rem 0.4rem;
+        border-radius: 6px;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.82rem;
+      }
+      nav a:hover {
+        background: var(--surface2);
+        color: var(--text);
+      }
+      nav a.has-note::after {
+        content: '●';
+        color: var(--human);
+        font-size: 0.55rem;
+      }
+      main {
+        flex: 1;
+        max-width: 54rem;
+        padding: 1.5rem 2rem 3rem;
+      }
+      @media (max-width: 860px) {
+        .layout {
+          flex-direction: column;
+        }
+        nav {
+          position: relative;
+          width: 100%;
+          max-height: 35vh;
+          top: 0;
+        }
+        main {
+          padding: 1rem;
+        }
+      }
+      h1 {
+        font-size: 1.65rem;
+        margin: 0 0 0.35rem;
+      }
+      .lede {
+        color: var(--muted);
+        margin-bottom: 1.5rem;
+      }
+      section {
+        margin-bottom: 2rem;
+        padding-bottom: 1.5rem;
+        border-bottom: 1px solid var(--border);
+      }
+      h2 {
+        font-size: 1.2rem;
+        margin: 0 0 0.75rem;
+      }
+      .legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+        gap: 0.5rem;
+        margin: 1rem 0;
+      }
+      .legend div {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.5rem 0.65rem;
+        font-size: 0.82rem;
+      }
+      .legend b {
+        display: block;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        margin-bottom: 0.2rem;
+      }
+      .tag-PROOF b {
+        color: var(--proof);
+      }
+      .tag-PRODUCT b {
+        color: var(--accent);
+      }
+      .tag-LATER b {
+        color: var(--later);
+      }
+      .tag-OUT b {
+        color: var(--out);
+      }
+      .item {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0.85rem 1rem;
+        margin-bottom: 0.75rem;
+      }
+      .item header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: flex-start;
+        justify-content: space-between;
+        margin-bottom: 0.45rem;
+      }
+      .item h3 {
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 600;
+        flex: 1;
+        min-width: 12rem;
+      }
+      .item .proof-note {
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin: 0 0 0.65rem;
+      }
+      .item .proof-note code {
+        font-family: var(--mono);
+        font-size: 0.85em;
+        background: var(--surface2);
+        padding: 0.05em 0.3em;
+        border-radius: 4px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      select {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text);
+        border-radius: 6px;
+        padding: 0.3rem 0.45rem;
+        font-size: 0.8rem;
+      }
+      .item textarea {
+        width: 100%;
+        min-height: 56px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        font-family: var(--font);
+        font-size: 0.88rem;
+        padding: 0.5rem 0.65rem;
+        resize: vertical;
+        margin-top: 0.35rem;
+      }
+      .item textarea:focus {
+        outline: 2px solid rgba(251, 146, 60, 0.35);
+        border-color: var(--human);
+      }
+      .item label.comment-l {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--human);
+      }
+      .signoff-box {
+        background: var(--comment-bg, #1a1520);
+        border: 1px solid rgba(251, 146, 60, 0.35);
+        border-radius: 10px;
+        padding: 1rem;
+      }
+      .signoff-box label {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        margin: 0.35rem 0;
+        font-size: 0.9rem;
+      }
+      .signoff-box textarea {
+        width: 100%;
+        min-height: 80px;
+        margin-top: 0.75rem;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        padding: 0.5rem;
+      }
+      .doc-links {
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      .doc-links a {
+        color: var(--accent2);
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.88em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-bar">
+      <span id="syncStatus" class="sync-off">Sync: …</span>
+      <button type="button" id="btnSync">Save to comments.json</button>
+      <button type="button" id="btnExport">Download JSON</button>
+      <button type="button" id="btnAgent">Copy agent prompt</button>
+      <span class="stats" id="stats"></span>
+    </div>
+    <div class="layout">
+      <nav id="nav"></nav>
+      <main>
+        <h1>Catalog review v1</h1>
+        <p class="lede">
+          Tag each capability (PROOF / PRODUCT / LATER / OUT) and add comments. Saves to
+          <code>comments.json</code> for agents. Story arc:
+          <strong>tape-echo</strong> delay pedal.
+        </p>
+
+        <section id="intro">
+          <h2>Legend</h2>
+          <div class="legend">
+            <div class="tag-PROOF"><b>PROOF</b>Must demo on tape-echo validation</div>
+            <div class="tag-PRODUCT"><b>PRODUCT</b>In v1 definition; manual OK for proof</div>
+            <div class="tag-LATER"><b>LATER</b>After first validation</div>
+            <div class="tag-OUT"><b>OUT</b>Not v1</div>
+          </div>
+          <p class="doc-links">
+            Sources:
+            <a href="../catalog-review-v1.md">catalog-review-v1.md</a> ·
+            <a href="../product-definition.md">product-definition.md</a> ·
+            <a href="../roleplay-delay-pedal-session.md">delay-pedal role-play</a>
+          </p>
+        </section>
+
+        <section id="global">
+          <h2>Your global decisions &amp; notes</h2>
+          <p style="color: var(--muted); font-size: 0.88rem">
+            Cross-cutting calls (kickoff mode, observability, anything not tied to one row).
+          </p>
+          <label class="comment-l" for="globalDecisions">Decisions</label>
+          <textarea id="globalDecisions" placeholder="e.g. default full project; BOM always versioned…"></textarea>
+          <label class="comment-l" for="globalNotes" style="display: block; margin-top: 0.75rem">Notes</label>
+          <textarea id="globalNotes" placeholder="Open questions for next session…"></textarea>
+        </section>
+
+        <div id="sections"></div>
+
+        <section id="signoff">
+          <h2>Sign-off</h2>
+          <div class="signoff-box">
+            <label><input type="checkbox" id="soTags" /> Tags reflect my intent</label>
+            <label><input type="checkbox" id="soProof" /> PROOF set is achievable</label>
+            <label><input type="checkbox" id="soOut" /> OUT rows are acceptable</label>
+            <label><input type="checkbox" id="soFreeze" /> Ready to freeze product definition</label>
+            <label class="comment-l" for="soNotes" style="display: block; margin-top: 0.5rem">Sign-off notes</label>
+            <textarea id="soNotes" placeholder="What still feels wrong…"></textarea>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const API = '/api/comments';
+      const STORAGE_KEY = 'hwb-catalog-review-v1';
+      const SECTIONS = [
+        { id: 'cross', title: 'Cross-cutting & observability' },
+        { id: 'scene1', title: 'Scene 1 — Kickoff' },
+        { id: 'scene2', title: 'Scene 2 — BOM' },
+        { id: 'scene3', title: 'Scene 3 — Schematic' },
+        { id: 'scene4', title: 'Scene 4 — Bredbord' },
+        { id: 'scene5', title: 'Scene 5 — Bench' },
+        { id: 'scene6', title: 'Scene 6 — PCB' },
+        { id: 'scene7', title: 'Scene 7 — Firmware / rev 2' },
+      ];
+      const CATALOG = [
+        {
+          id: 'kickoff-full',
+          section: 'cross',
+          capability: 'Full project kickoff (repo + hwb.yaml + dirs)',
+          proposed: 'PROOF',
+          proof: 'tape-echo tree exists in git',
+        },
+        {
+          id: 'desk-experiment',
+          section: 'cross',
+          capability: 'Desk-only experiment (YAML in visualizer only)',
+          proposed: 'PRODUCT',
+          proof: 'Allowed; not part of PROOF',
+        },
+        {
+          id: 'log-decisions',
+          section: 'cross',
+          capability: 'decisions/log.jsonl',
+          proposed: 'PROOF',
+          proof: 'Every major scene 1–7 choice',
+        },
+        {
+          id: 'log-tool',
+          section: 'cross',
+          capability: 'events/tool.jsonl',
+          proposed: 'PROOF',
+          proof: 'Every hwb * / MCP compile',
+        },
+        {
+          id: 'log-session',
+          section: 'cross',
+          capability: 'events/session.jsonl',
+          proposed: 'PROOF',
+          proof: 'Open questions + interview',
+        },
+        {
+          id: 'log-bench',
+          section: 'cross',
+          capability: 'events/bench.jsonl',
+          proposed: 'PROOF',
+          proof: 'Scene 5 session',
+        },
+        {
+          id: 'locks',
+          section: 'cross',
+          capability: 'locks/*.yaml',
+          proposed: 'PROOF',
+          proof: 'At least PT2399 (or chosen IC)',
+        },
+        {
+          id: 'hwb-context',
+          section: 'cross',
+          capability: 'hwb context resume pack',
+          proposed: 'PROOF',
+          proof: 'Cold agent reads and continues',
+        },
+        {
+          id: 'hwb-status',
+          section: 'cross',
+          capability: 'hwb status (gates, open Q)',
+          proposed: 'PRODUCT',
+          proof: 'Markdown checklist OK if CLI stub',
+        },
+        {
+          id: 'hwb-prime',
+          section: 'cross',
+          capability: 'hwb prime (skills load)',
+          proposed: 'PRODUCT',
+          proof: 'Documented skill list in hwb.yaml',
+        },
+        {
+          id: 'external-index',
+          section: 'cross',
+          capability: 'External URL/PDF index',
+          proposed: 'LATER',
+          proof: '',
+        },
+        {
+          id: 'sqlite-index',
+          section: 'cross',
+          capability: '.hwb/index.sqlite',
+          proposed: 'LATER',
+          proof: 'JSONL enough for PROOF',
+        },
+        {
+          id: 'project-new',
+          section: 'scene1',
+          capability: 'hwb project new --full',
+          proposed: 'PROOF',
+          proof: 'Scaffold template',
+        },
+        {
+          id: 'interview-skill',
+          section: 'scene1',
+          capability: 'Guided interview skill',
+          proposed: 'PROOF',
+          proof: 'Agent produces spec/*.md',
+        },
+        {
+          id: 'clocker-consult',
+          section: 'scene1',
+          capability: 'Link Clocker read-only',
+          proposed: 'PRODUCT',
+          proof: 'Optional consult; not in PROOF',
+        },
+        {
+          id: 'bom-revision',
+          section: 'scene2',
+          capability: 'BOM revision create + current pointer',
+          proposed: 'PROOF',
+          proof: 'Rev A + Rev B in role-play',
+        },
+        {
+          id: 'bom-diff',
+          section: 'scene2',
+          capability: 'hwb bom diff',
+          proposed: 'PRODUCT',
+          proof: 'git diff or manual diff acceptable',
+        },
+        {
+          id: 'bom-digikey',
+          section: 'scene2',
+          capability: 'Export DigiKey CSV',
+          proposed: 'PROOF',
+          proof: 'One immutable export file',
+        },
+        {
+          id: 'bom-jlc-parts',
+          section: 'scene2',
+          capability: 'Export JLCPCB CSV (parts)',
+          proposed: 'LATER',
+          proof: 'Fab export in scene 6',
+        },
+        {
+          id: 'bom-import',
+          section: 'scene2',
+          capability: 'hwb bom import (SBOM)',
+          proposed: 'PRODUCT',
+          proof: 'Alternate path',
+        },
+        {
+          id: 'order-attach-parts',
+          section: 'scene2',
+          capability: 'hwb order attach (parts)',
+          proposed: 'PROOF',
+          proof: 'orders/ folder + index',
+        },
+        {
+          id: 'order-trace',
+          section: 'scene2',
+          capability: 'Order line ↔ BOM rev ↔ ref',
+          proposed: 'PROOF',
+          proof: 'Index manifest yaml/json',
+        },
+        {
+          id: 'adapter-flag',
+          section: 'scene3',
+          capability: 'Adapter flag in hwb.yaml',
+          proposed: 'PROOF',
+          proof: 'One adapter end-to-end',
+        },
+        {
+          id: 'skidl-emit',
+          section: 'scene3',
+          capability: 'SKiDL emit',
+          proposed: 'PRODUCT',
+          proof: 'or KiCad import-only',
+        },
+        {
+          id: 'kicad-emit',
+          section: 'scene3',
+          capability: 'KiCad native emit',
+          proposed: 'LATER',
+          proof: 'Unless adapter = kicad for PROOF',
+        },
+        {
+          id: 'schematic-plan',
+          section: 'scene3',
+          capability: 'schematic plan',
+          proposed: 'PRODUCT',
+          proof: 'Agent markdown plan in spec/',
+        },
+        {
+          id: 'schematic-emit',
+          section: 'scene3',
+          capability: 'schematic emit',
+          proposed: 'PROOF',
+          proof: 'Versioned net/sch artifact',
+        },
+        {
+          id: 'schematic-explain',
+          section: 'scene3',
+          capability: 'schematic explain',
+          proposed: 'PROOF',
+          proof: 'One Q with citation file',
+        },
+        {
+          id: 'schematic-bom-link',
+          section: 'scene3',
+          capability: 'Schematic rev ↔ BOM rev link',
+          proposed: 'PROOF',
+          proof: 'Version manifest metadata',
+        },
+        {
+          id: 'datasheet-fetch',
+          section: 'scene4',
+          capability: 'datasheet fetch + sha256 sidecar',
+          proposed: 'PROOF',
+          proof: 'Key ICs',
+        },
+        {
+          id: 'bredbord-audit',
+          section: 'scene4',
+          capability: 'bredbord audit report (archived)',
+          proposed: 'PROOF',
+          proof: 'JSON findings',
+        },
+        {
+          id: 'findings-schema',
+          section: 'scene4',
+          capability: 'Structured findings schema',
+          proposed: 'PROOF',
+          proof: 'code, ref, next_action',
+        },
+        {
+          id: 'human-lock',
+          section: 'scene4',
+          capability: 'Human lock',
+          proposed: 'PROOF',
+          proof: 'File-based v0',
+        },
+        {
+          id: 'validate-gate',
+          section: 'scene4',
+          capability: 'validate before compile/LVS',
+          proposed: 'PROOF',
+          proof: 'Agent skill policy minimum',
+        },
+        {
+          id: 'mcp-lvs-compile',
+          section: 'scene4',
+          capability: 'netlist_lvs + netlist_compile (MCP)',
+          proposed: 'PROOF',
+          proof: 'Have today',
+        },
+        {
+          id: '3d-suggest',
+          section: 'scene4',
+          capability: '3D gap → suggestion event',
+          proposed: 'PRODUCT',
+          proof: 'Line in session.jsonl',
+        },
+        {
+          id: '3d-pipeline',
+          section: 'scene4',
+          capability: 'Custom mesh pipeline in app',
+          proposed: 'OUT',
+          proof: 'Agent-suggested only',
+        },
+        {
+          id: 'desk-url',
+          section: 'scene4',
+          capability: 'Project circuits/ + desk URL',
+          proposed: 'PROOF',
+          proof: '?circuit=tape-echo/...',
+        },
+        {
+          id: 'bench-checklist',
+          section: 'scene5',
+          capability: 'Checklist from selection',
+          proposed: 'PROOF',
+          proof: 'Agent-generated steps',
+        },
+        {
+          id: 'bench-log',
+          section: 'scene5',
+          capability: 'Log measurements / outcomes',
+          proposed: 'PROOF',
+          proof: 'events/bench.jsonl',
+        },
+        {
+          id: 'multimeter-ux',
+          section: 'scene5',
+          capability: 'Point multimeter in visualizer',
+          proposed: 'LATER',
+          proof: 'Typed log OK for PROOF',
+        },
+        {
+          id: 'debug-chat',
+          section: 'scene5',
+          capability: 'In-app debug chat',
+          proposed: 'LATER',
+          proof: 'External agent',
+        },
+        {
+          id: 'kicad-pcb-tree',
+          section: 'scene6',
+          capability: 'KiCad PCB artifacts in tree',
+          proposed: 'PROOF',
+          proof: 'Versioned folder',
+        },
+        {
+          id: 'eda-diff',
+          section: 'scene6',
+          capability: 'eda diff netlist vs PCB',
+          proposed: 'PRODUCT',
+          proof: 'Manual DRC + decision log OK',
+        },
+        {
+          id: 'jlc-fab-csv',
+          section: 'scene6',
+          capability: 'JLC PCB fab CSV export',
+          proposed: 'PROOF',
+          proof: 'One export file',
+        },
+        {
+          id: 'order-pcb',
+          section: 'scene6',
+          capability: 'order attach (PCB fab)',
+          proposed: 'PRODUCT',
+          proof: 'Optional in PROOF',
+        },
+        {
+          id: 'easyeda',
+          section: 'scene6',
+          capability: 'EasyEDA Pro MCP (easyeda-pro --mcp → schematic + PCB)',
+          proposed: 'PROOF',
+          proof: 'Official desktop CLI; prodocs.easyeda.com',
+        },
+        {
+          id: 'flux-analysis',
+          section: 'scene6',
+          capability: 'Flux competitor analysis (docs only — no HWB MCP)',
+          proposed: 'PRODUCT',
+          proof: 'research/06-flux-product-analysis.md',
+        },
+        {
+          id: 'rev2-decision',
+          section: 'scene7',
+          capability: 'Rev-2 decision in decisions/log.jsonl',
+          proposed: 'PROOF',
+          proof: 'Tap tempo / MCU',
+        },
+        {
+          id: 'firmware-link',
+          section: 'scene7',
+          capability: 'hwb project link firmware repo',
+          proposed: 'PRODUCT',
+          proof: 'URL/path in hwb.yaml',
+        },
+        {
+          id: 'firmware-build',
+          section: 'scene7',
+          capability: 'Build/flash inside HWB',
+          proposed: 'OUT',
+          proof: 'Firmware repo separate',
+        },
+      ];
+
+      let state = { meta: {}, items: {}, global: { decisions: '', notes: '' }, signoff: {} };
+      let saveTimer = 0;
+
+      function defaultItem(row) {
+        return {
+          tag: row.proposed,
+          comment: '',
+          proposed: row.proposed,
+        };
+      }
+
+      function buildNav() {
+        const ul = document.createElement('ul');
+        ul.innerHTML =
+          '<li class="group">Review</li><li><a href="#intro">Legend</a></li><li><a href="#global">Global</a></li>';
+        for (const s of SECTIONS) {
+          ul.innerHTML += `<li class="group">${s.title.split('—')[0]}</li><li><a href="#${s.id}" data-nav="${s.id}">${s.title}</a></li>`;
+        }
+        ul.innerHTML += '<li class="group">Done</li><li><a href="#signoff">Sign-off</a></li>';
+        document.getElementById('nav').appendChild(ul);
+      }
+
+      function renderSections() {
+        const root = document.getElementById('sections');
+        for (const s of SECTIONS) {
+          const sec = document.createElement('section');
+          sec.id = s.id;
+          sec.innerHTML = `<h2>${s.title}</h2>`;
+          const rows = CATALOG.filter((r) => r.section === s.id);
+          for (const row of rows) {
+            const item = state.items[row.id] || defaultItem(row);
+            if (!state.items[row.id]) state.items[row.id] = item;
+            const el = document.createElement('article');
+            el.className = 'item';
+            el.dataset.id = row.id;
+            el.innerHTML = `
+              <header>
+                <h3>${escapeHtml(row.capability)}</h3>
+                <div class="controls">
+                  <label><span class="comment-l">Tag</span>
+                    <select data-field="tag">
+                      ${['PROOF', 'PRODUCT', 'LATER', 'OUT'].map((t) => `<option value="${t}" ${item.tag === t ? 'selected' : ''}>${t}</option>`).join('')}
+                    </select>
+                  </label>
+                </div>
+              </header>
+              ${row.proof ? `<p class="proof-note">Proposed proof: ${escapeHtml(row.proof)}</p>` : ''}
+              <label class="comment-l">Your comment</label>
+              <textarea data-field="comment" placeholder="Agree / change tag / scope note…">${escapeHtml(item.comment || '')}</textarea>
+            `;
+            sec.appendChild(el);
+          }
+          root.appendChild(sec);
+        }
+        bindItemHandlers();
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function bindItemHandlers() {
+        document.querySelectorAll('.item').forEach((el) => {
+          const id = el.dataset.id;
+          el.querySelector('[data-field="tag"]').addEventListener('change', (e) => {
+            state.items[id].tag = e.target.value;
+            scheduleSave();
+            updateStats();
+            updateNavDots();
+          });
+          el.querySelector('[data-field="comment"]').addEventListener('input', (e) => {
+            state.items[id].comment = e.target.value;
+            scheduleSave();
+            updateNavDots();
+          });
+        });
+      }
+
+      function bindGlobal() {
+        const g = state.global || { decisions: '', notes: '' };
+        document.getElementById('globalDecisions').value = g.decisions || '';
+        document.getElementById('globalNotes').value = g.notes || '';
+        for (const [id, key] of [
+          ['globalDecisions', 'decisions'],
+          ['globalNotes', 'notes'],
+        ]) {
+          document.getElementById(id).addEventListener('input', (e) => {
+            state.global[key] = e.target.value;
+            scheduleSave();
+          });
+        }
+        const so = state.signoff || {};
+        document.getElementById('soTags').checked = !!so.tagsOk;
+        document.getElementById('soProof').checked = !!so.proofAchievable;
+        document.getElementById('soOut').checked = !!so.outAcceptable;
+        document.getElementById('soFreeze').checked = !!so.readyFreeze;
+        document.getElementById('soNotes').value = so.notes || '';
+        document.getElementById('soTags').addEventListener('change', signoffChange);
+        document.getElementById('soProof').addEventListener('change', signoffChange);
+        document.getElementById('soOut').addEventListener('change', signoffChange);
+        document.getElementById('soFreeze').addEventListener('change', signoffChange);
+        document.getElementById('soNotes').addEventListener('input', signoffChange);
+      }
+
+      function signoffChange() {
+        state.signoff = {
+          tagsOk: document.getElementById('soTags').checked,
+          proofAchievable: document.getElementById('soProof').checked,
+          outAcceptable: document.getElementById('soOut').checked,
+          readyFreeze: document.getElementById('soFreeze').checked,
+          notes: document.getElementById('soNotes').value,
+        };
+        scheduleSave();
+      }
+
+      function scheduleSave() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          pushServer();
+        }, 400);
+      }
+
+      async function pullServer() {
+        try {
+          const r = await fetch(API);
+          if (!r.ok) throw new Error('no server');
+          const data = await r.json();
+          mergeState(data);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          setSync(true);
+        } catch {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) mergeState(JSON.parse(raw));
+          setSync(false);
+        }
+        applyGlobalFields();
+        updateStats();
+        updateNavDots();
+      }
+
+      function mergeState(data) {
+        state.meta = { ...state.meta, ...(data.meta || {}) };
+        state.global = { decisions: '', notes: '', ...(data.global || {}) };
+        state.signoff = { ...(data.signoff || {}) };
+        state.items = { ...(data.items || {}) };
+        for (const row of CATALOG) {
+          if (!state.items[row.id]) state.items[row.id] = defaultItem(row);
+        }
+      }
+
+      function applyGlobalFields() {
+        document.getElementById('globalDecisions').value = state.global.decisions || '';
+        document.getElementById('globalNotes').value = state.global.notes || '';
+        if (state.signoff) {
+          document.getElementById('soTags').checked = !!state.signoff.tagsOk;
+          document.getElementById('soProof').checked = !!state.signoff.proofAchievable;
+          document.getElementById('soOut').checked = !!state.signoff.outAcceptable;
+          document.getElementById('soFreeze').checked = !!state.signoff.readyFreeze;
+          document.getElementById('soNotes').value = state.signoff.notes || '';
+        }
+      }
+
+      async function pushServer() {
+        try {
+          const r = await fetch(API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state),
+          });
+          if (!r.ok) throw new Error('post failed');
+          setSync(true);
+        } catch {
+          setSync(false);
+        }
+      }
+
+      function setSync(ok) {
+        const el = document.getElementById('syncStatus');
+        el.className = ok ? 'sync-ok' : 'sync-off';
+        el.textContent = ok
+          ? 'Synced → docs/workbench/review/comments.json'
+          : 'Local only (run serve.py to sync for agents)';
+      }
+
+      function updateStats() {
+        const tags = { PROOF: 0, PRODUCT: 0, LATER: 0, OUT: 0 };
+        let commented = 0;
+        for (const row of CATALOG) {
+          const it = state.items[row.id];
+          if (it?.tag) tags[it.tag] = (tags[it.tag] || 0) + 1;
+          if (it?.comment?.trim()) commented++;
+        }
+        document.getElementById('stats').textContent =
+          `PROOF ${tags.PROOF} · PRODUCT ${tags.PRODUCT} · LATER ${tags.LATER} · OUT ${tags.OUT} · ${commented} comments`;
+      }
+
+      function updateNavDots() {
+        document.querySelectorAll('nav a[data-nav]').forEach((a) => {
+          const id = a.dataset.nav;
+          const rows = CATALOG.filter((r) => r.section === id);
+          const has = rows.some((r) => (state.items[r.id]?.comment || '').trim());
+          a.classList.toggle('has-note', has);
+        });
+      }
+
+      document.getElementById('btnSync').addEventListener('click', () => pushServer());
+      document.getElementById('btnExport').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'hwb-catalog-review-comments.json';
+        a.click();
+      });
+      document.getElementById('btnAgent').addEventListener('click', () => {
+        const path =
+          '/Users/maxencerobinet/code/apps/bredbord-compile/docs/workbench/review/comments.json';
+        const text = `Read my HWB catalog review from ${path}. Apply tag changes and address every item comment and global/sign-off notes.`;
+        navigator.clipboard.writeText(text).then(() => alert('Agent prompt copied.'));
+      });
+
+      buildNav();
+      renderSections();
+      bindGlobal();
+      pullServer();
+    </script>
+  </body>
+</html>
