@@ -5,8 +5,9 @@
 import * as THREE from 'three';
 import { BOARD_HEIGHT as H } from '../engine/breadboard';
 import { MODE_JACK, meterTerminalPos, type MeterMode, type MeterTerminalName } from '../engine/meter';
-import type { DeskFocus, DeskInstrument } from '../shared/desk-bridge';
+import type { DeskFocus, DeskInstrument, DeskProbePlacement } from '../shared/desk-bridge';
 import { findPartByRef, resolveProbePoint, type ResolvedProbe } from '../embed/resolve';
+import { resolveProbePlacement } from '../embed/probe-target';
 import { partRef } from '../ui/refs';
 import type { SceneSync } from '../app/scene-sync';
 import type { Store } from '../app/store';
@@ -21,8 +22,12 @@ const PROBE_BLACK = 0x1f1d1a;
 
 export type DebugOverlayProbe = {
   role: 'red' | 'black';
+  /** World position of the physical probe point (placed on an exposed same-strip hole when needed). */
   point: THREE.Vector3;
+  /** Original logical target label, e.g. `U9.2`. */
   label: string;
+  /** Resolved physical placement metadata (target hole vs exposed probe hole). */
+  placement?: DeskProbePlacement;
 };
 
 export type DebugOverlayResult = {
@@ -30,6 +35,7 @@ export type DebugOverlayResult = {
   focus: DeskFocus;
   partRefs: string[];
   probePoints: DebugOverlayProbe[];
+  probePlacements: DeskProbePlacement[];
   box: THREE.Box3 | null;
   error?: string;
 };
@@ -39,6 +45,7 @@ const EMPTY_RESULT = (focus: DeskFocus): DebugOverlayResult => ({
   focus,
   partRefs: [],
   probePoints: [],
+  probePlacements: [],
   box: null,
 });
 
@@ -256,7 +263,7 @@ export class DebugOverlay {
       this.clear();
       return this.result;
     }
-    const key = `${JSON.stringify(focus)}@${this.sync.layoutVersion}`;
+    const key = `${JSON.stringify(focus)}@${this.sync.layoutVersion}@${this.sync.covered.size}@${this.sync.occupancy.size}`;
     if (key === this.key && this.current.kind === focus.kind) return this.result;
     this.current = focus;
     this.key = key;
@@ -265,6 +272,7 @@ export class DebugOverlay {
     const doc = this.store.doc;
     const partRefs: string[] = [];
     const probePoints: DebugOverlayProbe[] = [];
+    const probePlacements: DeskProbePlacement[] = [];
     const frameBox = new THREE.Box3();
     const probeFrameBox = new THREE.Box3();
     const highlighted = new Set<string>();
@@ -295,6 +303,7 @@ export class DebugOverlay {
         focus,
         partRefs: [],
         probePoints: [],
+        probePlacements: [],
         box: null,
         error: message,
       };
@@ -318,11 +327,18 @@ export class DebugOverlay {
           probes.push({ role: 'black', target: black.target });
         }
         for (const { role, target } of probes) {
-          const world = this.sync.holeWorld(target.hole);
+          const placement = resolveProbePlacement(role, target, {
+            boards: doc.boards,
+            covered: this.sync.covered,
+            occupancy: this.sync.occupancy,
+          });
+          const probeHole = placement.probeHole ?? target.hole;
+          const world = this.sync.holeWorld(probeHole);
           if (!world) return fail(`${role === 'red' ? 'Red' : 'Black'} probe: no world position for ${target.label}`);
           const color = role === 'red' ? PROBE_RED : PROBE_BLACK;
           this.group.add(makeProbeMarker(world, color));
-          probePoints.push({ role, point: world.clone(), label: target.label });
+          probePoints.push({ role, point: world.clone(), label: target.label, placement });
+          probePlacements.push(placement);
           frameBox.expandByPoint(world);
           frameBox.expandByPoint(world.clone().setY(world.y + 7));
           probeFrameBox.expandByPoint(world);
@@ -375,7 +391,7 @@ export class DebugOverlay {
         : frameBox.isEmpty()
           ? null
           : frameBox.clone();
-    this.result = { ok: true, focus, partRefs, probePoints, box };
+    this.result = { ok: true, focus, partRefs, probePoints, probePlacements, box };
     this.view.invalidate();
     return this.result;
   }

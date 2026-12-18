@@ -91,7 +91,8 @@ interface HwbDeskApi {
 - `selectPart(ref)` — resolves a part by YAML/desk ref and calls `tools.select({ kind: 'part', id })`;
   selection sync posts `hwb:selection`. Unknown ref posts `hwb:error`.
 - `getState(): DeskState` — snapshot: `ready`, `projectId`, `variantId`, `embed`, `selection`
-  (`refs`, `nets`, `holes`, `summary`), `focus`, `partRefs` (all part refs in the current doc).
+  (`refs`, `nets`, `holes`, `summary`), `focus`, `partRefs` (all part refs in the current doc),
+  `probePlacements` (resolved physical probe point per logical probe role).
 - `onSelection(callback)` — invokes `callback(selection)` whenever the computed selection changes;
   returns an unsubscribe function.
 
@@ -134,8 +135,11 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
   with `benchSelectionContext(store.doc, picks)` from `src/ui/bench-context.ts`; picks are
   `tools.group` when grouped, else `tools.selection`. It also refreshes after doc changes via
   `store.subscribe` when the computed context changed.
-- `hwb:focus-applied` is sent after successful focus/clear. On an invalid/unresolvable focus the
-  overlay and focus state are cleared, `hwb:error` is sent, and no uncaught exception escapes.
+- `hwb:focus-applied` is sent after successful focus/clear. Probe focus also includes
+  `probes?: DeskProbePlacement[]` (`role`, `targetLabel`, `targetHole`, `probeHole`, `adjusted`,
+  `reason`) from the physical placement resolver; `hwbDesk.getState().probePlacements` exposes the
+  same list. On an invalid/unresolvable focus the overlay and focus state are cleared, `hwb:error` is
+  sent, and no uncaught exception escapes.
 - The desk also listens for selection changes through the minimal public
   `Tools.onSelectionChange(fn)` listener added in `src/app/tools/tools.ts`.
 
@@ -219,20 +223,30 @@ point.
   - frames the part with `view.fit(box, true)`;
   - stores focus and posts `hwb:focus-applied`.
 - `focus({ kind: 'probes', red, black?, instrument? })`:
-  - resolves both points; if either fails, nothing partial is left drawn and `hwb:error` is posted;
+  - resolves both logical points; if either fails, nothing partial is left drawn and `hwb:error` is
+    posted;
+  - resolves each logical target hole to a **physical probe placement** (`src/embed/probe-target.ts`):
+    if the target is a board hole that is under another part body (`SceneSync.covered`) or already
+    filled by a pin/lead (`SceneSync.occupancy`), it chooses the nearest uncovered, unoccupied hole
+    in the **same board hole group/strip** (same node, electrically equivalent) — e.g. an exposed
+    hole beside the component instead of the pin hole under its body. Free exposed holes and
+    off-board jack/supply/meter terminals stay exact; if no free same-strip hole exists the logical
+    target is kept with `adjusted: false`. Logical `DeskFocus` and the target label never change;
   - if `instrument.kind === 'multimeter'`: ensures a desk multimeter exists (auto-places one left of
     the boards if the desk has none), sets its dial to `instrument.mode`, highlights the active red
     jack (`MODE_JACK[mode]`: V Ω / mA / 10 A) and COM jack, and draws curved red/black guide leads
-    from those jacks to the resolved probe targets; posts `hwb:instrument-applied` with
+    from those jacks to the resolved **physical probe holes**; posts `hwb:instrument-applied` with
     `meterId` and whether the meter was `created`;
   - draws oversized red/black real 3D probe markers (flat ring + halo + disc at the hole, vertical
-    probe pin) at the exact world coordinates;
+    probe pin) at the resolved physical probe hole world coordinates;
   - highlights any parts explicitly referenced by probes that resolved to parts (not net/board-hole
     targets);
-  - frames **only the probe points** tightly (not the whole highlighted part) so the camera centers
-    on the point to test and the target stays large/readable; the Bench desk status reflects the
-    meter mode and whether it was added;
-  - stores focus and posts `hwb:focus-applied`.
+  - frames **only the physical probe points** tightly (not the whole highlighted part) so the camera
+    centers on the point to touch; the Bench desk status reflects the meter mode and whether it was
+    added;
+  - stores focus and posts `hwb:focus-applied` with optional `probes: DeskProbePlacement[]` so the
+    Bench sidebar can show `Touch h4 — same strip as U9.2, exposed beside the component` under the
+    logical target row.
 - `focus({ kind: 'clear' })` behaves like `clear()`.
 - On store/layout changes the overlay refreshes (`DebugOverlay.refresh()`): part boxes and probe
   markers rebuild from updated `partOutline`/`holeWorld` positions; if the target disappears the
@@ -274,6 +288,8 @@ highlight is an additional blue shell so focus and selection are both visible.
 
 - `tests/desk-bridge.test.ts`: pure probe/part/net resolution against a synthetic `CircuitDoc`,
   pin-name/number resolution, error messages, and message validator tests.
+- `tests/probe-target.test.ts`: covered/occupied target rerouting to nearest exposed same-strip hole,
+  occupied-hole avoidance, off-board/single-pad fallbacks, deterministic tie-break, metadata.
 - `tests/embed-mode.test.ts`: embed param/classes, `?panel=docs` sanitize, hidden selector/CSS
   coverage, pre-paint script, main/boot wiring, `window.hwbDesk`/postMessage source checks, real
   Three.js overlay source checks, docs coverage.

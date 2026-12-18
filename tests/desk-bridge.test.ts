@@ -3,6 +3,7 @@ import { findPartByRef, resolvePartPin, resolveProbePoint } from '../src/embed/r
 import { createDoc, type CircuitDoc, type HoleRef } from '../src/engine/circuit';
 import {
   isDeskFocus,
+  isDeskProbePlacement,
   isDeskProbePoint,
   isDeskToWorkspaceMessage,
   isWorkspaceToDeskMessage,
@@ -208,6 +209,70 @@ describe('desk bridge protocol validation', () => {
       }),
     ).toBe(false);
     expect(isDeskToWorkspaceMessage({ type: 'hwb:focus-applied', focus: { kind: 'clear' } })).toBe(true);
+    const placement = {
+      role: 'red',
+      targetLabel: 'U9.2',
+      targetHole: { board: 'b1', hole: 'a10' },
+      probeHole: { board: 'b1', hole: 'b10' },
+      adjusted: true,
+      reason: 'target hole is under a component body; probe an exposed hole on the same strip',
+    };
+    expect(isDeskProbePlacement(placement)).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+      }),
+    ).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+        probes: [placement],
+      }),
+    ).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+        probes: [],
+      }),
+    ).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+        probes: 'nope',
+      }),
+    ).toBe(false);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+        probes: [{ ...placement, role: 'green' }],
+      }),
+    ).toBe(false);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+        probes: [{ ...placement, targetHole: { board: 'b1' } }],
+      }),
+    ).toBe(false);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+        probes: [{ ...placement, reason: 4 }],
+      }),
+    ).toBe(false);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:focus-applied',
+        focus: { kind: 'probes', red: { ref: 'U9', pin: 2 } },
+        probes: [{ ...placement, adjusted: 'yes' }],
+      }),
+    ).toBe(false);
     expect(
       isDeskToWorkspaceMessage({
         type: 'hwb:instrument-applied',

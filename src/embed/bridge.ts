@@ -10,6 +10,7 @@ import {
   isWorkspaceToDeskMessage,
   type DeskFocus,
   type DeskInstrument,
+  type DeskProbePlacement,
   type DeskSelection,
   type DeskState,
   type DeskToWorkspaceMessage,
@@ -84,6 +85,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     selection: DeskSelection;
     focus: DeskFocus;
     partRefs: string[];
+    probePlacements: DeskProbePlacement[];
   } = {
     ready: false,
     projectId,
@@ -92,6 +94,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     selection: emptySelection(),
     focus: { kind: 'clear' },
     partRefs: [],
+    probePlacements: [],
   };
 
   let queuedFocus: DeskFocus | null = null;
@@ -122,8 +125,12 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     post({ type: 'hwb:error', message });
   };
 
-  const notifyFocusApplied = (focus: DeskFocus): void => {
-    post({ type: 'hwb:focus-applied', focus });
+  const notifyFocusApplied = (focus: DeskFocus, probes?: DeskProbePlacement[]): void => {
+    if (probes && probes.length > 0) {
+      post({ type: 'hwb:focus-applied', focus, probes });
+    } else {
+      post({ type: 'hwb:focus-applied', focus });
+    }
   };
 
   const refreshSelection = (send = state.ready): void => {
@@ -178,6 +185,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
   const focusError = (message: string): DeskActionResult => {
     overlay.clear();
     state.focus = { kind: 'clear' };
+    state.probePlacements = [];
     sendError(message);
     return { ok: false, error: message };
   };
@@ -228,6 +236,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
       if (!applied.ok) return focusError(applied.error ?? `Could not focus part ${focus.ref}`);
       tools.select({ kind: 'part', id: part.id });
       state.focus = focus;
+      state.probePlacements = [];
       notifyFocusApplied(focus);
       fitBox(overlay.currentBox());
       return { ok: true };
@@ -237,7 +246,8 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     const applied = overlay.apply(focus);
     if (!applied.ok) return focusError(applied.error ?? 'Could not apply probe focus');
     state.focus = focus;
-    notifyFocusApplied(focus);
+    state.probePlacements = applied.probePlacements;
+    notifyFocusApplied(focus, applied.probePlacements);
     if (instrumentInfo) {
       post({
         type: 'hwb:instrument-applied',
@@ -267,6 +277,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     overlay.clear();
     tools.deselect();
     state.focus = { kind: 'clear' };
+    state.probePlacements = [];
     notifyFocusApplied({ kind: 'clear' });
     refreshSelection();
     return { ok: true };
@@ -345,6 +356,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
         },
         focus: structuredClone(state.focus),
         partRefs: [...state.partRefs],
+        probePlacements: structuredClone(state.probePlacements),
       };
     },
     onSelection(callback: DeskSelectionListener): () => void {
@@ -367,7 +379,10 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
       if (!refreshed.ok) {
         overlay.clear();
         state.focus = { kind: 'clear' };
+        state.probePlacements = [];
         notifyFocusApplied({ kind: 'clear' });
+      } else {
+        state.probePlacements = refreshed.probePlacements;
       }
     }
     if (queuedFocus && state.ready && store.doc.parts.length > 0) flushQueued();

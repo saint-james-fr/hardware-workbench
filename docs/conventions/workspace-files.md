@@ -141,7 +141,11 @@ steps:                           # required, non-empty
 `instrument.mode` selects the desk multimeter dial position; the 3D bridge ensures a meter exists
 (auto-placing one if needed), sets its dial, highlights the matching jack (V Ω / mA / 10 A) plus
 COM, and draws glowing lead guides from those jacks to the resolved probe targets. Steps without
-`instrument` behave as before.
+`instrument` behave as before. Probe targets stay logical (`U9` pin 2); the desk resolves a physical
+accessible hole when the target is a board hole under a component body or already filled by a
+pin/lead (same-strip electrically equivalent hole, nearest free one), and reports the placement in
+`hwb:focus-applied.probes` so the sidebar can show where to actually touch. Off-board terminals and
+already-free exposed holes are unchanged.
 
 Probe point shapes (no mixing `net` with `ref`/`pin`/`hole`; no unknown keys):
 

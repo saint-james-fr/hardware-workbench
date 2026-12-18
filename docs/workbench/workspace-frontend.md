@@ -72,14 +72,26 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
   (fullscreen + open-in-new-tab) placed top-left in the embed's blank header strip so they never
   overlap the app's run/power/menu/tools/parts controls; no guide/text cards. Desk info stays
   inside the Three.js app (inspector/selection card/parts/probes/settings/shortcuts).
-- **Bench** (`page=bench`) is the debugging experience: a always-visible **Scenarios** navigator
-  lists every scenario with progress counts, then the active scenario's step list, current step
-  instructions/expected/reading/note, pass/fail/skip logging, mismatch diagnosis prompt, selection
-  context; right pane is the live 3D desk `/app/?...&embed=bench` driven by the bridge so the real
-  scene selects/frames parts and shows big red/black target markers centered in view. Steps with
-  `instrument: multimeter` show a **Desk multimeter** panel (dial mode, red/black jack → target
-  wiring, Focus probe target / Show multimeter buttons); the bridge auto-adds/sets the real meter,
-  highlights its jacks and draws glowing lead guides to the probe targets.
+- **Bench** (`page=bench`) is a focused debug guide + live 3D desk:
+  - **Scenario header**: labelled native Scenario select (always visible, includes progress counts),
+    refresh button, title/goal, thin progress bar (`done/total passed`, failed count) and a quiet
+    source line; no stacked scenario cards or pills.
+  - **Procedure accordion**: compact step rows (number/check marker, title, state word) with only the
+    active step expanded inline — explanation, refs, probe/instrument setup, expected value, compact
+    reading + optional note form, and `Log pass` / `Log fail` / `Skip`. Logging fail also prepares
+    and copies the agent diagnosis brief; the brief appears inline with a copy button. No duplicate
+    active-step card or duplicated titles/status chips.
+  - **Merged probe setup**: a single neutral setup block combines the multimeter dial mode, concise
+    mode hint, red/black jack rows and logical probe targets; `Show multimeter` / `Show on desk` are
+    quiet secondary actions. Physical accessible-hole alternatives (when the logical pin hole is
+    under a part body) appear inline under the affected probe row.
+  - **Desk selection & recent events** are collapsed `<details>` disclosures at the bottom (selection
+    updates in place with counts in the summary, copy button inside; recent events count + compact
+    rows), keeping the default scroll focused on the active step.
+  - Right pane is the live 3D desk `/app/?...&embed=bench` driven by the bridge so the real scene
+    selects/frames parts and shows big red/black target markers centered in view. The bridge
+    auto-adds/sets the real multimeter, highlights its jacks and draws glowing lead guides to the
+    accessible probe targets.
 - **EDA page**: "Open ..." links to the real local project file (`.eprj3`/`.kicad_sch`/etc.) and a
   **Reveal EDA folder** action uses token-protected `POST /api/workspace/projects/:id/reveal` to
   open the folder in Finder/Explorer; it never falls back to `https://easyeda.com`.

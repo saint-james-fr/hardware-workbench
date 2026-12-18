@@ -26,6 +26,21 @@ export type DeskSelection = {
   summary?: string;
 };
 
+export type DeskHoleRef = { board: string; hole: string };
+
+/** Physical probe placement resolved from a logical Bench probe target (same-strip reroute when covered). */
+export type DeskProbePlacement = {
+  role: 'red' | 'black';
+  /** Original logical probe label, e.g. `U9.2`. */
+  targetLabel: string;
+  targetHole: DeskHoleRef | null;
+  /** Physical hole the guided marker/cable should point to (same as targetHole when not adjusted). */
+  probeHole: DeskHoleRef | null;
+  adjusted: boolean;
+  /** Human/agent-readable reason, e.g. `target hole is under a component body; probe an exposed hole on the same strip`. */
+  reason: string | null;
+};
+
 export type DeskState = {
   ready: boolean;
   projectId: string | null;
@@ -34,6 +49,8 @@ export type DeskState = {
   selection: DeskSelection;
   focus: DeskFocus;
   partRefs: string[];
+  /** Resolved physical probe placements for the current probe focus (empty otherwise). */
+  probePlacements?: DeskProbePlacement[];
 };
 
 export type WorkspaceToDeskMessage =
@@ -46,7 +63,7 @@ export type WorkspaceToDeskMessage =
 export type DeskToWorkspaceMessage =
   | { type: 'hwb:ready'; projectId: string | null; variantId: string | null }
   | { type: 'hwb:selection'; selection: DeskSelection }
-  | { type: 'hwb:focus-applied'; focus: DeskFocus }
+  | { type: 'hwb:focus-applied'; focus: DeskFocus; probes?: DeskProbePlacement[] }
   | {
       type: 'hwb:instrument-applied';
       instrument: DeskInstrument;
@@ -72,6 +89,29 @@ export const isDeskInstrument = (value: unknown): value is DeskInstrument => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const i = value as Record<string, unknown>;
   return i.kind === 'multimeter' && isDeskMeterMode(i.mode);
+};
+
+export const isDeskHoleRef = (value: unknown): value is DeskHoleRef => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const h = value as Record<string, unknown>;
+  return (
+    typeof h.board === 'string' &&
+    h.board.trim().length > 0 &&
+    typeof h.hole === 'string' &&
+    h.hole.trim().length > 0
+  );
+};
+
+export const isDeskProbePlacement = (value: unknown): value is DeskProbePlacement => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const p = value as Record<string, unknown>;
+  if (p.role !== 'red' && p.role !== 'black') return false;
+  if (typeof p.targetLabel !== 'string' || p.targetLabel.trim().length === 0) return false;
+  if (p.targetHole !== null && !isDeskHoleRef(p.targetHole)) return false;
+  if (p.probeHole !== null && !isDeskHoleRef(p.probeHole)) return false;
+  if (typeof p.adjusted !== 'boolean') return false;
+  if (p.reason !== null && typeof p.reason !== 'string') return false;
+  return true;
 };
 
 export const isDeskFocus = (value: unknown): value is DeskFocus => {
@@ -114,7 +154,11 @@ export const isDeskToWorkspaceMessage = (value: unknown): value is DeskToWorkspa
       s.holes.every((x) => typeof x === 'string')
     );
   }
-  if (m.type === 'hwb:focus-applied') return isDeskFocus(m.focus);
+  if (m.type === 'hwb:focus-applied') {
+    if (!isDeskFocus(m.focus)) return false;
+    if (m.probes === undefined) return true;
+    return Array.isArray(m.probes) && m.probes.every(isDeskProbePlacement);
+  }
   if (m.type === 'hwb:instrument-applied') {
     return (
       isDeskInstrument(m.instrument) &&

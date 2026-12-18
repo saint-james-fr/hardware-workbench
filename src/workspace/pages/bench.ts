@@ -15,6 +15,7 @@ import type {
 } from '../../shared/workspace-types';
 import type {
   DeskFocus,
+  DeskProbePlacement,
   DeskProbePoint,
   DeskSelection,
   DeskToWorkspaceMessage,
@@ -478,6 +479,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     note: string;
     diagnosis: string | null;
     logging: boolean;
+    probePlacements: DeskProbePlacement[];
   } = {
     view: null,
     loading: true,
@@ -491,6 +493,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     note: '',
     diagnosis: null,
     logging: false,
+    probePlacements: [],
   };
 
   let alive = true;
@@ -625,8 +628,40 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   }
 
   function sendFocusForActiveStep(): void {
+    state.probePlacements = [];
+    updateProbePlacementDisplay();
     state.currentFocus = buildDeskFocusForStep(currentStep());
     sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
+  }
+
+  /** Format the physical hole label for an accessible probe placement. */
+  function probeHoleText(placement: DeskProbePlacement): string {
+    if (!placement.probeHole) return '';
+    const { board, hole } = placement.probeHole;
+    return /^b\d+$/i.test(board) ? `hole ${hole}` : `${board} · ${hole}`;
+  }
+
+  /** Update inline probe alternatives from the latest desk placement metadata (no full re-render). */
+  function updateProbePlacementDisplay(): void {
+    const altEls = Array.from(guide.querySelectorAll<HTMLElement>('[data-probe-alt]'));
+    for (const alt of altEls) {
+      const role = alt.dataset.probeAlt as 'red' | 'black' | undefined;
+      const placement = role
+        ? state.probePlacements.find((candidate) => candidate.role === role)
+        : undefined;
+      const row = alt.closest<HTMLElement>('.bench-setup-row');
+      if (!placement || !placement.adjusted || !placement.probeHole) {
+        alt.hidden = true;
+        alt.textContent = '';
+        alt.removeAttribute('title');
+        row?.classList.remove('has-alt');
+        continue;
+      }
+      alt.textContent = `Touch ${probeHoleText(placement)} — same strip as ${placement.targetLabel}, exposed beside the component.`;
+      alt.title = placement.reason ?? '';
+      alt.hidden = false;
+      row?.classList.add('has-alt');
+    }
   }
 
   async function copySelection(): Promise<void> {
@@ -745,16 +780,20 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     }
   }
 
+  function selectionSummaryText(selection: DeskSelection): string {
+    const parts: string[] = [];
+    const count = (label: string, values: string[]): void => {
+      const n = values.filter((v) => typeof v === 'string' && v.trim().length > 0).length;
+      if (n > 0) parts.push(`${n} ${label}${n === 1 ? '' : 's'}`);
+    };
+    count('ref', selection.refs);
+    count('net', selection.nets);
+    count('hole', selection.holes);
+    return parts.length ? parts.join(' · ') : 'Nothing selected';
+  }
+
   function renderSelectionContent(host: HTMLElement): void {
     host.replaceChildren();
-    const head = el('div', 'bench-section-head');
-    head.append(el('h2', 'bench-section-title', 'Desk selection'));
-    const copyBtn = el('button', 'bench-btn bench-btn-sm', 'Copy selection for agent');
-    copyBtn.type = 'button';
-    copyBtn.addEventListener('click', () => void copySelection());
-    head.append(copyBtn);
-    host.append(head);
-
     const sel = state.selection;
     const groups: Array<[string, string[]]> = [
       ['Refs', sel.refs],
@@ -780,6 +819,21 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   function renderSelectionSection(): void {
     const host = guide.querySelector<HTMLElement>('[data-bench-selection]');
     if (host) renderSelectionContent(host);
+    const summary = guide.querySelector<HTMLElement>('[data-bench-selection-summary]');
+    if (summary) summary.textContent = selectionSummaryText(state.selection);
+  }
+
+  function textButton(
+    label: string,
+    className: string,
+    onClick: () => void,
+    ariaLabel?: string,
+  ): HTMLButtonElement {
+    const button = el('button', className, label);
+    button.type = 'button';
+    if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
+    button.addEventListener('click', onClick);
+    return button;
   }
 
   function buildReadingForm(step: BenchScenarioStep): HTMLElement {
@@ -787,91 +841,80 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     form.setAttribute('role', 'group');
     form.setAttribute('aria-label', `Log result for step ${String(step.step)}`);
 
-    const readingLabel = el('label', 'bench-field-label', 'Your reading');
-    readingLabel.htmlFor = 'bench-reading-input';
+    const readingField = el('label', 'bench-field');
+    readingField.htmlFor = 'bench-reading-input';
+    readingField.append(el('span', 'bench-field-label', 'Reading'));
     const readingInput = el('input', 'bench-input');
     readingInput.id = 'bench-reading-input';
     readingInput.type = 'text';
     readingInput.value = state.reading;
-    readingInput.placeholder = 'e.g. 4.52 V, OL, or v_dc=4.52 ohms=0.2';
+    readingInput.placeholder = 'Measured value, e.g. 4.52 V or OL';
     readingInput.autocomplete = 'off';
-    readingInput.setAttribute('aria-describedby', 'bench-reading-hint');
     readingInput.addEventListener('input', () => {
       state.reading = readingInput.value;
     });
-    const hint = el(
-      'p',
-      'bench-hint',
-      'Free text is kept in the event note; key=value pairs are saved as measurement.',
-    );
-    hint.id = 'bench-reading-hint';
+    readingField.append(readingInput);
 
-    const noteLabel = el('label', 'bench-field-label', 'Note (optional)');
-    noteLabel.htmlFor = 'bench-note-input';
+    const noteField = el('label', 'bench-field');
+    noteField.htmlFor = 'bench-note-input';
+    noteField.append(el('span', 'bench-field-label', 'Note (optional)'));
     const noteInput = el('input', 'bench-input');
     noteInput.id = 'bench-note-input';
     noteInput.type = 'text';
     noteInput.value = state.note;
-    noteInput.placeholder = 'Context for the agent (optional)';
+    noteInput.placeholder = 'Context for the agent';
     noteInput.addEventListener('input', () => {
       state.note = noteInput.value;
     });
+    noteField.append(noteInput);
 
-    form.append(readingLabel, readingInput, hint, noteLabel, noteInput);
-
-    const actions = el('div', 'bench-actions');
-    const resultButton = (result: BenchResult, text: string, className?: string): HTMLButtonElement => {
-      const button = el('button', `bench-btn${className ? ` ${className}` : ''}`, text);
-      button.type = 'button';
-      button.setAttribute('aria-label', `Log step ${String(step.step)} as ${result}`);
-      button.addEventListener('click', () => void logResult(result));
-      return button;
-    };
-    actions.append(
-      resultButton('pass', 'Log pass', 'bench-btn-primary'),
-      resultButton('fail', 'Log fail'),
-      resultButton('skip', 'Log skip'),
+    const actions = el('div', 'bench-log-actions');
+    const passBtn = textButton(
+      'Log pass',
+      'bench-btn bench-btn-pass',
+      () => void logResult('pass'),
+      `Log step ${String(step.step)} as pass`,
     );
-    const showBtn = el('button', 'bench-btn', 'Show on desk');
-    showBtn.type = 'button';
-    showBtn.setAttribute('aria-label', `Show step ${String(step.step)} on the desk and frame it`);
-    showBtn.addEventListener('click', () => {
-      const current = currentStep();
-      if (!current) return;
-      state.currentFocus = buildDeskFocusForStep(current);
-      sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
-      sendDesk(buildFrameMessageForStep(current));
-      setDeskStatus('Desk focus + frame sent');
-    });
-    actions.append(showBtn);
-    form.append(actions);
-
-    const secondary = el('div', 'bench-actions bench-actions-secondary');
-    const mismatchBtn = el('button', 'bench-btn bench-btn-danger', "Doesn't match — ask agent");
-    mismatchBtn.type = 'button';
-    mismatchBtn.setAttribute(
-      'aria-label',
-      `Log step ${String(step.step)} as failed mismatch and copy the diagnosis prompt`,
+    const failBtn = textButton(
+      'Log fail',
+      'bench-btn bench-btn-fail',
+      () => void runMismatch(),
+      `Log step ${String(step.step)} as fail and prepare an agent diagnosis brief`,
     );
-    mismatchBtn.addEventListener('click', () => void runMismatch());
-    const copyDiagBtn = el('button', 'bench-btn', 'Copy diagnosis prompt');
-    copyDiagBtn.type = 'button';
-    copyDiagBtn.addEventListener('click', () => void copyDiagnosis());
-    secondary.append(mismatchBtn, copyDiagBtn);
-    form.append(secondary);
+    failBtn.title = 'Log failure and copy an agent diagnosis brief';
+    const skipBtn = textButton(
+      'Skip',
+      'bench-btn bench-btn-ghost',
+      () => void logResult('skip'),
+      `Log step ${String(step.step)} as skipped`,
+    );
+    actions.append(passBtn, failBtn, skipBtn);
+
+    form.append(readingField, noteField, actions);
     return form;
   }
 
+  function statusWord(kind: BenchStepStatusKind, active: boolean): string {
+    if (kind === 'pass') return 'Passed';
+    if (kind === 'fail') return 'Failed';
+    if (kind === 'skip') return 'Skipped';
+    if (active) return 'Current';
+    return kind === 'open' ? 'Open' : 'Pending';
+  }
+
   function renderEmptyGuide(): void {
-    const header = el('header', 'bench-guide-header');
-    const top = el('div', 'bench-top-row');
-    top.append(el('span', 'bench-stage-token', 'Bredbord & Bench'));
-    const refresh = el('button', 'bench-btn bench-btn-sm bench-refresh', 'Refresh');
-    refresh.type = 'button';
-    refresh.addEventListener('click', () => void reload({ focusTarget: 'none' }));
+    const header = el('header', 'bench-header');
+    const top = el('div', 'bench-header-top');
+    top.append(el('h1', 'bench-header-title', 'Bench'));
+    const refresh = textButton(
+      '↻',
+      'bench-icon-btn',
+      () => void reload({ focusTarget: 'none' }),
+      'Refresh bench scenarios',
+    );
+    refresh.title = 'Refresh bench scenarios';
     top.append(refresh);
     header.append(top);
-    header.append(el('h1', 'bench-scenario-title', 'Bench'));
 
     const empty = el('div', 'bench-empty');
     empty.append(el('h2', 'bench-empty-title', 'No debug scenarios yet'));
@@ -883,9 +926,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     empty.append(explain);
     const code = el('code', 'bench-path', 'reports/debug-scenarios/<id>.yaml');
     empty.append(code);
-    const copyPath = el('button', 'bench-btn bench-btn-sm', 'Copy scenario path');
-    copyPath.type = 'button';
-    copyPath.addEventListener('click', () => {
+    const copyPath = textButton('Copy scenario path', 'bench-btn bench-btn-sm', () => {
       void ctx
         .copy('reports/debug-scenarios/<id>.yaml')
         .then(() => ctx.toast('Copied scenario path', 'ok'))
@@ -896,132 +937,185 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     guide.append(header);
   }
 
-  function renderScenarioNav(
+  function buildScenarioHeader(
+    scenario: DebugScenarioView,
     scenarios: DebugScenarioView[],
-    activeId: string,
+    steps: BenchScenarioStep[],
+    statuses: BenchStepStatusKind[],
   ): HTMLElement {
-    const nav = el('nav', 'bench-scenarios');
-    nav.setAttribute('aria-label', 'Bench scenarios');
-    const head = el('div', 'bench-section-head');
-    head.append(
-      el('h2', 'bench-section-title', 'Scenarios'),
-      el('span', 'meta-pill', `${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'}`),
-    );
-    nav.append(head);
-    const list = el('div', 'bench-scenario-list');
+    const header = el('header', 'bench-header');
+    const top = el('div', 'bench-header-top');
+
+    const picker = el('label', 'bench-scenario-picker');
+    picker.append(el('span', 'bench-field-label', 'Scenario'));
+    const select = el('select', 'bench-select');
+    select.id = 'bench-scenario-picker';
     for (const entry of scenarios) {
-      const steps = scenarioSteps(entry);
-      const statuses = deriveStepStatuses(steps);
-      const passed = statuses.filter((st) => st === 'pass').length;
-      const failed = statuses.filter((st) => st === 'fail').length;
-      const active = entry.id === activeId;
-      const btn = el(
-        'button',
-        `bench-scenario-btn${active ? ' is-active' : ''}`,
+      const entrySteps = scenarioSteps(entry);
+      const entryStatuses = deriveStepStatuses(entrySteps);
+      const entryPassed = entryStatuses.filter((st) => st === 'pass').length;
+      const option = el(
+        'option',
+        '',
+        `${entry.title || entry.id} — ${entryPassed}/${entrySteps.length}`,
       );
-      btn.type = 'button';
-      btn.dataset.scenarioId = entry.id;
-      if (active) btn.setAttribute('aria-current', 'true');
-      btn.setAttribute(
-        'aria-label',
-        `Open scenario ${entry.title || entry.id} (${entry.id}) — ${passed}/${steps.length} passed${
-          active ? ', current scenario' : ''
-        }`,
-      );
-      const title = el('span', 'bench-scenario-btn-title', entry.title || entry.id);
-      const meta = el('span', 'bench-scenario-btn-meta');
-      meta.append(
-        el('span', 'mono', entry.id),
-        el(
-          'span',
-          `bench-scenario-count${failed ? ' is-fail' : passed === steps.length && steps.length ? ' is-done' : ''}`,
-          `${passed}/${steps.length}${failed ? ` · ${failed} fail` : ''}`,
-        ),
-      );
-      btn.append(title, meta);
-      btn.addEventListener('click', () => selectScenario(entry.id));
-      list.append(btn);
+      option.value = entry.id;
+      if (entry.id === scenario.id) option.selected = true;
+      select.append(option);
     }
-    nav.append(list);
-    return nav;
+    select.title = scenario.title || scenario.id;
+    select.addEventListener('change', () => selectScenario(select.value));
+    picker.append(select);
+    top.append(picker);
+
+    const refresh = textButton(
+      '↻',
+      'bench-icon-btn',
+      () => void reload({ focusTarget: 'step' }),
+      'Refresh bench scenarios and events',
+    );
+    refresh.title = 'Refresh bench scenarios and events';
+    top.append(refresh);
+    header.append(top);
+
+    header.append(el('h1', 'bench-header-title', scenario.title || scenario.id));
+    if (scenario.goal?.trim()) header.append(el('p', 'bench-header-goal', scenario.goal.trim()));
+
+    if (scenario.errors?.length) {
+      const errorsBox = el('div', 'bench-errors');
+      errorsBox.setAttribute('role', 'alert');
+      errorsBox.append(el('strong', '', 'Scenario parse issues'));
+      const ul = el('ul', 'bench-error-list');
+      for (const message of scenario.errors) ul.append(el('li', '', message));
+      errorsBox.append(ul);
+      header.append(errorsBox);
+    }
+
+    const total = steps.length;
+    const passed = statuses.filter((st) => st === 'pass').length;
+    const failed = statuses.filter((st) => st === 'fail').length;
+    const progress = el('div', 'bench-progress-row');
+    const track = el('div', 'bench-progress-track');
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', String(total));
+    track.setAttribute('aria-valuenow', String(passed));
+    track.setAttribute('aria-label', `${passed} of ${total} checks passed`);
+    const fill = el('span', `bench-progress-fill${failed ? ' has-fail' : ''}`);
+    fill.style.width = `${total > 0 ? Math.round((passed / total) * 100) : 0}%`;
+    track.append(fill);
+    progress.append(track);
+    const parts: string[] = [`${passed} of ${total} passed`];
+    if (failed) parts.push(`${failed} failed`);
+    progress.append(el('span', 'bench-progress-label', parts.join(' · ')));
+    header.append(progress);
+
+    const meta: string[] = [];
+    if (scenario.createdBy === 'agent') meta.push('Agent scenario');
+    else if (scenario.createdBy) meta.push(`Created by ${scenario.createdBy}`);
+    if (scenario.legacy) meta.push('Legacy checklist');
+    if (scenario.sourcePath) meta.push(scenario.sourcePath);
+    if (meta.length) header.append(el('p', 'bench-header-meta', meta.join(' · ')));
+    return header;
   }
 
-  function buildInstrumentPanel(step: BenchScenarioStep): HTMLElement | null {
-    const instrument = step.instrument;
-    if (!instrument || instrument.kind !== 'multimeter') return null;
-    const info = METER_MODE_DETAILS[instrument.mode] ?? METER_MODE_DETAILS.off!;
+  function buildProbeSetup(step: BenchScenarioStep): HTMLElement | null {
+    const instrument = step.instrument?.kind === 'multimeter' ? step.instrument : null;
+    const modeInfo = instrument ? METER_MODE_DETAILS[instrument.mode] ?? METER_MODE_DETAILS.off! : null;
     const probes = step.probes ?? {};
-    const redJack = info.jack === 'mA' ? 'mA jack' : info.jack === 'A' ? '10 A jack' : 'V Ω jack';
-    const panel = el('section', 'bench-instrument');
-    panel.setAttribute('aria-label', 'Multimeter instrument setup');
-    const top = el('div', 'bench-instrument-top');
-    top.append(
-      el('span', 'bench-instrument-glyph', 'M'),
-      (() => {
-        const title = el('div', 'bench-instrument-title');
-        title.append(
-          el('span', 'bench-field-label', 'Desk multimeter'),
-          el('strong', '', info.label),
-        );
-        return title;
-      })(),
-      el('span', 'bench-instrument-mode', `dial · ${info.label}`),
-    );
-    panel.append(top);
+    const hasProbes = !!(probes.red || probes.black);
+    if (!modeInfo && !hasProbes) return null;
 
-    const wiring = el('div', 'bench-instrument-wiring');
-    const jackRow = (
+    const setup = el('section', 'bench-setup');
+    setup.setAttribute('aria-label', 'Probe setup');
+    const head = el('div', 'bench-setup-head');
+    const title = el('span', 'bench-setup-title');
+    if (modeInfo) {
+      title.append(el('span', 'bench-setup-kind', 'Multimeter'), el('strong', '', modeInfo.label));
+    } else {
+      title.append(el('strong', '', 'Probe points'));
+    }
+    head.append(title);
+
+    if (modeInfo && instrument) {
+      const meterBtn = textButton('Show multimeter', 'bench-text-btn', () => {
+        sendDesk({ type: 'hwb:frame-instrument' });
+        setDeskStatus('Showing multimeter on desk');
+      });
+      meterBtn.setAttribute('aria-label', 'Show the desk multimeter in the 3D view');
+      head.append(meterBtn);
+    }
+    setup.append(head);
+
+    if (modeInfo) setup.append(el('p', 'bench-setup-hint', modeInfo.hint));
+
+    const rows = el('div', 'bench-setup-rows');
+    const addRow = (
       tone: 'red' | 'black',
       lead: string,
-      jack: string,
+      jack: string | null,
       point?: DebugProbePoint,
-    ): HTMLElement => {
-      const row = el('div', `bench-jack-row bench-jack-row--${tone}`);
+    ): void => {
+      const row = el('div', `bench-setup-row bench-setup-row--${tone}`);
+      const dot = el('span', 'bench-probe-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      row.append(dot, el('span', 'bench-setup-lead', lead));
+      if (jack) row.append(el('span', 'bench-setup-jack', jack));
+      row.append(el('span', 'bench-setup-arrow', '→'));
       row.append(
-        el('span', 'bench-probe-dot'),
-        el('span', 'bench-jack-lead', lead),
-        el('code', 'bench-jack-name', jack),
-        el('span', 'bench-jack-arrow', '→'),
-        el('span', 'bench-jack-target', point ? formatProbeLabel(point) : 'not set'),
+        el(
+          'strong',
+          `bench-setup-target${point ? '' : ' is-missing'}`,
+          point ? formatProbeLabel(point) : 'Not set',
+        ),
       );
-      return row;
+      const alt = el('span', 'bench-setup-alt');
+      alt.dataset.probeAlt = tone;
+      alt.hidden = true;
+      row.append(alt);
+      rows.append(row);
     };
-    wiring.append(
-      jackRow('red', 'Red probe', redJack, probes.red),
-      jackRow('black', 'Black probe', 'COM jack', probes.black),
-    );
-    panel.append(wiring);
+    if (hasProbes || modeInfo) {
+      const redJack = modeInfo
+        ? modeInfo.jack === 'mA'
+          ? 'mA'
+          : modeInfo.jack === 'A'
+            ? '10 A'
+            : modeInfo.jack === 'V'
+              ? 'V Ω'
+              : null
+        : null;
+      addRow('red', 'Red', redJack, probes.red);
+      addRow('black', 'Black', modeInfo ? 'COM' : null, probes.black);
+    }
+    setup.append(rows);
+    return setup;
+  }
 
-    const hint = el('p', 'bench-instrument-hint', info.hint);
-    panel.append(hint);
-    panel.append(
+  function buildExpected(step: BenchScenarioStep): HTMLElement {
+    const expect = el('div', 'bench-expected');
+    expect.append(el('span', 'bench-expected-label', 'Expected'));
+    const expectedText = step.expected?.trim();
+    expect.append(
       el(
-        'p',
-        'bench-instrument-note',
-        'The dial, jack highlights and glowing lead guides are configured on the 3D desk automatically for this step.',
+        'strong',
+        `bench-expected-value${expectedText ? '' : ' is-muted'}`,
+        expectedText || 'No expected value specified',
       ),
     );
-
-    const actions = el('div', 'bench-actions bench-instrument-actions');
-    const focusBtn = el('button', 'bench-btn bench-btn-sm', 'Focus probe target');
-    focusBtn.type = 'button';
-    focusBtn.addEventListener('click', () => {
-      const current = currentStep();
-      if (!current) return;
-      state.currentFocus = buildDeskFocusForStep(current);
-      sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
-      sendDesk({ type: 'hwb:frame' });
-      setDeskStatus('Probe target focused');
-    });
-    const meterBtn = el('button', 'bench-btn bench-btn-sm', 'Show multimeter');
-    meterBtn.type = 'button';
-    meterBtn.addEventListener('click', () => {
-      sendDesk({ type: 'hwb:frame-instrument' });
-      setDeskStatus('Showing multimeter on desk');
-    });
-    actions.append(focusBtn, meterBtn);
-    panel.append(actions);
-    return panel;
+    const lastEvent = step.lastEvent ?? null;
+    if (step.status || lastEvent) {
+      const bits: string[] = [];
+      if (step.status) bits.push(`Last result: ${step.status}`);
+      if (lastEvent?.ts) bits.push(formatEventTimestamp(lastEvent.ts));
+      const measurement = formatMeasurement(asRecord(lastEvent?.measurement));
+      if (measurement) bits.push(measurement);
+      expect.append(el('span', 'bench-last-result', bits.join(' · ')));
+      if (typeof lastEvent?.note === 'string' && lastEvent.note.trim()) {
+        expect.append(el('span', 'bench-last-note', lastEvent.note.trim()));
+      }
+    }
+    return expect;
   }
 
   function renderGuide(opts: { focusTarget?: 'step' | 'diagnosis' | 'none' } = {}): void {
@@ -1035,11 +1129,9 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (state.error && !state.view) {
       const errorBox = el('div', 'bench-empty');
       errorBox.setAttribute('role', 'alert');
-      errorBox.append(el('h1', 'bench-scenario-title', 'Bench'));
+      errorBox.append(el('h1', 'bench-header-title', 'Bench'));
       errorBox.append(el('p', 'bench-empty-text', `Could not load bench data: ${state.error}`));
-      const retry = el('button', 'bench-btn bench-btn-sm', 'Retry');
-      retry.type = 'button';
-      retry.addEventListener('click', () => void reload({ focusTarget: 'none' }));
+      const retry = textButton('Retry', 'bench-btn bench-btn-sm', () => void reload({ focusTarget: 'none' }));
       errorBox.append(retry);
       guide.append(errorBox);
       return;
@@ -1048,233 +1140,180 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const scenario = currentScenario();
     if (!scenario) {
       renderEmptyGuide();
-      const selectionHost = el('section', 'bench-selection');
-      selectionHost.dataset.benchSelection = '';
-      renderSelectionContent(selectionHost);
-      guide.append(selectionHost);
+      const details = el('details', 'bench-disclosure');
+      const summary = el('summary', 'bench-disclosure-summary');
+      summary.append(el('span', 'bench-disclosure-title', 'Desk selection'));
+      details.append(summary);
+      guide.append(details);
       return;
     }
 
     const steps = scenarioSteps(scenario);
     const statuses = deriveStepStatuses(steps);
-    const activeStep = currentStep();
     const activeKey = state.activeStepKey;
     const scenarios = state.view?.scenarios ?? [];
 
-    // Visible scenario navigator (even with a single scenario).
-    guide.append(renderScenarioNav(scenarios, scenario.id));
+    guide.append(buildScenarioHeader(scenario, scenarios, steps, statuses));
 
-    // Header
-    const header = el('header', 'bench-guide-header');
-    const top = el('div', 'bench-top-row');
-    top.append(el('span', 'bench-stage-token', 'Bredbord & Bench'));
-    if (scenario.createdBy === 'agent') top.append(el('span', 'bench-badge', 'agent-created'));
-    else if (scenario.createdBy) top.append(el('span', 'bench-badge', `created by ${scenario.createdBy}`));
-    if (scenario.legacy) top.append(el('span', 'bench-badge', 'legacy checklist'));
-    const refresh = el('button', 'bench-btn bench-btn-sm bench-refresh', 'Refresh');
-    refresh.type = 'button';
-    refresh.setAttribute('aria-label', 'Refresh bench scenarios and events');
-    refresh.addEventListener('click', () => void reload({ focusTarget: 'step' }));
-    top.append(refresh);
-    header.append(top);
+    const procedure = el('section', 'bench-procedure');
+    procedure.setAttribute('aria-label', 'Bench procedure');
+    const procHead = el('div', 'bench-procedure-head');
+    procHead.append(
+      el('h2', 'bench-procedure-title', 'Procedure'),
+      el('span', 'bench-procedure-count', `${steps.length} check${steps.length === 1 ? '' : 's'}`),
+    );
+    procedure.append(procHead);
 
-    header.append(el('h1', 'bench-scenario-title', scenario.title || scenario.id));
-    const metaParts: string[] = [`id: ${scenario.id}`];
-    if (scenario.sourcePath) metaParts.push(scenario.sourcePath);
-    header.append(el('p', 'bench-source', metaParts.join(' · ')));
-    if (scenario.goal?.trim()) header.append(el('p', 'bench-scenario-goal', scenario.goal.trim()));
-    if (scenario.errors?.length) {
-      const errorsBox = el('div', 'bench-errors');
-      errorsBox.setAttribute('role', 'alert');
-      errorsBox.append(el('strong', '', 'Scenario parse issues'));
-      const ul = el('ul', 'bench-error-list');
-      for (const message of scenario.errors) ul.append(el('li', '', message));
-      errorsBox.append(ul);
-      header.append(errorsBox);
-    }
-    guide.append(header);
-
-    // Steps list
-    const stepsSection = el('section', 'bench-steps-section');
-    stepsSection.setAttribute('aria-labelledby', 'bench-steps-heading');
-    const stepsHeading = el('h2', 'bench-section-title', 'Steps');
-    stepsHeading.id = 'bench-steps-heading';
-    stepsSection.append(stepsHeading);
     if (!steps.length) {
-      stepsSection.append(el('p', 'bench-muted', 'This scenario has no steps yet.'));
+      procedure.append(el('p', 'bench-muted', 'This scenario has no steps yet.'));
     } else {
       const list = el('ol', 'bench-steps');
       steps.forEach((step, index) => {
         const kind = statuses[index] ?? 'open';
         const key = stepKey(step.step);
         const isActive = key === activeKey;
-        const item = el('li', 'bench-step-item');
-        const button = el(
-          'button',
-          `bench-step bench-step--${kind}${isActive ? ' is-active' : ''}`,
+        const bodyId = `bench-step-body-${index}`;
+        const item = el(
+          'li',
+          `bench-step-item bench-step-item--${kind}${isActive ? ' is-active' : ''}`,
         );
-        button.type = 'button';
-        button.dataset.stepKey = key;
-        if (isActive) button.setAttribute('aria-current', 'step');
-        button.setAttribute(
+
+        const trigger = el('button', 'bench-step-trigger');
+        trigger.type = 'button';
+        trigger.dataset.stepKey = key;
+        trigger.setAttribute('aria-expanded', isActive ? 'true' : 'false');
+        trigger.setAttribute('aria-controls', bodyId);
+        if (isActive) trigger.setAttribute('aria-current', 'step');
+        trigger.setAttribute(
           'aria-label',
-          `Step ${String(step.step)}: ${step.title || `Step ${String(step.step)}`} — ${kind}${
+          `Step ${String(step.step)}: ${step.title || `Step ${String(step.step)}`} — ${statusWord(kind, isActive).toLowerCase()}${
             isActive ? ', current step' : ''
           }`,
         );
-
-        const mark = el(
-          'span',
-          'bench-step-mark',
-          kind === 'pass' ? '✓' : kind === 'fail' ? '✕' : kind === 'skip' ? '–' : isActive ? '▶' : '•',
-        );
-        mark.setAttribute('aria-hidden', 'true');
+        const markerText =
+          kind === 'pass' ? '✓' : kind === 'fail' ? '✕' : kind === 'skip' ? '–' : String(index + 1);
+        const marker = el('span', 'bench-step-marker', markerText);
+        marker.setAttribute('aria-hidden', 'true');
         const main = el('span', 'bench-step-main');
-        main.append(
-          el('span', 'bench-step-num', `Step ${String(step.step)}`),
-          el('span', 'bench-step-title', step.title || `Step ${String(step.step)}`),
-        );
-        if (step.expected?.trim()) {
-          main.append(el('span', 'bench-step-sub', `Expected: ${step.expected.trim()}`));
+        main.append(el('span', 'bench-step-title', step.title || `Step ${String(step.step)}`));
+        const stateLabel = el('span', 'bench-step-state', statusWord(kind, isActive));
+        trigger.append(marker, main, stateLabel);
+        trigger.addEventListener('click', () => selectStep(key));
+        item.append(trigger);
+
+        if (isActive) {
+          const body = el('div', 'bench-step-body');
+          body.id = bodyId;
+          if (step.explain?.trim()) {
+            body.append(el('p', 'bench-step-explain', step.explain.trim()));
+          }
+          if (step.detail?.trim() && step.detail.trim() !== step.explain?.trim()) {
+            body.append(el('p', 'bench-step-detail', step.detail.trim()));
+          }
+
+          const tools = el('div', 'bench-step-tools');
+          const refs = (step.refs ?? []).filter(
+            (r): r is string => typeof r === 'string' && !!r.trim(),
+          );
+          if (refs.length) {
+            const refsEl = el('div', 'bench-step-refs');
+            refsEl.append(el('span', 'bench-step-ref-label', 'Refs'));
+            for (const ref of refs) refsEl.append(el('code', 'bench-chip', ref));
+            tools.append(refsEl);
+          }
+          const showBtn = textButton(
+            'Show on desk',
+            'bench-text-btn',
+            () => {
+              const current = currentStep();
+              if (!current) return;
+              state.currentFocus = buildDeskFocusForStep(current);
+              sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
+              sendDesk(buildFrameMessageForStep(current));
+              setDeskStatus('Desk focus + frame sent');
+            },
+            `Show step ${String(step.step)} on the desk and frame it`,
+          );
+          tools.append(showBtn);
+          body.append(tools);
+
+          const setup = buildProbeSetup(step);
+          if (setup) body.append(setup);
+          else if (!(step.probes?.red || step.probes?.black)) {
+            body.append(el('p', 'bench-visual-note', 'Visual check — no probe points for this step.'));
+          }
+
+          body.append(buildExpected(step));
+          body.append(buildReadingForm(step));
+
+          if (state.diagnosis) {
+            const diag = el('div', 'bench-diagnosis');
+            const diagHead = el('div', 'bench-diagnosis-head');
+            diagHead.append(el('span', 'bench-expected-label', 'Agent brief'));
+            diagHead.append(
+              textButton('Copy diagnosis prompt', 'bench-text-btn', () => void copyDiagnosis()),
+            );
+            const textarea = el('textarea', 'bench-diagnosis-text');
+            textarea.id = 'bench-diagnosis-text';
+            textarea.readOnly = true;
+            textarea.rows = 7;
+            textarea.value = state.diagnosis;
+            diag.append(diagHead, textarea);
+            body.append(diag);
+          }
+          item.append(body);
         }
-        const chip = el('span', `bench-status-chip bench-status-chip--${kind}`, kind);
-        button.append(mark, main, chip);
-        button.addEventListener('click', () => selectStep(key));
-        item.append(button);
         list.append(item);
       });
-      stepsSection.append(list);
+      procedure.append(list);
     }
-    guide.append(stepsSection);
+    guide.append(procedure);
 
-    // Active step detail
-    const detail = el('section', 'bench-detail');
-    detail.setAttribute('aria-label', 'Active step');
-    if (!activeStep) {
-      detail.append(el('p', 'bench-muted', 'Select a step to see its targets and log a reading.'));
-    } else {
-      const activeIndex = steps.findIndex((s) => stepKey(s.step) === activeKey);
-      const activeKind = statuses[activeIndex] ?? 'open';
-      const detailTop = el('div', 'bench-detail-top');
-      detailTop.append(
-        el('span', 'bench-step-badge', `Step ${String(activeStep.step)} of ${steps.length}`),
-        el('span', `bench-status-chip bench-status-chip--${activeKind}`, activeKind),
-      );
-      detail.append(detailTop);
-      detail.append(el('h2', 'bench-step-heading', activeStep.title || `Step ${String(activeStep.step)}`));
-      if (activeStep.explain?.trim()) detail.append(el('p', 'bench-explain', activeStep.explain.trim()));
-      if (activeStep.detail?.trim() && activeStep.detail.trim() !== activeStep.explain?.trim()) {
-        detail.append(el('p', 'bench-detail-text', activeStep.detail.trim()));
-      }
-
-      const instrumentPanel = buildInstrumentPanel(activeStep);
-      if (instrumentPanel) detail.append(instrumentPanel);
-
-      const probes = activeStep.probes ?? {};
-      if (probes.red || probes.black) {
-        const probeWrap = el('div', 'bench-probes');
-        const modeInfo = activeStep.instrument?.kind === 'multimeter'
-          ? METER_MODE_DETAILS[activeStep.instrument.mode] ?? null
-          : null;
-        const redLabel = modeInfo?.jack === 'mA'
-          ? 'Red probe · mA jack'
-          : modeInfo?.jack === 'A'
-            ? 'Red probe · 10 A jack'
-            : modeInfo?.jack === 'V'
-              ? 'Red probe · V Ω jack'
-              : 'Red probe';
-        const probeRow = (tone: 'red' | 'black', role: string, point?: DebugProbePoint): HTMLElement => {
-          const row = el('div', `bench-probe bench-probe--${tone}${point ? '' : ' is-missing'}`);
-          const dot = el('span', 'bench-probe-dot');
-          dot.setAttribute('aria-hidden', 'true');
-          row.append(dot, el('span', 'bench-probe-role', role));
-          row.append(el('strong', 'bench-probe-target', formatProbeLabel(point)));
-          return row;
-        };
-        probeWrap.append(
-          probeRow('red', redLabel, probes.red),
-          probeRow('black', modeInfo ? 'Black probe · COM jack' : 'Black probe', probes.black),
-        );
-        detail.append(probeWrap);
-      } else {
-        detail.append(el('p', 'bench-muted', 'No probe targets defined for this step.'));
-      }
-
-      const refs = (activeStep.refs ?? []).filter((r): r is string => typeof r === 'string' && !!r.trim());
-      if (refs.length) {
-        const refsRow = el('div', 'bench-refs');
-        refsRow.append(el('span', 'bench-field-label', 'Refs'));
-        const chips = el('span', 'bench-sel-chips');
-        for (const ref of refs) chips.append(el('code', 'bench-chip', ref));
-        refsRow.append(chips);
-        detail.append(refsRow);
-      }
-
-      const expect = el('div', 'bench-expect');
-      expect.append(
-        el('span', 'bench-field-label', 'Expected'),
-        el('strong', 'bench-expect-value', activeStep.expected?.trim() || 'No expected value specified'),
-      );
-      const lastEvent = activeStep.lastEvent ?? null;
-      if (activeStep.status || lastEvent) {
-        const parts: string[] = [];
-        if (activeStep.status) parts.push(`Last result: ${activeStep.status}`);
-        if (lastEvent?.ts) parts.push(formatEventTimestamp(lastEvent.ts));
-        const meas = formatMeasurement(asRecord(lastEvent?.measurement));
-        if (meas) parts.push(meas);
-        expect.append(el('span', 'bench-last-reading', parts.join(' · ')));
-        if (typeof lastEvent?.note === 'string' && lastEvent.note.trim()) {
-          expect.append(el('span', 'bench-last-note', lastEvent.note.trim()));
-        }
-      } else {
-        expect.append(el('span', 'bench-last-reading', 'No reading logged yet.'));
-      }
-      detail.append(expect);
-
-      detail.append(buildReadingForm(activeStep));
-
-      if (state.diagnosis) {
-        const diag = el('div', 'bench-diagnosis');
-        const diagLabel = el('label', 'bench-field-label', 'Diagnosis prompt for the agent');
-        diagLabel.htmlFor = 'bench-diagnosis-text';
-        const textarea = el('textarea', 'bench-diagnosis-text');
-        textarea.id = 'bench-diagnosis-text';
-        textarea.readOnly = true;
-        textarea.rows = 7;
-        textarea.value = state.diagnosis;
-        diag.append(diagLabel, textarea);
-        detail.append(diag);
-      }
-    }
-    guide.append(detail);
-
-    // Desk selection context
-    const selectionHost = el('section', 'bench-selection');
+    // Desk selection disclosure (closed by default; updates in place on selection changes).
+    const selectionDetails = el('details', 'bench-disclosure');
+    selectionDetails.dataset.benchSelectionDetails = '';
+    const selectionSummary = el('summary', 'bench-disclosure-summary');
+    selectionSummary.append(
+      el('span', 'bench-disclosure-title', 'Desk selection'),
+      el('span', 'bench-disclosure-meta', selectionSummaryText(state.selection)),
+    );
+    selectionSummary.querySelector<HTMLElement>('.bench-disclosure-meta')!.dataset.benchSelectionSummary = '';
+    const selectionBody = el('div', 'bench-disclosure-body');
+    const selectionTools = el('div', 'bench-selection-tools');
+    selectionTools.append(
+      textButton('Copy selection for agent', 'bench-text-btn', () => void copySelection()),
+    );
+    const selectionHost = el('div', 'bench-selection');
     selectionHost.dataset.benchSelection = '';
     renderSelectionContent(selectionHost);
-    guide.append(selectionHost);
+    selectionBody.append(selectionTools, selectionHost);
+    selectionDetails.append(selectionSummary, selectionBody);
+    guide.append(selectionDetails);
 
-    // Recent event log for the scenario
-    const logSection = el('section', 'bench-log');
-    logSection.setAttribute('aria-labelledby', 'bench-log-heading');
-    const logHeading = el('h2', 'bench-section-title', 'Recent bench events');
-    logHeading.id = 'bench-log-heading';
-    logSection.append(logHeading);
+    // Recent events disclosure.
     const events = filterScenarioEvents(state.view?.events ?? [], scenario);
+    const logDetails = el('details', 'bench-disclosure bench-log');
+    const logSummary = el('summary', 'bench-disclosure-summary');
+    logSummary.append(
+      el('span', 'bench-disclosure-title', 'Recent bench events'),
+      el('span', 'bench-disclosure-meta', events.length ? `${events.length}` : 'None'),
+    );
+    logDetails.append(logSummary);
+    const logBody = el('div', 'bench-disclosure-body');
     if (!events.length) {
-      logSection.append(el('p', 'bench-muted', 'No bench events logged for this scenario yet.'));
+      logBody.append(el('p', 'bench-muted', 'No events logged yet for this scenario.'));
     } else {
-      const list = el('ul', 'bench-log-list');
+      const logList = el('ul', 'bench-log-list');
       for (const event of events.slice(0, 12)) {
         const result = typeof event.result === 'string' ? event.result : 'event';
         const row = el('li', `bench-log-row bench-log-row--${result}`);
-        const head = el('div', 'bench-log-head');
-        head.append(
-          el('span', `bench-status-chip bench-status-chip--${result}`, result),
-          el('span', 'bench-step-badge', `Step ${String(event.step ?? '—')}`),
+        const rowHead = el('div', 'bench-log-head');
+        rowHead.append(
+          el('span', `bench-log-result bench-log-result--${result}`, result),
+          el('span', 'bench-log-step', `Step ${String(event.step ?? '—')}`),
           el('span', 'bench-log-time', formatEventTimestamp(event.ts)),
         );
-        row.append(head);
+        row.append(rowHead);
         const meas = formatMeasurement(asRecord(event.measurement));
         if (meas) row.append(el('div', 'bench-log-measure', meas));
         if (typeof event.note === 'string' && event.note.trim()) {
@@ -1284,11 +1323,14 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
           const sel = event.selection.map((x) => String(x)).join(', ');
           row.append(el('div', 'bench-log-sel', `Selection: ${sel}`));
         }
-        list.append(row);
+        logList.append(row);
       }
-      logSection.append(list);
+      logBody.append(logList);
     }
-    guide.append(logSection);
+    logDetails.append(logBody);
+    guide.append(logDetails);
+
+    updateProbePlacementDisplay();
 
     if (focusTarget === 'step') {
       const buttons = Array.from(guide.querySelectorAll<HTMLButtonElement>('[data-step-key]'));
@@ -1307,6 +1349,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.reading = '';
     state.note = '';
     state.diagnosis = null;
+    state.probePlacements = [];
     renderGuide({ focusTarget: 'step' });
     sendFocusForActiveStep();
   }
@@ -1318,6 +1361,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.reading = '';
     state.note = '';
     state.diagnosis = null;
+    state.probePlacements = [];
     reconcileState();
     renderGuide({ focusTarget: 'step' });
     sendFocusForActiveStep();
@@ -1370,6 +1414,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     } else if (msg.type === 'hwb:focus-applied') {
       state.deskReady = true;
       clearRetry();
+      state.probePlacements = Array.isArray(msg.probes) ? msg.probes : [];
+      updateProbePlacementDisplay();
       setDeskStatus(`Desk focus: ${describeDeskFocus(msg.focus)}`);
     } else if (msg.type === 'hwb:error') {
       setDeskStatus(`Desk error: ${msg.message}`, 'warn');
