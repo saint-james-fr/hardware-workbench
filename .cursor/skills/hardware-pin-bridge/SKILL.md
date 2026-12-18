@@ -23,6 +23,7 @@ HWB's TLP lesson: **never collapse three layers**:
 - Run LVS/compile before trusting a layout: `npm run lvs -- circuits/foo.yaml` or MCP `netlist_lvs` / `netlist_compile`. Fix findings, don't waive them.
 - On datasheet hash change or netlist edit touching a locked ref, mark that lock `stale` until a human re-checks.
 - Record findings/decisions (`decisions/log.jsonl`, `events/bench.jsonl`) with refs (`U2.6`, `CLK_O`, etc.).
+- `hwb validate` checks lock evidence `sha256_file` existence/shape, `locked_by: human` / ISO `locked_at` for `locked`, pinout string values, and that locked/draft lock refs still appear in `circuits/**/*.yaml` parts.
 
 ## Failure signatures
 

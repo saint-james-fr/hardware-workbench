@@ -85,7 +85,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 | `bredbord audit` report (archived) | `reports/bredbord-audit-2026-12-18.json` (manual agent audit; findings: `PINOUT_DRAFT_ONLY`, `OFFBOARD_OK`, `3D_GAP`, `ANALOG_TOPOLOGY_PROOF_ONLY`) | **seeded / refreshed** |
 | Structured findings schema | `reports/bredbord-audit-2026-12-18.json` findings use `code`, `ref`, `expected`, `actual`, `next_action` | **seeded** |
 | Human lock | `locks/u2-pt2399.yaml` — `status: draft` (pinout from datasheet p.3, evidence sidecar linked); human gate G2 still open | **partial** |
-| `validate` before compile/LVS | `hwb validate` enforces conventions (manifest, dirs, JSONL, BOM pointer, lock fields, EDA manifest); pin/lock-vs-netlist gate still **open** | **implemented** (partial) |
+| `validate` before compile/LVS | `hwb validate` enforces conventions (manifest, dirs, JSONL, BOM revisions/items, lock fields + evidence sidecar existence + `locked_by`/`locked_at` + lock ref present in circuit parts, datasheet sidecars + PDF hash, EDA manifest + export manifest hashes/paths; tests in `tests/harness-hardening.test.ts`); pinout-vs-netlist/LVS gate still **open** | **implemented** (partial) |
 | `netlist_lvs` + `netlist_compile` (MCP) | tape-echo `circuits/prototype-v1.yaml` (mirrored in visualizer) compiles with 0 findings via CLI and **stdio MCP round-trip**: `tests/mcp-roundtrip.test.ts` calls `netlist_lvs`/`netlist_compile`; real run logged in `events/tool.jsonl` | **live** |
 | Project `circuits/` + desk URL `?circuit=tape-echo/...` | `circuits/prototype-v1.yaml` in tape-echo; visualizer mirror `circuits/tape-echo/prototype-v1.yaml` + `circuits/library.yaml` entry; PT2399/OPA2134PA/TL072CP/LM78L05/`jack-6.35mm` support added | **live** (visualizer mirror is a copy; keep in sync) |
 
@@ -122,7 +122,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Layer | PROOF requirement | State |
 | --- | --- | --- |
-| Harness (`hwb`, conventions, project tree, logs) | `hwb project new --full`, `hwb validate`, `hwb context`, `hwb datasheet fetch` | **implemented** (v0 thin slice; conventions + datasheet sidecar checks) |
+| Harness (`hwb`, conventions, project tree, logs) | `hwb project new --full`, `hwb validate`, `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`, `hwb bom diff` | **implemented** (v0 thin slice; conventions + BOM/datasheet/lock/EDA manifest validation) |
 | Visualizer (`bredbord-compile`) | LVS, compile, desk, selection for bench | **live** for tape-echo prototype (PT2399/op-amps/regulator/1/4 in jacks, LVS clean); selection-for-bench UX still **open** |
 
 ---

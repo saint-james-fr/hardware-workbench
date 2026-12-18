@@ -24,6 +24,12 @@ easyeda:
 
 Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
 
+## Validation (`hwb validate`)
+
+- `project_dir` / `git_policy` must agree with `hwb.yaml` when set.
+- `exports` must be a list; each entry requires non-empty `ts`, `kind`, `path`, and a 64-hex `sha256`.
+- Export paths must stay inside the project; a missing file raises a warning (`EDA_EXPORT_MISSING`), and an on-disk hash mismatch raises an error (`EDA_EXPORT_HASH_MISMATCH`).
+
 ## Policies in practice
 
 | Policy | Developer experience |

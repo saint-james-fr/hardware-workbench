@@ -25,4 +25,12 @@ Why not a single index file:
 
 When `datasheets/<mpn>.sha256.json` changes or netlist YAML edits refs/nets touching this lock, set `status: stale` in a new commit until human re-locks.
 
+## Validation (`hwb validate`)
+
+- Lock fields: `ref`, `mpn`, `status` (`draft` \| `locked` \| `stale`), non-empty `pinout` mapping and `evidence` list.
+- Evidence entries must be objects with non-empty `type`; `sha256_file` (when present) must stay inside the project and point to an existing datasheet sidecar (`datasheets/*.sha256.json`). A locked lock with evidence lacking `sha256_file` gets a warning.
+- `locked` locks need non-empty pinout string values, ISO-8601 `locked_at`, and `locked_by: human`.
+- If the project has `circuits/**/*.yaml` files with a `parts` map, each lock `ref` must appear in at least one circuit's parts (`LOCK_REF_NOT_IN_CIRCUIT` catches stale/renamed refs).
+- Datasheet sidecars themselves are validated (shape + on-disk PDF hash match when the PDF exists).
+
 Template: `templates/project/locks/_example.yaml`.

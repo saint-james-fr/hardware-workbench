@@ -17,7 +17,7 @@ npm run hwb -- bom new-revision --reason "reason" --project ~/code/hw/tape-echo
 npm run hwb -- bom diff <from-rev> <to-rev> --project ~/code/hw/tape-echo
 ```
 
-`validate` checks `hwb.yaml`, required dirs, JSONL required fields/values, `bom/current.yaml` → version file + per-revision shape/duplicate refs/items, lock fields (including human-only `locked_by`), datasheet sidecars (`datasheets/*.sha256.json` shape + on-disk PDF hash when present), EDA manifest consistency, and warns when no `spec/*benchmark*.md` reference pass exists. It does **not** yet check circuit netlists or pin locks against LVS — that remains a thin-vertical follow-up.
+`validate` checks `hwb.yaml`, required dirs, JSONL required fields/values, `bom/current.yaml` → version file + per-revision shape/duplicate refs/items, lock fields (including human-only `locked_by`, evidence `sha256_file` existence, ISO `locked_at`, ref present in circuit parts when circuits exist), datasheet sidecars (`datasheets/*.sha256.json` shape + on-disk PDF hash when present), EDA manifest consistency + export manifest hashes/paths, and warns when no `spec/*benchmark*.md` reference pass exists. It does **not** yet check circuit netlists or pinout-vs-netlist/LVS equivalence — that remains a thin-vertical follow-up.
 
 ## Doc index
 

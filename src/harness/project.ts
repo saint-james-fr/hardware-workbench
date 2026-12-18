@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -10,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { validateBomRevisions } from './bom.js';
@@ -329,9 +330,37 @@ const validateJsonl = (projectDir: string, stream: JsonlStream, findings: Findin
   });
 };
 
+const collectCircuitPartRefs = (projectDir: string): Set<string> | null => {
+  const circuitsDir = join(projectDir, 'circuits');
+  if (!existsSync(circuitsDir)) return null;
+  const refs = new Set<string>();
+  let sawParts = false;
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(abs);
+        continue;
+      }
+      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
+      try {
+        const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
+        if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
+        sawParts = true;
+        for (const partRef of Object.keys(parsed.parts)) refs.add(partRef);
+      } catch {
+        /* circuit YAML validity is checked by the visualizer, not this pass */
+      }
+    }
+  };
+  walk(circuitsDir);
+  return sawParts ? refs : null;
+};
+
 const validateLocks = (projectDir: string, findings: Finding[]): void => {
   const dir = join(projectDir, 'locks');
   if (!existsSync(dir)) return;
+  const circuitRefs = collectCircuitPartRefs(projectDir);
   const files = readdirSync(dir).filter((name) => name.endsWith('.yaml') && !name.startsWith('_'));
   for (const file of files) {
     const ref = `locks/${file}`;
@@ -379,12 +408,96 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
         ref,
         message: 'Lock requires an `evidence` list',
       });
-    } else if (lock.status === 'locked' && lock.evidence.length === 0) {
+    } else {
+      if (lock.status === 'locked' && lock.evidence.length === 0) {
+        findings.push({
+          code: 'LOCK_EVIDENCE_EMPTY',
+          severity: 'error',
+          ref,
+          message: 'A locked component needs at least one evidence entry',
+        });
+      }
+      lock.evidence.forEach((entry, index) => {
+        const entryRef = `${ref}#evidence[${index}]`;
+        if (!isRecord(entry)) {
+          findings.push({
+            code: 'LOCK_EVIDENCE_INVALID',
+            severity: 'error',
+            ref: entryRef,
+            message: 'Lock evidence entry must be a mapping/object',
+          });
+          return;
+        }
+        if (!isNonEmptyString(entry.type)) {
+          findings.push({
+            code: 'LOCK_EVIDENCE_FIELD',
+            severity: 'error',
+            ref: entryRef,
+            message: 'Lock evidence entry requires non-empty `type`',
+          });
+        }
+        if (entry.sha256_file !== undefined) {
+          if (!isNonEmptyString(entry.sha256_file)) {
+            findings.push({
+              code: 'LOCK_EVIDENCE_FIELD',
+              severity: 'error',
+              ref: entryRef,
+              message: '`sha256_file` must be a non-empty relative path',
+            });
+          } else {
+            const abs = resolve(projectDir, entry.sha256_file);
+            const rel = relative(projectDir, abs);
+            if (rel.startsWith('..') || rel.includes('..')) {
+              findings.push({
+                code: 'LOCK_EVIDENCE_PATH',
+                severity: 'error',
+                ref: entryRef,
+                message: '`sha256_file` must stay inside the project',
+                actual: entry.sha256_file,
+              });
+            } else if (!existsSync(abs)) {
+              findings.push({
+                code: 'LOCK_EVIDENCE_MISSING',
+                severity: 'error',
+                ref: entryRef,
+                message: `Evidence datasheet sidecar is missing: ${entry.sha256_file}`,
+                expected: entry.sha256_file,
+                next_action: 'Run `hwb datasheet fetch` or fix the sidecar path',
+              });
+            }
+          }
+        } else if (lock.status === 'locked') {
+          findings.push({
+            code: 'LOCK_EVIDENCE_UNHASHED',
+            severity: 'warning',
+            ref: entryRef,
+            message: 'Locked evidence has no `sha256_file` datasheet sidecar',
+            next_action: 'Reference `datasheets/<MPN>.sha256.json` from the evidence entry',
+          });
+        }
+      });
+    }
+    if (isRecord(lock.pinout) && lock.status === 'locked') {
+      for (const [pin, fn] of Object.entries(lock.pinout)) {
+        if (!isNonEmptyString(fn)) {
+          findings.push({
+            code: 'LOCK_PINOUT_FIELD',
+            severity: 'error',
+            ref: `${ref}#pinout.${pin}`,
+            message: 'Pinout entries must be non-empty strings',
+          });
+        }
+      }
+    }
+    if (circuitRefs !== null && isNonEmptyString(lock.ref) && !circuitRefs.has(lock.ref)) {
       findings.push({
-        code: 'LOCK_EVIDENCE_EMPTY',
+        code: 'LOCK_REF_NOT_IN_CIRCUIT',
         severity: 'error',
         ref,
-        message: 'A locked component needs at least one evidence entry',
+        message: `Lock ref ${lock.ref} does not appear in any circuits/**/*.yaml parts`,
+        expected: lock.ref,
+        actual: [...circuitRefs].sort().join(', ') || '(no circuit parts)',
+        next_action: 'Fix the lock ref or add the part to the circuit netlist',
       });
     }
     if (lock.status === 'locked') {
@@ -394,6 +507,14 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
           severity: 'error',
           ref,
           message: 'A locked component requires `locked_at`',
+        });
+      } else if (!/^\d{4}-\d{2}-\d{2}T/.test(lock.locked_at)) {
+        findings.push({
+          code: 'LOCK_AT_FORMAT',
+          severity: 'warning',
+          ref,
+          message: '`locked_at` should be an ISO-8601 timestamp (YYYY-MM-DDTHH:MM:SSZ)',
+          actual: lock.locked_at,
         });
       }
       if (lock.locked_by !== 'human') {
@@ -493,6 +614,82 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
         expected: manifest.eda.git_policy,
         actual: eda.git_policy,
         next_action: 'Align hwb.yaml and eda/manifest.yaml',
+      });
+    }
+  }
+  if (eda.exports !== undefined) {
+    if (!Array.isArray(eda.exports)) {
+      findings.push({
+        code: 'EDA_EXPORTS_INVALID',
+        severity: 'error',
+        ref: 'eda/manifest.yaml',
+        message: '`exports` must be a list',
+      });
+    } else {
+      eda.exports.forEach((entry, index) => {
+        const ref = `eda/manifest.yaml#exports[${index}]`;
+        if (!isRecord(entry)) {
+          findings.push({
+            code: 'EDA_EXPORT_INVALID',
+            severity: 'error',
+            ref,
+            message: 'EDA export entry must be a mapping/object',
+          });
+          return;
+        }
+        for (const key of ['ts', 'kind', 'path'] as const) {
+          if (!isNonEmptyString(entry[key])) {
+            findings.push({
+              code: 'EDA_EXPORT_FIELD',
+              severity: 'error',
+              ref,
+              message: `EDA export requires non-empty \`${key}\``,
+            });
+          }
+        }
+        if (!isNonEmptyString(entry.sha256) || !/^[0-9a-f]{64}$/i.test(entry.sha256)) {
+          findings.push({
+            code: 'EDA_EXPORT_FIELD',
+            severity: 'error',
+            ref,
+            message: 'EDA export requires a 64-character hex `sha256`',
+            actual: String(entry.sha256),
+          });
+        }
+        if (isNonEmptyString(entry.path)) {
+          const abs = resolve(projectDir, entry.path);
+          const rel = relative(projectDir, abs);
+          if (rel.startsWith('..') || rel.includes('..')) {
+            findings.push({
+              code: 'EDA_EXPORT_PATH',
+              severity: 'error',
+              ref,
+              message: 'EDA export path must stay inside the project',
+              actual: entry.path,
+            });
+          } else if (!existsSync(abs)) {
+            findings.push({
+              code: 'EDA_EXPORT_MISSING',
+              severity: 'warning',
+              ref,
+              message: `EDA export file is missing on disk: ${entry.path}`,
+              next_action: 'Re-export the artifact or fix the manifest path',
+            });
+          } else if (isNonEmptyString(entry.sha256) && /^[0-9a-f]{64}$/i.test(entry.sha256)) {
+            const actual = createHash('sha256').update(readFileSync(abs)).digest('hex');
+            if (actual.toLowerCase() !== entry.sha256.toLowerCase()) {
+              findings.push({
+                code: 'EDA_EXPORT_HASH_MISMATCH',
+                severity: 'error',
+                ref,
+                message: `EDA export hash does not match ${entry.path}`,
+                expected: entry.sha256,
+                actual,
+                next_action: 'Re-export or update the manifest hash deliberately',
+              });
+            }
+          }
+        }
       });
     }
   }

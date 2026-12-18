@@ -23,6 +23,7 @@ description: >-
 - Use documented editor APIs via `invoke --session <id> --code-file <file>` (e.g. `eda.dmt_Project.createProject`, `createBoard`, `modifyBoardName`, `dmt_Schematic`, `dmt_Pcb`, `dmt_Panel`).
 - **Close the headless sessions you opened** (`session close --session <id>`), leave the user's GUI session untouched.
 - Validate generated source files: `EasyEDA-Pro format validate --file eda/.../P1.esch2` and `.epcb2`; warnings like missing CANVAS are expected for minimal generated docs, errors are not.
+- `hwb validate` checks `eda/manifest.yaml` project_dir/git_policy consistency and each `exports` row (`ts`, `kind`, `path`, 64-hex `sha256`, path inside repo, on-disk hash match; missing artifacts warn).
 - Log every meaningful command/response (`doctor`, create/open, format validate, exports) in `events/tool.jsonl` and update `eda/manifest.yaml` (`last_opened_session`, `bridge_version`, exports hashes).
 - Do not edit `.eprj3` files on disk while the editor has the project open unless using its sync-aware API/CLI.
 
