@@ -1,0 +1,22 @@
+(export (version "E")
+  (design
+    (source "clocker-hardware/perfboard/composants.md")
+    (tool "SKiDL"))
+  (components
+    (comp (ref "U3")
+      (value "TLP2355")
+      (footprint "Package_SO:SO-6_4.4x3.6mm_P1.27mm")
+      (libsource (lib "clocker") (part "TLP2355"))))
+  (nets
+    (net (code 1) (name "CLK_J1")
+      (node (ref "U3") (pin "1") (pinfunction "A") (pintype "passive")))
+    (net (code 2) (name "GND")
+      (node (ref "U3") (pin "3") (pinfunction "K") (pintype "passive")))
+    (net (code 3) (name "GND_ISO")
+      (node (ref "U3") (pin "4") (pinfunction "GND") (pintype "power_in")))
+    (net (code 4) (name "J1_TIP")
+      (node (ref "U3") (pin "5") (pinfunction "VO") (pintype "output")))
+    (net (code 5) (name "+5V_ISO")
+      (node (ref "U3") (pin "6") (pinfunction "VCC") (pintype "power_in")))
+  )
+)

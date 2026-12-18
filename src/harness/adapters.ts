@@ -167,6 +167,7 @@ export type ImportPartMapping = {
   part?: string;
   value?: string | number;
   pins?: Record<string, string>;
+  unconnected?: string[];
   terminals?: string[];
   offBoard?: { x: number; y: number; z: number };
   color?: string;
@@ -243,6 +244,7 @@ export const kicadNetlistToBredbordDoc = (
   const unmappedRefs: string[] = [];
   const parts: Record<string, Record<string, unknown>> = {};
   const pinMaps = new Map<string, Record<string, string>>();
+  const explicitUnconnected: { ref: string; pin: string }[] = [];
   const mappedRefs = new Set<string>();
   for (const component of parsed.components) {
     const mapping = resolveMapping(component, options);
@@ -258,6 +260,7 @@ export const kicadNetlistToBredbordDoc = (
     }
     mappedRefs.add(component.ref);
     if (mapping.pins !== undefined) pinMaps.set(component.ref, mapping.pins);
+    for (const pin of mapping.unconnected ?? []) explicitUnconnected.push({ ref: component.ref, pin });
     const spec: Record<string, unknown> = { type: mapping.type };
     if (mapping.part !== undefined) spec.part = mapping.part;
     if (mapping.value !== undefined) spec.value = mapping.value;
@@ -285,6 +288,10 @@ export const kicadNetlistToBredbordDoc = (
   }
   const unconnected = new Set<string>();
   let ncPinCount = 0;
+  for (const entry of explicitUnconnected) {
+    if (!mappedRefs.has(entry.ref)) continue;
+    unconnected.add(`${entry.ref}.${entry.pin}`);
+  }
   for (const net of parsed.ncNets) {
     for (const node of net.pins) {
       if (!mappedRefs.has(node.ref)) continue;
