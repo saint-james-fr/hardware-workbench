@@ -155,4 +155,9 @@ validates: roleplay-delay-pedal-session.md
 
 1. **Convention pack** — JSONL schemas, `hwb.yaml` template, folder layout for `tape-echo` (no full CLI). **Done v0** (`docs/conventions/`).
 2. **PROOF ledger** — one markdown table: capability → demo evidence path. **Seeded** in [proof-ledger.md](./proof-ledger.md).
-3. **Implementation shaping** — only when you request: thin vertical slices with no global roadmap. **Started**: `hwb project new --full`, `hwb validate`, `hwb context` (conventions only).
+3. **Implementation shaping** — **now sequenced** in the
+   [PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md) (requested
+   2026-12-18): **close tape-echo PROOF before PRODUCT breadth**; this catalog remains the tag
+   source of truth, not the order. **Started**: `hwb project new --full`, `hwb validate`,
+   `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`/`diff`; tape-echo PROOF still
+   mostly seeded/partial.

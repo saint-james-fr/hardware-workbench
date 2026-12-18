@@ -35,14 +35,15 @@ agent can resume. See [product-definition.md](./product-definition.md),
 | `/Users/maxencerobinet/code/hw/tape-echo` | Golden-path hardware project (delay pedal) — harness artifacts |
 | `/Users/maxencerobinet/code/micro/clocker` | Reference project only (not cloned/templated for new ideas) |
 
-**Current division of work (2026-12-19):** another agent is advancing harness items and
-enriching the **tape-echo** delay-pedal example. **Our focus** here is the
-**frontend / visualizer / breadboard codebase rework** tracked in
-[../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md).
-**Status:** all 10 rework items landed (shell mocks, trim, project context bar +
-docs drawer, human lock UI, point multimeter, bench checklist events, pin-trace edge
-cases, Pico static model, current-flow dots). Next follow-ups: browser-polish pass on
-the new panels and upstream Pico merge (option c) when desired.
+**Current state & order (2026-12-18 02:27 CET):** read the
+**[PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md)** first — it holds
+the live snapshot, the execution order, decision gates (DS-1/2/3) and parked work. In short:
+another agent lane is advancing harness items and the **tape-echo** PROOF project (currently BOM
+CLI → validation hardening → populated EasyEDA schematic); most PROOF rows are still seeded or
+partial. The **visualizer** rework
+([../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md))
+landed all 10 items; **new feature breadth is parked** until tape-echo PROOF closes or the PO
+reorders. Next visualizer follow-ups (browser polish, upstream Pico option c) are Phase 2.
 
 ## Canonical docs (read in this order)
 
@@ -59,12 +60,14 @@ the new panels and upstream Pico merge (option c) when desired.
 6. [verification-flow-options.md](./verification-flow-options.md) — datasheet/lock flows
    (prefer lock/unlock + evidence popover, not a permanent Compare wall).
 7. Brainstorms/plans:
+   - [../plans/2026-12-18-proof-then-product-roadmap.md](../plans/2026-12-18-proof-then-product-roadmap.md)
+     — **read first: live snapshot, PROOF-then-PRODUCT order, decision gates, parked work**.
    - [../brainstorms/2026-12-13-pin-trace-inspector-brainstorm.md](../brainstorms/2026-12-13-pin-trace-inspector-brainstorm.md)
    - [../plans/2026-12-13-feat-pin-trace-inspector-jack-plan.md](../plans/2026-12-13-feat-pin-trace-inspector-jack-plan.md)
-   - [../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md](../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md)
-     (shell UI contract: project home / workbench / operate; prefers lock UI over Compare wall)
+   - [../../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md](../../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md)
+     (background; newer canon keeps lock UI over permanent Compare wall and files-first source of truth)
    - [../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md)
-     — **our current 10 work items**.
+     — visualizer rework, **all 10 items landed**; follow-ups parked behind PROOF.
 8. Research (non-normative unless cited): [research/](./research/) — especially lane 04
    (simulation/instruments/current flow/Pico options) and lane 05 (lock UI).
 9. Conventions (hardware projects): [../conventions/README.md](../conventions/README.md).
@@ -87,8 +90,9 @@ the new panels and upstream Pico merge (option c) when desired.
   remove/demote upstream community, landing, phone, account/Supabase, gallery UX. Workspace
   = export target, not silent source of truth.
 - **Visualizer UX:** shell mocks as HTML before ripping `ui.ts`; lock/unlock on facts with
-  evidence (no permanent Compare wall); current flow on wires; point multimeter; imported
-  docs drawer; debug checklist + events.
+  evidence (no permanent Compare wall); current flow on wires; imported docs drawer; debug
+  checklist + events. The new multi-page design-lab mocks live in `docs/workbench/mock/`
+  (`DESIGN-BRIEF.md`).
 
 ## Commands
 

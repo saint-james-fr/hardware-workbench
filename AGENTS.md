@@ -7,41 +7,58 @@ under `src/engine/compile/` and a 3D breadboard desk.
 
 1. **[docs/workbench/PROJECT-BRIEF.md](docs/workbench/PROJECT-BRIEF.md)** — cold-start brief: what
    we are building, workspaces, division of work, canonical doc map, locked principles, current state.
-2. [GLOSSARY.md](GLOSSARY.md) — shared vocabulary (HWB, harness, visualizer, gates, locks, PROOF, tape-echo).
-3. [ARCHITECTURE.md](ARCHITECTURE.md) — repository layout and dependency rules.
-4. Product canon in `docs/workbench/`:
+2. **[docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)**
+   — **current snapshot + execution order (PROOF first, then PRODUCT), decision gates (DS-1/2/3),
+   park guardrails**. Read before choosing work or planning a session; update its §1 snapshot when
+   the state changes.
+3. [GLOSSARY.md](GLOSSARY.md) — shared vocabulary (HWB, harness, visualizer, gates, locks, PROOF, tape-echo).
+4. [ARCHITECTURE.md](ARCHITECTURE.md) — repository layout and dependency rules.
+5. Product canon in `docs/workbench/`:
    - [00-global-architecture.md](docs/workbench/00-global-architecture.md)
    - [product-definition.md](docs/workbench/product-definition.md)
    - [catalog-review-v1.md](docs/workbench/catalog-review-v1.md) (PO-signed tags: PROOF / PRODUCT / LATER / OUT)
+   - [proof-ledger.md](docs/workbench/proof-ledger.md) (evidence truth per PROOF row)
    - [verification-flow-options.md](docs/workbench/verification-flow-options.md)
    - [roleplay-delay-pedal-session.md](docs/workbench/roleplay-delay-pedal-session.md)
    - [bredbord-fork-trim-list.md](docs/workbench/bredbord-fork-trim-list.md)
-5. Brainstorms and plans: `docs/brainstorms/`, `docs/plans/` (check the latest plan for current state).
-   UI shell mocks live in `docs/workbench/mock/`.
-6. Hardware project conventions: [docs/conventions/README.md](docs/conventions/README.md).
+6. Brainstorms and plans: `docs/brainstorms/`, `docs/plans/` (check the roadmap first; older plans
+   are historical). UI shell mocks live in `docs/workbench/mock/`.
+7. Hardware project conventions: [docs/conventions/README.md](docs/conventions/README.md).
    Agent routing / skills / issue tracker: [docs/agents/agent-routing.md](docs/agents/agent-routing.md),
    [docs/agents/domain.md](docs/agents/domain.md), [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
-7. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
+8. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
    catalog review, or product doc.
 
-## Current state (2026-12-19)
+## Current state (snapshot 2026-12-18 02:27 CET — see roadmap §1)
 
+- **Execution order:** [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)
+  is the live snapshot + order: **close tape-echo PROOF first, then PRODUCT**. New visualizer feature
+  breadth is parked until PROOF closes or the PO reorders. Decision sessions DS-1 (circuit scope),
+  DS-2 (order/bench reality + `.eprj3` track policy + rev-2 confirm), DS-3 (grounding gate depth)
+  and human lock G2 block PROOF closure.
 - **Product canon** is `docs/workbench/` (2026-12-18 synthesis + signed catalog review). Older
-  brainstorms under `~/code/micro/clocker/docs/brainstorms/` are background except the product-shell
-  UI contract.
+  brainstorms under `~/code/micro/clocker/docs/brainstorms/` are background; newer canon supersedes
+  their DB/ops/Compare-wall model (files-first source of truth, optional SQLite, lock UI not Compare).
 - **Visualizer / frontend rework:** all 10 items from
   [docs/plans/2026-12-19-visualizer-rework-10-items.md](docs/plans/2026-12-19-visualizer-rework-10-items.md)
-  landed — shell HTML mocks, fork trim, project registry + `project ▸ variant` context bar, docs
-  drawer, human lock UI + evidence, point multimeter, bench checklist events, pin-trace edge cases,
-  Pico static simulation model (option a), current-flow dots. Static design mocks are in
-  `docs/workbench/mock/`.
-- **Harness + tape-echo delay-pedal example:** owned by another agent lane. Do not duplicate or
-  revert that work; this repo's harness commands/pages are shared surface.
+  landed — fork trim, project registry + `project ▸ variant` context bar, docs drawer, human lock UI
+  + evidence, bench checklist events, pin-trace edge cases, Pico static simulation model (option a),
+  current-flow dots. The point multimeter item was removed after PO review (existing physical
+  multimeter covers two-point probing). A fuller **design-lab mock suite** now lives in
+  `docs/workbench/mock/` (multi-page experience prototype + 5 shell directions A–E + feedback
+  overlay; see `DESIGN-BRIEF.md`).
+- **Harness + tape-echo delay-pedal example:** owned by another agent lane (currently advancing
+  BOM CLI, validation hardening, then populated EasyEDA schematic). Do not duplicate or revert that
+  work; this repo's harness commands/pages are shared surface. Most tape-echo PROOF rows are still
+  seeded/partial/open; proof-ledger is the evidence truth.
 - **Future / background:** upstream Pico merge (option c), full Pico emulation, SQLite index (LATER),
   in-app agent pipelines (OUT), custom mesh pipeline (OUT), Flux MCP (OUT).
 
 ## How we work here (agentic norms)
 
+- Read the **roadmap** + brief + relevant canon before touching code. Follow its order and park
+  guardrails; run a short **decision session only when an item has a real product/technical fork**
+  (DS tables in the roadmap). If the item is clear, execute directly — do not force a brainstorm.
 - Read the brief + the relevant plan/doc before touching code; the user should not need to repeat
   context. Work plan items **one by one without re-asking** when docs/plans answer the question; ask
   only when a missing user decision would materially change the result.
@@ -98,8 +115,11 @@ MCP tools: `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `net
 opens **Docs** (read-only docs drawer, human lock/unlock, stale hash detection) and **Bench**
 (selection context, checklist, human results appended to `events/bench.jsonl`). Draft `sim.pins`
 drives the Pico static model.
-**Desk tools:** **Measure** probes two holes (continuity / Ω / DC V / diode); Wire menu → **Current
-flow** animates Laplacian wire currents above 1 µA. `?panel=docs` opens the docs drawer after load.
+**Design mocks:** `docs/workbench/mock/index.html` is the lab home (page map, user stories, review
+protocol); `directions.html` compares shell directions A–E; `mock.css` mirrors visualizer tokens.
+These are design input only — no real-code changes until a direction is chosen.
+**Desk tools:** Wire menu → **Current flow** animates Laplacian wire currents above 1 µA; the
+existing physical multimeter handles two-point probing. `?panel=docs` opens the docs drawer after load.
 **Workspace menu:** **Export to workspace…** / **Open workspace** writes `agent-out/<slug>.breadboard.json`
 via `/api/workspaces` (export only; local mirror in preview builds).
 

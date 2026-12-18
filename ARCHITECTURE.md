@@ -47,8 +47,12 @@ Production build: **workbench + embed only** (`vite.config.ts`).
 - [docs/workbench/bredbord-fork-trim-list.md](docs/workbench/bredbord-fork-trim-list.md) — what we kept vs dropped
 - [docs/workbench/research/](docs/workbench/research/) — harness / EDA / sim benchmark
 
-## Next code phases
+## Execution order
 
-1. Merge upstream **Pico** simulation (`qs-1/bredbord` post-merge-base).
-2. Introduce `hwb` CLI package boundary (`src/workbench/`).
-3. Lock / checklist UI + event log (files or `node:sqlite`).
+Current order + snapshot: [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md).
+
+- **Now:** close tape-echo PROOF — harness slices under `scripts/hwb.ts` + `src/harness/`,
+  populated EasyEDA schematic/PCB, live evidence in `proof-ledger.md`.
+- **Landed:** visualizer rework (lock/checklist UI, docs drawer, instruments) — follow-up browser
+  polish, upstream **Pico** merge, full Pico emulation, SQLite index, and new feature breadth are
+  **parked** until PROOF closes or the PO reorders.

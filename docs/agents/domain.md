@@ -4,12 +4,14 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-1. **`GLOSSARY.md`** at the repo root — full HWB vocabulary.
-2. **`docs/workbench/product-definition.md`** — narrative (not a roadmap).
-3. **`docs/workbench/catalog-review-v1.md`** — capability tags (frozen PO 2026-12-19).
-4. **`docs/conventions/`** — hardware **project** tree conventions (all repos).
-5. **`docs/agents/agent-routing.md`** — this repo vs tape-echo vs skills.
-6. **`docs/adr/`** — decisions that outrank casual chat.
+1. **`docs/plans/2026-12-18-proof-then-product-roadmap.md`** — current snapshot, PROOF-then-PRODUCT order, decision gates, parked work.
+2. **`GLOSSARY.md`** at the repo root — full HWB vocabulary.
+3. **`docs/workbench/product-definition.md`** — narrative (not a roadmap).
+4. **`docs/workbench/catalog-review-v1.md`** — capability tags (frozen PO 2026-12-19).
+5. **`docs/workbench/proof-ledger.md`** — evidence truth per PROOF row.
+6. **`docs/conventions/`** — hardware **project** tree conventions (all repos).
+7. **`docs/agents/agent-routing.md`** — this repo vs tape-echo vs skills.
+8. **`docs/adr/`** — decisions that outrank casual chat.
 
 Research under `docs/workbench/research/` is benchmark input unless cited in catalog or ADR.
 
