@@ -161,3 +161,33 @@ mix “stage colour” and “status colour” in the same channel.
 - No real-code changes to `src/ui/` yet.
 - No deleting circuit library / files until the Clocker-access decision is settled.
 - No inventing final workflow gate names or colours beyond the token proposal above.
+
+
+## 6. PO validation (2026-12-18)
+
+1. **Clocker:** promote to a **normal project** (not dev-only/orphan circuit library).
+2. **Design system:** one coherent system; reuse existing tokens/primitives (and a library only if it
+   pulls its weight). Stage tokens become a small extension of the existing token layer.
+3. **Stage taxonomy:** open — walkthrough requested before mock v2; see the proposal below.
+4. **Docs collaboration:** **yes** — prototype inline edit, comments, Edited marker, lock/unlock;
+   keep doc freeze visually/semantically distinct from physical-fact human locks.
+5. **Schematic vs Bredbord:** **confirmed** — Schematic is a thin EDA handoff (artifacts/netlist +
+   Open in EasyEDA; “Evidence” renamed to data sources/references); Bredbord hosts the real 3D
+   visualizer; Bench is folded into that Bredbord view.
+6. **Command palette:** remove **only on Projects**; keep elsewhere.
+7. **Bench:** fold into the **real Bredbord view** (mock v2 must show the actual existing 3D desk,
+   not a placeholder, and expose operate/bench inside it). PCB remains accepted.
+
+### Stage token proposal (walkthrough — pending PO choice)
+
+Three separate channels so colours stay honest and screens stay calm:
+
+- **Stage** = where in the workflow (icon + hue + label)
+- **State** = what is true there (done ✓ / blank / needs you ! / edited / locked / stale)
+- **Actor** = who produced it (human / agent / tool / compiler — small neutral label, not a
+  competing colour channel)
+
+Candidate tokens: **Kickoff / Idea**, **Spec & Decisions**, **BOM & Orders**, **Schematic / EDA**,
+**Bredbord & Bench**, **PCB & Fab**, **Release / Proof**. Open question: keep all seven, or fold
+Kickoff into Spec and Release into PCB/Fab (five core workflow tokens)? Stage tokens are labels, not
+gates: they never force linear order, and G0–G7 pips are removed.
