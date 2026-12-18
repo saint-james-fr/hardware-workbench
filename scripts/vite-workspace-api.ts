@@ -1,0 +1,297 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IndexHtmlTransformContext, Plugin } from 'vite';
+import { findProject, projectRoots } from '../src/harness/project-registry.js';
+import {
+  WorkspaceDataError,
+  addDocComment,
+  appendDecision,
+  appendWorkspaceBenchEvent,
+  editSpecDoc,
+  readBenchWorkspace,
+  readSpecWorkspace,
+  readWorkspaceContent,
+  readWorkspaceOverview,
+  scaffoldWorkspaceProject,
+  setDocLock,
+} from '../src/harness/workspace-data.js';
+import type {
+  CommentRequest,
+  DecisionRequest,
+  DocEditRequest,
+  DocLockRequest,
+  ScaffoldRequest,
+  WorkspaceBenchEventInput,
+} from '../src/shared/workspace-types.js';
+
+/** Header carrying the per-dev-server workspace human-channel token (injected into /workspace/ HTML). */
+export const WORKSPACE_TOKEN_HEADER = 'x-hwb-workspace-token';
+
+export type WorkspaceApiOptions = {
+  /** Override token for tests; production generates a fresh random token per dev server process. */
+  humanToken?: string;
+};
+
+const readBody = (req: IncomingMessage): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+
+const parseBody = (body: string): Record<string, unknown> | null => {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const tokenMatches = (expected: string, actual: string | string[] | undefined): boolean => {
+  const candidate = Array.isArray(actual) ? actual[0] : actual;
+  if (typeof candidate !== 'string' || candidate.length === 0) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(candidate, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/** Dev-only workspace API (`/api/workspace/*`): reads + token-protected human-channel writes. */
+export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): Plugin => {
+  const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
+
+  const json = (res: ServerResponse, status: number, body: unknown): void => {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify(body));
+  };
+
+  const requireWorkspaceToken = (req: IncomingMessage, res: ServerResponse): boolean => {
+    if (tokenMatches(humanToken, req.headers[WORKSPACE_TOKEN_HEADER])) return true;
+    json(res, 403, {
+      error:
+        'Workspace token required for mutations — open /workspace/ from the dev server so it can send the per-session token',
+      code: 'WORKSPACE_TOKEN_REQUIRED',
+    });
+    return false;
+  };
+
+  return {
+    name: 'hardware-workspace-api',
+    transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
+      const pathname = (ctx.path ?? '').split('?')[0] ?? '';
+      const filename = (ctx.filename ?? '').replaceAll('\\', '/');
+      const isWorkspacePage =
+        pathname === '/workspace' ||
+        pathname === '/workspace/' ||
+        pathname.startsWith('/workspace/') ||
+        filename.endsWith('/workspace/index.html');
+      if (!isWorkspacePage) return html;
+      const meta = `<meta name="hwb-workspace-token" content="${humanToken}" />`;
+      return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
+    },
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const rawUrl = req.url ?? '';
+        const url = new URL(rawUrl, 'http://local');
+        if (!url.pathname.startsWith('/api/workspace')) return next();
+
+        try {
+          const method = req.method ?? 'GET';
+
+          if (url.pathname === '/api/workspace/scaffold') {
+            if (method !== 'POST') {
+              json(res, 405, { error: 'Method not allowed' });
+              return;
+            }
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const result = scaffoldWorkspaceProject(body as unknown as ScaffoldRequest, {
+              roots: projectRoots(),
+              repoRoot: root,
+            });
+            json(res, 200, result);
+            return;
+          }
+
+          const projectMatch = /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|comments|doc-lock|decisions|content))?$/.exec(
+            url.pathname,
+          );
+          if (!projectMatch) {
+            json(res, 404, { error: 'Not found' });
+            return;
+          }
+          const projectId = projectMatch[1]!;
+          const action = projectMatch[2] ?? null;
+
+          const loadProject = () => {
+            const roots = projectRoots();
+            const project = findProject(roots, projectId, root);
+            if (!project) {
+              json(res, 404, { error: `No project \`${projectId}\` in ${roots.join(', ')}` });
+              return null;
+            }
+            return project;
+          };
+
+          if (action === 'content' && method === 'GET') {
+            const project = loadProject();
+            if (!project) return;
+            const rel = url.searchParams.get('path');
+            if (!rel) {
+              json(res, 400, { error: 'Missing path query' });
+              return;
+            }
+            const file = readWorkspaceContent(project.dir, rel);
+            res.statusCode = 200;
+            res.setHeader('Content-Type', file.contentType);
+            res.end(file.data);
+            return;
+          }
+
+          // --- read endpoints (public) ---
+          if (method === 'GET' && (action === 'overview' || action === 'spec' || action === 'bench')) {
+            const project = loadProject();
+            if (!project) return;
+            if (action === 'overview') {
+              json(res, 200, readWorkspaceOverview(project, root));
+            } else if (action === 'spec') {
+              json(res, 200, readSpecWorkspace(project));
+            } else {
+              json(res, 200, readBenchWorkspace(project));
+            }
+            return;
+          }
+
+          // --- mutation endpoints (human token) ---
+          if (action === 'spec' && method === 'PUT') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const pathQuery = url.searchParams.get('path') ?? (typeof body.path === 'string' ? body.path : null);
+            if (!pathQuery) {
+              json(res, 400, { error: 'Missing path query' });
+              return;
+            }
+            const input: DocEditRequest = {
+              path: pathQuery,
+              content: body.content as string,
+              ...(typeof body.summary === 'string' ? { summary: body.summary } : {}),
+            };
+            const doc = editSpecDoc(project.dir, input);
+            json(res, 200, { doc });
+            return;
+          }
+
+          if (action === 'comments' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const input: CommentRequest = {
+              doc: body.doc as string,
+              body: body.body as string,
+              ...(typeof body.quote === 'string' ? { quote: body.quote } : {}),
+              ...(typeof body.parent === 'string' ? { parent: body.parent } : {}),
+            };
+            const comment = addDocComment(project.dir, input);
+            json(res, 200, { comment });
+            return;
+          }
+
+          if (action === 'doc-lock' && method === 'PUT') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const pathQuery = url.searchParams.get('path') ?? (typeof body.path === 'string' ? body.path : null);
+            if (!pathQuery) {
+              json(res, 400, { error: 'Missing path query' });
+              return;
+            }
+            const input: DocLockRequest = {
+              locked: body.locked as boolean,
+              ...(typeof body.note === 'string' ? { note: body.note } : {}),
+            };
+            const result = setDocLock(project.dir, pathQuery, input);
+            json(res, 200, result);
+            return;
+          }
+
+          if (action === 'decisions' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            if (body.scene !== undefined && typeof body.scene !== 'number') {
+              json(res, 400, { error: '`scene` must be an integer 1..7' });
+              return;
+            }
+            const input: DecisionRequest = {
+              topic: body.topic as string,
+              decision: body.decision as string,
+              ...(body.rejected !== undefined ? { rejected: body.rejected as string[] } : {}),
+              ...(body.refs !== undefined ? { refs: body.refs as string[] } : {}),
+              ...(typeof body.scene === 'number' ? { scene: body.scene } : {}),
+              ...(typeof body.supersedes === 'string' ? { supersedes: body.supersedes } : {}),
+              ...(typeof body.note === 'string' ? { note: body.note } : {}),
+            };
+            const decision = appendDecision(project.dir, input);
+            json(res, 200, { decision });
+            return;
+          }
+
+          if (action === 'bench' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const event = appendWorkspaceBenchEvent(project.dir, body as unknown as WorkspaceBenchEventInput);
+            json(res, 200, { event });
+            return;
+          }
+
+          if (action === null) {
+            json(res, 404, { error: 'Not found' });
+            return;
+          }
+          json(res, 405, { error: 'Method not allowed' });
+        } catch (error) {
+          if (error instanceof WorkspaceDataError) {
+            json(res, error.status, { error: error.message, code: error.code });
+            return;
+          }
+          json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        }
+      });
+    },
+  };
+};

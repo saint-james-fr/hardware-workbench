@@ -502,6 +502,8 @@ export class Tools {
   /** Hide wires is ticked in the Wire menu. */
   private wiresHidden = false;
   private readonly listeners = new Set<() => void>();
+  private readonly selectionListeners = new Set<() => void>();
+  private selectionKey = '';
   /** Fingers on the view, by pointer, where each is now. */
   private readonly fingers = new Map<number, { x: number; y: number }>();
   /** Two fingers are moving the view; nothing else happens until the last finger is lifted. */
@@ -593,6 +595,12 @@ export class Tools {
 
   onChange(fn: () => void): void {
     this.listeners.add(fn);
+  }
+
+  /** Called when the picked item(s) change (selection or group); returns an unsubscribe function. */
+  onSelectionChange(fn: () => void): () => void {
+    this.selectionListeners.add(fn);
+    return () => this.selectionListeners.delete(fn);
   }
 
   setMode(mode: Exclude<ToolMode, 'place'>): void {
@@ -3275,6 +3283,11 @@ export class Tools {
     this.task = this.describeTask();
     this.canvas.style.cursor = this.cursor();
     this.view.invalidate();
+    const selectionKey = this.selected.map((s) => `${s.kind}:${s.id}`).join('|');
+    if (selectionKey !== this.selectionKey) {
+      this.selectionKey = selectionKey;
+      for (const fn of this.selectionListeners) fn();
+    }
     for (const fn of this.listeners) fn();
   }
 

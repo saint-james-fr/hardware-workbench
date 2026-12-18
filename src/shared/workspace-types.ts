@@ -1,0 +1,271 @@
+// Shared workspace/frontend data contracts (client + dev API). No Node imports here.
+
+export type StageId = 'kickoff' | 'spec' | 'bom' | 'eda' | 'bredbord' | 'pcb' | 'release';
+export type StageState = 'done' | 'needs' | 'blank';
+export type ActorName = 'human' | 'agent' | 'tool' | 'compiler' | 'system';
+export type DocActor = 'human' | 'agent';
+
+export type StageRow = {
+  id: StageId;
+  state: StageState;
+  latest: string;
+  updated: string | null;
+  href: string;
+};
+
+export type HistoryEvent = {
+  id: string;
+  ts: string;
+  stage: StageId;
+  title: string;
+  detail: string;
+  actor: ActorName;
+  kind?: string;
+  source?: 'decisions' | 'events' | 'bench' | 'locks' | 'docs';
+};
+
+export type ArtifactEntry = {
+  path: string;
+  label: string;
+  group: string;
+  kind: string;
+  bytes: number;
+  updatedAt: string | null;
+  stage: StageId;
+  url: string;
+  editable?: boolean;
+};
+
+export type BomItem = {
+  ref: string;
+  mpn: string;
+  description: string;
+  qty: number | string;
+  footprint?: string;
+  note?: string;
+};
+
+export type BomSummary = {
+  revision: string | null;
+  reason: string | null;
+  currentFile: string | null;
+  items: BomItem[];
+  versions: string[];
+  exports: string[];
+  orders: string[];
+};
+
+export type SchematicSummary = {
+  adapter: string | null;
+  projectPath: string | null;
+  manifest: Record<string, unknown> | null;
+  artifacts: string[];
+  status: string | null;
+  easyedaUrl: string | null;
+};
+
+export type PcbSummary = {
+  revision: string | null;
+  status: string | null;
+  artifacts: string[];
+  exports: Record<string, string>;
+  manifest: Record<string, unknown> | null;
+};
+
+export type DocComment = {
+  id: string;
+  ts: string;
+  by: DocActor;
+  doc: string;
+  quote?: string;
+  body: string;
+  parent?: string;
+};
+
+export type DocLock = {
+  locked: boolean;
+  by: string;
+  at: string;
+  note?: string;
+};
+
+export type DocLocksFile = {
+  version: 1;
+  locks: Record<string, DocLock>;
+};
+
+export type SpecDocView = {
+  path: string;
+  title: string;
+  content: string;
+  updatedAt: string | null;
+  edited: boolean;
+  locked: boolean;
+  lock?: DocLock | null;
+};
+
+export type DecisionEntry = {
+  ts?: string;
+  kind?: string;
+  by?: string;
+  topic?: string;
+  decision?: string;
+  rejected?: string[];
+  refs?: string[];
+  scene?: number;
+  seeded?: boolean;
+  supersedes?: string;
+  [key: string]: unknown;
+};
+
+export type DebugProbePoint = {
+  ref?: string;
+  pin?: string | number;
+  hole?: string;
+  net?: string;
+};
+
+export type DebugStep = {
+  step: number | string;
+  title: string;
+  detail?: string;
+  explain?: string;
+  refs?: string[];
+  probes?: { red?: DebugProbePoint; black?: DebugProbePoint };
+  expected?: string;
+};
+
+export type DebugScenario = {
+  id: string;
+  title: string;
+  createdBy: string;
+  goal?: string;
+  selection?: string[];
+  steps: DebugStep[];
+  sourcePath?: string;
+  errors?: string[];
+  legacy?: boolean;
+};
+
+export type DebugScenarioView = DebugScenario & {
+  steps: Array<
+    DebugStep & {
+      status: 'pass' | 'fail' | 'skip' | null;
+      lastEvent?: Record<string, unknown> | null;
+    }
+  >;
+  lastEvent?: Record<string, unknown> | null;
+};
+
+export type ProjectLockView = {
+  path: string;
+  ref: string;
+  mpn: string;
+  package: string | null;
+  status: string;
+  effectiveStatus: string;
+  staleReason: string | null;
+  [key: string]: unknown;
+};
+
+export type ProjectDocView = {
+  path: string;
+  label: string;
+  group: string;
+  kind: string;
+  bytes: number;
+};
+
+export type ProjectLike = {
+  id: string;
+  name: string;
+  dir: string;
+  mode: string | null;
+  adapters: { schematic: string | null; pcb: string | null };
+  variants: Array<{ id: string; name: string; path: string; kind?: string; mirrorPath?: string | null }>;
+  bomRevision: string | null;
+  locks: ProjectLockView[];
+  needsYou: Array<{ id: string; kind: string; title: string; detail: string; target?: string }>;
+  docs: ProjectDocView[];
+  context: Record<string, unknown> | null;
+  edaManifest: Record<string, unknown> | null;
+};
+
+export type WorkspaceOverview = {
+  projectId: string;
+  variantId: string | null;
+  generatedAt: string;
+  project: ProjectLike;
+  stages: StageRow[];
+  recent: HistoryEvent[];
+  history: HistoryEvent[];
+  artifacts: ArtifactEntry[];
+  bom: BomSummary | null;
+  schematic: SchematicSummary | null;
+  pcb: PcbSummary | null;
+  docLocks: Record<string, DocLock>;
+  needsYou: Array<{ id: string; kind: string; title: string; detail: string; target?: string }>;
+};
+
+export type SpecWorkspaceView = {
+  docs: SpecDocView[];
+  decisions: DecisionEntry[];
+  comments: DocComment[];
+  docLocks: Record<string, DocLock>;
+  openQuestions: Array<Record<string, unknown>>;
+};
+
+export type BenchWorkspaceView = {
+  scenarios: DebugScenarioView[];
+  events: Array<Record<string, unknown>>;
+  defaultScenarioId: string | null;
+};
+
+export type ScaffoldRequest = {
+  dir: string;
+  name?: string;
+};
+
+export type ScaffoldResult = {
+  id: string;
+  dir: string;
+  name: string;
+};
+
+export type DocEditRequest = {
+  path: string;
+  content: string;
+  summary?: string;
+};
+
+export type CommentRequest = {
+  doc: string;
+  body: string;
+  quote?: string;
+  parent?: string;
+};
+
+export type DocLockRequest = {
+  locked: boolean;
+  note?: string;
+};
+
+export type DecisionRequest = {
+  topic: string;
+  decision: string;
+  rejected?: string[];
+  refs?: string[];
+  scene?: number;
+  supersedes?: string;
+  note?: string;
+};
+
+export type WorkspaceBenchEventInput = {
+  scenario?: string;
+  step: number | string;
+  result: 'pass' | 'fail' | 'skip';
+  measurement?: Record<string, unknown>;
+  note?: string;
+  selection?: string[];
+  probes?: unknown;
+};

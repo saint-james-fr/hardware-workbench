@@ -1,0 +1,116 @@
+---
+date: 2026-12-19
+status: implemented
+audience: agents + PO
+---
+
+# Workspace frontend — implementation map (agents)
+
+The multi-page workspace is real now: `/workspace/` is a plain TypeScript/DOM SPA around the
+project tree, and `/app/` remains the single 3D engine embedded by the pure **Bredbord** page and
+the **Bench** debug page.
+
+Plan: [docs/plans/2026-12-19-frontend-workspace-implementation.md](../plans/2026-12-19-frontend-workspace-implementation.md).
+File/API contracts: [docs/conventions/workspace-files.md](../conventions/workspace-files.md).
+Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
+
+## Routes
+
+```
+/workspace/?page=<id>&project=<projectId>&variant=<variantId>
+```
+
+| Page id | Page |
+| --- | --- |
+| `projects` | project cards / New project CTA (no palette, no experiments/library) |
+| `kickoff` | directory path + scaffold preview + agent kickoff prompt + create project |
+| `home` | seven-stage status table, Needs you, project card, compact activity |
+| `spec` | spec file editor + comments + Edited/locked doc freeze + central decisions |
+| `bom` | revision, items, versions/exports/orders |
+| `schematic` | EDA manifest/handoff, artifacts, data sources |
+| `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards) |
+| `bench` | **debugging bench**: agent-authored scenarios/steps/probes + logged results + live 3D desk |
+| `pcb` | PCB revision/manifest/artifacts/exports |
+| `history` | compact timeline + Copy resume prompt + Observability files tab |
+| `artifacts` | file index with search/stage filter/sort and open links |
+
+All other pages share the standard bounded content width; `bredbord`/`bench` use full-width desk
+surfaces so page widths are consistent. URL state is deep-linkable (History API + popstate).
+Stable hooks for agents/tests: `data-page`, `data-project`, `data-variant`, `data-testid`.
+
+## Editing & parsability (files are the source of truth)
+
+Everything the UI writes is a plain project file documented in
+[`docs/conventions/workspace-files.md`](../conventions/workspace-files.md):
+
+- **Specs**: edit markdown in `spec/**/*.md` (UI saves via token-protected workspace API and appends
+  a `doc.edit` event to `events/session.jsonl`).
+- **Comments**: append-only `events/comments.jsonl` (`{id, ts, by, doc, quote?, body, parent?}`).
+- **Doc freeze**: `doc-locks.json` at project root — separate from physical `locks/*.yaml`; frozen
+  docs reject UI edits with `409 DOC_FROZEN` until a human unlocks.
+- **Decisions**: append-only `decisions/log.jsonl` (UI append form or agent direct append).
+- **Debug scenarios**: `reports/debug-scenarios/<id>.yaml` (strict schema/parser in
+  `src/shared/debug-scenarios.ts`); malformed files surface as errors and are never silently run.
+  Legacy `reports/bench-checklist-*.md` still works as `legacy-bench` with simple probe inference.
+- **Bench results**: `events/bench.jsonl` (`scenario?`, `step`, `result`, `measurement?`,
+  `probes?`, `selection?`, `note?`; human-only writes via token).
+- **Physical locks** stay human-only (`locks/*.yaml`), never exposed as agent MCP writes.
+
+Server-side aggregation and safe writes live in `src/harness/workspace-data.ts`; the dev API plugin
+is `scripts/vite-workspace-api.ts` (`/api/workspace/*`, token meta `hwb-workspace-token` injected
+into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspace-Token`.
+
+## Bredbord vs Bench
+
+- **Bredbord** (`page=bredbord`) is the desk only: same-origin iframe
+  `/app/?project=<id>&variant=<id>&embed=breadboard`, full-bleed, minimal overlay controls
+  (fullscreen button + open-in-new-tab), no guide/text cards. Desk info stays inside the Three.js
+  app (inspector/selection card/parts/probes/settings/shortcuts).
+- **Bench** (`page=bench`) is the debugging experience: scenario picker, step list with statuses,
+  current step instructions/expected/reading/note, pass/fail/skip logging, mismatch diagnosis
+  prompt, selection context; right pane is the live 3D desk `/app/?...&embed=bench` driven by the
+  bridge so the real Three.js scene selects/frames parts and shows real red/black probe markers.
+- **Fullscreen**: both pages request fullscreen on the desk surface wrapper (not the shell);
+  Esc/exit button work; `aria-pressed`/labels update.
+- **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/
+  project bar/saved marker/docs/bench drawers and all non-desk menu entries (New circuit, Open file,
+  Import netlist YAML, Add from file, Save to file, Workspace, Circuit library, Source on GitHub);
+  only Settings and Shortcuts stay in the main menu. Desk tools, parts panel, selection/inspector,
+  run/power, probes/notes remain.
+
+## Agent-instructable desk bridge
+
+See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In short:
+
+- Same-origin `postMessage` types (`src/shared/desk-bridge.ts`):
+  workspace → desk: `hwb:focus` (`{kind:'part',ref}` or `{kind:'probes',red,black}`),
+  `hwb:clear`, `hwb:frame`, `hwb:ping`; desk → workspace: `hwb:ready`, `hwb:selection`,
+  `hwb:focus-applied`, `hwb:error`.
+- `window.hwbDesk` in the iframe: `focus`, `clear`, `frame`, `selectPart`, `getState`,
+  `onSelection`; `window.hwbDesk.getState()` is JSON-serializable (agents/devtools/tests).
+- Focus uses **real Three.js scene objects** (`src/view/debug-overlay.ts`): glowing part boxes,
+  red/black probe rings + pins at resolved holes/parts/nets, `tools.select`, `view.fit`; no HTML
+  spot circles. Probe points accept `{ref, pin?}`, `{hole}`, `{net}`, and shorthand `{ref:'GND'}`.
+- Selection in the 3D desk syncs to the workspace via `hwb:selection`/`onSelection`; Bench includes
+  flattened selection in logged bench events.
+
+## Accessibility & UX guarantees
+
+- Semantic landmarks (`nav`, `main`, `aside`), skip link, breadcrumbs, `aria-current="page"`,
+  visible `:focus-visible`, labeled inputs/selects/buttons, role=tablist/tab/tabpanel with keyboard
+  arrows for History tabs, accessible command palette (focus trap/Escape/arrows; absent and
+  disabled on Projects), live regions for toasts/status, reduced-motion CSS.
+- No unsafe `innerHTML` from project file content (DOM/textContent rendering in workspace pages;
+  existing docs drawer renderer unchanged).
+- Responsive layout: sidebar/topbar wrap/collapse at narrow widths; desk pages stack Bench guide
+  above desk below 900px; fullscreen restores full desk.
+
+## Verification
+
+- `tests/workspace-ui.test.ts` (shell/router/API/artifact helpers), `tests/workspace-api.test.ts`,
+  `tests/workspace-data.test.ts`, `tests/debug-scenarios.test.ts`,
+  `tests/workspace-debug-pages.test.ts`, `tests/desk-bridge.test.ts`, `tests/embed-mode.test.ts`.
+- `npx vite build` emits `workspace/index.html` + chunks.
+- Browser smoke: `/workspace/` pages render with real tape-echo data; Bredbord embed hides
+  workspace/docs/bench/menu-file chrome; `window.hwbDesk.focus` selects/frames parts and places
+  real probe markers; Bench sends probes (`J2 tip`/`GND`) to the desk and shows fullscreen control.

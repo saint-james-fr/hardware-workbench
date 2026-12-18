@@ -1,0 +1,1543 @@
+// Server-side aggregation + safe file writes for the /workspace frontend API.
+// Reads the real project tree (files are the source of truth) and never touches the
+// legacy /api/projects helpers' write boundaries. All paths are contained to the project root.
+
+import { randomUUID } from 'node:crypto';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  statSync,
+  writeFileSync,
+  type Dirent,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { isContainedPath } from './datasheet';
+import { buildContext, createProject } from './project';
+import {
+  projectDetail,
+  projectRoots,
+  readProjectFile,
+  resolveProjectPath,
+  projectContentType,
+  type ProjectDocEntry,
+  type ProjectLock,
+  type ProjectSummary,
+} from './project-registry';
+import { parseBenchChecklist } from '../shared/bench-checklist';
+import {
+  mergeBenchScenarioResults,
+  parseDebugScenarioYaml,
+} from '../shared/debug-scenarios';
+import { normalizeProjectPath } from '../shared/project-links';
+import type {
+  ArtifactEntry,
+  BenchWorkspaceView,
+  BomItem,
+  BomSummary,
+  DebugScenario,
+  DecisionEntry,
+  DocComment,
+  DocEditRequest,
+  DocLock,
+  DocLockRequest,
+  DocLocksFile,
+  HistoryEvent,
+  PcbSummary,
+  ProjectLike,
+  ScaffoldRequest,
+  ScaffoldResult,
+  SchematicSummary,
+  SpecDocView,
+  SpecWorkspaceView,
+  StageId,
+  StageRow,
+  StageState,
+  WorkspaceBenchEventInput,
+  WorkspaceOverview,
+} from '../shared/workspace-types';
+
+/** URL for workspace artifact content (covers pcb/, doc-locks.json as well as legacy doc groups). */
+export const workspaceContentUrl = (projectId: string, rel: string): string =>
+  `/api/workspace/projects/${encodeURIComponent(projectId)}/content?path=${encodeURIComponent(rel)}`;
+
+const WORKSPACE_READ_GROUPS = new Set([
+  'spec',
+  'bom',
+  'locks',
+  'events',
+  'decisions',
+  'reports',
+  'datasheets',
+  'orders',
+  'eda',
+  'circuits',
+  'pcb',
+]);
+const WORKSPACE_READ_ROOT_FILES = new Set(['hwb.yaml', 'doc-locks.json']);
+
+const workspaceContentType = (rel: string): string => {
+  if (/\.zip$/i.test(rel)) return 'application/zip';
+  if (/\.tsv$/i.test(rel)) return 'text/tab-separated-values; charset=utf-8';
+  return projectContentType(rel);
+};
+
+/** Read a contained project file for the workspace artifact viewer (public read). */
+export const readWorkspaceContent = (
+  projectDir: string,
+  rel: string,
+): { data: Buffer; contentType: string } => {
+  const normalized = rel.replaceAll('\\', '/').replace(/^\/+/, '');
+  if (!normalized || normalized.includes('\0')) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Invalid path');
+  }
+  if (normalized.split('/').includes('..') || normalized.startsWith('/')) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
+  }
+  const first = normalized.split('/')[0] ?? '';
+  if (!WORKSPACE_READ_GROUPS.has(first) && !WORKSPACE_READ_ROOT_FILES.has(normalized)) {
+    throw new WorkspaceDataError(403, 'PATH_NOT_READABLE', `Reading is limited to project files: ${normalized}`);
+  }
+  const abs = path.resolve(projectDir, normalized);
+  if (!isContainedPath(projectDir, abs)) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
+  }
+  if (!existsSync(abs)) {
+    throw new WorkspaceDataError(404, 'FILE_NOT_FOUND', `Not found: ${normalized}`);
+  }
+  let real: string;
+  try {
+    real = realpathSync(abs);
+    const rootReal = realpathSync(projectDir);
+    if (!isContainedPath(rootReal, real)) {
+      throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
+    }
+  } catch (error) {
+    if (error instanceof WorkspaceDataError) throw error;
+    throw new WorkspaceDataError(404, 'FILE_NOT_FOUND', `Not found: ${normalized}`);
+  }
+  const stat = statSync(real);
+  if (stat.isDirectory()) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path is a directory');
+  }
+  return { data: readFileSync(real), contentType: workspaceContentType(normalized) };
+};
+
+export class WorkspaceDataError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'WorkspaceDataError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+const readText = (file: string): string | null => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+const readYamlObject = (file: string): Record<string, unknown> | null => {
+  const text = readText(file);
+  if (text === null) return null;
+  try {
+    const parsed: unknown = parseYaml(text);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const readJsonlRecords = (file: string): Record<string, unknown>[] => {
+  const text = readText(file);
+  if (text === null) return [];
+  const out: Record<string, unknown>[] = [];
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (isRecord(parsed)) out.push(parsed);
+    } catch {
+      /* validation reports malformed lines; workspace read stays best-effort */
+    }
+  }
+  return out;
+};
+
+const statFile = (file: string): { bytes: number; updatedAt: string | null } => {
+  try {
+    const stat = statSync(file);
+    return { bytes: stat.size, updatedAt: stat.mtime.toISOString() };
+  } catch {
+    return { bytes: 0, updatedAt: null };
+  }
+};
+
+const mtimeIso = (file: string): string | null => {
+  try {
+    return statSync(file).mtime.toISOString();
+  } catch {
+    return null;
+  }
+};
+
+const maxIso = (values: Array<string | null | undefined>): string | null => {
+  let best: string | null = null;
+  for (const value of values) {
+    if (typeof value !== 'string' || !value) continue;
+    if (best === null || value > best) best = value;
+  }
+  return best;
+};
+
+const atomicWriteFile = (file: string, content: string): void => {
+  const dir = path.dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const tmp = path.join(
+    dir,
+    `.${path.basename(file)}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  try {
+    writeFileSync(tmp, content, 'utf8');
+    renameSync(tmp, file);
+  } catch (error) {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      /* ignore cleanup failure */
+    }
+    throw error;
+  }
+};
+
+const appendJsonlLine = (file: string, record: Record<string, unknown>): void => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  let prefix = '';
+  if (existsSync(file)) {
+    const existing = readText(file) ?? '';
+    if (existing.length > 0 && !existing.endsWith('\n')) prefix = '\n';
+  }
+  appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
+};
+
+const walkFiles = (dir: string, relPrefix: string): string[] => {
+  if (!existsSync(dir)) return [];
+  const prefix = relPrefix ? `${relPrefix.replace(/\/$/, '')}/` : '';
+  const out: string[] = [];
+  const walk = (cur: string, rel: string): void => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(cur, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith('.')) continue;
+      const abs = path.join(cur, entry.name);
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(abs, childRel);
+      else if (entry.isFile()) out.push(`${prefix}${childRel}`);
+    }
+  };
+  walk(dir, '');
+  return out.sort();
+};
+
+const normalizeRelPath = (raw: unknown): string => {
+  if (typeof raw !== 'string') {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'path must be a string');
+  }
+  const normalized = normalizeProjectPath(raw);
+  if (normalized === null || normalized.length === 0 || normalized.includes('\0')) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Invalid project path');
+  }
+  return normalized;
+};
+
+const normalizeSpecPath = (raw: unknown): string => {
+  const rel = normalizeRelPath(raw);
+  if (!/^spec\/[\w./-]+\.md$/i.test(rel)) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Editable spec paths must be under spec/ and end with .md');
+  }
+  return rel;
+};
+
+const realpathOfExistingAncestor = (abs: string): string => {
+  const tail: string[] = [];
+  let cur = path.resolve(abs);
+  while (!existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    tail.unshift(path.basename(cur));
+    cur = parent;
+  }
+  let real: string;
+  try {
+    real = realpathSync(cur);
+  } catch {
+    real = cur;
+  }
+  return tail.length > 0 ? path.join(real, ...tail) : real;
+};
+
+/** Resolve a project-relative path and verify it (including symlinks) stays inside the project. */
+const safeProjectPath = (projectDir: string, rel: string): string => {
+  if (rel.includes('\0')) throw new WorkspaceDataError(400, 'INVALID_PATH', 'Invalid project path');
+  const abs = path.resolve(projectDir, rel);
+  if (!isContainedPath(projectDir, abs)) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
+  }
+  const rootReal = realpathSync(projectDir);
+  const targetReal = realpathOfExistingAncestor(abs);
+  if (targetReal !== rootReal && !isContainedPath(rootReal, targetReal)) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
+  }
+  return abs;
+};
+
+// --- doc-locks.json -------------------------------------------------------
+
+const docLocksFile = (projectDir: string): string => path.join(projectDir, 'doc-locks.json');
+
+/** Read `doc-locks.json` (best-effort); malformed files read as `{}` for display. */
+export const readDocLocks = (projectDir: string): Record<string, DocLock> => {
+  const text = readText(docLocksFile(projectDir));
+  if (text === null) return {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!isRecord(parsed) || !isRecord(parsed.locks)) return {};
+    const locks: Record<string, DocLock> = {};
+    for (const [rel, raw] of Object.entries(parsed.locks)) {
+      if (!isRecord(raw) || typeof raw.locked !== 'boolean') continue;
+      const lock: DocLock = {
+        locked: raw.locked,
+        by: typeof raw.by === 'string' && raw.by.trim() ? raw.by : 'human',
+        at: typeof raw.at === 'string' ? raw.at : '',
+      };
+      if (typeof raw.note === 'string' && raw.note.trim()) lock.note = raw.note;
+      locks[rel] = lock;
+    }
+    return locks;
+  } catch {
+    return {};
+  }
+};
+
+const readDocLocksStrict = (projectDir: string): Record<string, DocLock> => {
+  const file = docLocksFile(projectDir);
+  const text = readText(file);
+  if (text === null) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new WorkspaceDataError(
+      409,
+      'DOC_LOCKS_INVALID',
+      `doc-locks.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.locks)) {
+    throw new WorkspaceDataError(409, 'DOC_LOCKS_INVALID', 'doc-locks.json must be { version: 1, locks: {...} }');
+  }
+  return readDocLocks(projectDir);
+};
+
+const writeDocLocks = (projectDir: string, locks: Record<string, DocLock>): void => {
+  const sorted: Record<string, DocLock> = {};
+  for (const key of Object.keys(locks).sort()) sorted[key] = locks[key]!;
+  const file: DocLocksFile = { version: 1, locks: sorted };
+  atomicWriteFile(docLocksFile(projectDir), `${JSON.stringify(file, null, 2)}\n`);
+};
+
+// --- history / stage helpers ---------------------------------------------
+
+const SCENE_STAGE: Record<number, StageId> = {
+  1: 'spec',
+  2: 'bom',
+  3: 'eda',
+  4: 'bredbord',
+  5: 'bredbord',
+  6: 'pcb',
+  7: 'release',
+};
+
+const stageFromScene = (scene: unknown, fallback: StageId): StageId => {
+  if (typeof scene === 'number' && Number.isInteger(scene)) return SCENE_STAGE[scene] ?? fallback;
+  return fallback;
+};
+
+const STAGE_FROM_GROUP: Record<string, StageId> = {
+  spec: 'spec',
+  bom: 'bom',
+  eda: 'eda',
+  circuits: 'bredbord',
+  locks: 'bredbord',
+  datasheets: 'bredbord',
+  decisions: 'spec',
+  orders: 'bom',
+};
+
+const stageForPath = (rel: string, group = ''): StageId => {
+  if (rel === 'hwb.yaml') return 'kickoff';
+  if (rel === 'doc-locks.json') return 'spec';
+  if (rel.startsWith('pcb/')) return 'pcb';
+  if (rel.startsWith('spec/')) return 'spec';
+  if (rel.startsWith('reports/debug-scenarios/')) return 'bredbord';
+  if (rel.startsWith('events/bench') || rel.startsWith('reports/bench')) return 'bredbord';
+  if (rel.startsWith('events/tool') || rel.startsWith('reports/schematic')) return 'eda';
+  if (rel.startsWith('reports/pcb') || rel.includes('pcb-drc')) return 'pcb';
+  if (rel.startsWith('reports/validation')) return 'release';
+  if (group && STAGE_FROM_GROUP[group]) return STAGE_FROM_GROUP[group]!;
+  return 'spec';
+};
+
+const ACTORS = new Set(['human', 'agent', 'tool', 'compiler', 'system']);
+
+const normalizeActor = (value: unknown, fallback: HistoryEvent['actor']): HistoryEvent['actor'] => {
+  return typeof value === 'string' && ACTORS.has(value) ? (value as HistoryEvent['actor']) : fallback;
+};
+
+const truncate = (text: string, max = 160): string =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+const collectHistory = (
+  projectDir: string,
+  project: ProjectSummary,
+  docLocks: Record<string, DocLock>,
+): HistoryEvent[] => {
+  const out: HistoryEvent[] = [];
+  const push = (
+    source: NonNullable<HistoryEvent['source']>,
+    index: number,
+    event: Omit<HistoryEvent, 'id' | 'source'>,
+  ): void => {
+    out.push({ ...event, id: `${source}-${index}-${event.ts}`, source });
+  };
+
+  readJsonlRecords(path.join(projectDir, 'decisions/log.jsonl')).forEach((rec, index) => {
+    const ts = typeof rec.ts === 'string' ? rec.ts : '';
+    const topic = typeof rec.topic === 'string' ? rec.topic : 'decision';
+    const decision = typeof rec.decision === 'string' ? rec.decision : '';
+    const rejected = Array.isArray(rec.rejected)
+      ? rec.rejected.filter((item): item is string => typeof item === 'string')
+      : [];
+    const detailBits = [decision];
+    if (rejected.length > 0) detailBits.push(`rejected: ${rejected.join(', ')}`);
+    push('decisions', index, {
+      ts,
+      stage: stageFromScene(rec.scene, 'spec'),
+      title: `Decision — ${topic}`,
+      detail: truncate(detailBits.filter(Boolean).join(' · ')),
+      actor: normalizeActor(rec.by, 'agent'),
+      kind: typeof rec.kind === 'string' ? rec.kind : 'decision',
+    });
+  });
+
+  readJsonlRecords(path.join(projectDir, 'events/session.jsonl')).forEach((rec, index) => {
+    const ts = typeof rec.ts === 'string' ? rec.ts : '';
+    const kind = typeof rec.kind === 'string' ? rec.kind : 'session';
+    const body = typeof rec.body === 'string' ? rec.body : '';
+    const docPath = typeof rec.path === 'string' ? rec.path : null;
+    const isDocEdit = kind === 'doc.edit';
+    push(isDocEdit ? 'docs' : 'events', index, {
+      ts,
+      stage: isDocEdit && docPath ? stageForPath(docPath) : stageFromScene(rec.scene, 'spec'),
+      title: isDocEdit ? `Doc edit — ${docPath ?? 'spec'}` : kind.replace(/_/g, ' '),
+      detail: truncate(body),
+      actor: normalizeActor(rec.by, 'agent'),
+      kind,
+    });
+  });
+
+  readJsonlRecords(path.join(projectDir, 'events/tool.jsonl')).forEach((rec, index) => {
+    const ts = typeof rec.ts === 'string' ? rec.ts : '';
+    const tool = typeof rec.tool === 'string' ? rec.tool : 'tool';
+    const outputs = isRecord(rec.outputs) ? rec.outputs : null;
+    const artifact = outputs && typeof outputs.artifact === 'string' ? outputs.artifact : null;
+    const detail =
+      typeof rec.note === 'string' && rec.note.trim()
+        ? rec.note
+        : artifact
+          ? `artifact: ${artifact}`
+          : typeof rec.exit === 'number'
+            ? `exit ${rec.exit}`
+            : '';
+    push('events', index, {
+      ts,
+      stage: stageFromScene(rec.scene, 'eda'),
+      title: `Tool — ${tool}`,
+      detail: truncate(detail),
+      actor: normalizeActor(rec.by, 'tool'),
+      kind: typeof rec.kind === 'string' ? rec.kind : 'tool.run',
+    });
+  });
+
+  readJsonlRecords(path.join(projectDir, 'events/bench.jsonl')).forEach((rec, index) => {
+    const ts = typeof rec.ts === 'string' ? rec.ts : '';
+    const result = typeof rec.result === 'string' ? rec.result : '';
+    const step = rec.step !== undefined && rec.step !== null ? String(rec.step) : '?';
+    const note = typeof rec.note === 'string' ? rec.note : '';
+    const measurement = isRecord(rec.measurement) ? JSON.stringify(rec.measurement) : '';
+    const scenario = typeof rec.scenario === 'string' ? `${rec.scenario} · ` : '';
+    push('bench', index, {
+      ts,
+      stage: 'bredbord',
+      title: `Bench ${scenario}step ${step} — ${result || 'unknown'}`,
+      detail: truncate(note || measurement),
+      actor: normalizeActor(rec.by, 'human'),
+      kind: typeof rec.kind === 'string' ? rec.kind : 'bench.step',
+    });
+  });
+
+  project.locks.forEach((lock, index) => {
+    const file = path.join(projectDir, lock.path);
+    const ts = lock.locked_at ?? mtimeIso(file) ?? '';
+    push('locks', index, {
+      ts,
+      stage: 'bredbord',
+      title: `Lock ${lock.ref} ${lock.mpn} — ${lock.effectiveStatus}`,
+      detail: truncate(lock.staleReason ?? lock.note ?? lock.path),
+      actor: normalizeActor(lock.locked_by, 'human'),
+      kind: 'lock',
+    });
+  });
+
+  const docLocksUpdatedAt = mtimeIso(docLocksFile(projectDir));
+  Object.entries(docLocks).forEach(([rel, lock], index) => {
+    push('docs', index, {
+      ts: lock.at || docLocksUpdatedAt || '',
+      stage: stageForPath(rel),
+      title: `Doc ${lock.locked ? 'locked' : 'unlocked'} — ${rel}`,
+      detail: truncate(lock.note ?? `by ${lock.by}`),
+      actor: normalizeActor(lock.by, 'human'),
+      kind: 'doc.lock',
+    });
+  });
+
+  return out
+    .map((event, order) => ({ event, order }))
+    .sort((a, b) => {
+      if (a.event.ts !== b.event.ts) return a.event.ts < b.event.ts ? 1 : -1;
+      return b.order - a.order;
+    })
+    .map(({ event }) => event);
+};
+
+// --- BOM / EDA summaries -------------------------------------------------
+
+const readBomSummary = (projectDir: string): BomSummary | null => {
+  const currentPath = path.join(projectDir, 'bom/current.yaml');
+  const current = readYamlObject(currentPath);
+  const revision = current && isNonEmptyString(current.revision) ? current.revision.trim() : null;
+  const reason = current && typeof current.reason === 'string' ? current.reason : null;
+
+  let currentFile: string | null = null;
+  let versionObj: Record<string, unknown> | null = null;
+  if (revision) {
+    for (const ext of ['yaml', 'yml']) {
+      const rel = `bom/versions/${revision}.${ext}`;
+      const abs = path.join(projectDir, rel);
+      if (existsSync(abs)) {
+        currentFile = rel;
+        versionObj = readYamlObject(abs);
+        break;
+      }
+    }
+  }
+  if (versionObj === null && current) versionObj = current;
+
+  const rawItems =
+    versionObj && Array.isArray(versionObj.items) ? (versionObj.items as unknown[]) : [];
+  const items: BomItem[] = [];
+  for (const raw of rawItems) {
+    if (!isRecord(raw)) continue;
+    if (!isNonEmptyString(raw.ref)) continue;
+    const item: BomItem = {
+      ref: raw.ref.trim(),
+      mpn: typeof raw.mpn === 'string' ? raw.mpn : String(raw.mpn ?? ''),
+      description: typeof raw.description === 'string' ? raw.description : String(raw.description ?? ''),
+      qty:
+        typeof raw.qty === 'number' && Number.isFinite(raw.qty)
+          ? raw.qty
+          : typeof raw.qty === 'string'
+            ? raw.qty
+            : '',
+    };
+    if (typeof raw.footprint === 'string' && raw.footprint.trim()) item.footprint = raw.footprint;
+    if (typeof raw.note === 'string' && raw.note.trim()) item.note = raw.note;
+    items.push(item);
+  }
+
+  const versionsDir = path.join(projectDir, 'bom/versions');
+  const versions = existsSync(versionsDir)
+    ? readdirSync(versionsDir)
+        .filter((name) => /\.ya?ml$/i.test(name) && !name.startsWith('.'))
+        .sort()
+        .map((name) => name.replace(/\.ya?ml$/i, ''))
+    : [];
+
+  const exportsDir = path.join(projectDir, 'bom/exports');
+  const exportsList = existsSync(exportsDir)
+    ? readdirSync(exportsDir, { withFileTypes: true })
+        .filter((entry) => !entry.name.startsWith('.') && entry.isFile())
+        .map((entry) => `bom/exports/${entry.name}`)
+        .sort()
+    : [];
+
+  const ordersDir = path.join(projectDir, 'orders');
+  const ordersList = existsSync(ordersDir)
+    ? readdirSync(ordersDir, { withFileTypes: true })
+        .filter((entry) => !entry.name.startsWith('.'))
+        .map((entry) => `orders/${entry.name}`)
+        .sort()
+    : [];
+
+  const hasAnything =
+    current !== null ||
+    versions.length > 0 ||
+    exportsList.length > 0 ||
+    ordersList.length > 0;
+  if (!hasAnything) return null;
+
+  return {
+    revision,
+    reason,
+    currentFile,
+    items,
+    versions,
+    exports: exportsList,
+    orders: ordersList,
+  };
+};
+
+const PCB_EXPORT_KIND = /gerber|pick.?and.?place|pcb|jlc/i;
+
+const exportEntries = (manifest: Record<string, unknown> | null): Array<{ kind: string; path: string }> => {
+  if (!manifest || !Array.isArray(manifest.exports)) return [];
+  const out: Array<{ kind: string; path: string }> = [];
+  for (const raw of manifest.exports) {
+    if (!isRecord(raw)) continue;
+    const pathValue = typeof raw.path === 'string' ? raw.path : null;
+    if (!pathValue) continue;
+    out.push({ kind: typeof raw.kind === 'string' ? raw.kind : '', path: pathValue });
+  }
+  return out;
+};
+
+const isPcbExport = (kind: string, relPath: string): boolean =>
+  PCB_EXPORT_KIND.test(kind) || relPath.startsWith('pcb/') || /pcb/i.test(relPath);
+
+const readSchematicSummary = (
+  project: ProjectSummary,
+  manifest: Record<string, unknown> | null,
+): SchematicSummary | null => {
+  const entries = exportEntries(manifest);
+  const artifacts = entries
+    .filter((entry) => !isPcbExport(entry.kind, entry.path))
+    .map((entry) => entry.path);
+  const schematicRaw = manifest && isRecord(manifest.schematic) ? manifest.schematic : null;
+  if (manifest === null && artifacts.length === 0) return null;
+
+  const easyedaRaw = manifest && isRecord(manifest.easyeda) ? manifest.easyeda : null;
+  const urlCandidates = [
+    easyedaRaw?.url,
+    schematicRaw?.url,
+    manifest?.url,
+  ];
+  const easyedaUrl =
+    urlCandidates.find((value): value is string => typeof value === 'string' && /^https?:\/\//i.test(value)) ??
+    null;
+
+  return {
+    adapter:
+      manifest && isNonEmptyString(manifest.adapter)
+        ? manifest.adapter.trim()
+        : project.adapters.schematic,
+    projectPath:
+      manifest && isNonEmptyString(manifest.project_dir) ? manifest.project_dir.trim() : null,
+    manifest,
+    artifacts,
+    status: schematicRaw && isNonEmptyString(schematicRaw.status) ? schematicRaw.status.trim() : null,
+    easyedaUrl,
+  };
+};
+
+const readPcbSummary = (
+  manifest: Record<string, unknown> | null,
+): PcbSummary | null => {
+  const entries = exportEntries(manifest);
+  const pcbRaw = manifest && isRecord(manifest.pcb) ? manifest.pcb : null;
+  const exportMap: Record<string, string> = {};
+  if (pcbRaw && isRecord(pcbRaw.exports)) {
+    for (const [key, value] of Object.entries(pcbRaw.exports)) {
+      if (typeof value === 'string' && value.trim()) exportMap[key] = value;
+    }
+  }
+  const artifacts = new Set<string>(Object.values(exportMap));
+  for (const entry of entries) {
+    if (!isPcbExport(entry.kind, entry.path)) continue;
+    artifacts.add(entry.path);
+    if (entry.kind && !(entry.kind in exportMap)) exportMap[entry.kind] = entry.path;
+  }
+  if (!pcbRaw && artifacts.size === 0) return null;
+
+  return {
+    revision: pcbRaw && isNonEmptyString(pcbRaw.revision) ? pcbRaw.revision.trim() : null,
+    status: pcbRaw && isNonEmptyString(pcbRaw.status) ? pcbRaw.status.trim() : null,
+    artifacts: [...artifacts].sort(),
+    exports: exportMap,
+    manifest,
+  };
+};
+
+// --- artifacts -----------------------------------------------------------
+
+const artifactLabel = (rel: string): string => rel;
+
+const buildArtifacts = (
+  projectId: string,
+  projectDir: string,
+  docs: ProjectDocEntry[],
+  docLocks: Record<string, DocLock>,
+): ArtifactEntry[] => {
+  const seen = new Set<string>();
+  const out: ArtifactEntry[] = [];
+  const add = (
+    rel: string,
+    group: string,
+    kind: string,
+    fallbackBytes: number,
+    lockState: Record<string, DocLock>,
+  ): void => {
+    if (seen.has(rel)) return;
+    seen.add(rel);
+    const abs = path.join(projectDir, rel);
+    const stat = statFile(abs);
+    const stage = stageForPath(rel, group);
+    out.push({
+      path: rel,
+      label: artifactLabel(rel),
+      group,
+      kind,
+      bytes: stat.updatedAt === null ? fallbackBytes : stat.bytes,
+      updatedAt: stat.updatedAt,
+      stage,
+      url: workspaceContentUrl(projectId, rel),
+      editable: /^spec\/.+\.md$/i.test(rel) && lockState[rel]?.locked !== true,
+    });
+  };
+
+  for (const doc of docs) {
+    add(doc.path, doc.group, doc.kind, doc.bytes, docLocks);
+  }
+  const rootFiles: Array<{ rel: string; group: string; kind: string }> = [
+    { rel: 'hwb.yaml', group: 'project', kind: 'yaml' },
+    { rel: 'doc-locks.json', group: 'docs', kind: 'json' },
+  ];
+  for (const extra of rootFiles) {
+    if (existsSync(path.join(projectDir, extra.rel))) {
+      add(extra.rel, extra.group, extra.kind, 0, docLocks);
+    }
+  }
+  for (const rel of walkFiles(path.join(projectDir, 'pcb'), 'pcb')) {
+    add(rel, 'pcb', docKindFor(rel), 0, docLocks);
+  }
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+};
+
+const docKindFor = (rel: string): string => {
+  if (/\.pdf$/i.test(rel)) return 'pdf';
+  if (/\.md$/i.test(rel)) return 'markdown';
+  if (/\.jsonl$/i.test(rel)) return 'jsonl';
+  if (/\.json$/i.test(rel)) return 'json';
+  if (/\.csv$/i.test(rel)) return 'csv';
+  if (/\.zip$/i.test(rel)) return 'binary';
+  if (/\.ya?ml$/i.test(rel)) return 'yaml';
+  return 'text';
+};
+
+// --- spec / comments helpers ---------------------------------------------
+
+const extractMarkdownTitle = (content: string, rel: string): string => {
+  const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
+    const match = /^\s*#\s+(.+?)\s*#*\s*$/.exec(line);
+    if (match && match[1]?.trim()) return match[1].trim();
+  }
+  return path.basename(rel).replace(/\.md$/i, '');
+};
+
+const sessionHasDocEdit = (session: Record<string, unknown>[], rel: string): boolean =>
+  session.some(
+    (event) =>
+      event.kind === 'doc.edit' &&
+      (event.path === rel || event.doc === rel || event.document === rel),
+  );
+
+const parseComments = (projectDir: string): DocComment[] => {
+  const out: DocComment[] = [];
+  readJsonlRecords(path.join(projectDir, 'events/comments.jsonl')).forEach((rec, index) => {
+    if (!isNonEmptyString(rec.doc) || !isNonEmptyString(rec.body)) return;
+    const comment: DocComment = {
+      id: isNonEmptyString(rec.id) ? rec.id : `comment-${index + 1}`,
+      ts: typeof rec.ts === 'string' ? rec.ts : '',
+      by: rec.by === 'agent' ? 'agent' : 'human',
+      doc: rec.doc.trim(),
+      body: rec.body,
+    };
+    if (typeof rec.quote === 'string' && rec.quote.trim()) comment.quote = rec.quote;
+    if (typeof rec.parent === 'string' && rec.parent.trim()) comment.parent = rec.parent;
+    out.push(comment);
+  });
+  return out;
+};
+
+const readSpecDocs = (projectDir: string): SpecDocView[] => {
+  const docLocks = readDocLocks(projectDir);
+  const session = readJsonlRecords(path.join(projectDir, 'events/session.jsonl'));
+  const docs: SpecDocView[] = [];
+  for (const rel of walkFiles(path.join(projectDir, 'spec'), 'spec')) {
+    if (!/\.md$/i.test(rel)) continue;
+    let content: string;
+    try {
+      content = readProjectFile(projectDir, rel).toString('utf8');
+    } catch {
+      continue;
+    }
+    const stat = statFile(path.join(projectDir, rel));
+    const lock = docLocks[rel] ?? null;
+    const edited = sessionHasDocEdit(session, rel) || lock !== null;
+    const view: SpecDocView = {
+      path: rel,
+      title: extractMarkdownTitle(content, rel),
+      content,
+      updatedAt: stat.updatedAt,
+      edited,
+      locked: lock?.locked === true,
+      lock,
+    };
+    docs.push(view);
+  }
+  return docs.sort((a, b) => a.path.localeCompare(b.path));
+};
+
+// --- bench scenarios -----------------------------------------------------
+
+const legacyScenario = (projectDir: string): DebugScenario | null => {
+  const reportsDir = path.join(projectDir, 'reports');
+  if (!existsSync(reportsDir)) return null;
+  const files = readdirSync(reportsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^bench-checklist-.*\.md$/i.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  const file = files.at(-1);
+  if (!file) return null;
+  const text = readText(path.join(reportsDir, file));
+  if (text === null) return null;
+
+  let selection: string[] | undefined;
+  let title = 'Legacy bench checklist';
+  const normalized = text.replace(/\r\n?/g, '\n');
+  if (normalized.startsWith('---\n')) {
+    const end = normalized.indexOf('\n---', 4);
+    if (end > 0) {
+      try {
+        const front = parseYaml(normalized.slice(4, end));
+        if (isRecord(front) && Array.isArray(front.selection)) {
+          const items = front.selection.filter((item): item is string => isNonEmptyString(item));
+          if (items.length > 0) selection = items.map((item) => item.trim());
+        }
+      } catch {
+        /* ignore malformed frontmatter */
+      }
+    }
+  }
+  const heading = /^\s*#\s+(.+?)\s*#*\s*$/m.exec(normalized);
+  if (heading && heading[1]?.trim()) title = heading[1].trim();
+
+  const steps = parseBenchChecklist(text).map((step) => {
+    const textParts = `${step.title} ${step.detail}`;
+    const refs = [...new Set(textParts.match(/\b(?:U|J|R|C|RV)\d+\b/g) ?? [])];
+    let probes: { red?: { ref: string; pin?: string | number }; black?: { ref: string } } | undefined;
+    const dcPin = /\b(U\d+)\s+pin\s+(\d+)\b/i.exec(textParts);
+    const jackTip = /\b(J\d+)\s+tip\b/i.exec(textParts);
+    const jackSleeve = /\b(J\d+)\s+sleeve\b/i.exec(textParts);
+    if (dcPin) {
+      probes = { red: { ref: dcPin[1]!, pin: Number(dcPin[2]) }, black: { ref: 'GND' } };
+    } else if (jackTip) {
+      probes = { red: { ref: jackTip[1]!, pin: 'tip' }, black: { ref: 'GND' } };
+    } else if (jackSleeve) {
+      probes = { red: { ref: jackSleeve[1]!, pin: 'sleeve' }, black: { ref: 'GND' } };
+    }
+    return {
+      step: step.step,
+      title: step.title,
+      ...(step.detail ? { detail: step.detail } : {}),
+      ...(refs.length ? { refs } : {}),
+      ...(probes ? { probes } : {}),
+    };
+  });
+
+  return {
+    id: 'legacy-bench',
+    title,
+    createdBy: 'agent',
+    ...(selection !== undefined ? { selection } : {}),
+    steps,
+    sourcePath: `reports/${file}`,
+    legacy: true,
+  };
+};
+
+// --- public read API -----------------------------------------------------
+
+export type OverviewOptions = {
+  variantId?: string | null;
+  now?: string;
+};
+
+const STAGE_STATE_DONE = 'done' as const;
+const STAGE_STATE_NEEDS = 'needs' as const;
+const STAGE_STATE_BLANK = 'blank' as const;
+
+const workspaceHref = (page: string, projectId: string, variantId: string | null): string => {
+  const params = new URLSearchParams({ page, project: projectId });
+  if (variantId) params.set('variant', variantId);
+  return `/workspace/?${params.toString()}`;
+};
+
+const makeStage = (
+  id: StageId,
+  state: StageState,
+  latest: string,
+  updated: string | null,
+  page: string,
+  projectId: string,
+  variantId: string | null,
+): StageRow => ({
+  id,
+  state,
+  latest,
+  updated,
+  href: workspaceHref(page, projectId, variantId),
+});
+
+/** Aggregate the project overview view from real files on disk. */
+export const readWorkspaceOverview = (
+  project: ProjectSummary,
+  repoRoot: string | null = null,
+  options: OverviewOptions = {},
+): WorkspaceOverview => {
+  // Variant mirror paths are already resolved by findProject()/projectDetail() against repoRoot.
+  void repoRoot;
+  const detail = projectDetail(project);
+  const projectDir = project.dir;
+  const variantId = options.variantId ?? detail.variants[0]?.id ?? null;
+  const docLocks = readDocLocks(projectDir);
+  const history = collectHistory(projectDir, detail, docLocks);
+  const bom = readBomSummary(projectDir);
+  const edaManifest = detail.edaManifest;
+  const schematic = readSchematicSummary(detail, edaManifest);
+  const pcb = readPcbSummary(edaManifest);
+  const artifacts = buildArtifacts(detail.id, projectDir, detail.docs, docLocks);
+  const specDocs = readSpecDocs(projectDir);
+  const openQuestions = detail.context?.openQuestions ?? [];
+
+  const specDocsList = detail.docs.filter((doc) => doc.group === 'spec' && doc.kind === 'markdown');
+  const specUpdated = maxIso([
+    ...specDocsList.map((doc) => mtimeIso(path.join(projectDir, doc.path))),
+    mtimeIso(path.join(projectDir, 'decisions/log.jsonl')),
+    mtimeIso(path.join(projectDir, 'events/comments.jsonl')),
+  ]);
+  const specState: StageState =
+    specDocs.length === 0 && detail.docs.every((doc) => doc.group !== 'spec') && openQuestions.length === 0
+      ? STAGE_STATE_BLANK
+      : openQuestions.length > 0 || specDocs.length === 0
+        ? STAGE_STATE_NEEDS
+        : STAGE_STATE_DONE;
+
+  const bomState: StageState =
+    bom === null
+      ? STAGE_STATE_BLANK
+      : bom.revision !== null && bom.currentFile !== null
+        ? STAGE_STATE_DONE
+        : STAGE_STATE_NEEDS;
+  const bomUpdated = maxIso([
+    mtimeIso(path.join(projectDir, 'bom/current.yaml')),
+    bom?.currentFile ? mtimeIso(path.join(projectDir, bom.currentFile)) : null,
+  ]);
+
+  const edaExports = exportEntries(edaManifest);
+  const edaUpdated = maxIso([
+    mtimeIso(path.join(projectDir, 'eda/manifest.yaml')),
+    ...edaExports.map((entry) => mtimeIso(path.join(projectDir, entry.path))),
+  ]);
+  const edaState: StageState =
+    schematic === null
+      ? STAGE_STATE_BLANK
+      : schematic.status !== null || schematic.artifacts.length > 0
+        ? STAGE_STATE_DONE
+        : STAGE_STATE_NEEDS;
+
+  const bredbordDocs = detail.docs.some(
+    (doc) =>
+      doc.group === 'circuits' ||
+      doc.group === 'locks' ||
+      doc.group === 'datasheets' ||
+      doc.path === 'events/bench.jsonl',
+  );
+  const benchEvents = readJsonlRecords(path.join(projectDir, 'events/bench.jsonl'));
+  const lockAllGood = detail.locks.every((lock) => lock.effectiveStatus === 'locked');
+  const bredbordHasAny =
+    bredbordDocs || detail.variants.length > 0 || detail.locks.length > 0 || benchEvents.length > 0;
+  const bredbordState: StageState = !bredbordHasAny
+    ? STAGE_STATE_BLANK
+    : detail.variants.length > 0 && lockAllGood
+      ? STAGE_STATE_DONE
+      : STAGE_STATE_NEEDS;
+  const bredbordUpdated = maxIso([
+    ...detail.docs
+      .filter((doc) => ['circuits', 'locks', 'datasheets', 'reports', 'events'].includes(doc.group))
+      .map((doc) => mtimeIso(path.join(projectDir, doc.path))),
+    ...detail.variants.map((variant) => mtimeIso(path.join(projectDir, variant.path))),
+  ]);
+  const benchesCount = benchEvents.length;
+  const lockedCount = detail.locks.filter((lock) => lock.effectiveStatus === 'locked').length;
+
+  const pcbStates = pcb === null
+    ? STAGE_STATE_BLANK
+    : pcb.artifacts.length > 0 &&
+        (pcb.status === null || !/draft|pending|not.?started|empty/i.test(pcb.status))
+      ? STAGE_STATE_DONE
+      : pcb.status !== null || pcb.artifacts.length > 0
+        ? STAGE_STATE_NEEDS
+        : STAGE_STATE_BLANK;
+  const pcbUpdated = maxIso([
+    mtimeIso(path.join(projectDir, 'eda/manifest.yaml')),
+    ...(pcb?.artifacts ?? []).map((rel) => mtimeIso(path.join(projectDir, rel))),
+  ]);
+
+  const releaseEvents = history.filter(
+    (event) => event.stage === 'release' && event.source === 'decisions',
+  );
+  const releaseHasDir = existsSync(path.join(projectDir, 'release'));
+  const releaseState: StageState =
+    releaseEvents.length > 0
+      ? STAGE_STATE_DONE
+      : releaseHasDir || pcbStates === STAGE_STATE_DONE
+        ? STAGE_STATE_NEEDS
+        : STAGE_STATE_BLANK;
+  const releaseUpdated = maxIso([
+    ...releaseEvents.map((event) => event.ts),
+    mtimeIso(path.join(projectDir, 'release')),
+  ]);
+
+  const stages: StageRow[] = [
+    makeStage(
+      'kickoff',
+      existsSync(path.join(projectDir, 'hwb.yaml')) ? STAGE_STATE_DONE : STAGE_STATE_NEEDS,
+      `Project linked — ${detail.name}${detail.mode ? ` (${detail.mode})` : ''}`,
+      mtimeIso(path.join(projectDir, 'hwb.yaml')),
+      'kickoff',
+      detail.id,
+      variantId,
+    ),
+    makeStage(
+      'spec',
+      specState,
+      specDocs.length === 0
+        ? openQuestions.length > 0
+          ? `${openQuestions.length} open question(s)`
+          : 'No spec docs yet'
+        : `${specDocs.length} spec doc(s) · ${detail.context?.decisions.length ?? 0} decision(s)`,
+      specUpdated,
+      'spec',
+      detail.id,
+      variantId,
+    ),
+    makeStage(
+      'bom',
+      bomState,
+      bom === null
+        ? 'No BOM yet'
+        : bom.revision === null
+          ? 'BOM not initialized'
+          : `rev ${bom.revision}${bom.items.length > 0 ? ` · ${bom.items.length} item(s)` : ''}`,
+      bomUpdated,
+      'bom',
+      detail.id,
+      variantId,
+    ),
+    makeStage(
+      'eda',
+      edaState,
+      schematic === null
+        ? 'No EDA manifest yet'
+        : schematic.status ??
+          `${schematic.artifacts.length} schematic artifact(s)${edaManifest ? '' : ' · no manifest'}`,
+      edaUpdated,
+      'schematic',
+      detail.id,
+      variantId,
+    ),
+    makeStage(
+      'bredbord',
+      bredbordState,
+      `${detail.variants.length} variant(s) · ${lockedCount}/${detail.locks.length} lock(s) locked · ${benchesCount} bench step(s)`,
+      bredbordUpdated,
+      'bredbord',
+      detail.id,
+      variantId,
+    ),
+    makeStage(
+      'pcb',
+      pcbStates,
+      pcb === null
+        ? 'No PCB yet'
+        : pcb.status ?? pcb.revision ?? `${pcb.artifacts.length} PCB artifact(s)`,
+      pcbUpdated,
+      'pcb',
+      detail.id,
+      variantId,
+    ),
+    makeStage(
+      'release',
+      releaseState,
+      releaseEvents.length > 0
+        ? `${releaseEvents.length} release/firmware decision(s)`
+        : releaseState === STAGE_STATE_NEEDS
+          ? 'Release/rev-2 decision pending'
+          : 'No release plan yet',
+      releaseUpdated,
+      'history',
+      detail.id,
+      variantId,
+    ),
+  ];
+
+  const projectLike: ProjectLike = {
+    id: detail.id,
+    name: detail.name,
+    dir: detail.dir,
+    mode: detail.mode,
+    adapters: detail.adapters,
+    variants: detail.variants,
+    bomRevision: detail.bomRevision,
+    locks: detail.locks as ProjectLock[],
+    needsYou: detail.needsYou,
+    docs: detail.docs,
+    context: detail.context as unknown as Record<string, unknown> | null,
+    edaManifest: detail.edaManifest,
+  };
+
+  return {
+    projectId: detail.id,
+    variantId,
+    generatedAt: options.now ?? new Date().toISOString(),
+    project: projectLike,
+    stages,
+    recent: history.slice(0, 8),
+    history,
+    artifacts,
+    bom,
+    schematic,
+    pcb,
+    docLocks,
+    needsYou: detail.needsYou,
+  };
+};
+
+/** Spec page data: markdown docs, decisions, comments, doc locks, open questions. */
+export const readSpecWorkspace = (project: ProjectSummary): SpecWorkspaceView => {
+  const projectDir = project.dir;
+  const docLocks = readDocLocks(projectDir);
+  const decisions = readJsonlRecords(path.join(projectDir, 'decisions/log.jsonl')) as DecisionEntry[];
+  const context = buildContext(projectDir);
+  return {
+    docs: readSpecDocs(projectDir),
+    decisions,
+    comments: parseComments(projectDir),
+    docLocks,
+    openQuestions: context.openQuestions,
+  };
+};
+
+/** Bench page data: parsed debug scenarios merged with bench results. */
+export const readBenchWorkspace = (project: ProjectSummary): BenchWorkspaceView => {
+  const projectDir = project.dir;
+  const scenariosDir = path.join(projectDir, 'reports/debug-scenarios');
+  const scenarioFiles = existsSync(scenariosDir)
+    ? readdirSync(scenariosDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name) && !entry.name.startsWith('.'))
+        .map((entry) => entry.name)
+        .sort()
+    : [];
+
+  const scenarios: DebugScenario[] = [];
+  for (const file of scenarioFiles) {
+    const rel = `reports/debug-scenarios/${file}`;
+    const text = readText(path.join(scenariosDir, file));
+    if (text === null) continue;
+    const parsed = parseDebugScenarioYaml(text, { sourcePath: rel });
+    if (parsed.ok) {
+      scenarios.push(parsed.scenario);
+    } else {
+      const stem = file.replace(/\.ya?ml$/i, '');
+      scenarios.push({
+        id: /^[A-Za-z0-9][\w.-]*$/.test(stem) ? stem : 'invalid-scenario',
+        title: stem || 'Invalid debug scenario',
+        createdBy: 'unknown',
+        steps: [],
+        sourcePath: rel,
+        errors: parsed.errors,
+      });
+    }
+  }
+
+  if (scenarioFiles.length === 0) {
+    const legacy = legacyScenario(projectDir);
+    if (legacy !== null) scenarios.push(legacy);
+  }
+
+  const events = readJsonlRecords(path.join(projectDir, 'events/bench.jsonl'));
+  const merged = mergeBenchScenarioResults(scenarios, events);
+  return {
+    scenarios: merged.scenarios,
+    events,
+    defaultScenarioId: merged.defaultScenarioId,
+  };
+};
+
+// --- public write API ----------------------------------------------------
+
+export type WorkspaceWriteOptions = {
+  now?: string;
+};
+
+export type ScaffoldOptions = {
+  roots?: string[];
+  repoRoot?: string | null;
+  home?: string;
+};
+
+const expandHome = (dir: string, home: string): string => {
+  if (dir === '~') return home;
+  if (dir.startsWith('~/') || dir.startsWith(`~${path.sep}`)) {
+    return path.join(home, dir.slice(2));
+  }
+  return dir;
+};
+
+/** Scaffold a new project via createProject() under a configured project root. */
+export const scaffoldWorkspaceProject = (
+  input: ScaffoldRequest,
+  options: ScaffoldOptions = {},
+): ScaffoldResult => {
+  if (!isRecord(input) || !isNonEmptyString(input.dir)) {
+    throw new WorkspaceDataError(400, 'INVALID_DIR', 'Scaffold `dir` is required');
+  }
+  const roots = (options.roots ?? projectRoots()).map((root) => path.resolve(root));
+  if (roots.length === 0) {
+    throw new WorkspaceDataError(400, 'NO_PROJECT_ROOTS', 'No project roots are configured (HWB_PROJECT_ROOTS)');
+  }
+  const home = options.home ?? homedir();
+  const rawDir = expandHome(input.dir.trim(), home);
+  const target = path.isAbsolute(rawDir) ? path.resolve(rawDir) : path.resolve(roots[0]!, rawDir);
+
+  const rootReal = roots.map((root) => {
+    const real = realpathOfExistingAncestor(root);
+    return real;
+  });
+  const targetReal = realpathOfExistingAncestor(target);
+  const contained = rootReal.some(
+    (root) => targetReal !== root && isContainedPath(root, targetReal),
+  );
+  if (!contained) {
+    throw new WorkspaceDataError(
+      400,
+      'OUTSIDE_ROOTS',
+      `Scaffold directory must be inside a configured project root (${roots.join(', ')})`,
+    );
+  }
+
+  if (existsSync(target)) {
+    let isDir = false;
+    try {
+      isDir = statSync(target).isDirectory();
+    } catch {
+      isDir = false;
+    }
+    if (!isDir) {
+      throw new WorkspaceDataError(409, 'TARGET_NOT_EMPTY', `Target path exists and is not a directory: ${target}`);
+    }
+    if (readdirSync(target).length > 0) {
+      throw new WorkspaceDataError(409, 'TARGET_NOT_EMPTY', `Target directory is not empty: ${target}`);
+    }
+  }
+
+  const name = isNonEmptyString(input.name) ? input.name.trim() : path.basename(target);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+    throw new WorkspaceDataError(
+      400,
+      'INVALID_NAME',
+      `Project name must be kebab-case (letters, digits, -): ${name}`,
+    );
+  }
+  try {
+    if (existsSync(target)) rmdirSync(target);
+    createProject(target, { name, ...(options.repoRoot ? { visualizerRepo: options.repoRoot } : {}) });
+  } catch (error) {
+    throw new WorkspaceDataError(
+      400,
+      'SCAFFOLD_FAILED',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  return { id: name, dir: target, name };
+};
+
+/** Write a spec markdown file (human channel) + append a validate-compatible `doc.edit` event. */
+export const editSpecDoc = (
+  projectDir: string,
+  input: DocEditRequest,
+  options: WorkspaceWriteOptions = {},
+): SpecDocView => {
+  if (!isRecord(input) || typeof input.content !== 'string') {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`content` must be a string');
+  }
+  const rel = normalizeSpecPath(input.path);
+  const abs = safeProjectPath(projectDir, rel);
+  const locks = readDocLocks(projectDir);
+  if (locks[rel]?.locked === true) {
+    throw new WorkspaceDataError(409, 'DOC_FROZEN', `Document is frozen by a human lock: ${rel}`);
+  }
+  const now = options.now ?? new Date().toISOString();
+  const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
+  atomicWriteFile(abs, input.content);
+  appendJsonlLine(path.join(projectDir, 'events/session.jsonl'), {
+    ts: now,
+    kind: 'doc.edit',
+    scene: 1,
+    by: 'human',
+    body: summary ?? `Edited ${rel}`,
+    path: rel,
+    ...(summary ? { summary } : {}),
+  });
+  const stat = statFile(abs);
+  const lock = locks[rel] ?? null;
+  return {
+    path: rel,
+    title: extractMarkdownTitle(input.content, rel),
+    content: input.content,
+    updatedAt: stat.updatedAt ?? now,
+    edited: true,
+    locked: lock?.locked === true,
+    lock,
+  };
+};
+
+/** Append a human comment to `events/comments.jsonl` for an existing project doc. */
+export const addDocComment = (
+  projectDir: string,
+  input: { doc: string; body: string; quote?: string; parent?: string },
+  options: WorkspaceWriteOptions & { id?: string } = {},
+): DocComment => {
+  if (!isRecord(input) || !isNonEmptyString(input.doc)) {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`doc` is required');
+  }
+  if (!isNonEmptyString(input.body)) {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`body` is required');
+  }
+  const rel = normalizeRelPath(input.doc);
+  let abs: string;
+  try {
+    abs = resolveProjectPath(projectDir, rel, 'read');
+  } catch (error) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', error instanceof Error ? error.message : String(error));
+  }
+  if (!existsSync(abs)) {
+    throw new WorkspaceDataError(404, 'DOC_NOT_FOUND', `Document not found: ${rel}`);
+  }
+  const comment: DocComment = {
+    id: options.id ?? randomUUID(),
+    ts: options.now ?? new Date().toISOString(),
+    by: 'human',
+    doc: rel,
+    body: input.body.trim(),
+  };
+  if (isNonEmptyString(input.quote)) comment.quote = input.quote;
+  if (isNonEmptyString(input.parent)) comment.parent = input.parent.trim();
+  appendJsonlLine(path.join(projectDir, 'events/comments.jsonl'), {
+    id: comment.id,
+    ts: comment.ts,
+    by: comment.by,
+    doc: comment.doc,
+    ...(comment.quote !== undefined ? { quote: comment.quote } : {}),
+    body: comment.body,
+    ...(comment.parent !== undefined ? { parent: comment.parent } : {}),
+  });
+  return comment;
+};
+
+/** Write `doc-locks.json` atomically (logical doc freeze; distinct from physical `locks/*.yaml`). */
+export const setDocLock = (
+  projectDir: string,
+  relInput: string,
+  input: DocLockRequest,
+  options: WorkspaceWriteOptions = {},
+): { lock: DocLock; docLocks: Record<string, DocLock> } => {
+  if (!isRecord(input) || typeof input.locked !== 'boolean') {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`locked` must be a boolean');
+  }
+  const rel = normalizeRelPath(relInput);
+  let abs: string;
+  try {
+    abs = resolveProjectPath(projectDir, rel, 'read');
+  } catch (error) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', error instanceof Error ? error.message : String(error));
+  }
+  if (!existsSync(abs)) {
+    throw new WorkspaceDataError(404, 'DOC_NOT_FOUND', `Document not found: ${rel}`);
+  }
+  const locks = readDocLocksStrict(projectDir);
+  const lock: DocLock = {
+    locked: input.locked,
+    by: 'human',
+    at: options.now ?? new Date().toISOString(),
+  };
+  if (isNonEmptyString(input.note)) lock.note = input.note.trim();
+  locks[rel] = lock;
+  writeDocLocks(projectDir, locks);
+  return { lock, docLocks: readDocLocks(projectDir) };
+};
+
+/** Append a human decision to `decisions/log.jsonl` (validate-compatible shape). */
+export const appendDecision = (
+  projectDir: string,
+  input: {
+    topic: string;
+    decision: string;
+    rejected?: string[];
+    refs?: string[];
+    scene?: number;
+    supersedes?: string;
+    note?: string;
+  },
+  options: WorkspaceWriteOptions & { scene?: number } = {},
+): DecisionEntry => {
+  if (!isRecord(input) || !isNonEmptyString(input.topic) || !isNonEmptyString(input.decision)) {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`topic` and `decision` are required');
+  }
+  const scene = options.scene ?? input.scene ?? 1;
+  if (typeof scene !== 'number' || !Number.isInteger(scene) || scene < 1 || scene > 7) {
+    throw new WorkspaceDataError(400, 'INVALID_SCENE', '`scene` must be an integer 1..7');
+  }
+  const stringArray = (value: unknown, key: string): string[] | undefined => {
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+      throw new WorkspaceDataError(400, 'INVALID_BODY', `\`${key}\` must be an array of strings`);
+    }
+    return value.map((item) => item.trim()).filter(Boolean);
+  };
+  const rejected = stringArray(input.rejected, 'rejected');
+  const refs = stringArray(input.refs, 'refs');
+  const decision: DecisionEntry = {
+    ts: options.now ?? new Date().toISOString(),
+    kind: 'decision',
+    scene,
+    by: 'human',
+    topic: input.topic.trim(),
+    decision: input.decision.trim(),
+  };
+  if (rejected && rejected.length > 0) decision.rejected = rejected;
+  if (refs && refs.length > 0) decision.refs = refs;
+  if (isNonEmptyString(input.supersedes)) decision.supersedes = input.supersedes.trim();
+  if (isNonEmptyString(input.note)) decision.note = input.note.trim();
+  appendJsonlLine(path.join(projectDir, 'decisions/log.jsonl'), decision);
+  return decision;
+};
+
+/** Append a human bench result to `events/bench.jsonl` (scenario/probes-aware, validation-compatible). */
+export const appendWorkspaceBenchEvent = (
+  projectDir: string,
+  input: WorkspaceBenchEventInput,
+  options: WorkspaceWriteOptions = {},
+): Record<string, unknown> => {
+  if (!isRecord(input)) {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  }
+  const rawStep = input.step;
+  const validStep =
+    (typeof rawStep === 'number' && Number.isFinite(rawStep) && Number.isInteger(rawStep)) ||
+    isNonEmptyString(rawStep);
+  if (!validStep) {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`step` must be an integer or non-empty string');
+  }
+  const result = input.result;
+  if (result !== 'pass' && result !== 'fail' && result !== 'skip') {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`result` must be pass | fail | skip');
+  }
+  const record: Record<string, unknown> = {
+    ts: options.now ?? new Date().toISOString(),
+    kind: 'bench.step',
+    scene: 5,
+    by: 'human',
+    step: typeof rawStep === 'string' ? rawStep.trim() : rawStep,
+    result,
+  };
+  if (input.scenario !== undefined) {
+    if (!isNonEmptyString(input.scenario)) {
+      throw new WorkspaceDataError(400, 'INVALID_BODY', '`scenario` must be a non-empty string');
+    }
+    record.scenario = input.scenario.trim();
+  }
+  if (input.measurement !== undefined) {
+    if (!isRecord(input.measurement)) {
+      throw new WorkspaceDataError(400, 'INVALID_BODY', '`measurement` must be an object');
+    }
+    record.measurement = input.measurement;
+  }
+  if (input.probes !== undefined) {
+    if (!isRecord(input.probes) && !Array.isArray(input.probes)) {
+      throw new WorkspaceDataError(400, 'INVALID_BODY', '`probes` must be an object or array');
+    }
+    record.probes = input.probes;
+  }
+  if (input.note !== undefined) {
+    if (typeof input.note !== 'string') {
+      throw new WorkspaceDataError(400, 'INVALID_BODY', '`note` must be a string');
+    }
+    if (input.note.trim()) record.note = input.note.trim();
+  }
+  if (input.selection !== undefined) {
+    if (!Array.isArray(input.selection) || input.selection.some((item) => typeof item !== 'string')) {
+      throw new WorkspaceDataError(400, 'INVALID_BODY', '`selection` must be an array of strings');
+    }
+    const selection = input.selection.map((item) => item.trim()).filter(Boolean);
+    if (selection.length > 0) record.selection = selection;
+  }
+  appendJsonlLine(path.join(projectDir, 'events/bench.jsonl'), record);
+  return record;
+};

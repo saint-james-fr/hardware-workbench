@@ -1,0 +1,80 @@
+// Workspace page module contract shared by the shell/router and page implementations.
+// No framework: each page mounts DOM into the shell's root and cleans up on unmount.
+
+import type { ProjectDetail, ProjectSummary } from '../ui/project-client';
+import type {
+  BenchWorkspaceView,
+  CommentRequest,
+  DocComment,
+  DecisionEntry,
+  DecisionRequest,
+  DocEditRequest,
+  DocLock,
+  DocLockRequest,
+  ScaffoldRequest,
+  ScaffoldResult,
+  SpecDocView,
+  SpecWorkspaceView,
+  WorkspaceBenchEventInput,
+  WorkspaceOverview,
+} from '../shared/workspace-types';
+
+export type PageId =
+  | 'projects'
+  | 'kickoff'
+  | 'home'
+  | 'spec'
+  | 'bom'
+  | 'schematic'
+  | 'bredbord'
+  | 'bench'
+  | 'pcb'
+  | 'history'
+  | 'artifacts';
+
+export type WorkspaceApi = {
+  listProjects(): Promise<{ items: ProjectSummary[]; roots: string[] }>;
+  fetchProject(id: string): Promise<ProjectDetail>;
+  overview(projectId: string): Promise<WorkspaceOverview>;
+  spec(projectId: string): Promise<SpecWorkspaceView>;
+  bench(projectId: string): Promise<BenchWorkspaceView>;
+  saveSpec(projectId: string, input: DocEditRequest): Promise<{ doc: SpecDocView }>;
+  addComment(projectId: string, input: CommentRequest): Promise<{ comment: DocComment }>;
+  setDocLock(
+    projectId: string,
+    path: string,
+    input: DocLockRequest,
+  ): Promise<{ lock: DocLock; docLocks: Record<string, DocLock> }>;
+  addDecision(projectId: string, input: DecisionRequest): Promise<{ decision: DecisionEntry }>;
+  logBench(projectId: string, input: WorkspaceBenchEventInput): Promise<{ event: Record<string, unknown> }>;
+  scaffoldProject(input: ScaffoldRequest): Promise<ScaffoldResult>;
+  fetchText(projectId: string, path: string): Promise<string>;
+  contentUrl(projectId: string, path: string): string;
+};
+
+export type ToastTone = 'info' | 'ok' | 'warn' | 'bad';
+
+export type WorkspacePageContext = {
+  page: PageId;
+  /** Null on Projects/Kickoff when no project is selected. */
+  projectId: string | null;
+  variantId: string | null;
+  project: ProjectDetail | null;
+  projects: ProjectSummary[];
+  api: WorkspaceApi;
+  navigate(page: PageId, options?: { project?: string | null; variant?: string | null }): void;
+  setVariant(variantId: string | null): void;
+  refreshShell(): Promise<void>;
+  toast(message: string, tone?: ToastTone): void;
+  copy(text: string): Promise<void>;
+  hrefFor(page: PageId, options?: { project?: string | null; variant?: string | null }): string;
+};
+
+export type WorkspacePageModule = {
+  mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> | void;
+  unmount?(): void;
+};
+
+export type WorkspacePageExports = {
+  page: WorkspacePageModule;
+};

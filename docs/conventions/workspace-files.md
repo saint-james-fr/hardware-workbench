@@ -1,0 +1,210 @@
+# Workspace files, routes & dev API (agents)
+
+The `/workspace/` frontend is a files-first project shell. Every panel reads the real project
+tree, and every human edit mirrors an **agent-editable file** in the project repo. This page is the
+machine/agent contract: routes, `/api/workspace/*` endpoints, auth, path safety and file schemas.
+
+## Routes
+
+```
+/workspace/?page=<id>&project=<projectId>&variant=<variantId>
+```
+
+Pages: `projects`, `kickoff`, `home`, `spec`, `bom`, `schematic`, `bredbord`, `bench`, `pcb`,
+`history`, `artifacts`. Deep links are shareable; `project` / `variant` are optional on
+`projects` and `kickoff`.
+
+Existing read APIs still serve project summaries/details/content:
+`GET /api/projects`, `GET /api/projects/:id`, `GET /api/projects/:id/content?path=...`.
+
+## Auth & path safety
+
+- Dev server generates a random per-instance workspace token and injects
+  `<meta name="hwb-workspace-token" content="…" />` into served `/workspace/` HTML only.
+- **Read endpoints are public.** **Every mutation** requires header:
+  `X-HWB-Workspace-Token: <token>` (constant `WORKSPACE_TOKEN_HEADER` in
+  `scripts/vite-workspace-api.ts`).
+- Missing/wrong token → `403` `{ "error": "…", "code": "WORKSPACE_TOKEN_REQUIRED" }`.
+- Errors are always JSON `{ "error": string, "code"?: string }` (`400` bad input/path, `403` auth,
+  `404` missing project/doc, `405` wrong method, `409` frozen doc / invalid target).
+- **Containment:** paths are project-relative, normalized, checked with `path.relative`/symlink
+  resolution, and must stay inside the project root. `..`, absolute paths, NUL bytes and symlink
+  escapes are rejected. Writes only touch known groups/files:
+  `spec/**/*.md`, `events/session.jsonl`, `events/comments.jsonl`, `events/bench.jsonl`,
+  `decisions/log.jsonl`, `doc-locks.json`. Physical `locks/*.yaml` stay human-only via the legacy
+  API/MCP boundary.
+- Writes are atomic where relevant (`doc-locks.json` and spec markdown use temp file + rename).
+  JSONL appends always end with a newline.
+
+## Endpoints (`/api/workspace/*`)
+
+| Method | Path | Auth | Body / query | Response |
+| --- | --- | --- | --- | --- |
+| GET | `/api/workspace/projects/:id/content?path=<rel>` | public | project-relative path (known groups + `pcb/`, `hwb.yaml`, `doc-locks.json`) | raw file bytes + content type |
+| GET | `/api/workspace/projects/:id/overview` | public | — | `WorkspaceOverview` |
+| GET | `/api/workspace/projects/:id/spec` | public | — | `SpecWorkspaceView` |
+| GET | `/api/workspace/projects/:id/bench` | public | — | `BenchWorkspaceView` |
+| POST | `/api/workspace/scaffold` | token | `{ dir, name? }` | `{ id, dir, name }` |
+| PUT | `/api/workspace/projects/:id/spec?path=<spec/...md>` | token | `{ path?, content, summary? }` | `{ doc: SpecDocView }` |
+| POST | `/api/workspace/projects/:id/comments` | token | `{ doc, body, quote?, parent? }` | `{ comment: DocComment }` |
+| PUT | `/api/workspace/projects/:id/doc-lock?path=<doc>` | token | `{ locked, note? }` | `{ lock: DocLock, docLocks }` |
+| POST | `/api/workspace/projects/:id/decisions` | token | `{ topic, decision, rejected?, refs?, scene?, supersedes?, note? }` | `{ decision: DecisionEntry }` |
+| POST | `/api/workspace/projects/:id/bench` | token | `WorkspaceBenchEventInput` | `{ event }` |
+
+Shared TypeScript contracts live in `src/shared/workspace-types.ts` (client-safe). Server
+aggregation/writes live in `src/harness/workspace-data.ts`.
+
+### Read shapes (summary)
+
+- `WorkspaceOverview`: `project` (`ProjectLike`), `variantId`, `stages` (seven rows:
+  `kickoff, spec, bom, eda, bredbord, pcb, release` with `state: done|needs|blank`, `latest`,
+  `updated`, `href`), `recent` (last 8), `history` (merged decisions/session/tool/bench/docus
+  events/locks, newest first), `artifacts` (`updatedAt` from stat, stage, `url` =
+  `/api/workspace/projects/:id/content?path=...`, `editable` for unlocked spec markdown), `bom` (current
+  revision + parsed version items + versions/exports/orders), `schematic` & `pcb` (from
+  `eda/manifest.yaml`), `docLocks`, `needsYou`.
+- `SpecWorkspaceView`: `docs` (`SpecDocView[]` with first-H1 title, content, stat `updatedAt`,
+  `edited` = doc.edit event or doc-lock entry present, `locked`, `lock`), `decisions`, `comments`,
+  `docLocks`, `openQuestions` (from `hwb context`).
+- `BenchWorkspaceView`: `scenarios` (parsed YAML, malformed files surfaced with `errors` and empty
+  `steps`), `events` (all raw `events/bench.jsonl` records), `defaultScenarioId` (latest event's
+  known scenario, else first scenario).
+
+### Scaffold
+
+`POST /api/workspace/scaffold` calls `createProject()` from `src/harness/project.ts`.
+
+- `dir` may be absolute, `~/…`, or relative (resolved under the first configured root).
+- Roots come from `HWB_PROJECT_ROOTS` (`path.delimiter`-separated; default `~/code/hw`).
+- Target must resolve **strictly inside** a root and must not exist or be an empty directory.
+- `name` defaults to the target basename; must be kebab-case (`^[a-z0-9][a-z0-9-]*$`).
+- Returns `{ id, dir: <absolute>, name }` (`id` = manifest name = `name`).
+- Errors: `400 OUTSIDE_ROOTS` / `INVALID_DIR` / `INVALID_NAME`, `409 TARGET_NOT_EMPTY`.
+
+## File contracts
+
+### Debug scenarios — `reports/debug-scenarios/<id>.yaml` (or `.yml`)
+
+Agent-authored bench procedures. Strict schema (`src/shared/debug-scenarios.ts`); unknown fields,
+wrong types or malformed YAML produce structured errors and are **not executed silently** (the API
+returns the scenario with `errors: string[]` and `steps: []`).
+
+```yaml
+id: j2-right-output              # required slug (letters, digits, . _ -)
+title: Right output missing — J2 tip open   # required
+created_by: agent                # required (e.g. agent | human)
+goal: Find why the right output is silent without changing the layout.   # optional
+selection: [J2, U4]              # optional string[] (desk selection hint)
+steps:                           # required, non-empty
+  - step: 2                      # required integer or non-empty string
+    title: Check J2 tip continuity   # required
+    explain: An open jack tip is a common cause of missing right output.  # optional
+    detail: Probe J2 tip to GND.     # optional
+    refs: [J2, U4]                   # optional string[]
+    probes:                          # optional; red and/or black required if present
+      red: { ref: J2, pin: tip }     # {ref, pin?, hole?}
+      black: { ref: GND }            # or { net: GND } or { hole: f30 }
+    expected: beep / < 50 Ω          # optional
+```
+
+Probe point shapes (no mixing `net` with `ref`/`pin`/`hole`; no unknown keys):
+
+- `{ ref: <string>, pin?: <string|int>, hole?: <string> }`
+- `{ hole: <string> }` (exact hole target)
+- `{ net: <string> }`
+
+**Legacy fallback:** if `reports/debug-scenarios/` has no `.yaml`/`.yml` files, the latest
+`reports/bench-checklist-*.md` is parsed with `parseBenchChecklist()` into a single scenario
+`id: legacy-bench`, `legacy: true` (frontmatter `selection` and first H1 title are picked up;
+refs are inferred from `U#/J#/R#/C#/RV#` mentions and simple `U# pin #`, `J# tip`,
+`J# sleeve` prose becomes red/black probe targets so legacy checklists still drive the 3D desk). A
+project with malformed YAML scenario files does **not** silently fall back.
+
+**Result merge:** `events/bench.jsonl` records with `scenario === scenario.id` merge into that
+scenario's steps (matched by `String(step)`); records **without** `scenario` merge only into the
+legacy fallback. Latest event by `ts` (append order on ties) wins `status`/`lastEvent`.
+
+### Doc freeze — `doc-locks.json` (project root)
+
+Logical document freeze for the workspace; **distinct** from physical-fact locks in
+`locks/*.yaml` (human/PO gate). Atomic write.
+
+```json
+{
+  "version": 1,
+  "locks": {
+    "spec/goals.md": {
+      "locked": true,
+      "by": "human",
+      "at": "2026-12-19T01:00:00Z",
+      "note": "approved for review"
+    }
+  }
+}
+```
+
+- `PUT .../doc-lock` writes `{ locked, by: "human", at: ISO, note? }`; unlocking keeps the entry
+  with `locked: false` (audit timestamp). `path` must be an existing readable project doc.
+- Editing a spec doc whose entry has `locked: true` → `409 DOC_FROZEN` and no file write.
+
+### Spec edits — `PUT .../spec?path=spec/**/*.md`
+
+Only `spec/**/*.md` paths are editable. Writes the markdown file atomically, then appends to
+`events/session.jsonl` (validate-compatible: required `ts`, `kind`, `body`; extra fields tolerated):
+
+```json
+{"ts":"2026-12-19T03:00:00Z","kind":"doc.edit","scene":1,"by":"human","body":"tighten goals","path":"spec/goals.md","summary":"tighten goals"}
+```
+
+`summary` (or `body` fallback `Edited <path>`) is human-readable; `path` is project-relative.
+
+### Comments — `events/comments.jsonl`
+
+Append-only JSONL; `POST .../comments` requires `doc` to exist in the project (readable docs
+groups or `hwb.yaml`). `by` is `human` for workspace writes; agents may append `agent` rows
+directly:
+
+```json
+{"id":"<uuid>","ts":"2026-12-19T04:00:00Z","by":"human","doc":"spec/goals.md","quote":"original","body":"needs a value","parent":"c0"}
+```
+
+Only `id`, `ts`, `by`, `doc`, `body` are required when reading; `quote` and `parent` are optional.
+
+### Decisions — `decisions/log.jsonl`
+
+Append-only JSONL, validate-compatible (`ts`, `kind`, `topic`, `decision` required; `scene` 1–7;
+`by` `human|agent|tool`). Workspace append (`POST .../decisions`):
+
+```json
+{"ts":"2026-12-19T06:00:00Z","kind":"decision","scene":1,"by":"human","topic":"spec.goals","decision":"Keep it simple","rejected":["complex"],"refs":["spec/goals.md"],"supersedes":"spec.goals@1","note":"reviewed"}
+```
+
+`scene` defaults to `1`; `rejected`/`refs` are string arrays; empty values are omitted.
+
+### Bench results — `events/bench.jsonl`
+
+Append-only JSONL, validate-compatible with the existing bench stream (`ts`, `kind`, `step`,
+`result` required; `step` integer or non-empty string; `result` `pass|fail|skip`; `scene` 1–7;
+`by` `human|agent|tool`). Workspace append (`POST .../bench`) writes:
+
+```json
+{"ts":"2026-12-19T07:00:00Z","kind":"bench.step","scene":5,"by":"human","step":"check-net","result":"pass","scenario":"j2","measurement":{"ohms":0.2},"probes":{"red":{"net":"AUDIO_R"},"black":{"ref":"GND"}},"selection":["J2","AUDIO_R"],"note":"continuity restored"}
+```
+
+Optional fields: `scenario` (non-empty string), `probes` (object/array), `selection` (string[]),
+`measurement` (object), `note` (non-empty string). `hwb validate` and
+`docs/conventions/jsonl-events.md` tolerate the extra `scenario`/`probes` keys (schemas do not set
+`additionalProperties: false`). **Legacy caveat:** `parseBenchEvents()` in
+`src/shared/bench-checklist.ts` coerces `step` to a number, so the legacy app bench panel only shows
+numeric steps; `/workspace` bench parsing keeps string step IDs intact.
+
+## Agent edit recipes
+
+- Edit a spec directly: write `spec/<file>.md`, then append the `doc.edit` event above so the
+  workspace shows it as edited.
+- Freeze/unfreeze a doc from a human: `PUT .../doc-lock?path=...` with `{ "locked": true }` (or edit
+  `doc-locks.json` directly if acting as the human owner).
+- Author a debug procedure: add `reports/debug-scenarios/<id>.yaml`; validate locally with
+  `parseDebugScenarioYaml` (tests: `tests/debug-scenarios.test.ts`).
+- After workspace writes, run `npm run hwb -- validate <project>`; workspace mutations never write
+  outside the documented files.

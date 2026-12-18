@@ -3,9 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { agentOutApi } from './scripts/vite-agent-out-api';
-import { circuitsLibraryApi } from './scripts/vite-circuits-api';
-import { projectApi } from './scripts/vite-project-api';
+import { agentOutApi } from './scripts/vite-agent-out-api.ts';
+import { circuitsLibraryApi } from './scripts/vite-circuits-api.ts';
+import { projectApi } from './scripts/vite-project-api.ts';
+import { workspaceApi } from './scripts/vite-workspace-api.ts';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -28,7 +29,7 @@ function redirect(req: IncomingMessage, res: ServerResponse, next: () => void): 
 }
 
 export default defineConfig({
-  plugins: [appSlash, agentOutApi(ROOT), circuitsLibraryApi(ROOT), projectApi(ROOT)],
+  plugins: [appSlash, agentOutApi(ROOT), circuitsLibraryApi(ROOT), projectApi(ROOT), workspaceApi(ROOT)],
   server: { port: 5173, strictPort: true },
   test: { include: ['tests/**/*.test.ts'] },
   define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
@@ -38,6 +39,7 @@ export default defineConfig({
         main: 'index.html',
         app: 'app/index.html',
         embed: 'embed/index.html',
+        workspace: 'workspace/index.html',
       },
     },
   },

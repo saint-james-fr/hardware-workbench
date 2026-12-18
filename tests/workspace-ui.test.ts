@@ -1,0 +1,458 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import {
+  WORKSPACE_TOKEN_HEADER,
+  createWorkspaceApi,
+  extractApiError,
+  humanizeApiError,
+  mutationHeaders,
+  workspaceUrls,
+} from '../src/workspace/api';
+import {
+  PAGE_IDS,
+  buildWorkspaceHref,
+  normalizeWorkspaceRoute,
+  parseWorkspaceRoute,
+  resolveVariant,
+  routeFromHref,
+  routeToSearch,
+  routesEqual,
+  stagePage,
+} from '../src/workspace/router';
+import {
+  buildKickoffPrompt,
+  buildResumePrompt,
+  buildSpecHandoffPrompt,
+  fileTypeLabel,
+  formatBytes,
+  formatTimestamp,
+  isExternalUrl,
+  openQuestionInfo,
+  opensInNewTab,
+  summarizeLocks,
+} from '../src/workspace/ui';
+import { filterAndSortArtifacts } from '../src/workspace/pages/artifacts';
+import {
+  filterObservabilityArtifacts,
+  historyEventsForTab,
+  isObservabilityArtifact,
+} from '../src/workspace/pages/history';
+import type { ArtifactEntry, HistoryEvent } from '../src/shared/workspace-types';
+
+const ROOT = join(import.meta.dirname, '..');
+
+describe('workspace router', () => {
+  it('lists every page id including bredbord and bench', () => {
+    expect(PAGE_IDS).toEqual([
+      'projects',
+      'kickoff',
+      'home',
+      'spec',
+      'bom',
+      'schematic',
+      'bredbord',
+      'bench',
+      'pcb',
+      'history',
+      'artifacts',
+    ]);
+  });
+
+  it('defaults to projects with no project, and home when a project is set', () => {
+    expect(parseWorkspaceRoute('')).toEqual({ page: 'projects', project: null, variant: null });
+    expect(parseWorkspaceRoute('?project=tape-echo')).toEqual({
+      page: 'home',
+      project: 'tape-echo',
+      variant: null,
+    });
+  });
+
+  it('keeps valid project pages and normalizes invalid params', () => {
+    expect(parseWorkspaceRoute('?page=spec&project=tape-echo&variant=prototype-v1')).toEqual({
+      page: 'spec',
+      project: 'tape-echo',
+      variant: 'prototype-v1',
+    });
+    // invalid page id falls back to home when a project is present
+    expect(parseWorkspaceRoute('?page=nonsense&project=tape-echo')).toEqual({
+      page: 'home',
+      project: 'tape-echo',
+      variant: null,
+    });
+    // project-scoped page without a project falls back to projects
+    expect(parseWorkspaceRoute('?page=bom&variant=prototype-v1')).toEqual({
+      page: 'projects',
+      project: null,
+      variant: null,
+    });
+    // projects/kickoff are workspace-level: project/variant scope is dropped
+    expect(parseWorkspaceRoute('?page=kickoff&project=tape-echo&variant=prototype-v1')).toEqual({
+      page: 'kickoff',
+      project: null,
+      variant: null,
+    });
+    expect(normalizeWorkspaceRoute({ page: 'projects', project: 'tape-echo' })).toEqual({
+      page: 'projects',
+      project: null,
+      variant: null,
+    });
+  });
+
+  it('builds canonical deep-linkable hrefs', () => {
+    expect(buildWorkspaceHref('home', { project: 'tape-echo', variant: 'prototype-v1' })).toBe(
+      '/workspace/?page=home&project=tape-echo&variant=prototype-v1',
+    );
+    expect(buildWorkspaceHref('projects')).toBe('/workspace/?page=projects');
+    expect(buildWorkspaceHref('spec', { project: 'a b', variant: 'v/1' })).toBe(
+      '/workspace/?page=spec&project=a+b&variant=v%2F1',
+    );
+    expect(routeToSearch({ page: 'bom', project: 'p', variant: null })).toBe(
+      '?page=bom&project=p',
+    );
+  });
+
+  it('parses workspace hrefs and rejects other links', () => {
+    expect(routeFromHref('/workspace/?page=bench&project=tape-echo&variant=prototype-v1')).toEqual({
+      page: 'bench',
+      project: 'tape-echo',
+      variant: 'prototype-v1',
+    });
+    expect(routeFromHref('https://example.com/workspace/?page=spec')).toBeNull();
+    expect(routeFromHref('/app/?project=tape-echo')).toBeNull();
+  });
+
+  it('resolves the global variant scope to a valid id or the project default', () => {
+    const variants = [{ id: 'prototype-v1' }, { id: 'pcb-v1' }];
+    expect(resolveVariant('pcb-v1', variants)).toBe('pcb-v1');
+    expect(resolveVariant('missing', variants)).toBe('prototype-v1');
+    expect(resolveVariant(null, variants)).toBe('prototype-v1');
+    expect(resolveVariant(null, [])).toBeNull();
+  });
+
+  it('compares routes and maps stages to pages', () => {
+    const a = { page: 'home' as const, project: 'p', variant: 'v' };
+    expect(routesEqual(a, { ...a })).toBe(true);
+    expect(routesEqual(a, { ...a, variant: null })).toBe(false);
+    expect(stagePage('kickoff')).toBe('spec');
+    expect(stagePage('spec')).toBe('spec');
+    expect(stagePage('bom')).toBe('bom');
+    expect(stagePage('eda')).toBe('schematic');
+    expect(stagePage('bredbord')).toBe('bredbord');
+    expect(stagePage('pcb')).toBe('pcb');
+    expect(stagePage('release')).toBe('artifacts');
+  });
+});
+
+describe('workspace API client', () => {
+  it('constructs encoded URLs for reads, content and mutations', () => {
+    expect(workspaceUrls.projects()).toBe('/api/projects');
+    expect(workspaceUrls.project('tape-echo')).toBe('/api/projects/tape-echo');
+    expect(workspaceUrls.content('tape-echo', 'datasheets/PT2399.pdf')).toBe(
+      '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf',
+    );
+    expect(workspaceUrls.overview('tape-echo')).toBe('/api/workspace/projects/tape-echo/overview');
+    expect(workspaceUrls.saveSpec('tape-echo', 'spec/goals.md')).toBe(
+      '/api/workspace/projects/tape-echo/spec?path=spec%2Fgoals.md',
+    );
+    expect(workspaceUrls.docLock('tape-echo', 'spec/goals.md')).toBe(
+      '/api/workspace/projects/tape-echo/doc-lock?path=spec%2Fgoals.md',
+    );
+    expect(workspaceUrls.comments('tape-echo')).toBe(
+      '/api/workspace/projects/tape-echo/comments',
+    );
+    expect(workspaceUrls.decisions('tape-echo')).toBe(
+      '/api/workspace/projects/tape-echo/decisions',
+    );
+    expect(workspaceUrls.scaffold()).toBe('/api/workspace/scaffold');
+  });
+
+  it('builds mutation headers with the workspace token only when present', () => {
+    const headers = mutationHeaders('secret');
+    expect(headers['Content-Type']).toBe('application/json');
+    expect(headers[WORKSPACE_TOKEN_HEADER]).toBe('secret');
+    expect(mutationHeaders('')[WORKSPACE_TOKEN_HEADER]).toBeUndefined();
+  });
+
+  it('parses JSON and text errors and gives a human-friendly 403 message', () => {
+    expect(extractApiError('{"error":"Document is frozen"}')).toBe('Document is frozen');
+    expect(extractApiError('{"ok":false}')).toBe('{"ok":false}');
+    expect(extractApiError(' plain failure ')).toBe('plain failure');
+    const forbidden = humanizeApiError(403, '{"error":"Workspace token required"}', 'fail');
+    expect(forbidden).toMatch(/Write blocked \(403\)/);
+    expect(forbidden).toMatch(/workspace write token/i);
+    expect(forbidden).toMatch(/Workspace token required/);
+    expect(humanizeApiError(500, '{"error":"Boom"}')).toBe('Boom');
+    expect(humanizeApiError(500, '', 'Could not save')).toBe('Could not save (HTTP 500)');
+  });
+
+  it('sends the token header and parses JSON on a mutation', async () => {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const response = (status: number, body: string): Response =>
+      ({
+        ok: status >= 200 && status < 300,
+        status,
+        text: async () => body,
+      }) as unknown as Response;
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      if (String(input).includes('/comments')) {
+        return response(200, JSON.stringify({ comment: { id: 'c1', doc: 'spec/goals.md', body: 'hi' } }));
+      }
+      if (String(input).includes('denied')) {
+        return response(403, JSON.stringify({ error: 'Workspace token required' }));
+      }
+      return response(200, JSON.stringify({ doc: { path: 'spec/goals.md' } }));
+    }) as typeof fetch;
+
+    const api = createWorkspaceApi({ token: () => 'tok-123', fetcher });
+    await api.saveSpec('tape-echo', { path: 'spec/goals.md', content: 'hello' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('/api/workspace/projects/tape-echo/spec?path=spec%2Fgoals.md');
+    expect(calls[0]!.init?.method).toBe('PUT');
+    expect((calls[0]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-123');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      path: 'spec/goals.md',
+      content: 'hello',
+    });
+
+    await api.addComment('tape-echo', { doc: 'spec/goals.md', body: 'hi' });
+    expect(calls[1]!.url).toBe('/api/workspace/projects/tape-echo/comments');
+    expect(calls[1]!.init?.method).toBe('POST');
+
+    await expect(api.fetchText('tape-echo', 'denied')).rejects.toThrow(/Write blocked \(403\)/);
+  });
+
+  it('surfaces a friendly 403 error from a mutation', async () => {
+    const fetcher = (async () =>
+      ({
+        ok: false,
+        status: 403,
+        text: async () => JSON.stringify({ error: 'Workspace token required' }),
+      }) as unknown as Response) as typeof fetch;
+    const api = createWorkspaceApi({ token: () => '', fetcher });
+    await expect(
+      api.addDecision('tape-echo', { topic: 't', decision: 'd' }),
+    ).rejects.toThrow(/Write blocked \(403\).*workspace write token/i);
+  });
+
+  it('returns contentUrl compatible with /api/projects content links', () => {
+    const fetcher = (async () =>
+      ({ ok: true, status: 200, text: async () => '' }) as unknown as Response) as typeof fetch;
+    const api = createWorkspaceApi({ token: () => '', fetcher });
+    expect(api.contentUrl('tape-echo', 'spec/goals.md')).toBe(
+      '/api/projects/tape-echo/content?path=spec%2Fgoals.md',
+    );
+  });
+});
+
+describe('formatting and prompts', () => {
+  it('formats timestamps consistently in UTC', () => {
+    expect(formatTimestamp('2026-12-18T13:27:03Z')).toBe('2026-12-18 13:27:03');
+    expect(formatTimestamp('2026-12-18T13:27:03.512Z')).toBe('2026-12-18 13:27:03');
+    expect(formatTimestamp(null)).toBe('—');
+    expect(formatTimestamp('')).toBe('—');
+    expect(formatTimestamp('not-a-date')).toBe('not-a-date');
+  });
+
+  it('formats bytes, file types and new-tab decisions', () => {
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(2 * 1024 * 1024)).toBe('2.0 MB');
+    expect(fileTypeLabel('spec/goals.md')).toBe('MD');
+    expect(fileTypeLabel('datasheets/PT2399.PDF')).toBe('PDF');
+    expect(fileTypeLabel('datasheets/PT2399.pdf')).toBe('PDF');
+    expect(fileTypeLabel('README', 'markdown')).toBe('MARKDO');
+    expect(fileTypeLabel('hwb.yaml')).toBe('YAML');
+    const pdf: Pick<ArtifactEntry, 'path' | 'kind' | 'url'> = {
+      path: 'datasheets/PT2399.pdf',
+      kind: 'pdf',
+      url: '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf',
+    };
+    expect(opensInNewTab(pdf)).toBe(true);
+    expect(opensInNewTab({ path: 'spec/goals.md', kind: 'markdown', url: '/api/projects/p/content?path=spec%2Fgoals.md' })).toBe(false);
+    expect(isExternalUrl('https://easyeda.com')).toBe(true);
+    expect(isExternalUrl('/workspace/?page=spec')).toBe(false);
+  });
+
+  it('summarizes locks and open questions defensively', () => {
+    expect(summarizeLocks([])).toBe('No locks');
+    expect(
+      summarizeLocks([
+        { effectiveStatus: 'locked' },
+        { effectiveStatus: 'draft' },
+        { effectiveStatus: 'stale' },
+      ]),
+    ).toBe('1 locked · 1 draft · 1 stale');
+    const question = openQuestionInfo({ kind: 'open_question', body: 'Pick an enclosure' });
+    expect(question.title).toBe('Pick an enclosure');
+    expect(question.needsYou).toBe(true);
+    expect(openQuestionInfo({ title: 'Q', resolved: true }).needsYou).toBe(false);
+  });
+
+  it('builds useful, folder-aware agent prompts', () => {
+    const resume = buildResumePrompt({
+      projectId: 'tape-echo',
+      name: 'tape-echo',
+      dir: '/home/me/code/hw/tape-echo',
+      variantId: 'prototype-v1',
+      docs: [{ path: 'spec/goals.md' }, { path: 'decisions/log.jsonl' }],
+      needsYou: [{ title: 'Lock U2 pinout' }],
+    });
+    expect(resume).toContain('/home/me/code/hw/tape-echo');
+    expect(resume).toContain('spec/goals.md');
+    expect(resume).toContain('/workspace/?page=home&project=tape-echo&variant=prototype-v1');
+    expect(resume).toContain('/api/workspace/projects/tape-echo/overview');
+    expect(resume).toContain('Lock U2 pinout');
+
+    const kickoff = buildKickoffPrompt('/home/me/code/hw/new-pedal', 'new-pedal');
+    expect(kickoff).toContain('/home/me/code/hw/new-pedal');
+    expect(kickoff).toContain('new-pedal');
+    expect(kickoff).toContain('spec/*.md');
+
+    const handoff = buildSpecHandoffPrompt({
+      projectId: 'tape-echo',
+      dir: '/home/me/code/hw/tape-echo',
+      docs: [{ path: 'spec/goals.md' }],
+      openQuestions: [{ question: 'Enclosure size?' }],
+      decisions: [{ topic: 'architecture.delay' }],
+    });
+    expect(handoff).toContain('spec/goals.md');
+    expect(handoff).toContain('Enclosure size?');
+    expect(handoff).toMatch(/locked documents/i);
+  });
+});
+
+describe('artifacts filter/sort', () => {
+  const artifacts: ArtifactEntry[] = [
+    {
+      path: 'spec/goals.md',
+      label: 'goals.md',
+      group: 'spec',
+      kind: 'markdown',
+      bytes: 1200,
+      updatedAt: '2026-12-18T12:45:14Z',
+      stage: 'spec',
+      url: '/api/projects/p/content?path=spec%2Fgoals.md',
+    },
+    {
+      path: 'bom/versions/2026-12-18-d.yaml',
+      label: 'bom rev d',
+      group: 'bom',
+      kind: 'yaml',
+      bytes: 800,
+      updatedAt: '2026-12-18T13:00:00Z',
+      stage: 'bom',
+      url: '/api/projects/p/content?path=bom%2Fversions%2F2026-12-18-d.yaml',
+    },
+    {
+      path: 'datasheets/PT2399.pdf',
+      label: 'PT2399',
+      group: 'datasheets',
+      kind: 'pdf',
+      bytes: 5000,
+      updatedAt: null,
+      stage: 'spec',
+      url: '/api/projects/p/content?path=datasheets%2FPT2399.pdf',
+    },
+    {
+      path: 'reports/validation-summary.md',
+      label: 'validation',
+      group: 'reports',
+      kind: 'markdown',
+      bytes: 300,
+      updatedAt: '2026-12-18T13:10:00Z',
+      stage: 'release',
+      url: '/api/projects/p/content?path=reports%2Fvalidation-summary.md',
+    },
+  ];
+
+  it('filters by stage and search terms across path/label/group/kind', () => {
+    expect(filterAndSortArtifacts(artifacts, { stage: 'spec' }).map((a) => a.path)).toEqual([
+      'spec/goals.md',
+      'datasheets/PT2399.pdf',
+    ]);
+    expect(
+      filterAndSortArtifacts(artifacts, { query: 'bom rev', sort: 'name' }).map((a) => a.path),
+    ).toEqual(['bom/versions/2026-12-18-d.yaml']);
+    expect(
+      filterAndSortArtifacts(artifacts, { query: 'pdf datasheet' }).map((a) => a.path),
+    ).toEqual(['datasheets/PT2399.pdf']);
+    expect(filterAndSortArtifacts(artifacts, { query: 'nothing-matches' })).toEqual([]);
+  });
+
+  it('sorts by updated desc (nulls last), name and type without mutating input', () => {
+    const originalOrder = artifacts.map((a) => a.path);
+    const byUpdated = filterAndSortArtifacts(artifacts, { sort: 'updated' });
+    expect(byUpdated.map((a) => a.path)).toEqual([
+      'reports/validation-summary.md',
+      'bom/versions/2026-12-18-d.yaml',
+      'spec/goals.md',
+      'datasheets/PT2399.pdf',
+    ]);
+    const byName = filterAndSortArtifacts(artifacts, { sort: 'name' });
+    expect(byName[0]!.path).toBe('bom/versions/2026-12-18-d.yaml');
+    const byType = filterAndSortArtifacts(artifacts, { sort: 'type' });
+    expect(byType.map((a) => fileTypeLabel(a.path, a.kind))).toEqual(['MD', 'MD', 'PDF', 'YAML']);
+    expect(artifacts.map((a) => a.path)).toEqual(originalOrder);
+  });
+});
+
+describe('history filters', () => {
+  const events: HistoryEvent[] = [
+    { id: '1', ts: '2026-12-18T13:00:00Z', stage: 'spec', title: 'Decision — architecture', detail: 'PT2399', actor: 'human', kind: 'decision', source: 'decisions' },
+    { id: '2', ts: '2026-12-18T13:01:00Z', stage: 'eda', title: 'Tool — hwb schematic emit', detail: 'exit 0', actor: 'agent', kind: 'tool.run', source: 'events' },
+    { id: '3', ts: '2026-12-18T13:02:00Z', stage: 'bredbord', title: 'Bench step 2 — fail', detail: 'OL', actor: 'human', kind: 'bench.step', source: 'bench' },
+    { id: '4', ts: '2026-12-18T13:03:00Z', stage: 'bredbord', title: 'Lock U2 PT2399 — locked', detail: 'locks/u2.yaml', actor: 'human', kind: 'lock', source: 'locks' },
+    { id: '5', ts: '2026-12-18T13:04:00Z', stage: 'kickoff', title: 'scene complete', detail: 'Kickoff defaults accepted', actor: 'agent', kind: 'scene_complete', source: 'events' },
+  ];
+
+  it('returns all events newest-first', () => {
+    expect(historyEventsForTab(events, 'all').map((e) => e.id)).toEqual(['5', '4', '3', '2', '1']);
+  });
+
+  it('filters decisions, tools & locks, and bench & session', () => {
+    expect(historyEventsForTab(events, 'decisions').map((e) => e.id)).toEqual(['1']);
+    expect(historyEventsForTab(events, 'tools').map((e) => e.id)).toEqual(['4', '2']);
+    expect(historyEventsForTab(events, 'bench').map((e) => e.id)).toEqual(['5', '3']);
+  });
+
+  it('filters observability artifacts to events/decisions/locks/reports and sorts newest first', () => {
+    const obs: ArtifactEntry[] = [
+      { path: 'events/bench.jsonl', label: 'bench', group: 'events', kind: 'jsonl', bytes: 10, updatedAt: '2026-12-18T12:00:00Z', stage: 'bredbord', url: '/c' },
+      { path: 'spec/goals.md', label: 'goals', group: 'spec', kind: 'markdown', bytes: 10, updatedAt: '2026-12-18T14:00:00Z', stage: 'spec', url: '/c' },
+      { path: 'locks/u2.yaml', label: 'u2', group: 'locks', kind: 'yaml', bytes: 10, updatedAt: '2026-12-18T13:00:00Z', stage: 'bredbord', url: '/c' },
+      { path: 'doc-locks.json', label: 'doc locks', group: 'locks', kind: 'json', bytes: 10, updatedAt: null, stage: 'spec', url: '/c' },
+      { path: 'decisions/log.jsonl', label: 'log', group: 'decisions', kind: 'jsonl', bytes: 10, updatedAt: '2026-12-18T11:00:00Z', stage: 'spec', url: '/c' },
+      { path: 'reports/audit.json', label: 'audit', group: 'reports', kind: 'json', bytes: 10, updatedAt: '2026-12-18T10:00:00Z', stage: 'release', url: '/c' },
+    ];
+    expect(isObservabilityArtifact(obs[0]!)).toBe(true);
+    expect(isObservabilityArtifact(obs[1]!)).toBe(false);
+    const filtered = filterObservabilityArtifacts(obs);
+    expect(filtered.map((a) => a.path)).toEqual([
+      'locks/u2.yaml',
+      'events/bench.jsonl',
+      'decisions/log.jsonl',
+      'reports/audit.json',
+      'doc-locks.json',
+    ]);
+  });
+});
+
+describe('workspace entry HTML', () => {
+  const html = readFileSync(join(ROOT, 'workspace/index.html'), 'utf8');
+
+  it('loads the workspace module entry and provides accessible containers', () => {
+    expect(html).toContain('<script type="module" src="/src/workspace/main.ts"></script>');
+    expect(html).toContain('id="workspace-root"');
+    expect(html).toContain('id="ws-toast-region"');
+    expect(html).toContain('role="status"');
+    expect(html).toContain('href="#page-root"');
+    expect(html).toMatch(/<html lang="en">/);
+  });
+
+  it('contains no retired mock/desk-experiment terminology', () => {
+    expect(html).not.toMatch(/circuit[- ]library|desk experiments?|guided interview|experiments?\.html|circuit-library/i);
+  });
+});

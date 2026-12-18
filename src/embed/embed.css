@@ -1,0 +1,52 @@
+/*
+ * Embed mode for the workspace iframe (`/app/?embed=breadboard|bench`).
+ * The inline pre-paint script in app/index.html adds html.embed (+ embed-breadboard/embed-bench);
+ * this file removes non-desk chrome while keeping desk tools, parts, inspector, probes/run/power,
+ * notes, settings and shortcuts. See docs/workbench/desk-bridge.md.
+ */
+
+html.embed #home,
+html.embed .bar1 .name,
+html.embed #proj-ctx,
+html.embed #saved,
+html.embed #empty,
+html.embed #docs-drawer,
+html.embed #bench-panel,
+html.embed #docs-btn,
+html.embed #bench-btn,
+/* Inspector's "Open bench checklist" button: the workspace owns Bench, not the app panel. */
+html.embed .bench-open {
+  display: none !important;
+}
+
+/* Main menu: keep Settings and Shortcuts; hide file/project/workspace/library/source entries. */
+html.embed #menu-main [data-file="new"],
+html.embed #menu-main [data-file="open"],
+html.embed #menu-main [data-file="import-yaml"],
+html.embed #menu-main [data-file="add"],
+html.embed #menu-main [data-file="save"],
+html.embed #menu-main [data-file="workspace-save"],
+html.embed #menu-main [data-workspaces],
+html.embed #menu-main #workspaces-sub,
+html.embed #menu-main [data-circuit-library],
+html.embed #menu-main #circuit-library-sub,
+html.embed #menu-main a.mi[href*="github"],
+html.embed #menu-main > .msep {
+  display: none !important;
+}
+
+/* Embedded app fills whatever iframe/fullscreen surface the workspace gives it. */
+html.embed,
+html.embed body,
+html.embed #app {
+  min-width: 0;
+}
+
+html.embed .app {
+  min-width: 0;
+}
+
+/* Keep the desk flush to the embedded viewport even on narrow iframe containers. */
+html.embed .work {
+  min-width: 0;
+}

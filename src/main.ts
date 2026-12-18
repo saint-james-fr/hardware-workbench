@@ -1,4 +1,6 @@
 import './styles.css';
+import './embed/embed.css';
+import { applyEmbedClasses, guardEmbedFileShortcuts, sanitizeEmbedUrl } from './embed/mode';
 import { loadFonts } from './fonts';
 import { nextPaint, paintChrome, startLoading, webglAvailable } from './loading';
 
@@ -26,6 +28,11 @@ function start(): void {
 begin();
 
 function begin(): void {
+  // Embedded workspace desk: classes are already added by app/index.html before first paint; this
+  // keeps direct/early calls consistent, strips ?panel=docs and disables file save/open shortcuts.
+  applyEmbedClasses();
+  sanitizeEmbedUrl();
+  guardEmbedFileShortcuts();
   // Opening a circuit from its page: the last one's name mustn't show while it comes in.
   if (/[?&](edit|remix|c|example|open)=|[?&]new\b/.test(location.search))
     document.documentElement.classList.add('opening');

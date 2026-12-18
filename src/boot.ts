@@ -6,8 +6,11 @@ import { Store } from './app/store';
 import { benchDoc } from './app/bench';
 import { runStressTest } from './app/stress';
 import { Tools } from './app/tools/tools';
+import { installDeskBridge } from './embed/bridge';
+import { cleanupEmbedChrome } from './embed/mode';
 import { UI } from './ui/ui';
 import { readSetting } from './ui/settings';
+import { DebugOverlay } from './view/debug-overlay';
 import { View } from './view/view';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#viewport')!;
@@ -19,6 +22,7 @@ const sync = new SceneSync(view, store);
 const sim = new Simulation(store, sync, view);
 const tools = new Tools(view, store, sync, sim, canvas);
 const ui = new UI(store, tools, view, sync, sim);
+cleanupEmbedChrome();
 // On a phone a circuit opens seen from straight above, as in the app: the easiest view to work in there.
 view.fit(sync.boardsBox(), false, document.documentElement.classList.contains('phone') || undefined);
 
@@ -27,8 +31,16 @@ view.fit(sync.boardsBox(), false, document.documentElement.classList.contains('p
  * shaders for what's there are compiled, so the desk shows ready to draw.
  */
 export const ready = ui.opened.then(() => view.warmUp());
+// A project load can unhide the project context bar; clean the embedded chrome again once it lands.
+void ready.then(
+  () => cleanupEmbedChrome(),
+  () => cleanupEmbedChrome(),
+);
+
+const debugOverlay = new DebugOverlay(view, store, sync);
+const hwbDesk = installDeskBridge({ store, tools, view, sync, overlay: debugOverlay, ready });
 
 // Handy from the browser console while developing.
 Object.assign(window, {
-  bb: { view, store, sync, sim, tools, ui, stress: () => runStressTest(store, sync, view), benchDoc },
+  bb: { view, store, sync, sim, tools, ui, stress: () => runStressTest(store, sync, view), benchDoc, debugOverlay, hwbDesk },
 });

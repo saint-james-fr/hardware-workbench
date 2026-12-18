@@ -47,6 +47,16 @@
         if (localStorage.getItem('breadboard-sim/panel') === 'closed')
           document.documentElement.classList.add('panel-closed');
       } catch {}
+      // Embedded desk (workspace iframe): add embed classes before the first paint so the
+      // non-desk chrome never flashes. src/embed/embed.css hides it; src/embed/mode.ts mirrors this.
+      (function () {
+        var embed = (new URLSearchParams(location.search).get('embed') || '').trim();
+        if (!embed) return;
+        var classes = document.documentElement.classList;
+        classes.add('embed');
+        if (embed === 'breadboard') classes.add('embed-breadboard');
+        else if (embed === 'bench') classes.add('embed-bench');
+      })();
     </script>
   </head>
   <body>

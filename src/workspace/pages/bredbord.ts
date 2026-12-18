@@ -1,0 +1,126 @@
+// Bredbord page: the pure 3D desk. Full-bleed same-origin embed of the real visualizer (no
+// explanatory cards, guides or fake overlays) with minimal floating controls: fullscreen on the
+// desk surface wrapper and open-in-new-tab. Project/variant context comes from the workspace shell.
+
+import '../debug.css';
+import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import {
+  buildDeskUrl,
+  createFullscreenController,
+  deskIframeTitle,
+  type FullscreenController,
+} from '../fullscreen';
+
+let cleanup: (() => void) | null = null;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
+  cleanup?.();
+
+  const projectId = ctx.projectId;
+  const variantId = ctx.variantId;
+  const wrapper = el('div', 'desk-page desk-page--bredbord');
+  wrapper.dataset.page = 'bredbord';
+  wrapper.dataset.project = projectId ?? '';
+  wrapper.dataset.variant = variantId ?? '';
+
+  if (!projectId) {
+    const empty = el('div', 'desk-empty');
+    empty.append(
+      el('p', '', 'Select a project to open its 3D desk.'),
+    );
+    const link = el('a', 'desk-link', 'Projects');
+    link.href = ctx.hrefFor('projects');
+    empty.append(link);
+    wrapper.append(empty);
+    root.replaceChildren(wrapper);
+    cleanup = () => {
+      wrapper.remove();
+    };
+    return;
+  }
+
+  const url = buildDeskUrl(projectId, variantId, 'breadboard');
+  // Accessible page heading without adding visible text/cards around the pure 3D desk.
+  const heading = el(
+    'h1',
+    'sr-only',
+    `Bredbord — ${projectId}${variantId ? ` · ${variantId}` : ''}`,
+  );
+  const surface = el('section', 'desk-surface desk-surface--bredbord');
+  surface.setAttribute('aria-label', `Live 3D desk for ${projectId}${variantId ? ` (${variantId})` : ''}`);
+
+  const frame = el('iframe', 'desk-frame');
+  frame.src = url;
+  frame.title = deskIframeTitle(projectId, variantId);
+  frame.setAttribute('allow', 'fullscreen; clipboard-read; clipboard-write');
+  frame.setAttribute('allowfullscreen', '');
+
+  const loading = el('p', 'desk-loading', 'Loading 3D desk…');
+  loading.setAttribute('role', 'status');
+  loading.setAttribute('aria-live', 'polite');
+  frame.addEventListener('load', () => {
+    loading.hidden = true;
+  });
+  frame.addEventListener('error', () => {
+    loading.hidden = false;
+    loading.textContent = 'Could not load the 3D desk.';
+  });
+
+  const controls = el('div', 'desk-controls');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Desk view controls');
+
+  const fsButton = el('button', 'desk-ctl desk-fs-btn');
+  fsButton.type = 'button';
+  fsButton.setAttribute('aria-pressed', 'false');
+  const fsIcon = el('span', 'desk-ctl-icon', '⛶');
+  fsIcon.setAttribute('aria-hidden', 'true');
+  const fsLabel = el('span', 'desk-ctl-label', 'Fullscreen');
+  fsLabel.dataset.fsLabel = '';
+  fsButton.append(fsIcon, fsLabel);
+
+  const openLink = el('a', 'desk-ctl desk-open-link');
+  openLink.href = url;
+  openLink.target = '_blank';
+  openLink.rel = 'noopener';
+  openLink.setAttribute('aria-label', 'Open live 3D desk in a new tab');
+  openLink.title = 'Open in new tab';
+  const openIcon = el('span', 'desk-ctl-icon', '↗');
+  openIcon.setAttribute('aria-hidden', 'true');
+  openLink.append(openIcon, el('span', 'desk-ctl-label', 'New tab'));
+
+  controls.append(fsButton, openLink);
+  surface.append(frame, loading, controls);
+  wrapper.append(heading, surface);
+  root.replaceChildren(wrapper);
+
+  const fullscreen: FullscreenController = createFullscreenController(surface, fsButton, {
+    toast: ctx.toast,
+  });
+
+  cleanup = () => {
+    fullscreen.destroy();
+    wrapper.remove();
+  };
+}
+
+export const page: WorkspacePageModule = {
+  mount(root, ctx) {
+    mountBredbord(root, ctx);
+  },
+  unmount() {
+    cleanup?.();
+    cleanup = null;
+  },
+};

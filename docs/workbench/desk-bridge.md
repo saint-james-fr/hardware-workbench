@@ -1,0 +1,277 @@
+# Desk embed + bridge — agent reference
+
+The real 3D Bredbord desk (`/app/`) can be embedded by the workspace as a same-origin iframe. In
+embed mode it drops the app's own file/project chrome, exposes `window.hwbDesk`, and talks to the
+parent workspace with a validated `postMessage` protocol. Focus and probe targets are drawn as real
+Three.js scene objects (`DebugOverlay`) — there are no HTML spot circles over the canvas.
+
+---
+
+## 1. Embed URL + classes
+
+```
+/app/?project=<projectId>&variant=<variantId>&embed=breadboard
+/app/?project=<projectId>&variant=<variantId>&embed=bench
+```
+
+- `embed=breadboard` / `embed=bench`: embed mode with a surface sub-class.
+- Any other non-empty `embed` value (e.g. `embed=1`): embed mode, no surface sub-class.
+- No `embed` param: normal app behaviour (unchanged).
+
+Before first paint, `app/index.html`'s inline script adds classes to `<html>`:
+
+| Class | Meaning |
+| --- | --- |
+| `embed` | Embed mode is on; non-desk chrome is hidden. |
+| `embed-breadboard` | Bredbord page surface (pure desk). |
+| `embed-bench` | Bench / debug page surface. |
+
+`src/embed/mode.ts` mirrors this (`embedModeOf`, `embedClasses`, `applyEmbedClasses`) and strips
+`?panel=docs` in embed mode so the app docs drawer never opens over the workspace.
+
+### What embed mode hides (PO chrome cleanup)
+
+CSS: `src/embed/embed.css` (imported by `src/main.ts`). DOM cleanup + a11y disabling: `cleanupEmbedChrome()`
+called from `src/boot.ts` (and again after the project loads).
+
+- `#home` (New circuit / home button)
+- `.bar1 .name` (circuit name input block)
+- `#proj-ctx` (app project ▸ variant context bar, Docs and Bench buttons)
+- `#saved` (saved indicator)
+- `#docs-drawer`, `#bench-panel`, `#docs-btn`, `#bench-btn`
+- `#empty` (app empty-state helper mentioning import/library)
+- Main menu entries: `[data-file="new"]`, `[data-file="open"]`, `[data-file="import-yaml"]`,
+  `[data-file="add"]`, `[data-file="save"]`, `[data-file="workspace-save"]`,
+  `[data-workspaces]` / `#workspaces-sub`, `[data-circuit-library]` / `#circuit-library-sub`,
+  `#menu-main a.mi[href*="github"]`
+- Menu separators (`#menu-main > .msep`)
+
+Kept: desk tools (Wire/colour/Note/Snap/Lock/Undo/Redo/Code), parts panel, selection card/inspector,
+probes/dock/run/Power/Pause/Step controls, camera controls, notes, **Settings** and **Shortcuts**
+(the only main-menu entries in embed mode). Ctrl/Cmd+S and Ctrl/Cmd+O file shortcuts are blocked in
+embed mode (`guardEmbedFileShortcuts`) because the workspace owns files.
+
+Fullscreen is handled by the workspace wrapper around the iframe, not by the app. The app canvas
+resizes via the existing `ResizeObserver` on `.desk`, so iframe/fullscreen container changes
+redraw the 3D view at the new size; `html.embed .app` removes the app's `min-width: 760px`.
+
+---
+
+## 2. `window.hwbDesk` (agent / devtools / same-window API)
+
+`src/embed/bridge.ts`, installed from `src/boot.ts` after `UI` exists and exposed as
+`window.hwbDesk`. Also available from the console via `window.bb.hwbDesk` / `window.bb.debugOverlay`.
+Methods return `{ ok: boolean; queued?: boolean; error?: string }` unless noted.
+
+```ts
+type DeskActionResult = { ok: boolean; queued?: boolean; error?: string };
+
+interface HwbDeskApi {
+  focus(focus: DeskFocus): DeskActionResult;
+  clear(): DeskActionResult;
+  frame(ref?: string): DeskActionResult;
+  selectPart(ref: string): DeskActionResult;
+  getState(): DeskState;
+  onSelection(callback: (selection: DeskSelection) => void): () => void;
+}
+```
+
+- `focus(focus)` — validate with `isDeskFocus`; apply part/probes/clear focus (see §4). If the app
+  or its circuit is not loaded yet (`state.ready === false` or the doc has no parts yet), the last
+  focus is queued and retried when ready / when the doc has parts (`store.subscribe`). Returns
+  `{ ok: true, queued: true }` while queued.
+- `clear()` — clears queued focus, removes debug overlay geometry, deselects the desk, clears
+  focus state, sends `hwb:focus-applied` with `{ kind: 'clear' }`.
+- `frame(ref?)` — frames a part ref (`sync.partBounds`), the current focus box (highlighted part(s)
+  or probe points), or `sync.boardsBox()` when nothing is focused; calls `view.fit(box, true)` and
+  invalidates. Unknown ref returns `{ ok: false, error }` and posts `hwb:error`.
+- `selectPart(ref)` — resolves a part by YAML/desk ref and calls `tools.select({ kind: 'part', id })`;
+  selection sync posts `hwb:selection`. Unknown ref posts `hwb:error`.
+- `getState(): DeskState` — snapshot: `ready`, `projectId`, `variantId`, `embed`, `selection`
+  (`refs`, `nets`, `holes`, `summary`), `focus`, `partRefs` (all part refs in the current doc).
+- `onSelection(callback)` — invokes `callback(selection)` whenever the computed selection changes;
+  returns an unsubscribe function.
+
+URL params are read from `location.search`: `project`, `variant` (falls back to legacy `board`),
+and `embed`.
+
+---
+
+## 3. `postMessage` protocol
+
+Shared types/validators live in `src/shared/desk-bridge.ts`. Messages are validated with
+`isWorkspaceToDeskMessage` / `isDeskToWorkspaceMessage`. The desk accepts messages only when
+`event.origin === location.origin` and `event.source` is `window.parent` or `window`; replies are
+sent to `window.parent` with `location.origin` as target origin. No message writes files.
+
+### Workspace → desk
+
+```ts
+{ type: 'hwb:focus', focus: DeskFocus }
+{ type: 'hwb:clear' }
+{ type: 'hwb:frame', ref?: string }
+{ type: 'hwb:ping' }
+```
+
+### Desk → workspace
+
+```ts
+{ type: 'hwb:ready', projectId: string | null, variantId: string | null }
+{ type: 'hwb:selection', selection: { refs: string[]; nets: string[]; holes: string[]; summary?: string } }
+{ type: 'hwb:focus-applied', focus: DeskFocus }
+{ type: 'hwb:error', message: string }
+```
+
+- `hwb:ready` is sent once the app's circuit/project is loaded and shaders are warmed up, and
+  immediately as the reply to `hwb:ping` (the `window.hwbDesk.getState().ready` flag is the truth
+  for actual readiness; focus before load is queued).
+- `hwb:selection` is sent when the desk selection context changes (and once on ready). It is built
+  with `benchSelectionContext(store.doc, picks)` from `src/ui/bench-context.ts`; picks are
+  `tools.group` when grouped, else `tools.selection`. It also refreshes after doc changes via
+  `store.subscribe` when the computed context changed.
+- `hwb:focus-applied` is sent after successful focus/clear. On an invalid/unresolvable focus the
+  overlay and focus state are cleared, `hwb:error` is sent, and no uncaught exception escapes.
+- The desk also listens for selection changes through the minimal public
+  `Tools.onSelectionChange(fn)` listener added in `src/app/tools/tools.ts`.
+
+Example from a same-origin parent or Playwright:
+
+```ts
+iframe.contentWindow?.postMessage(
+  { type: 'hwb:focus', focus: { kind: 'probes', red: { ref: 'J2', pin: 'tip' }, black: { ref: 'GND' } } },
+  location.origin,
+);
+// Or reflect into the iframe context:
+await frame.evaluate(() => window.hwbDesk.focus({ kind: 'part', ref: 'U4' }));
+await frame.evaluate(() => window.hwbDesk.frame('U4'));
+const state = await frame.evaluate(() => window.hwbDesk.getState());
+```
+
+---
+
+## 4. Focus + probe resolution semantics
+
+`src/embed/resolve.ts` is pure (no Three.js/DOM) and resolves targets against the live `CircuitDoc`;
+`DebugOverlay` then maps the resolved `HoleRef` to world coordinates with `SceneSync.holeWorld`.
+
+```ts
+type DeskProbePoint =
+  | { ref: string; pin?: string | number; hole?: string }
+  | { ref?: string; hole: string }
+  | { net: string };
+
+type DeskFocus =
+  | { kind: 'part'; ref: string }
+  | { kind: 'probes'; red: DeskProbePoint; black?: DeskProbePoint }
+  | { kind: 'clear' };
+```
+
+### Part refs
+
+Parts match by YAML/compile ref (`U4`, `J2`), generated desk ref (`partRef(doc, id)`, e.g. `R1`),
+internal id (`p1`) — exact first, then case-insensitive. `partRef` keeps imported YAML refs as-is.
+
+### `{ ref, pin? }`
+
+- `ref` must resolve to a `PartDoc` in `store.doc.parts`.
+- `pin` omitted → pin 1 (index 0) of the part.
+- `pin` number → 1-based pin index (`1..part.pins.length`).
+- `pin` string → numeric string (1-based) or a terminal/pin name: jack `tip` / `ring` / `sleeve`
+  (and DIN-5 `1`..`5`), DIP/SIP/Nano/Pico/LCD `pinNames` (`GND`, `VCC`, `OUT`, …), LED/diode
+  `anode`/`cathode`/`a`/`k`/`+`/`-`, capacitor `+`/`-`, pot `wiper`/`W`, transistor
+  `emitter`/`base`/`collector`, or the compile pin-key tail. Matching is case-insensitive.
+- The resolved hole is `part.pins[index]`; world position comes from `sync.holeWorld(hole)` (board
+  hole, off-board jack terminal, or bench instrument terminal).
+- Unknown ref / pin returns `{ ok: false, error }` with the known pins listed; the bridge posts
+  `hwb:error` and clears the overlay.
+
+### `{ hole }`
+
+Hole name alone searches the doc's boards in order (`boardSpec(type).hole(name)`). `board:hole`
+(e.g. `b1:a10`, `J2:sleeve`) is scoped to that board/jack/supply terminal. Unknown holes error.
+
+### `{ net }` and `{ ref: GND }` shorthand
+
+The bench scenario example uses `{ ref: 'GND' }`; when `ref` is not a part and no `pin` is given,
+it is resolved as a net name. Net resolution:
+
+1. `doc.compileMeta.declaredNets` (exact, then case-insensitive) → first placed pin of the net.
+2. Otherwise extracted LVS nets via `deskTraceFor(doc)` / `netNames` (`GND`, `AUDIO_L`, …) → first
+   placed pin.
+3. If the net exists but has no placed pins, or the name is unknown/unavailable, returns a clear
+   error (unsupported nets never crash).
+
+A net probe resolves to the first placed pin's hole/terminal, so its marker lands on an exact 3D
+point.
+
+### Focus behaviour
+
+- `focus({ kind: 'part', ref })`:
+  - validates the part exists; `DebugOverlay` highlights its `partOutline`/`partBounds` box;
+  - `tools.select({ kind: 'part', id })` selects it (inspector + selection box + selection sync);
+  - frames the part with `view.fit(box, true)`;
+  - stores focus and posts `hwb:focus-applied`.
+- `focus({ kind: 'probes', red, black? })`:
+  - resolves both points; if either fails, nothing partial is left drawn and `hwb:error` is posted;
+  - draws red/black real 3D probe markers (flat ring + halo + disc at the hole, vertical probe pin)
+    at the exact world coordinates;
+  - highlights any parts explicitly referenced by probes that resolved to parts (not net/board-hole
+    targets);
+  - frames the probe points + highlighted part boxes;
+  - stores focus and posts `hwb:focus-applied`.
+- `focus({ kind: 'clear' })` behaves like `clear()`.
+- On store/layout changes the overlay refreshes (`DebugOverlay.refresh()`): part boxes and probe
+  markers rebuild from updated `partOutline`/`holeWorld` positions; if the target disappears the
+  overlay clears, focus resets to `{ kind: 'clear' }`, and `hwb:focus-applied` clear is posted.
+
+---
+
+## 5. Real Three.js overlay (`src/view/debug-overlay.ts`)
+
+`DebugOverlay` owns a `THREE.Group` added to `view.overlay` (`hwb-debug-overlay`). It never creates
+DOM elements.
+
+- **Part highlight**: `BoxGeometry` shell + `EdgesGeometry` outline + a slightly larger outer edge
+  box around `sync.partOutline(id)` (fallback `partBounds`), padded by 0.45 mm and clamped above the
+  board (`BOARD_HEIGHT + 0.05`). The fill is translucent blue with depth testing; the edges use
+  `depthTest: false` and a high `renderOrder`, so the highlight stays visible through/around the
+  part while orbiting.
+- **Probe markers**: per role red (`#e2362a`) / black (`#1f1d1a`):
+  - `RingGeometry` + halo ring + `CircleGeometry` disc placed at the hole (`world.y + 0.09`) with
+    `depthTest: false` and render orders 19–21, so the ring stays visible above the board/part;
+  - vertical `CylinderGeometry` stem + `ConeGeometry` head in a `MeshStandardMaterial` with emissive
+    tint (depth-tested) rising 7 mm above the hole.
+- **Lifecycle**: rebuilt when focus or `sync.layoutVersion` changes; old geometry/materials are
+  disposed and removed from the group (`dispose` shared materials once). `clear()`/`dispose()` leave
+  no scene objects behind. `view.invalidate()` requests a redraw after every change. Because these
+  are scene objects, camera orbit/zoom/pan and shadows keep them locked to the exact holes.
+
+Selection highlighting itself remains the app's existing `tools`/`Highlights` system; debug part
+highlight is an additional blue shell so focus and selection are both visible.
+
+---
+
+## 6. Tests
+
+- `tests/desk-bridge.test.ts`: pure probe/part/net resolution against a synthetic `CircuitDoc`,
+  pin-name/number resolution, error messages, and message validator tests.
+- `tests/embed-mode.test.ts`: embed param/classes, `?panel=docs` sanitize, hidden selector/CSS
+  coverage, pre-paint script, main/boot wiring, `window.hwbDesk`/postMessage source checks, real
+  Three.js overlay source checks, docs coverage.
+
+---
+
+## 7. Limitations
+
+- Same-origin only: the bridge rejects messages whose `origin !== location.origin` and targets
+  `location.origin`; a cross-origin parent cannot use `postMessage`.
+- Net probe markers resolve to the first placed pin of the named net (one marker per probe), not a
+  full net path highlight.
+- `{ ref }` without `pin` resolves to pin 1; pin names follow `PartDef`/compile pin keys (no
+  datasheet pinout aliases beyond those).
+- Probe markers and highlights are scene objects; they render through parts by design (depthTest
+  off on rings/edges) and are not occluded.
+- Fullscreen and workspace navigation are owned by the workspace wrapper; the desk itself only
+  resizes with its iframe container.
+- Focus requests made before the circuit has loaded are queued (last one wins); after load an
+  unresolvable focus reports `hwb:error` and clears the overlay rather than crashing.

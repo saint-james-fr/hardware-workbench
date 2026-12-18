@@ -55,9 +55,7 @@ validate 0/0) — **HWB v1 PROOF is VALIDATED**; every PROOF row is live or expl
 **Phase 2 PRODUCT hardening:** **P2.1 CLI parity**, **P2.2 JSON schemas + stale-lock/circuit
 validation depth**, **P2.3 MCP writable project workflow tools + skills/docs/template**, **P2.5
 generic KiCad/SKiDL import-only adapter**, **P2.6 Clocker reference lane** (committed
-`ead4958`/`8272272`/`5bfa519`, TLP2355 grounding fixture) landed. **P2.4:** design direction
-A-refined is validated in the design-lab mocks (`docs/workbench/mock/DESIGN-BRIEF.md`); real
-visualizer shell implementation is pending. P2.7 (LATER/OUT) not started. BOM rev D stays
+`ead4958`/`8272272`/`5bfa519`, TLP2355 grounding fixture) landed. **P2.4:** direction A-refined is implemented as `/workspace/` (project shell/pages, pure fullscreen Bredbord embed, separate Bench debug page, real three.js bridge, file-backed edits/comments/doc-lock/debug scenarios); see `docs/workbench/workspace-frontend.md` and `docs/plans/2026-12-19-frontend-workspace-implementation.md`. P2.7 (LATER/OUT) not started. BOM rev D stays
 procurement-draft (generic MPNs warning). **Post-P2 audit remediation landed:** MCP/CLI path
 sandbox + protected outputs, audit immutability/procurement warning, lock evidence digest
 binding, validation/schema/order depth, vendor CSV order mapping, adapter/schematic honesty,
@@ -69,7 +67,7 @@ The **visualizer** rework
 landed all 10 items (point multimeter removed after PO review — physical multimeter covers two-point
 probing). **Pico option c** landed: real RP2040 emulation via `rp2040-wasm` runs MicroPython or a
 `.uf2` with real pins/ADC/serial, and MCU power is explicit (USB by default; per-part external 5 V
-on VBUS in the inspector). Static `sim.pins` was removed. Follow-ups (P2.4 shell, browser polish,
+on VBUS in the inspector). Static `sim.pins` was removed. Follow-ups (browser polish,
 TFT/amp/Doom Pico extras) remain pending.
 
 ## Canonical docs (read in this order)
