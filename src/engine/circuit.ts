@@ -60,6 +60,8 @@ export interface PartDoc {
   firmwareName?: string;
   /** Assembly source for a ROM, kept so it can be edited again. */
   source?: string;
+  /** Declared static GPIO levels for MCU modules (Pico `sim.pins`: GP2 -> 1, GP6 -> 0). */
+  simPins?: Record<string, 0 | 1>;
   /** Centre on the desk (mm) for fixed off-board parts such as a 3.5 mm jack. */
   x?: number;
   z?: number;

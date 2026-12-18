@@ -1,0 +1,574 @@
+// Read-only view of hardware projects linked to the visualizer (HWB convention pack).
+// Files are the source of truth: we scan hwb.yaml + the project tree on disk and expose
+// variants (circuits/*.yaml), docs entries, locks and a ranked "Needs you" queue.
+
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, type Dirent } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+
+export type ProjectVariant = {
+  id: string;
+  name: string;
+  /** Project-relative netlist path, e.g. `circuits/prototype-v1.yaml` */
+  path: string;
+  kind: 'netlist';
+  /** Matching mirror in the visualizer repo, when present. */
+  mirrorPath: string | null;
+};
+
+export type ProjectDocEntry = {
+  path: string;
+  label: string;
+  group: 'spec' | 'bom' | 'locks' | 'events' | 'decisions' | 'reports' | 'datasheets' | 'orders' | 'eda' | 'circuits';
+  kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text';
+  bytes: number;
+};
+
+export type ProjectLock = {
+  path: string;
+  ref: string;
+  mpn: string;
+  package: string | null;
+  status: 'draft' | 'locked' | 'stale';
+  /** Effective status after checking sidecar/PDF hashes. */
+  effectiveStatus: 'draft' | 'locked' | 'stale';
+  staleReason: string | null;
+  pinout: Record<string, string>;
+  evidence: Record<string, unknown>[];
+  locked_by: string | null;
+  locked_at: string | null;
+  note: string | null;
+};
+
+export type NeedsYouItem = {
+  id: string;
+  kind: 'lock' | 'open_question' | 'order_mapping' | 'finding';
+  title: string;
+  detail: string;
+  target?: string;
+};
+
+export type ProjectSummary = {
+  id: string;
+  name: string;
+  dir: string;
+  mode: string | null;
+  adapters: { schematic: string | null; pcb: string | null };
+  circuitsDir: string;
+  variants: ProjectVariant[];
+  bomRevision: string | null;
+  locks: ProjectLock[];
+  needsYou: NeedsYouItem[];
+};
+
+export type ProjectDetail = ProjectSummary & {
+  docs: ProjectDocEntry[];
+  context: Record<string, unknown> | null;
+  edaManifest: Record<string, unknown> | null;
+};
+
+const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
+  spec: 'spec',
+  bom: 'bom',
+  locks: 'locks',
+  events: 'events',
+  decisions: 'decisions',
+  reports: 'reports',
+  datasheets: 'datasheets',
+  orders: 'orders',
+  eda: 'eda',
+  circuits: 'circuits',
+};
+
+/** Top-level dirs a project file endpoint may serve (read-only docs drawer). */
+const READABLE_PREFIXES = Object.keys(DOC_GROUPS);
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const readText = (file: string): string | null => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+const readYamlObject = (file: string): Record<string, unknown> | null => {
+  const text = readText(file);
+  if (text === null) return null;
+  try {
+    const parsed: unknown = parseYaml(text);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const readJsonl = (file: string): Record<string, unknown>[] => {
+  const text = readText(file);
+  if (text === null) return [];
+  const out: Record<string, unknown>[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (isRecord(parsed)) out.push(parsed);
+    } catch {
+      /* tolerate malformed lines in the UI */
+    }
+  }
+  return out;
+};
+
+/** Project roots from env (`HWB_PROJECT_ROOTS`, colon separated), else `~/code/hw`. */
+export const projectRoots = (env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string[] => {
+  const raw = env.HWB_PROJECT_ROOTS ?? env.HWB_PROJECTS;
+  if (raw && raw.trim()) {
+    return raw
+      .split(path.delimiter)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => path.resolve(p));
+  }
+  return [path.resolve(home, 'code', 'hw')];
+};
+
+const projectIdFromManifest = (dir: string, manifest: Record<string, unknown> | null): string => {
+  const name = typeof manifest?.name === 'string' ? manifest.name.trim() : '';
+  return name || path.basename(dir);
+};
+
+const scanVariants = (dir: string, projectId: string, repoRoot: string | null, circuitsDir: string): ProjectVariant[] => {
+  const base = path.join(dir, circuitsDir);
+  if (!existsSync(base)) return [];
+  const out: ProjectVariant[] = [];
+  const walk = (cur: string, rel: string): void => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(cur, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const abs = path.join(cur, ent.name);
+      const relPath = rel ? `${rel}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        walk(abs, relPath);
+        continue;
+      }
+      if (!/\.ya?ml$/i.test(ent.name)) continue;
+      const id = relPath.replace(/\.ya?ml$/i, '');
+      const raw = readYamlObject(abs);
+      const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
+      const pathInProject = `${circuitsDir.replace(/\/$/, '')}/${relPath}`;
+      const mirrorCandidate = repoRoot ? `circuits/${projectId}/${relPath}` : null;
+      const mirrorPath =
+        mirrorCandidate && repoRoot && existsSync(path.join(repoRoot, mirrorCandidate)) ? mirrorCandidate : null;
+      out.push({ id, name, path: pathInProject, kind: 'netlist', mirrorPath });
+    }
+  };
+  walk(base, '');
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+};
+
+const sha256File = (file: string): string => {
+  const hash = createHash('sha256');
+  hash.update(readFileSync(file));
+  return hash.digest('hex');
+};
+
+/** Check lock evidence sidecars against PDFs on disk; returns stale reason or null. */
+export const staleReasonForLock = (projectDir: string, lock: ProjectLock): string | null => {
+  if (lock.status === 'stale') return 'Lock status is stale — human re-lock needed';
+  if (lock.status !== 'locked') return null;
+  for (const ev of lock.evidence) {
+    const shaFile = typeof ev.sha256_file === 'string' ? ev.sha256_file : null;
+    if (!shaFile) continue;
+    const sidecarPath = path.join(projectDir, shaFile);
+    if (!existsSync(sidecarPath)) return `Evidence sidecar missing: ${shaFile}`;
+    let sidecar: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(sidecarPath, 'utf8'));
+      sidecar = isRecord(parsed) ? parsed : null;
+    } catch {
+      return `Evidence sidecar unreadable: ${shaFile}`;
+    }
+    const pdfRel = typeof sidecar?.file === 'string' ? sidecar.file : null;
+    const expected = typeof sidecar?.sha256 === 'string' ? sidecar.sha256 : null;
+    if (!pdfRel || !expected) return `Evidence sidecar incomplete: ${shaFile}`;
+    const pdfPath = path.join(projectDir, pdfRel);
+    if (!existsSync(pdfPath)) continue; // PDF may be gitignored/absent: sidecar still matches
+    try {
+      if (sha256File(pdfPath) !== expected) return `PDF hash differs from ${shaFile}`;
+    } catch {
+      return `Cannot hash ${pdfRel}`;
+    }
+  }
+  return null;
+};
+
+export const readProjectLocks = (projectDir: string): ProjectLock[] => {
+  const dir = path.join(projectDir, 'locks');
+  if (!existsSync(dir)) return [];
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith('.yaml') && !f.startsWith('_'))
+    .sort();
+  const locks: ProjectLock[] = [];
+  for (const file of files) {
+    const rel = `locks/${file}`;
+    const raw = readYamlObject(path.join(dir, file));
+    if (!raw) continue;
+    const pinout: Record<string, string> = {};
+    if (isRecord(raw.pinout)) {
+      for (const [k, v] of Object.entries(raw.pinout)) pinout[k] = String(v);
+    }
+    const evidence = Array.isArray(raw.evidence)
+      ? raw.evidence.filter(isRecord)
+      : [];
+    const status = raw.status === 'locked' || raw.status === 'stale' ? raw.status : 'draft';
+    const lock: ProjectLock = {
+      path: rel,
+      ref: String(raw.ref ?? ''),
+      mpn: String(raw.mpn ?? ''),
+      package: typeof raw.package === 'string' ? raw.package : null,
+      status,
+      effectiveStatus: status,
+      staleReason: null,
+      pinout,
+      evidence,
+      locked_by: typeof raw.locked_by === 'string' ? raw.locked_by : null,
+      locked_at: typeof raw.locked_at === 'string' ? raw.locked_at : null,
+      note: typeof raw.note === 'string' ? raw.note : null,
+    };
+    const stale = staleReasonForLock(projectDir, lock);
+    lock.staleReason = stale;
+    lock.effectiveStatus = stale && status === 'locked' ? 'stale' : status;
+    locks.push(lock);
+  }
+  return locks;
+};
+
+const walkFiles = (dir: string, relPrefix: string, out: { abs: string; rel: string; size: number }[]): void => {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const ent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (ent.name.startsWith('.')) continue;
+    const abs = path.join(dir, ent.name);
+    const rel = `${relPrefix}${ent.name}`;
+    if (ent.isDirectory()) walkFiles(abs, `${rel}/`, out);
+    else {
+      let size = 0;
+      try {
+        size = statSync(abs).size;
+      } catch {
+        /* ignore */
+      }
+      out.push({ abs, rel, size });
+    }
+  }
+};
+
+const docKind = (file: string): ProjectDocEntry['kind'] => {
+  if (/\.pdf$/i.test(file)) return 'pdf';
+  if (/\.md$/i.test(file)) return 'markdown';
+  if (/\.jsonl$/i.test(file)) return 'jsonl';
+  if (/\.json$/i.test(file)) return 'json';
+  if (/\.csv$/i.test(file)) return 'csv';
+  if (/\.ya?ml$/i.test(file)) return 'yaml';
+  return 'text';
+};
+
+/** Every docs entry in a hardware project, grouped for the docs drawer. */
+export const readProjectDocs = (projectDir: string): ProjectDocEntry[] => {
+  const out: ProjectDocEntry[] = [];
+  for (const [dir, group] of Object.entries(DOC_GROUPS)) {
+    const abs = path.join(projectDir, dir);
+    if (!existsSync(abs)) continue;
+    const files: { abs: string; rel: string; size: number }[] = [];
+    walkFiles(abs, `${dir}/`, files);
+    for (const f of files) {
+      // Skip sha256 sidecars from the main list? keep them; drawer shows datasheets + sidecars.
+      out.push({
+        path: f.rel,
+        label: path.basename(f.rel),
+        group,
+        kind: docKind(f.rel),
+        bytes: f.size,
+      });
+    }
+  }
+  return out;
+};
+
+const readOrderMappingNeeds = (projectDir: string): NeedsYouItem[] => {
+  const items: NeedsYouItem[] = [];
+  const ordersDir = path.join(projectDir, 'orders');
+  if (!existsSync(ordersDir)) return items;
+  const walk = (dir: string, rel: string): void => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of entries) {
+      const abs = path.join(dir, ent.name);
+      const r = `${rel}/${ent.name}`;
+      if (ent.isDirectory()) {
+        walk(abs, r);
+      } else if (/^index\.ya?ml$/.test(ent.name)) {
+        const raw = readYamlObject(abs);
+        const mapping = isRecord(raw?.mapping) ? raw.mapping : null;
+        const status = typeof mapping?.status === 'string' ? mapping.status : null;
+        if (status && status !== 'ok' && status !== 'matched') {
+          items.push({
+            id: `order:${r}`,
+            kind: 'order_mapping',
+            title: `Order mapping needs check — ${r}`,
+            detail: typeof mapping?.note === 'string' ? mapping.note : `mapping.status: ${status}`,
+            target: r,
+          });
+        }
+      }
+    }
+  };
+  walk(ordersDir, 'orders');
+  return items;
+};
+
+const collectNeedsYou = (
+  projectDir: string,
+  locks: ProjectLock[],
+  docs: ProjectDocEntry[],
+): NeedsYouItem[] => {
+  const items: NeedsYouItem[] = [];
+  for (const lock of locks) {
+    if (lock.effectiveStatus === 'draft') {
+      items.push({
+        id: `lock:${lock.path}`,
+        kind: 'lock',
+        title: `Lock ${lock.ref} ${lock.mpn} — ${lock.path}`,
+        detail: `status: draft — human gate G2 requires a human lock`,
+        target: lock.path,
+      });
+    } else if (lock.effectiveStatus === 'stale') {
+      items.push({
+        id: `lock:${lock.path}`,
+        kind: 'lock',
+        title: `Stale lock ${lock.ref} ${lock.mpn} — ${lock.path}`,
+        detail: lock.staleReason ?? 'Evidence changed since approval',
+        target: lock.path,
+      });
+    }
+  }
+  for (const ev of readJsonl(path.join(projectDir, 'events/session.jsonl'))) {
+    if (ev.needs_you === true) {
+      items.push({
+        id: `session:${String(ev.ts ?? '')}:${String(ev.body ?? '').slice(0, 24)}`,
+        kind: 'open_question',
+        title: String(ev.body ?? 'Open question'),
+        detail: `events/session.jsonl${ev.scene !== undefined ? ` · scene ${String(ev.scene)}` : ''}`,
+        target: 'events/session.jsonl',
+      });
+    }
+  }
+  items.push(...readOrderMappingNeeds(projectDir));
+  // Surface docs groups so callers can tell this came from files.
+  void docs;
+  return items;
+};
+
+const readManifest = (projectDir: string): Record<string, unknown> | null =>
+  readYamlObject(path.join(projectDir, 'hwb.yaml'));
+
+const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | null => {
+  const manifest = readManifest(dir);
+  if (!manifest) return null;
+  const id = projectIdFromManifest(dir, manifest);
+  const adaptersRaw = isRecord(manifest.adapters) ? manifest.adapters : null;
+  const visualizer = isRecord(manifest.visualizer) ? manifest.visualizer : null;
+  const circuitsDir =
+    typeof visualizer?.circuits_dir === 'string' && visualizer.circuits_dir.trim()
+      ? visualizer.circuits_dir.trim()
+      : 'circuits';
+  const variants = scanVariants(dir, id, repoRoot, circuitsDir);
+  const locks = readProjectLocks(dir);
+  const bomCurrent = readYamlObject(path.join(dir, 'bom/current.yaml'));
+  const docs = readProjectDocs(dir);
+  return {
+    id,
+    name: id,
+    dir,
+    mode: typeof manifest.mode === 'string' ? manifest.mode : null,
+    adapters: {
+      schematic: typeof adaptersRaw?.schematic === 'string' ? adaptersRaw.schematic : null,
+      pcb: typeof adaptersRaw?.pcb === 'string' ? adaptersRaw.pcb : null,
+    },
+    circuitsDir,
+    variants,
+    bomRevision: typeof bomCurrent?.revision === 'string' ? bomCurrent.revision : null,
+    locks,
+    needsYou: collectNeedsYou(dir, locks, docs),
+  };
+};
+
+/** Discover projects under the given roots (a root may itself be a project or hold subprojects). */
+export const discoverProjects = (roots: string[], repoRoot: string | null = null): ProjectSummary[] => {
+  const dirs: string[] = [];
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    try {
+      if (!statSync(root).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    if (existsSync(path.join(root, 'hwb.yaml'))) {
+      dirs.push(root);
+      continue;
+    }
+    for (const ent of readdirSync(root, { withFileTypes: true })) {
+      if (!ent.isDirectory() || ent.name.startsWith('.')) continue;
+      const sub = path.join(root, ent.name);
+      if (existsSync(path.join(sub, 'hwb.yaml'))) dirs.push(sub);
+    }
+  }
+  const projects = dirs.flatMap((dir) => {
+    const p = projectFromDir(dir, repoRoot);
+    return p ? [p] : [];
+  });
+  return projects.sort((a, b) => a.id.localeCompare(b.id));
+};
+
+export const findProject = (roots: string[], id: string, repoRoot: string | null = null): ProjectSummary | null => {
+  if (!/^[\w.-]+$/.test(id)) return null;
+  return discoverProjects(roots, repoRoot).find((p) => p.id === id) ?? null;
+};
+
+export const projectDetail = (summary: ProjectSummary): ProjectDetail => {
+  const docs = readProjectDocs(summary.dir);
+  return {
+    ...summary,
+    docs,
+    context: null,
+    edaManifest: readYamlObject(path.join(summary.dir, 'eda/manifest.yaml')),
+  };
+};
+
+export type BenchEventInput = {
+  step: number | string;
+  result: 'pass' | 'fail' | 'skip';
+  measurement?: Record<string, unknown>;
+  note?: string;
+  selection?: string[];
+};
+
+/** Append a human bench step result to `events/bench.jsonl` (append-only event trace). */
+export const appendBenchEvent = (projectDir: string, input: BenchEventInput): Record<string, unknown> => {
+  const result = input.result;
+  if (result !== 'pass' && result !== 'fail' && result !== 'skip') {
+    throw new Error('result must be pass | fail | skip');
+  }
+  const step = input.step;
+  if (typeof step !== 'number' && typeof step !== 'string') throw new Error('step is required');
+  if (typeof step === 'string' && !step.trim()) throw new Error('step is required');
+  const record: Record<string, unknown> = {
+    ts: new Date().toISOString(),
+    kind: 'bench.step',
+    scene: 5,
+    by: 'human',
+    step,
+    result,
+  };
+  if (input.measurement && typeof input.measurement === 'object' && !Array.isArray(input.measurement)) {
+    record.measurement = input.measurement;
+  }
+  if (typeof input.note === 'string' && input.note.trim()) record.note = input.note.trim();
+  if (Array.isArray(input.selection) && input.selection.length) {
+    record.selection = input.selection.filter((x): x is string => typeof x === 'string');
+  }
+  const dir = path.join(projectDir, 'events');
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'bench.jsonl');
+  let prefix = '';
+  if (existsSync(file)) {
+    const existing = readFileSync(file, 'utf8');
+    if (existing.length && !existing.endsWith('\n')) prefix = '\n';
+  }
+  appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
+  return record;
+};
+
+/** Safe resolution of a project-relative file for reading/writing docs endpoints. */
+export const resolveProjectPath = (projectDir: string, rel: string, mode: 'read' | 'lock' = 'read'): string => {
+  const normalized = rel.replaceAll('\\', '/').replace(/^\/+/, '');
+  if (!normalized || normalized.includes('\0')) throw new Error('Invalid path');
+  if (normalized.split('/').includes('..')) throw new Error('Path escapes project root');
+  const first = normalized.split('/')[0] ?? '';
+  if (mode === 'read') {
+    if (!READABLE_PREFIXES.includes(first) && normalized !== 'hwb.yaml') {
+      throw new Error(`Reading is limited to project docs dirs (${READABLE_PREFIXES.join(', ')})`);
+    }
+  } else if (first !== 'locks' || !/^locks\/[\w.-]+\.ya?ml$/.test(normalized)) {
+    throw new Error('Writing is limited to locks/*.yaml');
+  }
+  if (mode === 'read' && !/^[\w./-]+$/.test(normalized)) throw new Error('Invalid characters in path');
+  const abs = path.resolve(projectDir, normalized);
+  const fromRoot = path.relative(projectDir, abs);
+  if (fromRoot.startsWith('..') || path.isAbsolute(fromRoot)) throw new Error('Path escapes project root');
+  return abs;
+};
+
+export const projectContentType = (rel: string): string => {
+  if (/\.pdf$/i.test(rel)) return 'application/pdf';
+  if (/\.jsonl$/i.test(rel)) return 'application/x-ndjson; charset=utf-8';
+  if (/\.json$/i.test(rel)) return 'application/json; charset=utf-8';
+  if (/\.ya?ml$/i.test(rel)) return 'text/yaml; charset=utf-8';
+  if (/\.md$/i.test(rel)) return 'text/markdown; charset=utf-8';
+  if (/\.csv$/i.test(rel)) return 'text/csv; charset=utf-8';
+  return 'text/plain; charset=utf-8';
+};
+
+/** Read a safe project file as a Buffer (text or PDF). */
+export const readProjectFile = (projectDir: string, rel: string): Buffer => {
+  const abs = resolveProjectPath(projectDir, rel, 'read');
+  if (!existsSync(abs)) throw new Error(`Not found: ${rel}`);
+  return readFileSync(abs);
+};
+
+/**
+ * Human-only lock/unlock write: rewrites `locks/<file>.yaml` with status, locked_by=human,
+ * locked_at. Callers must pass actor='human'; agents cannot lock physical facts.
+ */
+export const setProjectLock = (
+  projectDir: string,
+  rel: string,
+  input: { locked: boolean; actor: string; now?: string },
+): ProjectLock => {
+  if (input.actor !== 'human') throw new Error('Only a human can lock or unlock physical facts');
+  const abs = resolveProjectPath(projectDir, rel, 'lock');
+  if (!existsSync(abs)) throw new Error(`Lock file not found: ${rel}`);
+  const raw = readYamlObject(abs);
+  if (!raw) throw new Error(`Cannot parse ${rel}`);
+  const now = input.now ?? new Date().toISOString();
+  raw.status = input.locked ? 'locked' : 'draft';
+  if (input.locked) {
+    raw.locked_by = 'human';
+    raw.locked_at = now;
+  } else {
+    delete raw.locked_by;
+    delete raw.locked_at;
+  }
+  writeFileSync(abs, stringifyYaml(raw), 'utf8');
+  const lock = readProjectLocks(projectDir).find((l) => l.path === rel);
+  if (!lock) throw new Error(`Lock not found after write: ${rel}`);
+  return lock;
+};

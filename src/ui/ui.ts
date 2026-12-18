@@ -31,6 +31,10 @@ import type { View } from '../view/view';
 import { earlyLibrary } from './early';
 import { CodePanel } from './codepanel';
 import { SchematicView } from './schematic-view';
+import { DocsDrawer } from './docs-drawer';
+import { MeasurePanel } from './measure-panel';
+import { BenchPanel } from './bench-panel';
+import { benchSelectionContext } from './bench-context';
 import { Dock } from './dock';
 import { whileBusy } from '../loading';
 import { $, capitalise, download, el, safeFileName, setText } from './dom';
@@ -52,6 +56,13 @@ import {
   saveWorkspace,
   slugFromName,
 } from './agent-workspaces';
+import {
+  fetchProject,
+  fetchProjectNetlist,
+  listProjects,
+  saveProjectLock,
+  type ProjectDetail,
+} from './project-client';
 import {
   fetchCircuitLibraryDesk,
   fetchCircuitLibraryNetlist,
@@ -86,6 +97,9 @@ export class UI {
   private readonly dock: Dock;
   private readonly code: CodePanel;
   private readonly schematic: SchematicView;
+  private readonly docsDrawer: DocsDrawer;
+  private readonly measurePanel: MeasurePanel;
+  private readonly benchPanel: BenchPanel;
   private toastTimer = 0;
   private wiresHidden = false;
   /** The circuit can't keep up with the speed asked for. */
@@ -139,6 +153,28 @@ export class UI {
         this.syncViewButtons();
       },
     );
+    this.docsDrawer = new DocsDrawer(
+      $('#docs-drawer'),
+      (detail) => {
+        this.projectDetail = detail;
+        this.updateProjectContext();
+      },
+      (m) => this.toast(m),
+    );
+    $('#docs-btn').addEventListener('click', () => this.docsDrawer.toggle(this.projectDetail));
+    this.measurePanel = new MeasurePanel(
+      $('#measure-panel'),
+      { store, sync, sim },
+      () => this.tools.setMode('select'),
+    );
+    tools.onMeasurePoint = (at) => this.measurePanel.point(at);
+    this.benchPanel = new BenchPanel(
+      $('#bench-panel'),
+      { store, tools },
+      () => undefined,
+      (m) => this.toast(m),
+    );
+    $('#bench-btn').addEventListener('click', () => this.benchPanel.toggle(this.projectDetail));
     this.inspector = new Inspector(
       {
         store,
@@ -148,6 +184,33 @@ export class UI {
         toast: (m) => this.toast(m),
         openCode: (id) => this.code.open(id),
         showBus: () => this.dock.show('bus'),
+        lockFor: (ref) => this.projectDetail?.locks.find((l) => l.ref === ref) ?? null,
+        toggleProjectLock: async (lock) => {
+          const detail = this.projectDetail;
+          if (!detail) return;
+          const res = await saveProjectLock(detail.id, lock.path, lock.effectiveStatus !== 'locked');
+          const refreshed = await fetchProject(detail.id);
+          this.projectDetail = refreshed;
+          this.docsDrawer.setProject(refreshed);
+          this.benchPanel.setProject(refreshed);
+          this.updateProjectContext();
+          this.inspector.refresh();
+          this.toast(
+            res.lock.effectiveStatus === 'locked'
+              ? `Locked ${res.lock.ref} ${res.lock.mpn} as human`
+              : `Unlocked ${res.lock.ref} ${res.lock.mpn}`,
+          );
+        },
+        benchContext: () => {
+          if (!this.projectDetail) return null;
+          const picks = this.tools.group.length
+            ? this.tools.group
+            : this.tools.selection
+              ? [this.tools.selection]
+              : [];
+          return benchSelectionContext(this.store.doc, picks);
+        },
+        openBench: () => this.benchPanel.open(this.projectDetail),
       },
       (color) => (this.library.ledColor = color),
     );
@@ -161,7 +224,9 @@ export class UI {
     if (WORKSPACES) {
       this.bindWorkspaces();
       this.bindCircuitLibrary();
+      this.bindProjects();
     }
+    this.updateProjectContext();
     this.bindBar2();
     this.bindDesk();
     this.bindKeys();
@@ -172,6 +237,7 @@ export class UI {
       this.saveFirst(() => void this.newCircuit());
     });
     this.setWiresHidden(readFlag('hideWires', false));
+    sim.setFlowEnabled(readFlag('flow', false));
     this.setGraphics(readSetting('wireQuality') === 'fast' ? 'low' : 'high', false);
     this.view.lowResWhileMoving = false;
 
@@ -204,6 +270,8 @@ export class UI {
     const netlistSlug = params.get('netlist');
     const deskPreset = params.get('desk');
     const circuitQuery = params.get('circuit');
+    const projectParam = params.get('project');
+    const variantParam = params.get('variant') ?? params.get('board');
     if (asked !== null || fresh || netlistSlug !== null || deskPreset !== null || circuitQuery !== null) {
       const url = new URL(location.href);
       for (const key of ['open', 'new', 'netlist', 'desk', 'circuit'])
@@ -250,10 +318,19 @@ export class UI {
       opened = this.openCircuitLibraryPath(circuitQuery).catch((error: unknown) => {
         this.toast(error instanceof Error ? error.message : String(error));
       });
+    } else if (projectParam && WORKSPACES && !askedExample) {
+      opened = this.openProjectVariant(projectParam, variantParam ?? undefined).catch((error: unknown) => {
+        this.toast(error instanceof Error ? error.message : String(error));
+      });
     }
-    this.opened = opened.catch((error: unknown) => {
-      this.toast(error instanceof Error ? error.message : String(error));
-    });
+    const panelDocs = params.get('panel') === 'docs';
+    this.opened = opened
+      .catch((error: unknown) => {
+        this.toast(error instanceof Error ? error.message : String(error));
+      })
+      .then(() => {
+        if (panelDocs && this.projectDetail) this.docsDrawer.open(this.projectDetail);
+      });
   }
 
   // ---- Local circuits: the desk's circuit is one of a browser list ----
@@ -472,17 +549,7 @@ export class UI {
   }
 
   private bindMenu(): void {
-    for (const list of [$('#menu-ex')]) {
-      for (const example of EXAMPLES) {
-        const b = el('button', 'mi', example.title);
-        b.setAttribute('role', 'menuitem');
-        b.addEventListener('click', () => {
-          closeMenus();
-          void this.openExample(example);
-        });
-        list.append(b);
-      }
-    }
+    // Built-in examples stay for `?example=` deep links and tests, not as a gallery in the menu.
     document.querySelectorAll<HTMLElement>('[data-file]').forEach((b) =>
       b.addEventListener('click', () => {
         closeMenus();
@@ -569,11 +636,21 @@ export class UI {
       swatches.append(b);
     });
     $('[data-check="hide-wires"]').addEventListener('click', () => this.setWiresHidden(!this.wiresHidden));
+    $('[data-check="flow"]').addEventListener('click', () => {
+      this.sim.setFlowEnabled(!this.sim.flowEnabled);
+      writeFlag('flow', this.sim.flowEnabled);
+      this.syncChecks();
+    });
     $('#t-rotate').addEventListener('click', () => this.tools.rotate());
     $('#t-delete').addEventListener('click', () => this.tools.deleteSelection());
     $('#t-undo').addEventListener('click', () => this.tools.undo());
     $('#t-redo').addEventListener('click', () => this.store.redo());
     $('#t-wire').addEventListener('click', () => this.tools.toggleWireTool());
+    $('#t-measure').addEventListener('click', () => {
+      this.tools.toggleMeasureTool();
+      if (this.tools.mode === 'measure') this.measurePanel.show();
+      else this.measurePanel.close();
+    });
     $('#t-note').addEventListener('click', () => this.tools.toggleNoteTool());
     $('#hide-notes').addEventListener('click', () => this.notes.toggle());
     $('#t-select').addEventListener('click', () => (this.tools.selecting = !this.tools.selecting));
@@ -867,6 +944,7 @@ export class UI {
 
   private syncChecks(): void {
     $('[data-check="hide-wires"]').setAttribute('aria-checked', String(this.wiresHidden));
+    $('[data-check="flow"]').setAttribute('aria-checked', String(this.sim.flowEnabled));
     $('[data-check="names"]').setAttribute('aria-checked', String(!this.tools.pinNames));
     $('#set-magnifier').setAttribute('aria-checked', String(this.tools.magnifier));
     $('[data-more="set-magnifier"]').setAttribute('aria-checked', String(this.tools.magnifier));
@@ -1047,6 +1125,109 @@ export class UI {
     sub?.querySelector('button')?.addEventListener('click', () => void refresh());
   }
 
+  // ---- Linked hardware projects (files-first context bar) ----
+
+  private projectDetail: ProjectDetail | null = null;
+  private projectVariantId: string | null = null;
+
+  /** Resolves `?project=&variant=` from the dev project API and compiles the project netlist. */
+  private async openProjectVariant(projectId: string, variantId?: string): Promise<void> {
+    const detail = await fetchProject(projectId);
+    const variants = detail.variants;
+    if (!variants.length) {
+      throw new Error(
+        `No circuit variants in ${detail.id} (${detail.circuitsDir}/). Known projects: (see /api/projects)`,
+      );
+    }
+    const variant =
+      (variantId ? variants.find((v) => v.id === variantId) : undefined) ?? variants[0]!;
+    if (variantId && variant.id !== variantId) {
+      throw new Error(
+        `No variant \`${variantId}\` in ${detail.id}. Known variants: ${variants.map((v) => v.id).join(', ')}`,
+      );
+    }
+    const text = await fetchProjectNetlist(detail.id, variant.path);
+    await this.importYamlText(text, `${detail.id}/${variant.id}`);
+    this.projectDetail = detail;
+    this.projectVariantId = variant.id;
+    this.docsDrawer.setProject(detail);
+    this.benchPanel.setProject(detail);
+    const url = new URL(location.href);
+    url.searchParams.set('project', detail.id);
+    url.searchParams.set('variant', variant.id);
+    url.searchParams.delete('board');
+    history.replaceState(null, '', url);
+    this.updateProjectContext();
+  }
+
+  private updateProjectContext(): void {
+    const host = document.getElementById('proj-ctx');
+    const label = document.getElementById('proj-label');
+    const docsBtn = document.getElementById('docs-btn');
+    const benchBtn = document.getElementById('bench-btn');
+    if (!host || !label) return;
+    if (!this.projectDetail) {
+      host.hidden = true;
+      if (docsBtn) docsBtn.hidden = true;
+      if (benchBtn) benchBtn.hidden = true;
+      return;
+    }
+    host.hidden = false;
+    if (docsBtn) docsBtn.hidden = false;
+    if (benchBtn) benchBtn.hidden = false;
+    label.replaceChildren();
+    const project = el('span', '', this.projectDetail.id);
+    const sep = el('span', 'sep', '▸');
+    const variant = el('span', '', this.projectVariantId ?? '');
+    label.append(project, document.createTextNode(' '), sep, document.createTextNode(' '), variant);
+  }
+
+  private bindProjects(): void {
+    const list = document.getElementById('menu-proj-list');
+    if (!list) return;
+    const refresh = async (): Promise<void> => {
+      list.replaceChildren();
+      const { items, roots } = await listProjects();
+      if (!items.length) {
+        const hint = el('p', 'mi-note');
+        hint.textContent = roots.length
+          ? `No hardware projects with hwb.yaml in ${roots.join(', ')}. Set HWB_PROJECT_ROOTS.`
+          : 'Start npm run dev to read linked hardware projects.';
+        list.append(hint);
+        return;
+      }
+      for (const project of items) {
+        const head = el('div', 'mi-note');
+        head.textContent = `${project.id} · ${project.dir}`;
+        list.append(head);
+        for (const variant of project.variants) {
+          const b = el('button', 'mi');
+          b.setAttribute('role', 'menuitem');
+          const label = el('span', '', variant.id);
+          const sub = el('span', 'mi-sub', '');
+          const active =
+            this.projectDetail?.id === project.id && this.projectVariantId === variant.id;
+          if (active) b.classList.add('on');
+          b.append(label);
+          if (variant.mirrorPath) sub.textContent = 'mirror';
+          else sub.textContent = '';
+          if (sub.textContent) b.append(sub);
+          b.title = `${project.id}/${variant.path}`;
+          b.addEventListener('click', () => {
+            closeMenus();
+            void this.openProjectVariant(project.id, variant.id).catch((error: unknown) =>
+              this.toast(error instanceof Error ? error.message : String(error)),
+            );
+          });
+          list.append(b);
+        }
+      }
+    };
+    const trigger = document.getElementById('proj-btn');
+    trigger?.addEventListener('pointerenter', () => void refresh());
+    trigger?.addEventListener('click', () => void refresh());
+  }
+
   private async openCircuitLibraryPath(raw: string): Promise<void> {
     const path = normalizeCircuitQueryPath(raw);
     if (/\.breadboard\.json$/i.test(path)) {
@@ -1126,11 +1307,12 @@ export class UI {
       this.toast(read.error);
       return;
     }
-    const go = (): void => {
-      void this.placeNew(read.doc).then(() => this.toast(`Imported ${label}`));
-    };
+    const go = (): Promise<void> =>
+      this.placeNew(read.doc).then(() => {
+        this.toast(`Imported ${label}`);
+      });
     if (read.notes.length) this.confirmPartial(label, read.notes, go);
-    else go();
+    else await go();
   }
 
   private async openYamlFile(file: File): Promise<void> {
@@ -1174,6 +1356,8 @@ export class UI {
   // ---- refresh ----
 
   private refresh(): void {
+    this.measurePanel?.refresh();
+    this.benchPanel?.refreshSelection();
     this.holdChips.refresh();
     this.tagLayer.update(this.tools.tags);
     this.library.refresh();
@@ -1227,6 +1411,10 @@ export class UI {
     const noteBtn = $('#t-note');
     noteBtn.classList.toggle('on', t.mode === 'note');
     noteBtn.setAttribute('aria-pressed', String(t.mode === 'note'));
+    const measureBtn = $('#t-measure');
+    measureBtn.classList.toggle('on', t.mode === 'measure');
+    measureBtn.setAttribute('aria-pressed', String(t.mode === 'measure'));
+    if (t.mode !== 'measure' && this.measurePanel.isOpen) this.measurePanel.close();
     const snap = $('#snap');
     snap.classList.toggle('on', t.snapping);
     snap.setAttribute('aria-pressed', String(t.snapping));

@@ -21,6 +21,7 @@ const KEYS = {
   probeMode: 'breadboard-sim/probe-mode',
   folded: 'breadboard-sim/folded',
   hideWires: 'breadboard-sim/hide-wires',
+  flow: 'breadboard-sim/flow',
   dockHeight: 'breadboard-sim/dock-height',
   dockMin: 'breadboard-sim/dock-min',
 } as const;

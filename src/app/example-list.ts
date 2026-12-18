@@ -1,6 +1,5 @@
-// The built-in examples' names, in order: the examples menu (example.ts), Community's
-// From Bredbord row (its pictures are public/examples/<n>.jpg), and the phone app's list
-// (mobile/src/examples.ts), which follow the same order. Opened from a link as /app/?example=<n>.
+// The built-in examples' names, in order (example.ts). Kept for ?example=<n> deep links and
+// tests; the desktop gallery menu was trimmed from the visualizer fork.
 
 export const EXAMPLE_LIST: readonly { title: string }[] = [
   { title: 'NAND gate' },

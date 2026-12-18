@@ -181,11 +181,17 @@ export class Network {
   // ---- building ----
 
   /** A conductance `g` from a to b with `v` volts in series: i(a → b) = g·(Va − Vb − v). */
-  addBranch(a: number, b: number, g: number, v = 0): void {
+  addBranch(a: number, b: number, g: number, v = 0): number {
     this.bA.push(a);
     this.bB.push(b);
     this.bG.push(g);
     this.bV.push(v);
+    return this.bA.length - 1;
+  }
+
+  /** Current through branch `k` (amps, a to b) at the present voltages. */
+  branchCurrent(k: number): number {
+    return this.bG[k]! * (this.at(this.bA[k]!) - this.at(this.bB[k]!) - this.bV[k]!);
   }
 
   /** A diode from anode a to cathode b: off below `vf`, then `vf` plus a series conductance `g`. */

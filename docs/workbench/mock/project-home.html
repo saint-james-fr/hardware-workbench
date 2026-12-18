@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project home — Hardware Workbench mock</title>
+    <link rel="stylesheet" href="./mock.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="context">
+        <div class="crumb">tape-echo <span class="sep">▸</span> prototype-v1</div>
+        <span class="chip">baseline v1</span>
+        <span class="gates" title="G0 done · G1 done · G2 needs human · G3 done · G4 done · G5 open · G6 locked · G7 open">
+          <span class="pip done">0</span><span class="pip done">1</span><span class="pip half">2</span>
+          <span class="pip done">3</span><span class="pip done">4</span><span class="pip">5</span>
+          <span class="pip blocked">6</span><span class="pip">7</span>
+        </span>
+        <span class="grow"></span>
+        <span class="chip">NEEDS YOU: 2</span>
+        <button class="cmdk">⌘K Import, checkpoint, export…</button>
+      </header>
+
+      <main class="home-main">
+        <div>
+          <h1>tape-echo <span class="meta-line">· analog delay pedal · 2026-12-18-d BOM</span></h1>
+          <p class="meta-line">
+            git root <code>~/code/hw/tape-echo</code> · adapter <code>easyeda-mcp</code> · files are
+            the source of truth
+          </p>
+        </div>
+
+        <section class="card queue">
+          <h2>Needs you (2)</h2>
+          <div class="queue-item">
+            <span class="ico">◐</span>
+            <div>
+              <div class="title">Lock PT2399 pinout — <code>locks/u2-pt2399.yaml</code></div>
+              <div class="why">Draft matches datasheet p.3; human lock required for G2 before publish/operate.</div>
+            </div>
+            <a class="btn primary" href="./lock-inspector.html">Review lock</a>
+          </div>
+          <div class="queue-item">
+            <span class="ico">⚠</span>
+            <div>
+              <div class="title">Order mapping needs check — <code>orders/2026-12-18-digikey/index.yaml</code></div>
+              <div class="why">Mapping status is <code>needs-human-check</code>; line 3 → R7 MPN unresolved.</div>
+            </div>
+            <a class="btn" href="./lock-inspector.html#docs">Open docs drawer</a>
+          </div>
+          <div class="meta-line">Nothing else needs you. Last validated 2026-12-18 · LVS clean on prototype-v1.</div>
+        </section>
+
+        <div class="cols">
+          <section>
+            <h2>Variants</h2>
+            <div class="card">
+              <div class="variant-row">
+                <div>
+                  <div class="name">prototype-v1</div>
+                  <div class="sub">breadboard audio path · <code>circuits/prototype-v1.yaml</code></div>
+                </div>
+                <div class="gates" aria-label="Gates G0 to G7">
+                  <span class="pip done">0</span><span class="pip done">1</span><span class="pip half">2</span>
+                  <span class="pip done">3</span><span class="pip done">4</span><span class="pip">5</span>
+                  <span class="pip blocked">6</span><span class="pip">7</span>
+                </div>
+                <a class="btn primary" href="./lock-inspector.html">Open workbench</a>
+              </div>
+              <div class="variant-row">
+                <div>
+                  <div class="name">pcb-v1 <span class="mut">(pending)</span></div>
+                  <div class="sub">1590B layout · EasyEDA Pro MCP</div>
+                </div>
+                <div class="meta-line">not started</div>
+                <a class="btn" href="./bench-multimeter.html">Preview</a>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h2>Links &amp; recent activity</h2>
+            <div class="card">
+              <div class="links">
+                <a href="./lock-inspector.html#docs">spec/</a>
+                <a href="./lock-inspector.html#docs">bom/current.yaml</a>
+                <a href="./lock-inspector.html#docs">locks/</a>
+                <a href="./lock-inspector.html#docs">events/</a>
+                <a href="./lock-inspector.html#docs">reports/</a>
+                <a href="./lock-inspector.html#docs">datasheets/PT2399.pdf</a>
+                <a href="./bench-multimeter.html">bench checklist</a>
+              </div>
+              <div class="doc-entry">
+                <div class="p">LVS clean · prototype-v1</div>
+                <div class="m">compiler · 2026-12-18 · 0 findings</div>
+              </div>
+              <div class="doc-entry">
+                <div class="p">BOM revision 2026-12-18-d selected</div>
+                <div class="m">agent · cost-aware benchmark alignment · current pointer updated</div>
+              </div>
+              <div class="doc-entry">
+                <div class="p">bredbord audit archived</div>
+                <div class="m">reports/bredbord-audit-2026-12-18.json · findings PINOUT_DRAFT_ONLY, 3D_GAP</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="note">
+          No dashboard, no project settings page: the ranked <strong>Needs you</strong> queue is the
+          product. Every gate pip links to the blocking object; empty queue shows one primary action
+          <strong>Open workbench</strong>.
+        </div>
+      </main>
+    </div>
+    <nav class="mock-nav">
+      <a href="./index.html">Mocks</a>
+      <a href="./lock-inspector.html">Lock inspector</a>
+      <a href="./bench-multimeter.html">Bench</a>
+    </nav>
+  </body>
+</html>

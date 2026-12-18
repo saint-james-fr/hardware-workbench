@@ -4,6 +4,7 @@
 // react in passes, one gate delay each, until nothing changes, so flip-flops see clean edges.
 
 import type { CircuitDoc, HoleRef, Id, PartDoc, SupplyDoc } from '../circuit';
+import { holeKey } from '../circuit';
 import type { Connectivity } from '../netlist';
 import { SHUNT_A, SHUNT_MA } from '../meter';
 import { buttonPairs, LED_VF, PARTS, powerSideVolts, SEGMENT_PINS, type PartDef, type TransistorDef } from '../parts';
@@ -24,6 +25,8 @@ import {
 } from './chips';
 import { Network } from './electrical';
 import { NANO_LED_HEADER, NANO_MODEL, NANO_POWER } from './nano';
+import { PICO_3V3, PICO_GPIO_LIMIT, PICO_GPIO_NAMES, PICO_MODEL, PICO_POWER, PICO_VBUS } from './pico';
+import { computeFlowCurrents, type FlowCurrents, type FlowRef } from './current-flow';
 import { LCD_BACKLIGHT, LCD_MODEL, LCD_V0, lcdReading, type LcdReading } from './lcd';
 
 export { decodeBytes, encodeBytes };
@@ -70,67 +73,111 @@ function addPassive(
   nets: readonly number[],
   pressed: ReadonlySet<Id>,
   light: (diode: number, segment: number) => void = () => {},
+  record: (ref: FlowRef) => void = () => {},
 ): boolean {
   switch (def.kind) {
     case 'resistor':
-      net.addBranch(nets[0], nets[1], 1 / (part.value ?? 470));
+      record({
+        kind: 'branch',
+        index: net.addBranch(nets[0], nets[1], 1 / (part.value ?? 470)),
+        pins: [0, 1],
+      });
       return true;
-    case 'led':
-      light(net.addDiode(nets[0], nets[1], LED_VF[def.color], G_LED), -1);
+    case 'led': {
+      const d = net.addDiode(nets[0], nets[1], LED_VF[def.color], G_LED);
+      light(d, -1);
+      record({ kind: 'diode', index: d, pins: [0, 1] });
       return true;
-    case 'diode':
-      net.addDiode(nets[0], nets[1], def.vf, 1 / def.ohms);
+    }
+    case 'diode': {
+      const d = net.addDiode(nets[0], nets[1], def.vf, 1 / def.ohms);
+      record({ kind: 'diode', index: d, pins: [0, 1] });
       return true;
+    }
     case 'pot': {
       const ohms = part.value ?? 1e6;
       const at = (part.state ?? 500) / 1000;
-      net.addBranch(nets[0], nets[1], 1 / (ohms * Math.max(at, POT_END)));
-      net.addBranch(nets[1], nets[2], 1 / (ohms * Math.max(1 - at, POT_END)));
+      record({
+        kind: 'branch',
+        index: net.addBranch(nets[0], nets[1], 1 / (ohms * Math.max(at, POT_END))),
+        pins: [0, 1],
+      });
+      record({
+        kind: 'branch',
+        index: net.addBranch(nets[1], nets[2], 1 / (ohms * Math.max(1 - at, POT_END))),
+        pins: [1, 2],
+      });
       return true;
     }
-    case 'slide':
-      net.addBranch(nets[1], (part.state ?? 0) & 1 ? nets[2] : nets[0], G_CONTACT);
+    case 'slide': {
+      const end = (part.state ?? 0) & 1 ? 2 : 0;
+      record({
+        kind: 'branch',
+        index: net.addBranch(nets[1], nets[end], G_CONTACT),
+        pins: [1, end],
+      });
       return true;
+    }
     case 'pushswitch': {
       const pushed = ((part.state ?? 0) & 1) === 1;
-      net.addBranch(nets[1], pushed ? nets[2] : nets[0], G_CONTACT);
-      net.addBranch(nets[4], pushed ? nets[3] : nets[5], G_CONTACT);
+      const a = pushed ? 2 : 0;
+      const b = pushed ? 3 : 5;
+      record({ kind: 'branch', index: net.addBranch(nets[1], nets[a], G_CONTACT), pins: [1, a] });
+      record({ kind: 'branch', index: net.addBranch(nets[4], nets[b], G_CONTACT), pins: [4, b] });
       return true;
     }
     case 'button': {
       const [[a, b], [c, d]] = buttonPairs(part.pins);
-      net.addBranch(nets[a], nets[b], G_CONTACT);
-      net.addBranch(nets[c], nets[d], G_CONTACT);
-      if (pressed.has(part.id)) net.addBranch(nets[a], nets[c], G_CONTACT);
+      record({ kind: 'branch', index: net.addBranch(nets[a], nets[b], G_CONTACT), pins: [a, b] });
+      record({ kind: 'branch', index: net.addBranch(nets[c], nets[d], G_CONTACT), pins: [c, d] });
+      if (pressed.has(part.id))
+        record({ kind: 'branch', index: net.addBranch(nets[a], nets[c], G_CONTACT), pins: [a, c] });
       return true;
     }
     case 'dipswitch':
       for (let s = 0; s < def.positions; s++) {
-        if (((part.state ?? 0) >> s) & 1) net.addBranch(nets[s], nets[2 * def.positions - 1 - s], G_CONTACT);
+        if (((part.state ?? 0) >> s) & 1) {
+          const end = 2 * def.positions - 1 - s;
+          record({ kind: 'branch', index: net.addBranch(nets[s], nets[end], G_CONTACT), pins: [s, end] });
+        }
       }
       return true;
     case 'display': {
       // The two common pins are joined inside; each segment is an LED to (or from) them.
       const common = nets[2];
-      net.addBranch(nets[2], nets[7], G_CONTACT);
+      record({ kind: 'branch', index: net.addBranch(nets[2], nets[7], G_CONTACT), pins: [2, 7] });
       SEGMENT_PINS.forEach((pin, s) => {
         const seg = nets[pin - 1];
-        light(
+        const d =
           def.common === 'cathode'
             ? net.addDiode(seg, common, LED_VF[def.color], G_LED)
-            : net.addDiode(common, seg, LED_VF[def.color], G_LED),
-          s,
-        );
+            : net.addDiode(common, seg, LED_VF[def.color], G_LED);
+        light(d, s);
+        record({
+          kind: 'diode',
+          index: d,
+          pins: def.common === 'cathode' ? [pin - 1, 2] : [2, pin - 1],
+        });
       });
       return true;
     }
     case 'bargraph':
       // Pins 1–10 are the anodes; each bar's cathode is straight across, pin 20 down to 11.
-      for (let s = 0; s < def.segments; s++)
-        light(net.addDiode(nets[s], nets[2 * def.segments - 1 - s], LED_VF[def.color], G_LED), s);
+      for (let s = 0; s < def.segments; s++) {
+        const end = 2 * def.segments - 1 - s;
+        const d = net.addDiode(nets[s], nets[end], LED_VF[def.color], G_LED);
+        light(d, s);
+        record({ kind: 'diode', index: d, pins: [s, end] });
+      }
       return true;
     case 'network':
-      for (let k = 1; k < def.pins; k++) net.addBranch(nets[0], nets[k], 1 / (part.value ?? 1000));
+      for (let k = 1; k < def.pins; k++) {
+        record({
+          kind: 'branch',
+          index: net.addBranch(nets[0], nets[k], 1 / (part.value ?? 1000)),
+          pins: [0, k],
+        });
+      }
       return true;
     default:
       return false;
@@ -138,16 +185,17 @@ function addPassive(
 }
 
 /**
- * What a meter on resistance, diode test or continuity sees across its leads: the volts from V to
- * COM with the meter driving V from `volts` through `ohms` and nothing else powered. Chips and
- * power are left out (unpowered, their pins hardly conduct), capacitors are open (charged up),
- * and a meter's own current jacks keep their shunts. A real meter reads nonsense on a live
- * circuit; this reads as if the power were off. `volts` itself if the leads aren't joined.
+ * What a meter on resistance, diode test or continuity sees across any two probes: the volts from
+ * `a` to `b` with the meter driving `a` from `volts` through `ohms` and nothing else powered. Chips
+ * and power are left out (unpowered, their pins hardly conduct), capacitors are open (charged up),
+ * and a meter's own current jacks keep their shunts. A real meter reads nonsense on a live circuit;
+ * this reads as if the power were off. `volts` itself if the probes aren't on anything.
  */
-export function ohmmeterVolts(
+export function ohmmeterVoltsBetween(
   doc: CircuitDoc,
   conn: Connectivity,
-  meterId: Id,
+  a: HoleRef,
+  b: HoleRef,
   source: { volts: number; ohms: number },
   pressed: ReadonlySet<Id> = new Set(),
 ): number {
@@ -159,16 +207,11 @@ export function ohmmeterVolts(
     if (i === undefined) index.set(root, (i = index.size));
     return i;
   };
-  const v = netOf({ board: meterId, hole: 'V' });
-  const com = netOf({ board: meterId, hole: 'COM' });
-  if (
-    v < 0 ||
-    com < 0 ||
-    conn.members({ board: meterId, hole: 'V' }).length < 2 ||
-    conn.members({ board: meterId, hole: 'COM' }).length < 2
-  )
-    return source.volts;
+  const v = netOf(a);
+  const com = netOf(b);
+  if (v < 0 || com < 0) return source.volts;
   if (v === com) return 0;
+  // Include all holes named by parts/meters before building the network, so nets of bare probes exist.
   const partNets = doc.parts.map((p) => p.pins.map(netOf));
   // The meter's own source is one more net, held at its test voltage.
   const src = index.size;
@@ -203,20 +246,37 @@ export function ohmmeterVolts(
   const out = net.volts[v];
   return Number.isFinite(out) ? out : source.volts;
 }
+
+/**
+ * What a physical meter's V/COM leads see on resistance, diode test or continuity.
+ * An unattached lead (its terminal net has only itself) reads open (`source.volts`).
+ */
+export function ohmmeterVolts(
+  doc: CircuitDoc,
+  conn: Connectivity,
+  meterId: Id,
+  source: { volts: number; ohms: number },
+  pressed: ReadonlySet<Id> = new Set(),
+): number {
+  const vRef: HoleRef = { board: meterId, hole: 'V' };
+  const comRef: HoleRef = { board: meterId, hole: 'COM' };
+  if (conn.members(vRef).length < 2 || conn.members(comRef).length < 2) return source.volts;
+  return ohmmeterVoltsBetween(doc, conn, vRef, comRef, source, pressed);
+}
 /** A potentiometer's track never quite reaches zero ohms at its ends. */
 const POT_END = 0.002;
 /** Electrolytic capacitors complain past this much reverse voltage. */
 const REVERSE_LIMIT = 1;
 /** Supply voltage past which each family is damaged (absolute maximum ratings). */
-const MAX_VCC: Record<Family, number> = { LS: 7, HC: 7, CMOS: 6.25, NE555: 18, AVR: 6, C02: 7 };
+const MAX_VCC: Record<Family, number> = { LS: 7, HC: 7, CMOS: 6.25, NE555: 18, AVR: 6, C02: 7, RP2040: 5.5 };
 /**
  * Current one output pin can take before it's damaged (absolute maximum ratings). 74LS, the memories and
  * the 65C02 give no figure, so they get 100 mA, the top of a 74LS's short-circuit current: an LED straight
  * on one of their outputs is fine, as people often wire them.
  */
-const MAX_OUT_AMPS: Record<Family, number> = { LS: 0.1, HC: 0.025, CMOS: 0.1, NE555: 0.2, AVR: 0.04, C02: 0.1 };
+const MAX_OUT_AMPS: Record<Family, number> = { LS: 0.1, HC: 0.025, CMOS: 0.1, NE555: 0.2, AVR: 0.04, C02: 0.1, RP2040: 0.012 };
 /** What a chip draws from its supply just being powered, amps. */
-const IDLE_AMPS: Record<Family, number> = { LS: 0.008, HC: 0.00005, CMOS: 0.03, NE555: 0.003, AVR: 0.02, C02: 0.004 };
+const IDLE_AMPS: Record<Family, number> = { LS: 0.008, HC: 0.00005, CMOS: 0.03, NE555: 0.003, AVR: 0.02, C02: 0.004, RP2040: 0.02 };
 /** What a Nano's 3.3 V pin puts out. */
 const NANO_3V3 = 3.3;
 /** More events than this within a microsecond of circuit time means it's switching too fast to follow. */
@@ -453,6 +513,8 @@ export class Simulator {
   private capVolts = new Map<Id, number>();
   /** EEPROM contents, kept through power cycles, and the document text they were last in step with. */
   private nvram = new Map<Id, { bytes: Uint8Array; source: string | undefined }>();
+  /** Solved component refs per part, for current-flow distribution on wires. */
+  private flowParts: { part: PartDoc; refs: FlowRef[] }[] = [];
   private written = new Set<Id>();
 
   /**
@@ -532,6 +594,17 @@ export class Simulator {
       fix(nets[NANO_POWER.v3 - 1], NANO_3V3, part.id, message);
       for (const pin of NANO_POWER.gnd) fix(nets[pin - 1], 0, part.id, message);
     });
+    // A Pico H is powered over USB whenever the simulation runs (option a static model):
+    // VBUS = 5 V, 3V3 = 3.3 V, GND/AGND = 0 V. GPIOs drive only declared `sim.pins`.
+    doc.parts.forEach((part, k) => {
+      const nets = partNets[k];
+      if (part.def !== 'pico-h' || on === false || nets.some((n) => n < 0)) return;
+      live = true;
+      const message = 'Short circuit on a Pico power pin (VBUS/3V3/GND). Power cut.';
+      fix(nets[PICO_POWER.vbus - 1], PICO_VBUS, part.id, message);
+      fix(nets[PICO_POWER.v3 - 1], PICO_3V3, part.id, message);
+      for (const pin of PICO_POWER.gnd) fix(nets[pin - 1], 0, part.id, message);
+    });
     this.supplies = [];
     for (const supply of doc.supplies ?? []) {
       const plus = { board: supply.id, hole: '+' };
@@ -571,6 +644,7 @@ export class Simulator {
     this.lights = [];
     this.caps = [];
     this.transistors = [];
+    this.flowParts = [];
     for (const id of this.nvram.keys()) if (!doc.parts.some((p) => p.id === id)) this.nvram.delete(id);
 
     if (!live) {
@@ -592,10 +666,15 @@ export class Simulator {
       const def = PARTS[part.def];
       const nets = partNets[k];
       if (!def || nets.some((n) => n < 0)) return;
+      const refs: FlowRef[] = [];
+      const record = (ref: FlowRef): void => void refs.push(ref);
       switch (def.kind) {
-        case 'transistor':
-          this.transistors.push({ id: part.id, def, index: addTransistor(net, def, nets) });
+        case 'transistor': {
+          const index = addTransistor(net, def, nets);
+          this.transistors.push({ id: part.id, def, index });
+          refs.push({ kind: 'transistor', index });
           break;
+        }
         case 'capacitor':
           this.caps.push({
             id: part.id,
@@ -604,7 +683,7 @@ export class Simulator {
           });
           break;
         case 'dip': {
-          const model = CHIP_MODELS[def.id];
+          const model = def.id === 'pico-h' ? PICO_MODEL : CHIP_MODELS[def.id];
           if (model) this.addChip(part, model, nets);
           break;
         }
@@ -615,18 +694,23 @@ export class Simulator {
           this.addChip(part, LCD_MODEL, nets);
           // The backlight: an LED behind the module's own resistor, lit or not whatever the controller does.
           const { anode, cathode, vf, ohms } = LCD_BACKLIGHT;
-          this.lights.push({
-            id: part.id,
-            diode: net.addDiode(nets[anode - 1], nets[cathode - 1], vf, 1 / ohms),
-            segment: 0,
-          });
+          const d = net.addDiode(nets[anode - 1], nets[cathode - 1], vf, 1 / ohms);
+          this.lights.push({ id: part.id, diode: d, segment: 0 });
+          refs.push({ kind: 'diode', index: d, pins: [anode - 1, cathode - 1] });
           break;
         }
         default:
-          addPassive(net, part, def, nets, pressed, (diode, segment) =>
-            this.lights.push({ id: part.id, diode, segment }),
+          addPassive(
+            net,
+            part,
+            def,
+            nets,
+            pressed,
+            (diode, segment) => this.lights.push({ id: part.id, diode, segment }),
+            record,
           );
       }
+      if (refs.length) this.flowParts.push({ part, refs });
     });
     // Each meter's current jacks are joined to COM through its shunts, whatever its dial says.
     for (const meter of doc.meters ?? []) {
@@ -788,6 +872,93 @@ export class Simulator {
     this.windowStart = this.time;
   }
 
+  /**
+   * Current along every jumper wire (amps, positive = wire.a -> wire.b), from solved part/slot
+   * currents distributed by a per-net Laplacian over occupied holes, strips/rails and wires.
+   */
+  currentFlow(doc: CircuitDoc): FlowCurrents {
+    const net = this.net;
+    const conn = this.conn;
+    if (!net || !conn || !this.live) return computeFlowCurrents(doc, new Map());
+    net.advanceTo(this.time);
+    const inject = new Map<string, { ref: HoleRef; amps: number }>();
+    const add = (ref: HoleRef, amps: number): void => {
+      if (!Number.isFinite(amps) || Math.abs(amps) < 1e-15) return;
+      const key = holeKey(ref);
+      const cur = inject.get(key);
+      if (cur) cur.amps += amps;
+      else inject.set(key, { ref, amps });
+    };
+    for (const { part, refs } of this.flowParts) {
+      for (const ref of refs) {
+        if (ref.kind === 'branch' || ref.kind === 'diode') {
+          const flow = ref.kind === 'branch' ? net.branchCurrent(ref.index) : net.diodeCurrent(ref.index);
+          const a = part.pins[ref.pins[0]];
+          const b = part.pins[ref.pins[1]];
+          if (a) add(a, -flow);
+          if (b) add(b, +flow);
+        } else {
+          const { base, collector } = net.transistorCurrents(ref.index);
+          const e = part.pins[0];
+          const b = part.pins[1];
+          const c = part.pins[2];
+          if (b) add(b, -base);
+          if (c) add(c, -collector);
+          if (e) add(e, base + collector);
+        }
+      }
+    }
+    // Chip slots push current into their nets (inputs, outputs, pulls, bias).
+    for (const chip of this.chips) {
+      for (let pin = 1; pin < chip.slots.length; pin++) {
+        const slot = chip.slots[pin]!;
+        if (slot < 0) continue;
+        const hole = chip.part.pins[pin - 1];
+        if (hole) add(hole, net.slotCurrent(slot));
+      }
+    }
+    // Fixed power sources: put the net's residual KCL current on a source pin hole in that net.
+    const sourceByNet = new Map<number, HoleRef>();
+    const consider = (ref: HoleRef): void => {
+      const root = conn.netOf(ref);
+      if (root < 0 || sourceByNet.has(root)) return;
+      sourceByNet.set(root, ref);
+    };
+    for (const part of doc.parts) {
+      const def = PARTS[part.def];
+      if (!def) continue;
+      if (def.kind === 'power') {
+        for (const pin of part.pins) consider(pin);
+      } else if (part.def === 'pico-h') {
+        consider(part.pins[PICO_POWER.vbus - 1]!);
+        consider(part.pins[PICO_POWER.v3 - 1]!);
+        for (const p of PICO_POWER.gnd) consider(part.pins[p - 1]!);
+      } else if (def.kind === 'nano') {
+        consider(part.pins[NANO_POWER.v5 - 1]!);
+        consider(part.pins[NANO_POWER.v3 - 1]!);
+        for (const p of NANO_POWER.gnd) consider(part.pins[p - 1]!);
+      }
+    }
+    for (const s of doc.supplies ?? []) {
+      consider({ board: s.id, hole: '+' });
+      consider({ board: s.id, hole: '-' });
+    }
+    const sumByNet = new Map<number, number>();
+    for (const entry of inject.values()) {
+      const root = conn.netOf(entry.ref);
+      if (root < 0) continue;
+      sumByNet.set(root, (sumByNet.get(root) ?? 0) + entry.amps);
+    }
+    for (const [root, sum] of sumByNet) {
+      if (Math.abs(sum) < 1e-12) continue;
+      const source = sourceByNet.get(root);
+      if (source) add(source, -sum);
+    }
+    const injections = new Map<string, number>();
+    for (const [key, entry] of inject) injections.set(key, entry.amps);
+    return computeFlowCurrents(doc, injections);
+  }
+
   /** Readings as of now. */
   snapshot(): SimResult {
     const net = this.net;
@@ -853,6 +1024,23 @@ export class Simulator {
         }
       }
       for (const chip of this.chips) chips.set(chip.part.id, { powered: chip.powered, problems: [] });
+      // Pico GPIOs are 3.3 V only: anything above ~3.8 V risks the RP2040.
+      for (const chip of this.chips) {
+        if (!chip.powered || chip.model.family !== 'RP2040') continue;
+        for (const [pinStr, name] of Object.entries(PICO_GPIO_NAMES)) {
+          const pin = Number(pinStr);
+          const netIdx = chip.nets[pin];
+          if (netIdx < 0) continue;
+          const volts = net.volts[netIdx] - chip.gnd;
+          if (Number.isFinite(volts) && volts > PICO_GPIO_LIMIT) {
+            problems.push({
+              partId: chip.part.id,
+              message: `Too much voltage on ${name}: ${volts.toFixed(1)} V, limit ${PICO_3V3} V.`,
+              keep: volts - PICO_3V3,
+            });
+          }
+        }
+      }
       for (const chip of this.chips) {
         const vcc = net.volts[chip.nets[chip.model.vcc]] - chip.gnd;
         if (chip.powered && vcc > MAX_VCC[chip.model.family]) {
@@ -1364,7 +1552,7 @@ export class Simulator {
         problems.push({ partId: chip.part.id, message: msg });
         continue;
       }
-      if (def.kind === 'dip' && !chip.fam.input && chip.model.family !== 'NE555') {
+      if (def.kind === 'dip' && !chip.fam.input && chip.model.family !== 'NE555' && chip.model.family !== 'RP2040') {
         const floating = chip.model.inputs.filter(
           (pin) => chip.drives[pin] < 0 && !Number.isFinite(volts[chip.nets[pin]]),
         );

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hardware Workbench — shell mocks</title>
+    <link rel="stylesheet" href="./mock.css" />
+    <style>
+      body { overflow: auto; }
+      .wrap { max-width: 860px; margin: 0 auto; padding: 40px 24px; display: grid; gap: 18px; }
+      .card { padding: 18px; }
+      h1 { margin: 0; font-size: 22px; }
+      p { margin: 0; color: var(--ink-2); }
+      .links { padding: 0; }
+      .links a { padding: 9px 12px; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Visualizer shell mocks</h1>
+      <p>
+        Static HTML references for the frontend/visualizer rework. They use the tokens from
+        <code>src/styles.css</code> and the UI contract from the product-shell brainstorm
+        (project home → workbench/lock inspector → bench operate mode) before editing
+        <code>src/ui/ui.ts</code>.
+      </p>
+      <div class="card links">
+        <a href="./project-home.html">Project home — Needs you queue + gates + variants</a>
+        <a href="./lock-inspector.html">Lock inspector — evidence + pin table + hold to approve</a>
+        <a href="./bench-multimeter.html">Bench + point multimeter — checklist steps + probe readings</a>
+      </div>
+      <div class="note">
+        Mock data mirrors <code>tape-echo</code> (golden-path delay pedal). These pages are design
+        references only — the implementation work items are tracked in
+        <code>docs/plans/2026-12-19-visualizer-rework-10-items.md</code>.
+      </div>
+    </div>
+  </body>
+</html>

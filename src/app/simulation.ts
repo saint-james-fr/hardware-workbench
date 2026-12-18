@@ -115,6 +115,8 @@ export class Simulation {
   timeScale = 1;
   /** Wires show the level they carry (instead of their own colours) while the circuit runs. */
   wireLevels = false;
+  /** Animate current-flow dots on wires from solved pin currents. */
+  flowEnabled = false;
   private readonly sim = new Simulator();
   /** Per net, how it switched over the last readout: null if it went high fewer than SWITCHING_RISES times. */
   private switchingNets: (Switching | null)[] = [];
@@ -162,7 +164,24 @@ export class Simulation {
     store.subscribe(() => this.rebuild());
     // The live screens are drawn apart from the parts, so they follow a part picked up to be moved.
     sync.onHiddenChange = () => this.updateScreens();
+    view.onTick((now) => this.sync.wires.tickFlow(now));
     this.rebuild();
+  }
+
+  /** Turns the current-flow dots on or off and refreshes them immediately. */
+  setFlowEnabled(on: boolean): void {
+    this.flowEnabled = on;
+    this.updateFlow();
+  }
+
+  private updateFlow(): void {
+    if (!this.flowEnabled) {
+      if (this.sync.wires.setFlow(null)) this.view.invalidate();
+      return;
+    }
+    const flow = this.sim.currentFlow(this.store.doc);
+    this.sync.wires.setFlow(flow.wires);
+    this.view.invalidate();
   }
 
   /** Called after every change, and a few times a second while the circuit runs. */
@@ -403,6 +422,7 @@ export class Simulation {
     this.watchScopes();
     this.watchMeters();
     this.sample();
+    this.updateFlow();
     this.refresh(true);
     this.saveWrites();
     if (!this.frame && this.clockRuns) {
@@ -675,6 +695,7 @@ export class Simulation {
       return v >= 2 ? 'H' : v <= 0.8 ? 'L' : 'Z';
     };
     if (this.sync.wires.showLevels(this.started && this.wireLevels ? level : null)) this.view.invalidate();
+    if (this.flowEnabled) this.updateFlow();
     if (!readouts) return;
     this.lastReadout = performance.now();
     this.showSupplies();

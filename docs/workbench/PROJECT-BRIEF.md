@@ -1,0 +1,103 @@
+---
+date: 2026-12-19
+topic: project-brief
+status: cold-start-context
+audience: every agent session in this repo
+---
+
+# Hardware Workbench — cold-start brief (read this first)
+
+You should **not** need the user to re-explain what we are building. This file is the
+short, durable context; the linked docs are the canonical detail.
+
+## What we are building
+
+**Hardware Workbench (HWB)** — an **agent-first harness** for hardware projects plus a
+**visualizer** (3D breadboard desk + simulator):
+
+- **Harness** (orchestration outside the app): `hwb` CLI, skills, project tree, validators,
+  JSONL observability (`decisions/`, `events/`), locks, MCP wrappers. Git files are the
+  source of truth; SQLite is optional and derived.
+- **Visualizer** (this repo, `bredbord-compile`): YAML netlist → layout → LVS compile
+  pipeline, Three.js desk, schematic lens, instruments, inspector, docs/locks/bench UX.
+  We do **not** build agent pipelines inside the app; agents drive through CLI/MCP/skills.
+
+**North star validation (v1):** walk a **delay pedal (`tape-echo`)** from idea → spec →
+versioned BOM → schematic → breadboard prototype → PCB artifacts with full trace so a cold
+agent can resume. See [product-definition.md](./product-definition.md),
+[catalog-review-v1.md](./catalog-review-v1.md), [proof-ledger.md](./proof-ledger.md).
+
+## Workspaces and who does what
+
+| Where | Role |
+| --- | --- |
+| `/Users/maxencerobinet/code/apps/bredbord-compile` (this repo) | Visualizer + compile/LVS/MCP + workbench docs |
+| `/Users/maxencerobinet/code/hw/tape-echo` | Golden-path hardware project (delay pedal) — harness artifacts |
+| `/Users/maxencerobinet/code/micro/clocker` | Reference project only (not cloned/templated for new ideas) |
+
+**Current division of work (2026-12-19):** another agent is advancing harness items and
+enriching the **tape-echo** delay-pedal example. **Our focus** here is the
+**frontend / visualizer / breadboard codebase rework** tracked in
+[../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md).
+**Status:** all 10 rework items landed (shell mocks, trim, project context bar +
+docs drawer, human lock UI, point multimeter, bench checklist events, pin-trace edge
+cases, Pico static model, current-flow dots). Next follow-ups: browser-polish pass on
+the new panels and upstream Pico merge (option c) when desired.
+
+## Canonical docs (read in this order)
+
+1. [GLOSSARY.md](../../GLOSSARY.md) — shared vocabulary (HWB, visualizer, harness, gates,
+   locks, PROOF, tape-echo).
+2. [ARCHITECTURE.md](../../ARCHITECTURE.md) — repo layout and dependency rules
+   (`ui/app → view → engine`, no Three.js in `engine/compile/`).
+3. [00-global-architecture.md](./00-global-architecture.md) — product architecture.
+4. [bredbord-fork-trim-list.md](./bredbord-fork-trim-list.md) — what to remove/keep/replace
+   in the visualizer fork, and the visualizer "killers" (current flow, Pico sim, point
+   multimeter, docs drawer, debug checklist/locks).
+5. [product-definition.md](./product-definition.md) + [roleplay-delay-pedal-session.md](./roleplay-delay-pedal-session.md)
+   — scenes 1–7 and validation objective.
+6. [verification-flow-options.md](./verification-flow-options.md) — datasheet/lock flows
+   (prefer lock/unlock + evidence popover, not a permanent Compare wall).
+7. Brainstorms/plans:
+   - [../brainstorms/2026-12-13-pin-trace-inspector-brainstorm.md](../brainstorms/2026-12-13-pin-trace-inspector-brainstorm.md)
+   - [../plans/2026-12-13-feat-pin-trace-inspector-jack-plan.md](../plans/2026-12-13-feat-pin-trace-inspector-jack-plan.md)
+   - [../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md](../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md)
+     (shell UI contract: project home / workbench / operate; prefers lock UI over Compare wall)
+   - [../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md)
+     — **our current 10 work items**.
+8. Research (non-normative unless cited): [research/](./research/) — especially lane 04
+   (simulation/instruments/current flow/Pico options) and lane 05 (lock UI).
+9. Conventions (hardware projects): [../conventions/README.md](../conventions/README.md).
+10. Agent routing: [../agents/agent-routing.md](../agents/agent-routing.md).
+
+## Locked principles / decisions
+
+- **Git files are the source of truth.** Append-only JSONL is the event narrative; SQLite
+  `.hwb/index.sqlite` is optional and rebuildable (LATER).
+- **No in-app agent pipelines.** Ship tools (CLI/MCP), skills, rules, project tree.
+- **Emit before explain** for schematics; both are product features.
+- **Three-layer grounding** never collapses: chip pinout (datasheet) ≠ breakout map ≠
+  netlist. Human locks physical facts; agents can draft only.
+- **Catalog tags** (PO-signed): `PROOF` must be demonstrable on tape-echo; `PRODUCT` in v1
+  definition; `LATER` after first validation; `OUT` (in-app mesh pipeline, Flux MCP,
+  firmware build inside HWB).
+- **EDA:** pluggable; tape-echo PROOF adapter = EasyEDA Pro MCP; KiCad/SKiDL = PRODUCT.
+- **Bredbord/LVS** is YAML-first regardless of EDA editor.
+- **Trim the fork:** keep engine/compile/3D/sim/instruments/schematic/Clocker extension;
+  remove/demote upstream community, landing, phone, account/Supabase, gallery UX. Workspace
+  = export target, not silent source of truth.
+- **Visualizer UX:** shell mocks as HTML before ripping `ui.ts`; lock/unlock on facts with
+  evidence (no permanent Compare wall); current flow on wires; point multimeter; imported
+  docs drawer; debug checklist + events.
+
+## Commands
+
+```bash
+npm test
+npm run typecheck
+npm run lvs -- circuits/breadboard-debug.yaml
+npm run compile -- circuits/foo.yaml -o agent-out/foo.breadboard.json
+npm run hwb -- validate ~/code/hw/tape-echo
+npm run hwb -- context ~/code/hw/tape-echo
+npm run dev            # http://localhost:5173/app/ (dev APIs)
+```

@@ -111,7 +111,14 @@ export const circuitFromDoc = (doc: CircuitDoc, mainBoardId = 'b1'): Circuit | n
     const rigidDef = rigidDefForBredbord(part.def);
     if (rigidDef) {
       const anchor = anchorFromPart(part, rigidDef);
-      if (anchor) rigid.push({ ref: part.id, def: rigidDef, boardId: partBoard, anchor });
+      if (anchor)
+        rigid.push({
+          ref: part.id,
+          def: rigidDef,
+          boardId: partBoard,
+          anchor,
+          ...(part.simPins ? { simPins: { ...part.simPins } } : {}),
+        });
       continue;
     }
     const flexDef = flexDefForBredbord(part.def);

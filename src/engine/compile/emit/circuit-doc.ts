@@ -97,7 +97,12 @@ export const emitCircuitDoc = (
     const pins = placement.def.pins.map((pin) =>
       compileHoleToRef(pinHole(placement, pin.id), placement.boardId),
     );
-    const part: PartDoc = { id: placement.ref, def: defId, pins };
+    const part: PartDoc = {
+      id: placement.ref,
+      def: defId,
+      pins,
+      ...(placement.simPins ? { simPins: { ...placement.simPins } } : {}),
+    };
     out.parts.push(part);
   }
 

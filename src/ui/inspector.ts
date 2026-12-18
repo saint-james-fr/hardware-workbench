@@ -273,7 +273,8 @@ export class Inspector {
           : 'off';
         const trace =
           this.tracePin?.id === sel.id ? `|trace:${this.tracePin.index}` : '';
-        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}${trace}`;
+        const lock = this.deps.lockFor?.(partRef(doc, part.id));
+        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}${trace}|lock:${lock?.effectiveStatus ?? ''}`;
       }
     }
   }
@@ -388,7 +389,10 @@ export class Inspector {
         case 'part': {
           const part = doc.parts.find((p) => p.id === sel.id)!;
           const def = PARTS[part.def];
-          this.header(partTitle(def), partRef(doc, part.id), { rotate: turns(def), del: true });
+          const ref = partRef(doc, part.id);
+          this.header(partTitle(def), ref, { rotate: turns(def), del: true });
+          this.projectLockCard(ref, card);
+          this.benchFold(card);
           size = this.partBody(def, part, card);
           for (const p of this.deps.sim.result.live ? this.deps.sim.result.problems : [])
             if (p.partId === part.id) card.warn(p.message);
@@ -428,6 +432,66 @@ export class Inspector {
     b.append(icon(ic));
     b.addEventListener('click', run);
     return b;
+  }
+
+  /** Project lock chip + evidence line for a selected ref (draft / locked / stale). */
+  private projectLockCard(ref: string, card: Card): void {
+    const lock = this.deps.lockFor?.(ref);
+    if (!lock) return;
+    const box = el('div', 'insp-lock');
+    const head = el('div', 'insp-lock-head');
+    head.append(el('strong', '', `${lock.mpn}${lock.package ? ` · ${lock.package}` : ''}`));
+    const chip = el('span', `state ${lock.effectiveStatus}`);
+    setText(chip, lock.effectiveStatus);
+    head.append(chip);
+    box.append(head);
+    if (lock.staleReason) box.append(el('p', 'insp-lock-stale', lock.staleReason));
+    const ev = lock.evidence[0];
+    if (ev) {
+      const page = ev.page !== undefined ? ` p.${String(ev.page)}` : '';
+      const section = typeof ev.section === 'string' ? ` · ${ev.section}` : '';
+      const sidecar = typeof ev.sha256_file === 'string' ? ` · ${ev.sha256_file}` : '';
+      box.append(el('p', 'insp-lock-ev', `Evidence: ${String(ev.type ?? 'evidence')}${page}${section}${sidecar}`));
+    }
+    if (lock.effectiveStatus === 'locked') {
+      box.append(el('p', 'insp-lock-ev', `Locked by ${lock.locked_by ?? '?'} at ${lock.locked_at ?? '?'}`));
+    } else if (lock.effectiveStatus === 'draft') {
+      box.append(el('p', 'insp-lock-ev', 'Draft only — human must lock this fact (G2).'));
+    }
+    const btn = el('button', `btn${lock.effectiveStatus === 'locked' ? '' : ' primary'}`);
+    btn.type = 'button';
+    setText(btn, lock.effectiveStatus === 'locked' ? 'Unlock (human)' : 'Lock as human');
+    btn.addEventListener('click', () => {
+      void this.deps.toggleProjectLock?.(lock).catch((err: unknown) =>
+        this.deps.toast(err instanceof Error ? err.message : String(err)),
+      );
+    });
+    box.append(btn);
+    card.body.append(box);
+  }
+
+  /** Bench zone: selection context for debug + jump to the project checklist. */
+  private benchFold(card: Card): void {
+    if (!this.deps.benchContext) return;
+    const ctx = this.deps.benchContext();
+    if (!ctx) return;
+    card.fold('Bench', (into) => {
+      const rows: [string, string][] = [
+        ['Selection', ctx.summary],
+        ['Nets', ctx.nets.join(', ') || '—'],
+        ['Holes', ctx.holes.join(' ') || '—'],
+      ];
+      for (const [k, v] of rows) {
+        const row = el('div', 'bench-fold-row');
+        row.append(el('span', 'mut', k), el('code', '', v));
+        into.append(row);
+      }
+      const btn = el('button', 'btn bench-open');
+      btn.type = 'button';
+      setText(btn, 'Open bench checklist');
+      btn.addEventListener('click', () => this.deps.openBench?.());
+      into.append(btn);
+    });
   }
 
   private boardCard(id: Id, card: Card): void {

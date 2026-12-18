@@ -52,6 +52,8 @@ export type RigidPlacement = {
   def: RigidPart;
   boardId: string;
   anchor: RigidAnchor;
+  /** Declared static GPIO levels carried from the netlist (`sim.pins`). */
+  simPins?: Record<string, 0 | 1>;
 };
 
 export type FlexiblePlacement = {

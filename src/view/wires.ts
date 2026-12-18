@@ -10,6 +10,7 @@ import type { HoleRef, Id, WireColor, WireDoc } from '../engine/circuit';
 import { owned, ribbon, roundCorners, tube } from './geometry';
 import { ghostify, palette, ribbonDepthMaterial, themed, tinMaterial, wireMaterial, WIRE_HEX } from './materials';
 import { BASE_HEIGHT, heightAt, Router, WIRE_RADIUS, type Obstacle, type Route } from './routing';
+import { FLOW_MIN_CURRENT, flowSpeed } from '../engine/sim/current-flow';
 
 export { WIRE_RADIUS, type Obstacle } from './routing';
 
@@ -280,6 +281,37 @@ interface Entry extends Placed {
 const endDot = new THREE.CircleGeometry(0.75, 20).rotateX(-Math.PI / 2);
 const endMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
+/** Current-flow dots: small warm spheres along wires, spaced by distance (not by vertex). */
+const flowDotGeometry = new THREE.SphereGeometry(0.48, 6, 4);
+const flowDotMaterial = new THREE.MeshBasicMaterial({ color: 0xffcf3a });
+const FLOW_DOT_SPACING = 7;
+
+interface FlowDot {
+  path: V[];
+  cum: number[];
+  length: number;
+  baseU: number;
+  current: number;
+}
+
+interface FlowVisual {
+  mesh: THREE.InstancedMesh;
+  dots: FlowDot[];
+}
+
+const pointAlong = (path: readonly V[], cum: readonly number[], u: number): V => {
+  let lo = 0;
+  let hi = cum.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid]! <= u) lo = mid;
+    else hi = mid;
+  }
+  const span = cum[hi]! - cum[lo]!;
+  const t = span > 0 ? Math.max(0, Math.min(1, (u - cum[lo]!) / span)) : 0;
+  return path[lo]!.clone().lerp(path[hi]!, t);
+};
+
 /** How near (mm) a ray has to pass a wire's centre line to pick it. */
 const PICK_REACH = WIRE_RADIUS + 0.35;
 
@@ -409,6 +441,9 @@ export class WireLayer {
    */
   private levels: { mesh: THREE.Mesh; ranges: Map<Id, [number, number]>; shown: Map<Id, WireLevel> } | null = null;
   private levelsOn = false;
+  /** Current-flow dots along wires (amps per wire, positive wire.a -> wire.b). */
+  private flowCurrents: Map<Id, number> | null = null;
+  private flow: FlowVisual | null = null;
   /** What the wires were last laid out from: their ends, bends and colours in order, and the parts in their way. */
   private signature = '';
 
@@ -568,6 +603,7 @@ export class WireLayer {
       for (const mesh of this.merged.values()) mesh.visible = true;
     }
     this.showGhost(pending, pending ? (routes.get(pending) ?? null) : null);
+    if (this.flowCurrents) this.rebuildFlow();
     if (this.hidden) this.markEnds();
     if (this.hoverId && !next.has(this.hoverId)) this.hoverId = null;
     for (const id of this.selected) if (!next.has(id)) this.selected.delete(id);
@@ -683,6 +719,87 @@ export class WireLayer {
     const mesh = insulationMesh(geometry, 'levels');
     this.body.add(mesh);
     return { mesh, ranges, shown: new Map() };
+  }
+
+  /**
+   * Shows current-flow dots for the given wire currents (amps, positive = wire.a → wire.b),
+   * or hides them (null / empty). Dots stay hidden below 1 µA.
+   */
+  setFlow(currents: Map<Id, number> | null): boolean {
+    if (!currents || currents.size === 0) {
+      const had = this.flow !== null || this.flowCurrents !== null;
+      this.flowCurrents = null;
+      this.disposeFlow();
+      return had;
+    }
+    this.flowCurrents = new Map(currents);
+    this.rebuildFlow();
+    return true;
+  }
+
+  /** Advances the dots to `now` (ms); true when the layer has visible flow and should redraw. */
+  tickFlow(now: number): boolean {
+    const flow = this.flow;
+    if (!flow) return false;
+    const t = now / 1000;
+    const m = new THREE.Matrix4();
+    flow.dots.forEach((dot, i) => {
+      const speed = flowSpeed(dot.current);
+      const dir = dot.current >= 0 ? 1 : -1;
+      let u = (dot.baseU + dir * speed * t) % dot.length;
+      if (u < 0) u += dot.length;
+      const p = pointAlong(dot.path, dot.cum, u);
+      m.makeTranslation(p.x, p.y + 0.28, p.z);
+      flow.mesh.setMatrixAt(i, m);
+    });
+    flow.mesh.instanceMatrix.needsUpdate = true;
+    return true;
+  }
+
+  private disposeFlow(): void {
+    if (!this.flow) return;
+    this.body.remove(this.flow.mesh);
+    this.flow.mesh.dispose();
+    this.flow = null;
+  }
+
+  private rebuildFlow(): void {
+    this.disposeFlow();
+    const currents = this.flowCurrents;
+    if (!currents) return;
+    const dots: FlowDot[] = [];
+    for (const e of this.entries.values()) {
+      if (e.doc.solder) continue;
+      const current = currents.get(e.doc.id) ?? 0;
+      if (Math.abs(current) < FLOW_MIN_CURRENT) continue;
+      const path = e.shape.insulation;
+      if (path.length < 2) continue;
+      const cum = [0];
+      let length = 0;
+      for (let i = 1; i < path.length; i++) {
+        length += path[i]!.distanceTo(path[i - 1]!);
+        cum.push(length);
+      }
+      if (length < 0.1) continue;
+      const count = Math.min(36, Math.max(2, Math.round(length / FLOW_DOT_SPACING)));
+      for (let k = 0; k < count; k++) {
+        dots.push({
+          path,
+          cum,
+          length,
+          baseU: (k / count) * length,
+          current,
+        });
+      }
+    }
+    if (!dots.length) return;
+    const mesh = new THREE.InstancedMesh(flowDotGeometry, flowDotMaterial, dots.length);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    this.body.add(mesh);
+    this.flow = { mesh, dots };
+    this.tickFlow(performance.now());
   }
 
   /** Redraws the highlight sleeves in the current theme colour. */

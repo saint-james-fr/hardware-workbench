@@ -93,6 +93,8 @@ export class View {
   private readonly desk: Desk | null;
   private dirty = true;
   private continuous = 0;
+  /** Per-frame hooks (current-flow dot animation); return true when they changed something to draw. */
+  private readonly tickers = new Set<(now: number) => boolean>();
   private tween: Tween | null = null;
   /** While a picture is being taken from above: the camera moves, but nothing is told. */
   private capturing = false;
@@ -296,6 +298,12 @@ export class View {
       this.tween = tween;
       this.invalidateShadows();
     }
+  }
+
+  /** Registers a callback run every frame; return true when it moved something on screen. */
+  onTick(fn: (now: number) => boolean): () => void {
+    this.tickers.add(fn);
+    return () => this.tickers.delete(fn);
   }
 
   /** Ask for a redraw on the next frame. */
@@ -700,6 +708,9 @@ export class View {
       moving = true;
     }
     if (moving) this.lastMove = now;
+    let ticked = false;
+    for (const fn of this.tickers) if (fn(now)) ticked = true;
+    if (ticked) this.dirty = true;
     const inMotion = this.lowResWhileMoving && now - this.lastMove < STILL_MS;
     if (this.setScale(inMotion ? this.motionScale : 1)) this.dirty = true;
     if (!moving && !this.dirty && this.continuous === 0) return;

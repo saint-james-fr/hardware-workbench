@@ -5,6 +5,7 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { agentOutApi } from './scripts/vite-agent-out-api';
 import { circuitsLibraryApi } from './scripts/vite-circuits-api';
+import { projectApi } from './scripts/vite-project-api';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,7 +28,7 @@ function redirect(req: IncomingMessage, res: ServerResponse, next: () => void): 
 }
 
 export default defineConfig({
-  plugins: [appSlash, agentOutApi(ROOT), circuitsLibraryApi(ROOT)],
+  plugins: [appSlash, agentOutApi(ROOT), circuitsLibraryApi(ROOT), projectApi(ROOT)],
   server: { port: 5173, strictPort: true },
   test: { include: ['tests/**/*.test.ts'] },
   define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },

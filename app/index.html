@@ -59,6 +59,29 @@
         <div class="name">
           <input id="name" aria-label="Circuit name" spellcheck="false" autocomplete="off" data-tip="Rename" />
         </div>
+        <div class="mw proj-ctx" id="proj-ctx" hidden>
+          <button
+            type="button"
+            class="proj-chip"
+            data-menu="proj"
+            id="proj-btn"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            data-tip="Linked hardware project — switch variant"
+          >
+            <span id="proj-label"></span><span class="ic sm" data-ic="chev"></span>
+          </button>
+          <button type="button" class="proj-chip" id="docs-btn" data-tip="Project docs, locks, datasheets">
+            Docs
+          </button>
+          <button type="button" class="proj-chip" id="bench-btn" data-tip="Bench checklist + selection context">
+            Bench
+          </button>
+          <div class="menu right" id="menu-proj" role="menu">
+            <div class="mlabel">Hardware project ▸ variant</div>
+            <div id="menu-proj-list"></div>
+          </div>
+        </div>
         <span class="saved" id="saved" hidden></span>
         <div class="grow"></div>
         <div class="grp run" role="group" aria-label="Running">
@@ -127,7 +150,7 @@
             </button>
             <div class="msep" data-workspaces hidden></div>
             <button class="mi" role="menuitem" data-file="workspace-save" data-workspaces hidden>
-              <span class="ic sm" data-ic="save"></span>Save to workspace…
+              <span class="ic sm" data-ic="save"></span>Export to workspace…
             </button>
             <div class="sub" data-workspaces hidden id="workspaces-sub">
               <button type="button" class="mi" role="menuitem" aria-haspopup="menu">
@@ -290,10 +313,16 @@
               <button class="mi chk" role="menuitemcheckbox" data-check="hide-wires" data-keep aria-checked="false">
                 <span class="ic sm" data-ic="check"></span>Hide wires
               </button>
+              <button class="mi chk" role="menuitemcheckbox" data-check="flow" data-keep aria-checked="false">
+                <span class="ic sm" data-ic="check"></span>Current flow
+              </button>
             </div>
           </div>
         </div>
         <div class="grp no-phone">
+          <button class="w" id="t-measure" aria-pressed="false" data-tip="Measure: click two holes for continuity / Ω / V">
+            <span class="ic" data-ic="trace"></span>Measure
+          </button>
           <button class="w" id="t-note" aria-pressed="false" data-tip="Note: click a hole to label it" data-key="N">
             <span class="ic" data-ic="note"></span>Note
           </button>
@@ -375,12 +404,7 @@
           <section class="desk" id="desk" aria-label="Desk">
             <canvas id="viewport" tabindex="-1"></canvas>
             <p class="empty" id="empty" hidden>
-              Pick a breadboard from the parts list, or
-              <span class="mw"
-                ><button id="open-examples" data-menu="ex" aria-haspopup="menu" aria-expanded="false">
-                  open an example</button
-                ><span class="menu" id="menu-ex" role="menu"></span
-              ></span>
+              Pick a breadboard from the parts list, import a netlist YAML, or open the circuit library.
             </p>
 
             <div class="camera">
@@ -456,22 +480,6 @@
       </main>
     </div>
 
-    <div class="modal" id="phone" role="alertdialog" aria-modal="true" aria-labelledby="phone-t">
-      <div class="dlg">
-        <h3 id="phone-t">There's an Android app</h3>
-        <div class="dlg-b">
-          <span class="grow"></span><button class="btn" data-phone="stay">Use the website</button
-          ><a
-            class="primary"
-            data-phone="app"
-            href="https://github.com/qs-1/bredbord-app/releases/latest"
-            target="_blank"
-            rel="noopener"
-            >Get the app</a
-          >
-        </div>
-      </div>
-    </div>
     <div class="modal" id="ask" role="alertdialog" aria-modal="true" aria-labelledby="ask-t" aria-describedby="ask-p">
       <div class="dlg">
         <h3 id="ask-t"></h3>
@@ -488,6 +496,57 @@
     <aside id="compile-lvs" class="compile-lvs" hidden aria-live="polite">
       <h4>Compile / LVS</h4>
       <ul id="compile-lvs-list"></ul>
+    </aside>
+    <aside class="docs-drawer" id="docs-drawer" hidden aria-label="Project docs">
+      <header class="drawer-head">
+        <div>
+          <h4 data-docs-title>Project docs</h4>
+          <p class="mut">read-only · git files are the source of truth</p>
+        </div>
+        <button type="button" class="btn" data-docs-close>Close</button>
+      </header>
+      <div class="drawer-needs" data-docs-needs hidden></div>
+      <nav class="drawer-tabs" data-docs-tabs></nav>
+      <div class="drawer-split">
+        <div class="drawer-list" data-docs-list></div>
+        <div class="drawer-preview" data-docs-preview></div>
+      </div>
+    </aside>
+    <aside class="measure-panel" id="measure-panel" hidden aria-label="Point multimeter">
+      <header class="measure-head">
+        <strong>Point multimeter</strong>
+        <button type="button" class="btn" data-measure-close>Close</button>
+      </header>
+      <div class="measure-display">
+        <span class="measure-val" data-measure-val>—</span>
+        <span class="measure-note" data-measure-note></span>
+      </div>
+      <div class="measure-modes" data-measure-modes></div>
+      <div class="measure-probes">
+        <div><b>A</b> <code data-measure-a>Click a hole</code></div>
+        <div><b>B</b> <code data-measure-b>Click a hole</code></div>
+      </div>
+      <div class="measure-actions">
+        <button type="button" class="btn" data-measure-clear>Clear probes</button>
+        <span class="mut">Measure tool stays on until Esc</span>
+      </div>
+    </aside>
+    <aside class="bench-panel" id="bench-panel" hidden aria-label="Bench checklist">
+      <header class="drawer-head">
+        <div>
+          <h4>Bench checklist</h4>
+          <p class="mut" data-bench-status></p>
+        </div>
+        <button type="button" class="btn" data-bench-close>Close</button>
+      </header>
+      <section class="bench-selection">
+        <div class="bench-sel-head">
+          <strong>Selection context</strong>
+          <button type="button" class="btn" data-bench-copy>Copy for agent</button>
+        </div>
+        <div data-bench-selection></div>
+      </section>
+      <div class="bench-steps" data-bench-steps></div>
     </aside>
     <input type="file" id="import-file" accept=".json,application/json" hidden />
     <input type="file" id="import-yaml" accept=".yaml,.yml,text/yaml" hidden />

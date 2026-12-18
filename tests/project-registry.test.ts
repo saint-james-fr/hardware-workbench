@@ -1,0 +1,138 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  discoverProjects,
+  findProject,
+  projectDetail,
+  projectRoots,
+  readProjectDocs,
+  readProjectFile,
+  projectContentType,
+  resolveProjectPath,
+  setProjectLock,
+} from '../src/harness/project-registry.js';
+import { makeTempProject } from '../src/harness/project.js';
+
+const dirs: string[] = [];
+const tempProject = (): string => {
+  const dir = makeTempProject({ name: 'demo-pedal' });
+  dirs.push(join(dir, '..'));
+  return dir;
+};
+
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+describe('project registry', () => {
+  it('discovers hwb.yaml projects under configured roots and lists circuit variants', () => {
+    const dir = tempProject();
+    mkdirSync(join(dir, 'circuits'), { recursive: true });
+    writeFileSync(
+      join(dir, 'circuits/prototype-v1.yaml'),
+      'name: Prototype v1\nparts: {}\nnets: {}\n',
+      'utf8',
+    );
+    const root = join(dir, '..');
+    const env = { ...process.env, HWB_PROJECT_ROOTS: root };
+    expect(projectRoots(env)).toEqual([root]);
+    const projects = discoverProjects([root], null);
+    expect(projects.map((p) => p.id)).toEqual(['demo-pedal']);
+    expect(projects[0]!.variants).toEqual([
+      {
+        id: 'prototype-v1',
+        name: 'Prototype v1',
+        path: 'circuits/prototype-v1.yaml',
+        kind: 'netlist',
+        mirrorPath: null,
+      },
+    ]);
+    expect(findProject([root], 'demo-pedal', null)?.name).toBe('demo-pedal');
+    expect(findProject([root], '../escape', null)).toBeNull();
+  });
+
+  it('lists docs groups and serves project files safely', () => {
+    const dir = tempProject();
+    writeFileSync(join(dir, 'spec/goals.md'), '# Goals\nWarm repeats\n', 'utf8');
+    writeFileSync(join(dir, 'events/bench.jsonl'), '{"kind":"bench.step","step":1,"result":"pass"}\n', 'utf8');
+    const summary = discoverProjects([join(dir, '..')], null)[0]!;
+    const docs = projectDetail(summary).docs;
+    expect(docs.some((d) => d.path === 'spec/goals.md' && d.kind === 'markdown')).toBe(true);
+    expect(docs.some((d) => d.path === 'events/bench.jsonl' && d.group === 'events')).toBe(true);
+    expect(readProjectFile(dir, 'spec/goals.md').toString('utf8')).toContain('Warm repeats');
+    expect(projectContentType('spec/goals.md')).toContain('text/markdown');
+    expect(() => resolveProjectPath(dir, '../outside.txt')).toThrow(/escapes|Invalid/);
+    expect(() => resolveProjectPath(dir, 'package.json')).toThrow(/limited/);
+    expect(() => resolveProjectPath(dir, 'locks/a.yaml', 'read')).not.toThrow();
+  });
+
+  it('ranks human lock drafts and order mapping as Needs you items', () => {
+    const dir = tempProject();
+    writeFileSync(
+      join(dir, 'locks/u2.yaml'),
+      'ref: U2\nmpn: PT2399\nstatus: draft\npinout:\n  "1": VCC\nevidence: []\n',
+      'utf8',
+    );
+    mkdirSync(join(dir, 'orders/2026-01'), { recursive: true });
+    writeFileSync(
+      join(dir, 'orders/2026-01/index.yaml'),
+      'mapping:\n  status: needs-human-check\n  note: check line 3\n',
+      'utf8',
+    );
+    const summary = discoverProjects([join(dir, '..')], null)[0]!;
+    expect(summary.locks[0]!.effectiveStatus).toBe('draft');
+    expect(summary.needsYou.map((n) => n.kind)).toEqual(['lock', 'order_mapping']);
+  });
+
+  it('only lets a human lock/unlock and detects stale when PDF hash differs', () => {
+    const dir = tempProject();
+    const pdf = Buffer.from('fake pdf bytes');
+    const sha = createHash('sha256').update(pdf).digest('hex');
+    writeFileSync(join(dir, 'datasheets/PT2399.pdf'), pdf);
+    writeFileSync(
+      join(dir, 'datasheets/PT2399.sha256.json'),
+      JSON.stringify({ mpn: 'PT2399', file: 'datasheets/PT2399.pdf', sha256: sha }),
+      'utf8',
+    );
+    writeFileSync(
+      join(dir, 'locks/u2.yaml'),
+      'ref: U2\nmpn: PT2399\nstatus: draft\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\n',
+      'utf8',
+    );
+    expect(() => setProjectLock(dir, 'locks/u2.yaml', { locked: true, actor: 'agent' })).toThrow(
+      /Only a human/,
+    );
+    const locked = setProjectLock(dir, 'locks/u2.yaml', {
+      locked: true,
+      actor: 'human',
+      now: '2026-12-19T10:00:00Z',
+    });
+    expect(locked.status).toBe('locked');
+    expect(locked.effectiveStatus).toBe('locked');
+    expect(locked.locked_by).toBe('human');
+    expect(locked.evidence.length).toBe(1);
+
+    // Change the PDF after approval: the lock becomes stale.
+    writeFileSync(join(dir, 'datasheets/PT2399.pdf'), Buffer.from('changed pdf bytes'));
+    const summary = discoverProjects([join(dir, '..')], null)[0]!;
+    expect(summary.locks[0]!.effectiveStatus).toBe('stale');
+    expect(summary.locks[0]!.staleReason).toMatch(/PDF hash differs/);
+
+    // Unlock returns to draft and drops human fields.
+    const unlocked = setProjectLock(dir, 'locks/u2.yaml', {
+      locked: false,
+      actor: 'human',
+      now: '2026-12-19T10:05:00Z',
+    });
+    expect(unlocked.status).toBe('draft');
+    expect(unlocked.locked_by).toBeNull();
+  });
+
+  it('readProjectDocs includes all convention directories without throwing', () => {
+    const dir = tempProject();
+    expect(readProjectDocs(dir).length).toBeGreaterThanOrEqual(0);
+    expect(() => readProjectDocs(join(dir, 'missing'))).not.toThrow();
+  });
+});

@@ -1,7 +1,12 @@
 import type { CircuitDoc } from '../engine/circuit.js';
 import { formatHole, mainHolesOfNode, nodeId } from '../engine/compile/board/layout.js';
 import type { BoardOptions } from '../engine/compile/board/layout.js';
-import { displayHoleLabel, HOLE_UNPLACED, isOffBoardLabel } from '../engine/compile/analyze/hole-labels.js';
+import {
+  displayHoleLabel,
+  HOLE_UNPLACED,
+  isOffBoardLabel,
+  isUnplacedLabel,
+} from '../engine/compile/analyze/hole-labels.js';
 import { declaredNetForPin, holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
 import type { DeskTrace } from '../engine/compile/analyze/desk-trace.js';
 import { roleForNet } from '../engine/compile/layout/net-colors.js';
@@ -43,27 +48,134 @@ const declaredNamesOnNet = (doc: CircuitDoc, desk: DeskTrace, netId: string): st
   return [...names].sort();
 };
 
+export type PinTraceStatus =
+  | 'ok'
+  | 'nc-wired'
+  | 'nc'
+  | 'floating'
+  | 'undeclared'
+  | 'unplaced'
+  | 'off-board'
+  | 'no-meta'
+  | 'no-copper'
+  | 'no-trace';
+
 export type PinTraceView = {
   pinKey: string;
   hole: string;
   net: string;
   color: string;
   layoutShort: string | null;
+  status: PinTraceStatus;
+  /** Structured, LVS-aligned explanation when status != ok (or for off-board/no-meta hints). */
+  message: string | null;
+  declared: boolean;
+  declaredNc: boolean;
 };
 
 export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): PinTraceView | null => {
   const { circuit, extraction, netNames } = desk;
   const netId = extraction.netOfPin.get(pinKey);
   const hole = holeLabelForPinKey(circuit, pinKey);
+  const meta = doc.compileMeta;
+  const refName = pinKey.split('.')[0] ?? '';
+  const declaredNc =
+    meta?.unconnected?.includes(pinKey) === true ||
+    meta?.unconnected?.includes(`${refName}.*`) === true;
+  const declaredName = declaredNetForPin(doc, pinKey);
+  const declared = declaredName !== null;
+  const unplaced = extraction.unplaced.includes(pinKey) || isUnplacedLabel(hole);
+  const offBoard = isOffBoardLabel(hole);
+  const hasDeclared = (meta?.declaredNets.length ?? 0) > 0;
+  const peers =
+    netId === undefined
+      ? []
+      : (extraction.nets.find((n) => n.id === netId)?.pins ?? []).filter((p) => p !== pinKey);
+
   if (netId === undefined) {
-    return { pinKey, hole, net: '—', color: WIRE_CSS.white, layoutShort: null };
+    if (unplaced) {
+      return {
+        pinKey,
+        hole,
+        net: '—',
+        color: WIRE_CSS.white,
+        layoutShort: null,
+        status: 'unplaced',
+        message: 'patte-non-posée : déclarée par le boîtier mais posée dans aucun trou',
+        declared,
+        declaredNc,
+      };
+    }
+    if (meta === undefined) {
+      return {
+        pinKey,
+        hole,
+        net: '—',
+        color: WIRE_CSS.white,
+        layoutShort: null,
+        status: 'no-trace',
+        message: 'Trace réseau indisponible : montage sans compileMeta (co-pattes et trous uniquement).',
+        declared,
+        declaredNc,
+      };
+    }
+    if (declaredNc) {
+      return {
+        pinKey,
+        hole,
+        net: 'NC',
+        color: WIRE_CSS.white,
+        layoutShort: null,
+        status: 'nc',
+        message: 'Déclarée non connectée (unconnected) — aucune autre patte sur cet îlot.',
+        declared,
+        declaredNc,
+      };
+    }
+    return {
+      pinKey,
+      hole,
+      net: '—',
+      color: WIRE_CSS.white,
+      layoutShort: null,
+      status: 'no-copper',
+      message: 'Aucun îlot extrait pour cette patte (trou manquant ou fil absent).',
+      declared,
+      declaredNc,
+    };
   }
-  const declared = declaredNetForPin(doc, pinKey);
+
+  let status: PinTraceStatus = 'ok';
+  let message: string | null = null;
+  if (declaredNc) {
+    if (peers.length > 0) {
+      status = 'nc-wired';
+      message = `nc-relié : ${pinKey} déclarée non connectée mais reliée à ${peers.join(', ')}`;
+    } else {
+      status = 'nc';
+      message = 'Déclarée non connectée (unconnected) — aucune autre patte sur cet îlot.';
+    }
+  } else if (!declaredName && hasDeclared) {
+    if (peers.length > 0) {
+      status = 'undeclared';
+      message = `patte-non-déclarée : ${pinKey} reliée à ${peers.join(', ')} sans figurer dans aucun net`;
+    } else {
+      status = 'floating';
+      message = 'patte-flottante : ne figure dans aucun net et n’est pas déclarée dans « unconnected »';
+    }
+  } else if (offBoard) {
+    status = 'off-board';
+    message = 'Patte hors planche (jack) — fils Dupont vers le connecteur uniquement, pas de bande de trous.';
+  } else if (meta === undefined) {
+    status = 'no-meta';
+    message = 'Îlot sans nom déclaré (document sans compileMeta).';
+  }
+
   const merged = netNames.get(netId);
-  const net = declared ?? merged ?? netId;
+  const net = declaredNc && !declaredName && peers.length === 0 ? 'NC' : (declaredName ?? merged ?? netId);
   const onNet = declaredNamesOnNet(doc, desk, netId);
   const layoutShort = onNet.length > 1 ? onNet.join(' ↔ ') : null;
-  return { pinKey, hole, net, color: netHex(net), layoutShort };
+  return { pinKey, hole, net, color: netHex(net), layoutShort, status, message, declared, declaredNc };
 };
 
 const holesOfStrip = (strip: string): string[] => {
@@ -165,6 +277,12 @@ export const renderPinTrace = (
     root.append(short);
   }
 
+  if (view.message) {
+    const msg = el('p', `pin-trace-msg pin-trace-${view.status}`);
+    setText(msg, view.message);
+    root.append(msg);
+  }
+
   if (opts?.simLive) {
     const hint = el('p', 'pin-trace-hint');
     setText(hint, 'Squares beside pin names are simulator levels, not net trace.');
@@ -175,9 +293,9 @@ export const renderPinTrace = (
   here.append(document.createTextNode('Hole '), el('code', '', displayHoleLabel(view.hole)));
   root.append(here);
 
-  if (netId === undefined || view.net === '—') {
+  if (netId === undefined) {
     const empty = el('p', 'pin-trace-empty');
-    setText(empty, 'Not on an extracted net (missing copper or wire).');
+    setText(empty, view.message ?? 'Not on an extracted net (missing copper or wire).');
     root.append(empty);
     host.append(root);
     return;

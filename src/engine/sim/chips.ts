@@ -8,7 +8,7 @@ import type { LcdState } from './lcd';
 export type Bit = 0 | 1;
 /** What an output pin is doing: driving low, driving high, or letting go (high impedance). */
 export type Drive = Bit | null;
-export type Family = 'LS' | 'HC' | 'CMOS' | 'NE555' | 'AVR' | 'C02';
+export type Family = 'LS' | 'HC' | 'CMOS' | 'NE555' | 'AVR' | 'C02' | 'RP2040';
 
 export interface FamilyTraits {
   /** High output level for a given supply voltage, and its source resistance. */
@@ -40,6 +40,8 @@ export const FAMILIES: Readonly<Record<Family, FamilyTraits>> = {
   AVR: { voh: (vcc) => vcc, roh: 25, vol: 0, rol: 25, input: null, threshold: 2.5 },
   // The W65C02S: rail to rail, with outputs a little weaker than an HC gate's.
   C02: { voh: (vcc) => vcc, roh: 60, vol: 0, rol: 40, input: null, threshold: 2.5 },
+  // RP2040 GPIOs: 3.3 V rail-to-rail (~75 Ω high, ~60 Ω low), falling threshold ~1.65 V.
+  RP2040: { voh: () => 3.3, roh: 75, vol: 0, rol: 60, input: null, threshold: 1.65 },
 };
 
 export interface ChipIO {

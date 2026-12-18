@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lock inspector — Hardware Workbench mock</title>
+    <link rel="stylesheet" href="./mock.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="context">
+        <div class="crumb">tape-echo <span class="sep">▸</span> prototype-v1</div>
+        <span class="chip">baseline v1</span>
+        <span class="modes">
+          <button>Design</button>
+          <button class="on">Verify</button>
+          <button>Operate</button>
+        </span>
+        <span class="grow"></span>
+        <div class="gates">
+          <span class="pip done">0</span><span class="pip done">1</span><span class="pip half">2</span>
+          <span class="pip done">3</span><span class="pip done">4</span><span class="pip">5</span>
+          <span class="pip blocked">6</span><span class="pip">7</span>
+        </div>
+        <button class="cmdk">⌘K</button>
+      </header>
+
+      <div class="workbench">
+        <section class="desk-mock">
+          <div class="board-strip">
+            <div class="board-hint">
+              3D desk · U2 (PT2399) selected · holes <code>f14–f27</code> highlighted<br />
+              linked hover: pin row ↔ 3D hole · unverified watermark while draft lock open
+            </div>
+          </div>
+          <div class="card step-card" style="position: absolute; left: 24px; top: 24px; right: auto; bottom: auto; padding: 10px 12px">
+            <div>
+              <div class="what">Evidence popover (on pin click)</div>
+              <div class="expect">PT2399 pin 1 = VCC · datasheet p.3 · sha256 <code>2f9c…a41</code></div>
+            </div>
+            <a class="btn" href="#docs">Open PDF</a>
+          </div>
+        </section>
+
+        <aside class="inspector">
+          <div class="zone">
+            <div class="zlabel">Z0 · Identity</div>
+            <div class="identity">
+              <div>
+                <span class="ref">U2</span>
+                <span class="mpn">PT2399 · DIP-16 · bridge pt2399-dip16</span>
+              </div>
+              <span class="state draft">draft</span>
+            </div>
+          </div>
+
+          <div class="zone">
+            <div class="zlabel">Z1 · Verdict / evidence</div>
+            <div class="verdict">
+              <div class="claim">
+                “Pin 1 = VCC, pin 2 = REF, pin 3 = AGND, pin 4 = DGND per datasheet p.3 package
+                drawing.” — agent run <code>audit-2026-12-18</code>
+              </div>
+              <div class="evidence">
+                <div class="row"><span class="k">Datasheet</span><span><code>PT2399.pdf</code> p.3</span></div>
+                <div class="row"><span class="k">Sidecar sha256</span><span class="mono">2f9c…a41 ✓</span></div>
+                <div class="row"><span class="k">PDF on disk</span><span class="mono">matches sidecar</span></div>
+                <div class="row"><span class="k">Lock state</span><span>draft · human lock required (G2)</span></div>
+              </div>
+              <a class="btn" href="#docs">Open datasheet page ↗</a>
+            </div>
+          </div>
+
+          <div class="zone">
+            <div class="zlabel">Z2 · Pins — DIP legs first</div>
+            <table class="pin-table">
+              <thead>
+                <tr><th>DIP leg</th><th>Chip pin</th><th>Name</th><th>Net</th><th>Bridge</th></tr>
+              </thead>
+              <tbody>
+                <tr class="hl"><td>1</td><td>1</td><td>VCC</td><td>VCC</td><td>match</td></tr>
+                <tr><td>2</td><td>2</td><td>REF</td><td>VREF</td><td>match</td></tr>
+                <tr><td>3</td><td>3</td><td>AGND</td><td>GND</td><td>match</td></tr>
+                <tr><td>4</td><td>4</td><td>DGND</td><td>GND</td><td>match</td></tr>
+                <tr><td>16</td><td>16</td><td>VCC</td><td>VCC</td><td>match</td></tr>
+              </tbody>
+            </table>
+            <div class="meta-line" style="margin-top: 8px">
+              6 of 6 pins match bridge · mismatch rows would pin to top in red
+            </div>
+          </div>
+
+          <div class="zone">
+            <div class="zlabel">Approve (in evidence view only)</div>
+            <button class="hold-btn"><span>Hold to approve bridge</span></button>
+            <div class="blast" style="margin-top: 6px">
+              Applies to U2 · 1 variant · 750 ms hold · human-only; stale if PDF hash or map changes
+            </div>
+          </div>
+
+          <div class="zone">
+            <div class="zlabel">Z3 · Provenance</div>
+            <div class="evidence">
+              <div class="row"><span class="k">Last op</span><span>baseline.imported · compiler</span></div>
+              <div class="row"><span class="k">Baseline</span><span>v1 · <code>prototype-v1.yaml</code></span></div>
+              <div class="row"><span class="k">Lock file</span><span><code>locks/u2-pt2399.yaml</code></span></div>
+            </div>
+          </div>
+
+          <div class="zone">
+            <div class="zlabel">Z4 · Bench</div>
+            <div class="meta-line">Expected V/U: pin 1 VCC = 5.0 V · pin 2 REF ≈ 2.5 V · continuity GND ↔ pin 3/4</div>
+            <a class="btn" style="margin-top: 8px" href="./bench-multimeter.html">Open bench mode</a>
+          </div>
+
+          <div id="docs" class="zone">
+            <div class="zlabel">Drawer · Artifacts / Docs (read-only)</div>
+            <div class="drawer-tabs">
+              <button class="on">Docs</button><button>History</button><button>Artifacts</button>
+            </div>
+            <div class="doc-entry">
+              <div class="p">spec/signal-chain.md</div>
+              <div class="m">guitar in → buffer → PT2399 delay → mix → stereo out</div>
+            </div>
+            <div class="doc-entry">
+              <div class="p">bom/current.yaml → versions/2026-12-18-d.yaml</div>
+              <div class="m">TL072CP default · OPA2134PA optional · 3PDT bypass · 1590B</div>
+            </div>
+            <div class="doc-entry">
+              <div class="p">datasheets/PT2399.pdf</div>
+              <div class="m">sha256 sidecar verified · 16 pages · open PDF ↗</div>
+            </div>
+            <div class="doc-entry">
+              <div class="p">locks/u2-pt2399.yaml</div>
+              <div class="m">status: draft · locked_by: (human only)</div>
+            </div>
+            <div class="doc-entry">
+              <div class="p">events/bench.jsonl</div>
+              <div class="m">5 steps · 2 FAIL fixed · last: audio PASS</div>
+            </div>
+            <div class="doc-entry">
+              <div class="p">reports/bredbord-audit-2026-12-18.json</div>
+              <div class="m">structured findings with code/ref/expected/actual/next_action</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <nav class="mock-nav">
+      <a href="./index.html">Mocks</a>
+      <a href="./project-home.html">Project home</a>
+      <a href="./bench-multimeter.html">Bench</a>
+    </nav>
+  </body>
+</html>
