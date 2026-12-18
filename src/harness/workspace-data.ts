@@ -4,7 +4,6 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -22,9 +21,26 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { isContainedPath } from './datasheet';
-import { exportBom, importBom } from './bom';
+import {
+  bomCurrentPath,
+  bomVariantCurrentRel,
+  bomVariantDirRel,
+  bomVariantExportsRel,
+  bomVariantVersionRel,
+  createBomRevision,
+  exportBom,
+  importBom,
+  migrateLegacyBom,
+  resolveBomVariant,
+} from './bom';
+import { createProjectVariant } from './variants';
 import { attachOrder } from './orders';
 import { appendToolEvent } from './tool-log';
+import { appendJsonlRecord } from './jsonl';
+import { compileFromYaml } from '../engine/compile/pipeline';
+import { drawSchematic, type Schematic } from '../engine/schematic/schematic';
+import { schematicPdf } from '../ui/pdf';
+import { partRef, supplyRef } from '../ui/refs';
 import { buildContext, createProject } from './project';
 import {
   projectDetail,
@@ -36,18 +52,24 @@ import {
   type ProjectLock,
   type ProjectSummary,
 } from './project-registry';
-import { parseBenchChecklist } from '../shared/bench-checklist';
 import { mergeBenchScenarioResults, parseDebugScenarioYaml } from '../shared/debug-scenarios';
 import { normalizeProjectPath } from '../shared/project-links';
 import { apiUrls, buildWorkspaceHref, supplierUrls, type PageId } from '../shared/urls';
 import {
   DEFAULT_WORKSPACE_SETTINGS,
   EDA_GIT_POLICIES,
+  GATE_STRICTNESS,
   PROJECT_ADAPTERS,
+  TOOL_KEYS,
+  VERIFICATION_MODES,
   cloneWorkspaceSettings,
   defaultWorkspaceSettings,
   isEdaGitPolicy,
+  isGateStrictness,
   isProjectAdapterId,
+  isVerificationMode,
+  isValidVariantName,
+  normalizeProjectRoots,
   normalizeWorkspaceSettings,
   type WorkspaceSettings,
 } from '../shared/workspace-settings';
@@ -58,6 +80,8 @@ import type {
   BomExportResultView,
   BomImportUploadResult,
   BomItem,
+  BomRevisionCreateResult,
+  VariantCreateResult,
   BomSummary,
   BomVersionDetail,
   BomVersionSummary,
@@ -75,6 +99,7 @@ import type {
   ProjectLike,
   ScaffoldRequest,
   ScaffoldResult,
+  SchematicEmitResult,
   SchematicSummary,
   SpecDocView,
   SpecWorkspaceView,
@@ -282,16 +307,6 @@ const atomicWriteBytes = (file: string, data: Buffer): void => {
     }
     throw error;
   }
-};
-
-const appendJsonlLine = (file: string, record: Record<string, unknown>): void => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  let prefix = '';
-  if (existsSync(file)) {
-    const existing = readText(file) ?? '';
-    if (existing.length > 0 && !existing.endsWith('\n')) prefix = '\n';
-  }
-  appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
 };
 
 const walkFiles = (dir: string, relPrefix: string): string[] => {
@@ -816,6 +831,21 @@ const parseBomVersionObject = (
     if (typeof entry.footprint === 'string' && entry.footprint.trim()) item.footprint = entry.footprint;
     if (typeof entry.grade === 'string' && entry.grade.trim()) item.grade = entry.grade;
     if (typeof entry.note === 'string' && entry.note.trim()) item.note = entry.note;
+    if (typeof entry.kind === 'string' && entry.kind.trim()) item.kind = entry.kind.trim();
+    for (const key of ['needed_qty', 'order_qty', 'pack_size'] as const) {
+      if (typeof entry[key] === 'number' && Number.isFinite(entry[key])) item[key] = entry[key] as number;
+    }
+    if (Array.isArray(entry.used_by)) {
+      const refs = entry.used_by
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (refs.length > 0) item.used_by = refs;
+    } else if (typeof entry.used_by === 'string' && entry.used_by.trim()) {
+      item.used_by = [entry.used_by.trim()];
+    }
+    if (typeof entry.for_ref === 'string' && entry.for_ref.trim()) item.for_ref = entry.for_ref.trim();
+    if (typeof entry.included_on === 'string' && entry.included_on.trim()) item.included_on = entry.included_on.trim();
     const rule = assetRules.find((candidate) => bomRuleMatches(candidate, item));
     if (rule?.image) {
       item.imageUrl = workspaceContentUrl(projectId, rule.image);
@@ -858,9 +888,39 @@ const parseBomVersionObject = (
   };
 };
 
-const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocEntry[] = []): BomSummary | null => {
-  const currentPath = path.join(projectDir, 'bom/current.yaml');
-  const current = readYamlObject(currentPath);
+const readOrdersForVariant = (projectDir: string, variant: string, revisionIds: Set<string>): string[] => {
+  const ordersDir = path.join(projectDir, 'orders');
+  if (!existsSync(ordersDir)) return [];
+  const out: string[] = [];
+  for (const entry of readdirSync(ordersDir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || !entry.isDirectory()) continue;
+    const index = readYamlObject(path.join(ordersDir, entry.name, 'index.yaml'));
+    const orderVariant = index && isNonEmptyString(index.variant) ? index.variant.trim() : null;
+    const orderRevision = index && isNonEmptyString(index.bom_revision) ? index.bom_revision.trim() : null;
+    if (orderVariant !== null) {
+      if (orderVariant === variant) out.push(`orders/${entry.name}`);
+    } else if (orderRevision === null || revisionIds.has(orderRevision)) {
+      // Legacy order index without a variant: scope by the revision it references (or show untyped legacy metadata).
+      out.push(`orders/${entry.name}`);
+    }
+  }
+  return out.sort();
+};
+
+const readBomSummary = (
+  projectDir: string,
+  projectId: string,
+  docs: ProjectDocEntry[] = [],
+  requestedVariant?: string | null,
+): BomSummary | null => {
+  try {
+    migrateLegacyBom(projectDir);
+  } catch {
+    /* read model stays best-effort; validation surfaces conflicts */
+  }
+  const variant = resolveBomVariant(projectDir, requestedVariant ?? null);
+  const currentPath = bomCurrentPath(projectDir, variant);
+  const current = existsSync(currentPath) ? readYamlObject(currentPath) : null;
   const revision = current && isNonEmptyString(current.revision) ? current.revision.trim() : null;
   const reason = current && typeof current.reason === 'string' ? current.reason : null;
 
@@ -868,7 +928,7 @@ const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocE
   let versionObj: Record<string, unknown> | null = null;
   if (revision) {
     for (const ext of ['yaml', 'yml']) {
-      const rel = `bom/versions/${revision}.${ext}`;
+      const rel = `bom/variants/${variant}/versions/${revision}.${ext}`;
       const abs = path.join(projectDir, rel);
       if (existsSync(abs)) {
         currentFile = rel;
@@ -881,7 +941,7 @@ const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocE
   const parsed = parseBomVersionObject(projectDir, projectId, docs, versionObj);
   const items = parsed.items;
 
-  const versionsDir = path.join(projectDir, 'bom/versions');
+  const versionsDir = path.join(projectDir, bomVariantDirRel(variant), 'versions');
   const versions = existsSync(versionsDir)
     ? readdirSync(versionsDir)
         .filter((name) => /\.ya?ml$/i.test(name) && !name.startsWith('.'))
@@ -889,26 +949,25 @@ const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocE
         .map((name) => name.replace(/\.ya?ml$/i, ''))
     : [];
 
-  const exportsDir = path.join(projectDir, 'bom/exports');
+  const exportsRel = bomVariantExportsRel(variant);
+  const exportsDir = path.join(projectDir, exportsRel);
   const exportsList = existsSync(exportsDir)
     ? readdirSync(exportsDir, { withFileTypes: true })
         .filter((entry) => !entry.name.startsWith('.') && entry.isFile())
-        .map((entry) => `bom/exports/${entry.name}`)
+        .map((entry) => `${exportsRel}/${entry.name}`)
         .sort()
     : [];
 
-  const ordersDir = path.join(projectDir, 'orders');
-  const ordersList = existsSync(ordersDir)
-    ? readdirSync(ordersDir, { withFileTypes: true })
-        .filter((entry) => !entry.name.startsWith('.'))
-        .map((entry) => `orders/${entry.name}`)
-        .sort()
-    : [];
+  const revisionIds = new Set<string>(versions);
+  if (revision) revisionIds.add(revision);
+  const ordersList = readOrdersForVariant(projectDir, variant, revisionIds);
 
-  const hasAnything = current !== null || versions.length > 0 || exportsList.length > 0 || ordersList.length > 0;
+  const hasAnything =
+    current !== null || versions.length > 0 || exportsList.length > 0 || ordersList.length > 0;
   if (!hasAnything) return null;
 
   return {
+    variant,
     revision,
     reason,
     currentFile,
@@ -929,7 +988,21 @@ const diffBomItems = (before: BomItem[], after: BomItem[]): BomDiffEntry[] => {
   const beforeByRef = new Map(before.map((item) => [item.ref, item]));
   const afterByRef = new Map(after.map((item) => [item.ref, item]));
   const refs = [...new Set([...beforeByRef.keys(), ...afterByRef.keys()])].sort((a, b) => a.localeCompare(b));
-  const fields = ['mpn', 'description', 'qty', 'footprint', 'grade', 'note'];
+  const fields = [
+    'mpn',
+    'description',
+    'qty',
+    'footprint',
+    'grade',
+    'note',
+    'kind',
+    'needed_qty',
+    'order_qty',
+    'pack_size',
+    'used_by',
+    'for_ref',
+    'included_on',
+  ];
   const entries: BomDiffEntry[] = [];
   for (const ref of refs) {
     const prev = beforeByRef.get(ref) ?? null;
@@ -951,21 +1024,31 @@ const diffBomItems = (before: BomItem[], after: BomItem[]): BomDiffEntry[] => {
   return entries;
 };
 
-/** Revision-aware BOM view: all revisions, selected revision items, links and diff vs previous. */
+/** Revision-aware BOM view scoped to one circuit variant: revisions, selected revision, diff, exports, orders. */
 export const readBomWorkspace = (
   project: ProjectSummary,
-  options: { revision?: string | null } = {},
+  options: { revision?: string | null; variant?: string | null } = {},
 ): BomWorkspaceView => {
   const detail = projectDetail(project);
   const projectDir = detail.dir;
   const projectId = detail.id;
   const docs = detail.docs;
-
-  const currentRaw = readYamlObject(path.join(projectDir, 'bom/current.yaml'));
+  try {
+    migrateLegacyBom(projectDir, options.variant ? { variant: options.variant } : {});
+  } catch (error) {
+    throw new WorkspaceDataError(
+      400,
+      'BOM_MIGRATION_FAILED',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  const variant = resolveBomVariant(projectDir, options.variant ?? null);
+  const currentPath = bomCurrentPath(projectDir, variant);
+  const currentRaw = existsSync(currentPath) ? readYamlObject(currentPath) : null;
   const currentRevision =
     currentRaw && isNonEmptyString(currentRaw.revision) ? currentRaw.revision.trim() : null;
 
-  const versionsDir = path.join(projectDir, 'bom/versions');
+  const versionsDir = path.join(projectDir, bomVariantDirRel(variant), 'versions');
   const versionFiles = existsSync(versionsDir)
     ? readdirSync(versionsDir)
         .filter((name) => /\.ya?ml$/i.test(name) && !name.startsWith('.'))
@@ -984,28 +1067,30 @@ export const readBomWorkspace = (
     const itemsRaw = raw && Array.isArray(raw.items) ? raw.items : [];
     const summary: BomVersionSummary = {
       revision,
+      variant,
       reason: raw && typeof raw.reason === 'string' ? raw.reason : null,
       since: raw && typeof raw.since === 'string' && raw.since.trim() ? raw.since.trim() : null,
       status: raw && typeof raw.status === 'string' && raw.status.trim() ? raw.status.trim() : null,
       source: raw && typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : null,
-      file: `bom/versions/${file}`,
+      file: bomVariantVersionRel(variant, revision),
       isCurrent: currentRevision === revision,
       itemCount: itemsRaw.length,
     };
     entries.set(revision, { summary, raw });
   }
 
-  // A project with only bom/current.yaml (no bom/versions files yet) still shows one revision.
+  // A variant with only current.yaml (no versions files yet) still shows one placeholder revision.
   if (entries.size === 0 && currentRaw !== null) {
     const revision = currentRevision ?? 'current';
     entries.set(revision, {
       summary: {
         revision,
+        variant,
         reason: typeof currentRaw.reason === 'string' ? currentRaw.reason : null,
         since: typeof currentRaw.since === 'string' && currentRaw.since.trim() ? currentRaw.since.trim() : null,
         status: typeof currentRaw.status === 'string' && currentRaw.status.trim() ? currentRaw.status.trim() : null,
         source: typeof currentRaw.source === 'string' && currentRaw.source.trim() ? currentRaw.source.trim() : null,
-        file: 'bom/current.yaml',
+        file: currentRevision ? bomVariantVersionRel(variant, revision) : bomVariantCurrentRel(variant),
         isCurrent: true,
         itemCount: Array.isArray(currentRaw.items) ? currentRaw.items.length : 0,
       },
@@ -1027,20 +1112,33 @@ export const readBomWorkspace = (
     throw new WorkspaceDataError(
       404,
       'BOM_REVISION_NOT_FOUND',
-      `BOM revision not found: ${requested} (known: ${orderedRevisions.join(', ') || 'none'})`,
+      `BOM revision not found: ${requested} in variant ${variant} (known: ${orderedRevisions.join(', ') || 'none'})`,
     );
   }
+  const exportsRel = bomVariantExportsRel(variant);
+  const exportsDir = path.join(projectDir, exportsRel);
+  const exportsList = existsSync(exportsDir)
+    ? readdirSync(exportsDir, { withFileTypes: true })
+        .filter((entry) => !entry.name.startsWith('.') && entry.isFile())
+        .map((entry) => `${exportsRel}/${entry.name}`)
+        .sort()
+    : [];
+  const revisionIds = new Set<string>(orderedRevisions);
+  if (currentRevision) revisionIds.add(currentRevision);
+  const ordersList = readOrdersForVariant(projectDir, variant, revisionIds);
+
   if (!selectedRevision) {
     return {
       projectId,
+      variant,
       currentRevision,
       currentFile: null,
       versions: [],
       selected: null,
       previousRevision: null,
       diff: [],
-      exports: [],
-      orders: [],
+      exports: exportsList,
+      orders: ordersList,
     };
   }
 
@@ -1048,6 +1146,7 @@ export const readBomWorkspace = (
   const parsedSelected = parseBomVersionObject(projectDir, projectId, docs, selectedEntry.raw);
   const selected: BomVersionDetail = {
     revision: selectedRevision,
+    variant,
     reason: parsedSelected.reason,
     since: parsedSelected.since,
     status: parsedSelected.status,
@@ -1076,29 +1175,15 @@ export const readBomWorkspace = (
     diff = diffBomItems(parsedPrev.items, parsedSelected.items);
   }
 
-  const exportsDir = path.join(projectDir, 'bom/exports');
-  const exportsList = existsSync(exportsDir)
-    ? readdirSync(exportsDir, { withFileTypes: true })
-        .filter((entry) => !entry.name.startsWith('.') && entry.isFile())
-        .map((entry) => `bom/exports/${entry.name}`)
-        .sort()
-    : [];
-  const ordersDir = path.join(projectDir, 'orders');
-  const ordersList = existsSync(ordersDir)
-    ? readdirSync(ordersDir, { withFileTypes: true })
-        .filter((entry) => !entry.name.startsWith('.'))
-        .map((entry) => `orders/${entry.name}`)
-        .sort()
-    : [];
-
   return {
     projectId,
+    variant,
     currentRevision,
     currentFile:
       currentRevision && entries.has(currentRevision)
         ? entries.get(currentRevision)!.summary.file
         : currentRaw !== null
-          ? 'bom/current.yaml'
+          ? bomVariantCurrentRel(variant)
           : null,
     versions: summaries,
     selected,
@@ -1318,72 +1403,6 @@ const readSpecDocs = (projectDir: string): SpecDocView[] => {
 
 // --- bench scenarios -----------------------------------------------------
 
-const legacyScenario = (projectDir: string): DebugScenario | null => {
-  const reportsDir = path.join(projectDir, 'reports');
-  if (!existsSync(reportsDir)) return null;
-  const files = readdirSync(reportsDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && /^bench-checklist-.*\.md$/i.test(entry.name))
-    .map((entry) => entry.name)
-    .sort();
-  const file = files.at(-1);
-  if (!file) return null;
-  const text = readText(path.join(reportsDir, file));
-  if (text === null) return null;
-
-  let selection: string[] | undefined;
-  let title = 'Legacy bench checklist';
-  const normalized = text.replace(/\r\n?/g, '\n');
-  if (normalized.startsWith('---\n')) {
-    const end = normalized.indexOf('\n---', 4);
-    if (end > 0) {
-      try {
-        const front = parseYaml(normalized.slice(4, end));
-        if (isRecord(front) && Array.isArray(front.selection)) {
-          const items = front.selection.filter((item): item is string => isNonEmptyString(item));
-          if (items.length > 0) selection = items.map((item) => item.trim());
-        }
-      } catch {
-        /* ignore malformed frontmatter */
-      }
-    }
-  }
-  const heading = /^\s*#\s+(.+?)\s*#*\s*$/m.exec(normalized);
-  if (heading && heading[1]?.trim()) title = heading[1].trim();
-
-  const steps = parseBenchChecklist(text).map((step) => {
-    const textParts = `${step.title} ${step.detail}`;
-    const refs = [...new Set(textParts.match(/\b(?:U|J|R|C|RV)\d+\b/g) ?? [])];
-    let probes: { red?: { ref: string; pin?: string | number }; black?: { ref: string } } | undefined;
-    const dcPin = /\b(U\d+)\s+pin\s+(\d+)\b/i.exec(textParts);
-    const jackTip = /\b(J\d+)\s+tip\b/i.exec(textParts);
-    const jackSleeve = /\b(J\d+)\s+sleeve\b/i.exec(textParts);
-    if (dcPin) {
-      probes = { red: { ref: dcPin[1]!, pin: Number(dcPin[2]) }, black: { ref: 'GND' } };
-    } else if (jackTip) {
-      probes = { red: { ref: jackTip[1]!, pin: 'tip' }, black: { ref: 'GND' } };
-    } else if (jackSleeve) {
-      probes = { red: { ref: jackSleeve[1]!, pin: 'sleeve' }, black: { ref: 'GND' } };
-    }
-    return {
-      step: step.step,
-      title: step.title,
-      ...(step.detail ? { detail: step.detail } : {}),
-      ...(refs.length ? { refs } : {}),
-      ...(probes ? { probes } : {}),
-    };
-  });
-
-  return {
-    id: 'legacy-bench',
-    title,
-    createdBy: 'agent',
-    ...(selection !== undefined ? { selection } : {}),
-    steps,
-    sourcePath: `reports/${file}`,
-    legacy: true,
-  };
-};
-
 // --- public read API -----------------------------------------------------
 
 export type OverviewOptions = {
@@ -1424,7 +1443,7 @@ export const readWorkspaceOverview = (
   const variantId = options.variantId ?? detail.variants[0]?.id ?? null;
   const docLocks = readDocLocks(projectDir);
   const history = collectHistory(projectDir, detail, docLocks);
-  const bom = readBomSummary(projectDir, detail.id, detail.docs);
+  const bom = readBomSummary(projectDir, detail.id, detail.docs, variantId);
   const edaManifest = detail.edaManifest;
   const schematic = readSchematicSummary(detail, edaManifest);
   const pcb = readPcbSummary(edaManifest);
@@ -1452,7 +1471,7 @@ export const readWorkspaceOverview = (
         ? STAGE_STATE_DONE
         : STAGE_STATE_NEEDS;
   const bomUpdated = maxIso([
-    mtimeIso(path.join(projectDir, 'bom/current.yaml')),
+    bom?.variant ? mtimeIso(bomCurrentPath(projectDir, bom.variant)) : null,
     bom?.currentFile ? mtimeIso(path.join(projectDir, bom.currentFile)) : null,
   ]);
 
@@ -1548,8 +1567,8 @@ export const readWorkspaceOverview = (
       bom === null
         ? 'No BOM yet'
         : bom.revision === null
-          ? 'BOM not initialized'
-          : `rev ${bom.revision}${bom.items.length > 0 ? ` · ${bom.items.length} item(s)` : ''}`,
+          ? `BOM not initialized${bom.variant ? ` · ${bom.variant}` : ''}`
+          : `rev ${bom.revision}${bom.variant ? ` · ${bom.variant}` : ''}${bom.items.length > 0 ? ` · ${bom.items.length} item(s)` : ''}`,
       bomUpdated,
       'bom',
       detail.id,
@@ -1647,7 +1666,7 @@ export const readSpecWorkspace = (project: ProjectSummary): SpecWorkspaceView =>
   };
 };
 
-/** Bench page data: parsed debug scenarios merged with bench results. */
+/** Bench page data: parsed debug scenarios (`reports/debug-scenarios/*.yaml`) merged with bench results. */
 export const readBenchWorkspace = (project: ProjectSummary): BenchWorkspaceView => {
   const projectDir = project.dir;
   const scenariosDir = path.join(projectDir, 'reports/debug-scenarios');
@@ -1679,11 +1698,6 @@ export const readBenchWorkspace = (project: ProjectSummary): BenchWorkspaceView 
     }
   }
 
-  if (scenarioFiles.length === 0) {
-    const legacy = legacyScenario(projectDir);
-    if (legacy !== null) scenarios.push(legacy);
-  }
-
   const events = readJsonlRecords(path.join(projectDir, 'events/bench.jsonl'));
   const merged = mergeBenchScenarioResults(scenarios, events);
   return {
@@ -1697,13 +1711,20 @@ export const readBenchWorkspace = (project: ProjectSummary): BenchWorkspaceView 
 
 export type WorkspaceWriteOptions = {
   now?: string;
+  /** Configured human author name attached as `actor` to written events (empty = omitted). */
+  actor?: string;
+};
+
+const actorName = (options: { actor?: string }): string | undefined => {
+  const value = typeof options.actor === 'string' ? options.actor.trim() : '';
+  return value ? value.slice(0, 80) : undefined;
 };
 
 export type ScaffoldOptions = {
   roots?: string[];
   repoRoot?: string | null;
   home?: string;
-  /** Workspace defaults used when the request omits adapters / edaGitPolicy. */
+  /** Workspace defaults used when the request omits adapters / git policy / verification mode. */
   settings?: WorkspaceSettings;
 };
 
@@ -1732,9 +1753,25 @@ export const readWorkspaceSettings = (root: string, options: WorkspaceSettingsOp
   return normalizeWorkspaceSettings(parsed);
 };
 
+const isProjectRootEntry = (value: unknown): value is string => {
+  if (!isNonEmptyString(value)) return false;
+  const trimmed = value.trim();
+  return path.isAbsolute(trimmed) || trimmed === '~' || trimmed.startsWith('~/') || trimmed.startsWith('~\\');
+};
+
 const applySettingsInput = (
   base: WorkspaceSettings,
-  input: { adapters?: unknown; edaGitPolicy?: unknown },
+  input: {
+    adapters?: unknown;
+    edaGitPolicy?: unknown;
+    projectRoots?: unknown;
+    verificationMode?: unknown;
+    defaultVariantName?: unknown;
+    authorName?: unknown;
+    gateStrictness?: unknown;
+    tools?: unknown;
+    retention?: unknown;
+  },
 ): WorkspaceSettings => {
   const next = cloneWorkspaceSettings(base);
   if (input.adapters !== undefined) {
@@ -1768,6 +1805,98 @@ const applySettingsInput = (
     }
     next.edaGitPolicy = input.edaGitPolicy;
   }
+  if (input.projectRoots !== undefined) {
+    if (!Array.isArray(input.projectRoots) || input.projectRoots.some((entry) => !isProjectRootEntry(entry))) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_PROJECT_ROOTS',
+        '`projectRoots` must be an array of absolute or ~/... folder paths',
+      );
+    }
+    next.projectRoots = normalizeProjectRoots(input.projectRoots);
+  }
+  if (input.verificationMode !== undefined) {
+    if (!isVerificationMode(input.verificationMode)) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_VERIFICATION_MODE',
+        `Invalid verificationMode ${JSON.stringify(input.verificationMode)} (allowed: ${VERIFICATION_MODES.join(', ')})`,
+      );
+    }
+    next.verificationMode = input.verificationMode;
+  }
+  if (input.defaultVariantName !== undefined) {
+    if (typeof input.defaultVariantName !== 'string' || !isValidVariantName(input.defaultVariantName.trim())) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_VARIANT_NAME',
+        '`defaultVariantName` must be a short variant id (letters, digits, . _ -, e.g. prototype-v1)',
+      );
+    }
+    next.defaultVariantName = input.defaultVariantName.trim();
+  }
+  if (input.authorName !== undefined) {
+    if (typeof input.authorName !== 'string' || input.authorName.trim().length > 80 || /[\r\n\0]/.test(input.authorName)) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_AUTHOR_NAME',
+        '`authorName` must be a single-line string of at most 80 characters (empty clears it)',
+      );
+    }
+    next.authorName = input.authorName.trim();
+  }
+  if (input.gateStrictness !== undefined) {
+    if (!isGateStrictness(input.gateStrictness)) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_GATE_STRICTNESS',
+        `Invalid gateStrictness ${JSON.stringify(input.gateStrictness)} (allowed: ${GATE_STRICTNESS.join(', ')})`,
+      );
+    }
+    next.gateStrictness = input.gateStrictness;
+  }
+  if (input.tools !== undefined) {
+    if (!isRecord(input.tools)) {
+      throw new WorkspaceDataError(400, 'INVALID_TOOLS', '`tools` must be an object of tool paths');
+    }
+    const allowed = new Set<string>(TOOL_KEYS);
+    for (const key of Object.keys(input.tools)) {
+      if (!allowed.has(key)) {
+        throw new WorkspaceDataError(400, 'INVALID_TOOLS', `Unknown tool path key: ${key} (allowed: ${TOOL_KEYS.join(', ')})`);
+      }
+    }
+    for (const key of TOOL_KEYS) {
+      const value = input.tools[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || value.length > 500 || /[\r\n\0]/.test(value)) {
+        throw new WorkspaceDataError(
+          400,
+          'INVALID_TOOLS',
+          `\`tools.${key}\` must be a single-line path or command (empty = auto-detect)`,
+        );
+      }
+      next.tools[key] = value.trim();
+    }
+  }
+  if (input.retention !== undefined) {
+    if (!isRecord(input.retention)) {
+      throw new WorkspaceDataError(400, 'INVALID_RETENTION', '`retention` must be an object');
+    }
+    const allowed = new Set(['deskHistoryMaxVersions', 'deskHistoryMaxAgeDays']);
+    for (const key of Object.keys(input.retention)) {
+      if (!allowed.has(key)) {
+        throw new WorkspaceDataError(400, 'INVALID_RETENTION', `Unknown retention key: ${key}`);
+      }
+    }
+    for (const key of ['deskHistoryMaxVersions', 'deskHistoryMaxAgeDays'] as const) {
+      const value = input.retention[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100000) {
+        throw new WorkspaceDataError(400, 'INVALID_RETENTION', `\`retention.${key}\` must be an integer >= 0 (0 = unlimited)`);
+      }
+      next.retention[key] = value;
+    }
+  }
   return next;
 };
 
@@ -1787,6 +1916,13 @@ export const writeWorkspaceSettings = (
   const next = applySettingsInput(readWorkspaceSettings(root, options), {
     adapters: input.adapters,
     edaGitPolicy: input.edaGitPolicy,
+    projectRoots: input.projectRoots,
+    verificationMode: input.verificationMode,
+    defaultVariantName: input.defaultVariantName,
+    authorName: input.authorName,
+    gateStrictness: input.gateStrictness,
+    tools: input.tools,
+    retention: input.retention,
   });
   atomicWriteFile(settingsFileFor(root, options), `${JSON.stringify(next, null, 2)}\n`);
   return next;
@@ -1798,6 +1934,19 @@ const expandHome = (dir: string, home: string): string => {
     return path.join(home, dir.slice(2));
   }
   return dir;
+};
+
+/**
+ * Project roots for the workspace: `HWB_PROJECT_ROOTS` env override, else roots saved in
+ * `.hwb/workspace-settings.json`, else the generic default root.
+ */
+export const workspaceProjectRoots = (root: string, options: WorkspaceSettingsOptions = {}): string[] => {
+  const envRaw = process.env.HWB_PROJECT_ROOTS ?? process.env.HWB_PROJECTS;
+  if (envRaw && envRaw.trim()) return projectRoots();
+  const configured = readWorkspaceSettings(root, options).projectRoots;
+  if (!configured.length) return projectRoots();
+  const home = homedir();
+  return configured.map((entry) => path.resolve(expandHome(entry.trim(), home)));
 };
 
 /** Scaffold a new project via createProject() under a configured project root. */
@@ -1852,6 +2001,7 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
   const resolved = applySettingsInput(baseSettings, {
     adapters: input.adapters,
     edaGitPolicy: input.edaGitPolicy,
+    verificationMode: input.verificationMode,
   });
   try {
     if (existsSync(target)) rmdirSync(target);
@@ -1861,8 +2011,12 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
       schematicAdapter: resolved.adapters.schematic,
       pcbAdapter: resolved.adapters.pcb,
       edaGitPolicy: resolved.edaGitPolicy,
+      variantName: resolved.defaultVariantName,
+      verificationMode: resolved.verificationMode,
+      ...(resolved.authorName ? { authorName: resolved.authorName } : {}),
     });
   } catch (error) {
+    if (error instanceof WorkspaceDataError) throw error;
     throw new WorkspaceDataError(400, 'SCAFFOLD_FAILED', error instanceof Error ? error.message : String(error));
   }
   return { id: name, dir: target, name };
@@ -1988,10 +2142,125 @@ const withTempUploadFiles = <T>(
   }
 };
 
+/** Create a new BOM revision for a variant from the workspace UI (tool-logged). */
+export const createWorkspaceBomRevision = (
+  projectDir: string,
+  input: { variant?: unknown; reason?: unknown; from?: unknown; revision?: unknown; since?: unknown },
+  options: WorkspaceWriteOptions = {},
+): BomRevisionCreateResult => {
+  if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (!reason) throw new WorkspaceDataError(400, 'INVALID_REASON', '`reason` is required');
+  const variant = typeof input.variant === 'string' && input.variant.trim() ? input.variant.trim() : undefined;
+  const from = typeof input.from === 'string' && input.from.trim() ? input.from.trim() : undefined;
+  const revision = typeof input.revision === 'string' && input.revision.trim() ? input.revision.trim() : undefined;
+  const since = typeof input.since === 'string' && input.since.trim() ? input.since.trim() : undefined;
+  let result;
+  try {
+    result = createBomRevision(projectDir, {
+      reason,
+      ...(variant ? { variant } : {}),
+      ...(from ? { from } : {}),
+      ...(revision ? { revision } : {}),
+      ...(since ? { since } : {}),
+    });
+  } catch (error) {
+    throw new WorkspaceDataError(
+      400,
+      'BOM_REVISION_CREATE_FAILED',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  const versionSha = sha256BufferHex(readFileSync(path.join(projectDir, result.versionPath)));
+  const currentSha = sha256BufferHex(readFileSync(path.join(projectDir, result.currentPath)));
+  appendToolEvent(projectDir, {
+    tool: 'hwb bom new-revision',
+    by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
+    inputs: {
+      variant: result.variant,
+      from: result.from,
+      ...(revision ? { revision } : {}),
+      reason,
+      source: 'workspace-ui',
+    },
+    outputs: {
+      artifact: result.versionPath,
+      sha256: versionSha,
+      artifacts: [
+        { path: result.versionPath, sha256: versionSha },
+        { path: result.currentPath, sha256: currentSha },
+      ],
+      variant: result.variant,
+      revision: result.revision,
+      from: result.from,
+    },
+    exit: 0,
+  });
+  return {
+    variant: result.variant,
+    revision: result.revision,
+    from: result.from,
+    versionPath: result.versionPath,
+    currentPath: result.currentPath,
+  };
+};
+
+/** Create a new circuit variant (with its own BOM namespace) from the workspace UI (tool-logged). */
+export const createWorkspaceVariant = (
+  projectDir: string,
+  input: { id?: unknown; name?: unknown; from?: unknown; copyLayout?: unknown },
+  options: WorkspaceWriteOptions = {},
+): VariantCreateResult => {
+  if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  const id = typeof input.id === 'string' ? input.id.trim() : '';
+  if (!id) throw new WorkspaceDataError(400, 'INVALID_VARIANT_ID', '`id` is required');
+  const name = typeof input.name === 'string' && input.name.trim() ? input.name.trim() : undefined;
+  const from = typeof input.from === 'string' && input.from.trim() ? input.from.trim() : undefined;
+  let result;
+  try {
+    result = createProjectVariant(projectDir, {
+      id,
+      ...(name ? { name } : {}),
+      ...(from ? { from } : {}),
+      copyLayout: input.copyLayout === true,
+    });
+  } catch (error) {
+    throw new WorkspaceDataError(
+      400,
+      'VARIANT_CREATE_FAILED',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  const yamlSha = sha256BufferHex(readFileSync(path.join(projectDir, result.path)));
+  appendToolEvent(projectDir, {
+    tool: 'workspace variant new',
+    by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
+    inputs: {
+      variant: result.id,
+      name: result.name,
+      ...(from ? { from } : {}),
+      copy_layout: input.copyLayout === true,
+      source: 'workspace-ui',
+    },
+    outputs: {
+      artifact: result.path,
+      sha256: yamlSha,
+      artifacts: [{ path: result.path, sha256: yamlSha }],
+      variant: result.id,
+      bom_current: result.bomCurrentPath,
+    },
+    exit: 0,
+  });
+  return result;
+};
+
 /** Export a BOM revision to an immutable vendor CSV from the workspace UI (tool-logged). */
 export const exportWorkspaceBom = (
   projectDir: string,
-  input: { vendor?: unknown; revision?: unknown },
+  input: { vendor?: unknown; revision?: unknown; variant?: unknown },
+  options: WorkspaceWriteOptions = {},
 ): BomExportResultView => {
   if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
   const vendor = typeof input.vendor === 'string' ? input.vendor.trim().toLowerCase() : '';
@@ -2000,9 +2269,11 @@ export const exportWorkspaceBom = (
   }
   const revision =
     typeof input.revision === 'string' && input.revision.trim() ? input.revision.trim() : undefined;
+  const variant =
+    typeof input.variant === 'string' && input.variant.trim() ? input.variant.trim() : undefined;
   let result;
   try {
-    result = exportBom(projectDir, { vendor, ...(revision ? { revision } : {}) });
+    result = exportBom(projectDir, { vendor, ...(variant ? { variant } : {}), ...(revision ? { revision } : {}) });
   } catch (error) {
     throw new WorkspaceDataError(
       400,
@@ -2013,12 +2284,14 @@ export const exportWorkspaceBom = (
   appendToolEvent(projectDir, {
     tool: 'hwb bom export',
     by: 'human',
-    inputs: { vendor, revision: result.revision, source: 'workspace-ui' },
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
+    inputs: { vendor, variant: result.variant, revision: result.revision, source: 'workspace-ui' },
     outputs: {
       artifact: result.artifact,
       sha256: result.sha256,
       artifacts: [{ path: result.artifact, sha256: result.sha256 }],
       vendor: result.vendor,
+      variant: result.variant,
       revision: result.revision,
       rows: result.rows,
       format: result.format,
@@ -2027,6 +2300,7 @@ export const exportWorkspaceBom = (
   });
   return {
     vendor: result.vendor,
+    variant: result.variant,
     revision: result.revision,
     artifact: result.artifact,
     sha256: result.sha256,
@@ -2038,7 +2312,8 @@ export const exportWorkspaceBom = (
 /** Import an uploaded supplier BOM/SBOM CSV or JSON as a new revision (tool-logged). */
 export const importWorkspaceBom = (
   projectDir: string,
-  input: { fileName?: unknown; dataUrl?: unknown; reason?: unknown; revision?: unknown },
+  input: { fileName?: unknown; dataUrl?: unknown; reason?: unknown; revision?: unknown; variant?: unknown },
+  options: WorkspaceWriteOptions = {},
 ): BomImportUploadResult => {
   if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
   const file = decodeWorkspaceUpload(
@@ -2054,12 +2329,15 @@ export const importWorkspaceBom = (
       : `Imported ${file.name}`;
   const revision =
     typeof input.revision === 'string' && input.revision.trim() ? input.revision.trim() : undefined;
+  const variant =
+    typeof input.variant === 'string' && input.variant.trim() ? input.variant.trim() : undefined;
   return withTempUploadFiles([file], ([tmpPath]) => {
     let result;
     try {
       result = importBom(projectDir, {
         file: tmpPath!,
         reason,
+        ...(variant ? { variant } : {}),
         ...(revision ? { revision } : {}),
       });
     } catch (error) {
@@ -2075,9 +2353,11 @@ export const importWorkspaceBom = (
       appendToolEvent(projectDir, {
         tool: 'hwb bom import',
         by: 'human',
+        ...(actorName(options) ? { actor: actorName(options)! } : {}),
         inputs: {
           file: file.name,
           reason,
+          ...(variant ? { variant } : {}),
           ...(revision ? { revision } : {}),
           ...(result.revision !== null ? { imported_revision: result.revision } : {}),
           dry_run: false,
@@ -2090,6 +2370,7 @@ export const importWorkspaceBom = (
             { path: result.versionPath, sha256: versionSha },
             { path: result.currentPath, sha256: currentSha },
           ],
+          variant: result.variant,
           revision: result.revision,
           items: result.items.length,
           warnings: result.warnings.length,
@@ -2100,6 +2381,7 @@ export const importWorkspaceBom = (
       });
     }
     return {
+      variant: result.variant,
       revision: result.revision,
       versionPath: result.versionPath,
       currentPath: result.currentPath,
@@ -2124,11 +2406,13 @@ export const attachWorkspaceOrder = (
     files?: unknown;
     vendor?: unknown;
     bomRevision?: unknown;
+    variant?: unknown;
     kind?: unknown;
     orderId?: unknown;
     placed?: unknown;
     note?: unknown;
   },
+  options: WorkspaceWriteOptions = {},
 ): OrderAttachUploadResult => {
   if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
   if (!Array.isArray(input.files) || input.files.length === 0) {
@@ -2141,6 +2425,7 @@ export const attachWorkspaceOrder = (
   if (!vendor) throw new WorkspaceDataError(400, 'INVALID_VENDOR', '`vendor` is required');
   const bomRevision = typeof input.bomRevision === 'string' ? input.bomRevision.trim() : '';
   if (!bomRevision) throw new WorkspaceDataError(400, 'INVALID_REVISION', '`bomRevision` is required');
+  const variant = typeof input.variant === 'string' && input.variant.trim() ? input.variant.trim() : undefined;
   const kindRaw = typeof input.kind === 'string' && input.kind.trim() ? input.kind.trim() : 'parts';
   if (kindRaw !== 'parts' && kindRaw !== 'pcb-fab') {
     throw new WorkspaceDataError(400, 'INVALID_KIND', '`kind` must be parts or pcb-fab');
@@ -2156,6 +2441,7 @@ export const attachWorkspaceOrder = (
         files: paths,
         vendor,
         bomRevision,
+        ...(variant ? { variant } : {}),
         kind: kindRaw,
         ...(orderId ? { orderId } : {}),
         ...(placed ? { placed } : {}),
@@ -2179,8 +2465,10 @@ export const attachWorkspaceOrder = (
     appendToolEvent(projectDir, {
       tool: 'hwb order attach',
       by: 'human',
+      ...(actorName(options) ? { actor: actorName(options)! } : {}),
       inputs: {
         vendor: result.orderId ? vendor : vendor,
+        variant: result.variant ?? variant,
         bom_revision: bomRevision,
         kind: kindRaw,
         order_id: result.orderId,
@@ -2203,6 +2491,7 @@ export const attachWorkspaceOrder = (
       exit: 0,
     });
     return {
+      variant: result.variant ?? variant ?? null,
       orderId: result.orderId,
       orderDir: result.orderDir,
       indexPath: result.indexPath,
@@ -2232,11 +2521,12 @@ export const editSpecDoc = (
   const now = options.now ?? new Date().toISOString();
   const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
   atomicWriteFile(abs, input.content);
-  appendJsonlLine(path.join(projectDir, 'events/session.jsonl'), {
+  appendJsonlRecord(path.join(projectDir, 'events/session.jsonl'), {
     ts: now,
     kind: 'doc.edit',
     scene: 1,
     by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
     body: summary ?? `Edited ${rel}`,
     path: rel,
     ...(summary ? { summary } : {}),
@@ -2281,16 +2571,18 @@ export const addDocComment = (
     id: options.id ?? randomUUID(),
     ts: options.now ?? new Date().toISOString(),
     by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
     doc: rel,
     body: input.body.trim(),
   };
   if (isNonEmptyString(input.quote)) comment.quote = input.quote;
   if (isNonEmptyString(input.parent)) comment.parent = input.parent.trim();
   if (images && images.length > 0) comment.images = images;
-  appendJsonlLine(path.join(projectDir, 'events/comments.jsonl'), {
+  appendJsonlRecord(path.join(projectDir, 'events/comments.jsonl'), {
     id: comment.id,
     ts: comment.ts,
     by: comment.by,
+    ...(comment.actor !== undefined ? { actor: comment.actor } : {}),
     doc: comment.doc,
     ...(comment.quote !== undefined ? { quote: comment.quote } : {}),
     body: comment.body,
@@ -2324,6 +2616,7 @@ export const setDocLock = (
   const lock: DocLock = {
     locked: input.locked,
     by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
     at: options.now ?? new Date().toISOString(),
   };
   if (isNonEmptyString(input.note)) lock.note = input.note.trim();
@@ -2367,6 +2660,7 @@ export const appendDecision = (
     kind: 'decision',
     scene,
     by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
     topic: input.topic.trim(),
     decision: input.decision.trim(),
   };
@@ -2374,7 +2668,7 @@ export const appendDecision = (
   if (refs && refs.length > 0) decision.refs = refs;
   if (isNonEmptyString(input.supersedes)) decision.supersedes = input.supersedes.trim();
   if (isNonEmptyString(input.note)) decision.note = input.note.trim();
-  appendJsonlLine(path.join(projectDir, 'decisions/log.jsonl'), decision);
+  appendJsonlRecord(path.join(projectDir, 'decisions/log.jsonl'), decision);
   return decision;
 };
 
@@ -2402,6 +2696,7 @@ export const appendWorkspaceBenchEvent = (
     kind: 'bench.step',
     scene: 5,
     by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
     step: typeof rawStep === 'string' ? rawStep.trim() : rawStep,
     result,
   };
@@ -2440,7 +2735,7 @@ export const appendWorkspaceBenchEvent = (
     const images = normalizeImagePaths(projectDir, input.images);
     if (images && images.length > 0) record.images = images;
   }
-  appendJsonlLine(path.join(projectDir, 'events/bench.jsonl'), record);
+  appendJsonlRecord(path.join(projectDir, 'events/bench.jsonl'), record);
   return record;
 };
 
@@ -2522,14 +2817,107 @@ export const writeWorkspaceNotes = (
   const now = options.now ?? new Date().toISOString();
   const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
   atomicWriteFile(abs, input.content);
-  appendJsonlLine(path.join(projectDir, 'events/session.jsonl'), {
+  appendJsonlRecord(path.join(projectDir, 'events/session.jsonl'), {
     ts: now,
     kind: 'doc.edit',
     scene: 1,
     by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
     body: summary ?? `Edited ${WORKSPACE_NOTES_PATH}`,
     path: WORKSPACE_NOTES_PATH,
     ...(summary ? { summary } : {}),
   });
   return readWorkspaceNotes(projectDir);
+};
+
+/** Draw the variant schematic from its YAML netlist and save a vector PDF under reports/schematic/. */
+export const emitWorkspaceSchematic = (
+  project: ProjectSummary,
+  input: unknown,
+  options: WorkspaceWriteOptions = {},
+): SchematicEmitResult => {
+  if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  const requested = typeof input.variantId === 'string' ? input.variantId.trim() : '';
+  const variant = requested
+    ? project.variants.find((entry) => entry.id === requested)
+    : project.variants[0];
+  if (!variant) {
+    throw new WorkspaceDataError(
+      404,
+      'NO_VARIANT',
+      requested
+        ? `No circuit variant \`${requested}\` in project ${project.id}`
+        : `No circuit variant in circuits/ for project ${project.id}`,
+    );
+  }
+  const source = variant.path;
+  const sourceAbs = path.resolve(project.dir, source);
+  if (!isContainedPath(project.dir, sourceAbs) || !existsSync(sourceAbs)) {
+    throw new WorkspaceDataError(404, 'SOURCE_NOT_FOUND', `Source netlist not found: ${source}`);
+  }
+  const yamlText = readFileSync(sourceAbs, 'utf8');
+  let doc: ReturnType<typeof compileFromYaml>['doc'];
+  try {
+    doc = compileFromYaml(yamlText).doc;
+  } catch (error) {
+    throw new WorkspaceDataError(
+      400,
+      'SCHEMATIC_COMPILE_FAILED',
+      `Could not compile ${source}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const partIds = new Set(doc.parts.map((part) => part.id));
+  const refOf = (id: string): string => (partIds.has(id) ? partRef(doc, id) : supplyRef(doc, id));
+  const rawName = typeof (doc as unknown as { name?: unknown }).name === 'string'
+    ? (doc as unknown as { name: string }).name.trim()
+    : '';
+  const title = rawName || `${project.name} — ${variant.id}`;
+  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  let schematic: Schematic;
+  let pdf: Uint8Array;
+  try {
+    schematic = drawSchematic(doc, { refOf, title, date });
+    pdf = schematicPdf(schematic, title);
+  } catch (error) {
+    throw new WorkspaceDataError(
+      400,
+      'SCHEMATIC_DRAW_FAILED',
+      `Could not draw schematic from ${source}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const safeVariant = variant.id.replace(/[^A-Za-z0-9._-]+/g, '-') || 'schematic';
+  const artifact = `reports/schematic/${safeVariant}-schematic.pdf`;
+  const artifactAbs = safeProjectPath(project.dir, artifact);
+  mkdirSync(path.dirname(artifactAbs), { recursive: true });
+  writeFileSync(artifactAbs, pdf);
+  const sha256 = createHash('sha256').update(pdf).digest('hex');
+  const emittedAt = new Date().toISOString();
+  const symbols = schematic.sheets.reduce((count, sheet) => count + sheet.parts.length, 0);
+  appendToolEvent(project.dir, {
+    tool: 'workspace schematic emit',
+    by: 'human',
+    ...(actorName(options) ? { actor: actorName(options)! } : {}),
+    inputs: { variant: variant.id, source, format: 'pdf', from: 'workspace-ui' },
+    outputs: {
+      artifact,
+      sha256,
+      sheets: schematic.sheets.length,
+      symbols,
+      nets: schematic.nets.length,
+    },
+    exit: 0,
+  });
+  return {
+    variantId: variant.id,
+    source,
+    artifact,
+    url: workspaceContentUrl(project.id, artifact),
+    sha256,
+    bytes: pdf.byteLength,
+    emittedAt,
+    title,
+    sheets: schematic.sheets.length,
+    symbols,
+    nets: schematic.nets.length,
+  };
 };

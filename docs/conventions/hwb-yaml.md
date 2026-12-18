@@ -8,7 +8,7 @@ One file at the **hardware project repo root**. Agents read it before scenes 2â€
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `name` | string | Project slug (`tape-echo`) |
+| `name` | string | Project slug (`demo-pedal`) |
 | `mode` | `full` \| `desk` | `full` = observability tree; `desk` = circuits-only experiment |
 | `adapters.schematic` | enum | `easyeda-mcp` \| `kicad` \| `skidl` \| `import-only` |
 | `adapters.pcb` | enum | same |
@@ -34,9 +34,20 @@ User switches policy in `hwb.yaml`; `.gitignore` in the project template matches
 
 | Key | Purpose |
 | --- | --- |
+| `build_medium` | `breadboard` \| `perfboard` \| `pcb` â€” how the build is assembled; drives BOM extra/part-package rules (see [bom.md](./bom.md)) |
 | `revision` | Monotonic project counter (optional; git tags also OK) |
 | `proof.catalog` | Path or URL to capability catalog |
 | `links.firmware` | Path/URL to separate firmware repo (scene 7) |
+
+### Build medium
+
+`build_medium` is optional and only accepts `breadboard`, `perfboard`, or `pcb` (invalid values
+emit `HWB_BUILD_MEDIUM_INVALID`). It records whether the build uses through-hole/breadboard-compatible
+packages (DIP/SIP parts, modules, or SMD parts carried on breakout adapters) or a PCB (SMD footprints
+directly). On `build_medium: pcb`, a BOM item labeled `kind: breakout` emits warning
+`BOM_BREAKOUT_ON_PCB`. Unset keeps existing projects valid and is reported as an info note in
+`hwb bredbord audit` (`BUILD_MEDIUM_UNSET`). Scaffold with `hwb project new --build-medium <value>` or
+answer kickoff question 7; the cold-agent `hwb context` pack prints the current value.
 
 ## Schema
 

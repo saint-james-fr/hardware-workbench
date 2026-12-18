@@ -50,3 +50,21 @@ html.embed .app {
 html.embed .work {
   min-width: 0;
 }
+
+/* In the workspace frame the saved/History pill joins the workspace desk controls at the top
+   (positioned by hwb:controls) so it never collides with the Bench status at the bottom-left. */
+html.embed.embed-framed .dsync-pill {
+  left: calc(var(--hwb-controls-right, 12px) + 8px);
+  top: var(--hwb-controls-top, 10px);
+  bottom: auto;
+}
+html.embed.embed-framed .dsync-pop {
+  left: calc(var(--hwb-controls-right, 12px) + 8px);
+  top: calc(var(--hwb-controls-top, 10px) + 42px);
+  bottom: auto;
+}
+@media (max-width: 680px) {
+  html.embed.embed-framed .dsync-pill .dsync-label {
+    display: none;
+  }
+}

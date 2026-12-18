@@ -17,10 +17,11 @@ import type { WireRole } from '../layout/wire-roles.js';
 import { pinHole } from '../layout/parts-types.js';
 import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
 import { bredbordDefForYamlType } from '../catalog/registry.js';
-import { PARTS } from '../../parts.js';
+import { PARTS, pinCount } from '../../parts.js';
 import { compileHoleToRef } from './holes.js';
 import { parseFarads, parseOhms } from '../intent/values.js';
 import type { NetlistDoc } from '../intent/parse-doc.js';
+import { NetlistError } from '../intent/errors.js';
 
 const wireColor = (role: WireRole): WireColor =>
   roleToBredbordColor(role) as WireColor;
@@ -49,6 +50,28 @@ const partValue = (ref: string, doc: NetlistDoc): number | undefined => {
     return parseFarads(spec.value);
   }
   return undefined;
+};
+
+const requireDeskDef = (
+  ref: string,
+  yamlType: string,
+  yamlPart: string | undefined,
+  defId: string,
+  placedPins: number,
+): void => {
+  const source = yamlPart === undefined ? `type "${yamlType}"` : `type "${yamlType}", part "${yamlPart}"`;
+  const def = PARTS[defId];
+  if (def === undefined) {
+    throw new NetlistError(
+      `${ref}: YAML part (${source}) maps to desk def "${defId}", which is missing from the bredbord parts catalog (src/engine/parts.ts). Use a supported part/def id or add a mapping for it before compiling.`,
+    );
+  }
+  const expected = pinCount(def);
+  if (placedPins !== expected) {
+    throw new NetlistError(
+      `${ref}: YAML part (${source}) places ${placedPins} pin(s) but desk def "${defId}" expects ${expected}; the desk document would silently drop this part. Fix the YAML part/package pin count.`,
+    );
+  }
 };
 
 export type EmitResult = {
@@ -98,6 +121,7 @@ export const emitCircuitDoc = (
     const pins = placement.def.pins.map((pin) =>
       compileHoleToRef(pinHole(placement, pin.id), placement.boardId),
     );
+    requireDeskDef(placement.ref, spec?.type ?? 'dip', spec?.part, defId, pins.length);
     const part: PartDoc = {
       id: placement.ref,
       def: defId,
@@ -110,6 +134,7 @@ export const emitCircuitDoc = (
     const spec = doc.parts?.[flex.ref];
     const defId = bredbordDefForYamlType(spec?.type ?? 'resistor', spec?.part, { color: spec?.color });
     const pins = flex.at.map((hole) => compileHoleToRef(hole, flex.boardId));
+    requireDeskDef(flex.ref, spec?.type ?? 'resistor', spec?.part, defId, pins.length);
     const part: PartDoc = {
       id: flex.ref,
       def: defId,
@@ -131,6 +156,7 @@ export const emitCircuitDoc = (
       board: off.ref,
       hole: t,
     }));
+    requireDeskDef(off.ref, offSpec?.type ?? 'jack-3.5mm', offSpec?.part, defId, pins.length);
     out.parts.push({
       id: off.ref,
       def: defId,

@@ -15,11 +15,11 @@ Always get the **manufacturer's own datasheet** (PDF) when possible; vendor prod
 1. **Confirm MPN/package** from `bom/current.yaml` → `bom/versions/<rev>.yaml` and `hwb.yaml`.
 2. **Use the harness command** when available (it validates `%PDF-`, writes the PDF and sha256 sidecar):
    ```bash
-   npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- \
-     datasheet fetch <MPN> --url <official-url> --project ~/code/hw/<project> --note "datasheet revision/page note"
+   npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
+     datasheet fetch <MPN> --url <official-url> --project ~/hardware-projects/<project> --note "datasheet revision/page note"
    # or from an already-downloaded PDF:
-   npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- \
-     datasheet fetch <MPN> --file /path/to/<MPN>.pdf --source <official-url> --project ~/code/hw/<project>
+   npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
+     datasheet fetch <MPN> --file /path/to/<MPN>.pdf --source <official-url> --project ~/hardware-projects/<project>
    ```
    This writes `datasheets/<MPN>.pdf` (gitignored in templates) and `datasheets/<MPN>.sha256.json` (tracked).
 3. **Or download manually** to `datasheets/<MPN>.pdf` (gitignored in templates; keep the file on disk).
@@ -37,7 +37,7 @@ Always get the **manufacturer's own datasheet** (PDF) when possible; vendor prod
    }
    ```
    Compute with `shasum -a 256`/`sha256sum`; never write a placeholder hash.
-5. **Extract evidence as a drafting aid** with `pdftotext -layout datasheets/<MPN>.pdf -` (or `hwb datasheet extract <MPN> --project ~/code/hw/<project> --pages <n>` / `extractDatasheet` once CLI wiring is present). Extraction writes candidate pin-table rows to `datasheets/extracted/<MPN>.json`; **it is not a lock** and never auto-locks or flips `stale`/`locked`. Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
+5. **Extract evidence as a drafting aid** with `pdftotext -layout datasheets/<MPN>.pdf -` (or `hwb datasheet extract <MPN> --project ~/hardware-projects/<project> --pages <n>` / `extractDatasheet` once CLI wiring is present). Extraction writes candidate pin-table rows to `datasheets/extracted/<MPN>.json`; **it is not a lock** and never auto-locks or flips `stale`/`locked`. Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
 6. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. Evidence entries have `type` plus optional `mpn`, `page`, `section`, `sha256_file`, `sha256` (no required `ref`): bind the digest with `sha256: <sidecar sha256>` so locked evidence is provenance-bound. You may add:
    - `quote`: verbatim text from the cited page (validated by `hwb validate` via `pdftotext -layout -f <page> -l <page>`, whitespace/case-normalized; mismatch -> `LOCK_EVIDENCE_QUOTE_MISMATCH`, tool/PDF/page absent -> warning `LOCK_EVIDENCE_QUOTE_UNVERIFIED`);
    - `pdf_page_text_sha256`: canonical hash of the cited page text (`canonicalizePdfPageText` / `pdfPageTextSha256` in `src/harness/datasheet.ts`; mismatch -> `LOCK_EVIDENCE_PAGE_HASH_MISMATCH`).

@@ -5,21 +5,8 @@
 
 import { formatClock } from '../app/clock-text';
 import { EXAMPLES } from '../app/example';
-import {
-  addCircuit,
-  currentId,
-  getCircuit,
-  isEmpty,
-  listCircuits,
-  onCircuitDocChange,
-  onCircuitsChange,
-  readCircuit,
-  saveCircuit,
-  setCurrent,
-  setLocalPicture,
-  startCircuits,
-} from '../app/circuits';
-import { SaveNote } from './save-note';
+import { DeskSync } from '../app/desk-sync';
+import { DeskSyncUI } from './desk-sync-ui';
 import type { SceneSync } from '../app/scene-sync';
 import type { Simulation } from '../app/simulation';
 import type { Store } from '../app/store';
@@ -33,6 +20,7 @@ import { CodePanel } from './codepanel';
 import { SchematicView } from './schematic-view';
 import { DocsDrawer } from './docs-drawer';
 import { localProjectDatasheetUrl } from '../shared/project-links';
+import { apiUrls, canonicalDeskUrl, parseDeskUrl, updateDeskUrl } from '../shared/urls';
 import { BenchPanel } from './bench-panel';
 import { benchSelectionContext } from './bench-context';
 import { Dock } from './dock';
@@ -50,20 +38,9 @@ import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
 import { withoutBenchLeads } from '../engine/circuit';
 import { compileFromYaml } from '../engine/compile/pipeline';
-import { showCompileLvs } from './compile-lvs';
-import {
-  listWorkspaces,
-  loadWorkspace,
-  saveWorkspace,
-  slugFromName,
-} from './agent-workspaces';
-import {
-  fetchProject,
-  fetchProjectNetlist,
-  listProjects,
-  saveProjectLock,
-  type ProjectDetail,
-} from './project-client';
+import { clearCompileLvs, installCompileLvs, showCompileLvs } from './compile-lvs';
+import { listWorkspaces, loadWorkspace, saveWorkspace, slugFromName } from './agent-workspaces';
+import { fetchProject, listProjects, saveProjectLock, type ProjectDetail } from './project-client';
 import {
   fetchCircuitLibraryDesk,
   fetchCircuitLibraryNetlist,
@@ -71,8 +48,6 @@ import {
   normalizeCircuitQueryPath,
 } from './circuit-library';
 
-const LOCAL_ONLY = import.meta.env.VITE_LOCAL_ONLY === 'true' || import.meta.env.VITE_LOCAL_ONLY === true;
-const WORKSPACES = LOCAL_ONLY || import.meta.env.DEV;
 import { NoteLayer } from './notes';
 
 /** The phone layout is on (see app/index.html). */
@@ -118,6 +93,7 @@ export class UI {
   ) {
     snapPixels();
     installMenus();
+    installCompileLvs();
     logoSVG($('#logo') as unknown as SVGSVGElement);
     paintIcons();
     this.graphicsPreviews();
@@ -197,11 +173,7 @@ export class UI {
         },
         benchContext: () => {
           if (!this.projectDetail) return null;
-          const picks = this.tools.group.length
-            ? this.tools.group
-            : this.tools.selection
-              ? [this.tools.selection]
-              : [];
+          const picks = this.tools.group.length ? this.tools.group : this.tools.selection ? [this.tools.selection] : [];
           return benchSelectionContext(this.store.doc, picks);
         },
         openBench: () => this.benchPanel.open(this.projectDetail),
@@ -220,11 +192,9 @@ export class UI {
 
     this.bindBar1();
     this.bindMenu();
-    if (WORKSPACES) {
-      this.bindWorkspaces();
-      this.bindCircuitLibrary();
-      this.bindProjects();
-    }
+    this.bindWorkspaces();
+    this.bindCircuitLibrary();
+    this.bindProjects();
     this.updateProjectContext();
     this.bindBar2();
     this.bindDesk();
@@ -253,47 +223,28 @@ export class UI {
     this.refresh();
     this.syncViewButtons();
 
-    // Autosave problems are worth reading, so these stay up longer than the usual note.
-    store.onSaveFailed = () =>
-      this.toast('Couldn’t save in this browser: its storage is full or blocked. Save to file keeps your work', 12000);
-    if (store.loadProblem)
-      this.toast(
-        `${store.loadProblem}. It’s kept as it was, so changes aren’t saved in the browser until you start a new circuit or open one`,
-        15000,
-      );
-    if (location.hash.includes('debug')) this.startPerfReadout();
-    this.startCircuits();
-    const params = new URLSearchParams(location.search);
-    const asked = params.get('open');
-    const fresh = params.has('new');
-    const netlistSlug = params.get('netlist');
-    const deskPreset = params.get('desk');
-    const circuitQuery = params.get('circuit');
-    const projectParam = params.get('project');
-    const variantParam = params.get('variant') ?? params.get('board');
-    if (asked !== null || fresh || netlistSlug !== null || deskPreset !== null || circuitQuery !== null) {
-      const url = new URL(location.href);
-      for (const key of ['open', 'new', 'netlist', 'desk', 'circuit'])
-        url.searchParams.delete(key);
-      history.replaceState(null, '', url);
-    }
+    const deskUrl = parseDeskUrl(location.search, location.hash);
+    if (deskUrl.debug) this.startPerfReadout();
+    // One-shot params and legacy aliases are consumed now; the address keeps only persistent state.
+    const canonical = canonicalDeskUrl(location.href);
+    const current = `${location.pathname}${location.search}${location.hash}`;
+    if (canonical !== current) history.replaceState(null, '', canonical);
+    const fresh = deskUrl.new;
+    const netlistSlug = deskUrl.netlist;
+    const deskPreset = deskUrl.desk;
+    const circuitQuery = deskUrl.circuit;
+    const projectParam = deskUrl.project;
+    const variantParam = deskUrl.variant;
     // The loader stays until it's on the desk, so the last circuit doesn't show first.
     let here: Promise<void> = Promise.resolve();
-    if (asked && getCircuit(asked)) {
-      if (asked !== currentId()) here = this.switchTo(asked);
-    } else if (fresh) here = this.newCircuit();
-    const askedExample = EXAMPLES[Number(new URLSearchParams(location.search).get('example') ?? NaN)];
-    if (askedExample) {
-      const url = new URL(location.href);
-      url.searchParams.delete('example');
-      history.replaceState(null, '', url);
-    }
+    if (fresh) here = this.newCircuit();
+    const askedExample = deskUrl.example !== null ? EXAMPLES[deskUrl.example] : undefined;
     let opened: Promise<void> = askedExample ? this.openExample(askedExample) : here;
     const presetSlug = netlistSlug ?? deskPreset;
     if (presetSlug && /^[\w.-]+$/.test(presetSlug) && !askedExample) {
       opened =
         deskPreset !== null
-          ? fetch(`/circuits/${deskPreset}.breadboard.json`)
+          ? fetch(apiUrls.circuitDeskJson(deskPreset))
               .then((r) => {
                 if (!r.ok) throw new Error(`Circuit not found: ${deskPreset}`);
                 return r.json();
@@ -302,27 +253,28 @@ export class UI {
                 const read = readDoc(doc);
                 if ('error' in read) throw new Error(read.error);
                 const go = (): void => {
-                  void this.placeNew(read.doc).then(() => this.toast(`Loaded ${deskPreset}`));
+                  clearCompileLvs();
+                  void this.swapIn(read.doc).then(() => this.toast(`Loaded ${deskPreset}`));
                 };
                 if (read.notes.length) this.confirmPartial(`${deskPreset}.breadboard.json`, read.notes, go);
                 else go();
               })
-          : fetch(`/circuits/${netlistSlug}.yaml`)
+          : fetch(apiUrls.circuitNetlist(presetSlug))
               .then((r) => {
-                if (!r.ok) throw new Error(`Netlist not found: ${netlistSlug}`);
+                if (!r.ok) throw new Error(`Netlist not found: ${presetSlug}`);
                 return r.text();
               })
-              .then((text) => this.importYamlText(text, `${netlistSlug}.yaml`));
-    } else if (circuitQuery && WORKSPACES && !askedExample) {
+              .then((text) => this.importYamlText(text, `${presetSlug}.yaml`));
+    } else if (circuitQuery && !askedExample) {
       opened = this.openCircuitLibraryPath(circuitQuery).catch((error: unknown) => {
         this.toast(error instanceof Error ? error.message : String(error));
       });
-    } else if (projectParam && WORKSPACES && !askedExample) {
+    } else if (projectParam && !askedExample) {
       opened = this.openProjectVariant(projectParam, variantParam ?? undefined).catch((error: unknown) => {
         this.toast(error instanceof Error ? error.message : String(error));
       });
     }
-    const panelDocs = params.get('panel') === 'docs';
+    const panelDocs = deskUrl.panel === 'docs';
     this.opened = opened
       .catch((error: unknown) => {
         this.toast(error instanceof Error ? error.message : String(error));
@@ -332,186 +284,24 @@ export class UI {
       });
   }
 
-  // ---- Local circuits: the desk's circuit is one of a browser list ----
+  // ---- Project autosave: a project desk is its files (src/app/desk-sync.ts) ----
+  //
+  // Nothing is kept in the browser. A project variant's desk is autosaved to the project (layout in
+  // the variant YAML, the whole desk in its sidecar, every change a version); any other circuit is a
+  // scratch desk that lives until it's saved to a file.
 
-  /** The desk's document as last kept in the list, to tell real changes from redraws. */
-  private keptJson = '';
-  /**
-   * Set while an example is on the desk unchanged: it isn't one of My circuits yet (the list's current
-   * circuit is still the one from before), and becomes one on its first edit. Running it, flipping its
-   * switches or looking around doesn't count.
-   */
-  private example = false;
-  /**
-   * Circuits on their way onto the desk (the loader shows for a frame first): until they're there, the
-   * desk still holds the one before, so nothing is kept or pictured, as it would go under the wrong one.
-   */
+  /** Circuits on their way onto the desk (the loader shows for a frame first). */
   private swapping = 0;
-  private keepTimer = 0;
-  private saveNote: SaveNote | null = null;
+  private deskSync: DeskSync | null = null;
+  private readonly deskSyncUI = new DeskSyncUI((message, ms) => this.toast(message, ms));
 
-  private startCircuits(): void {
-    const id = startCircuits(this.store.doc);
-    const picked = id ? readCircuit(id) : null;
-    // The list's copy is the circuit: the desk's autosave is shared by every tab, so it may hold
-    // another tab's circuit.
-    if (picked && JSON.stringify(picked) !== JSON.stringify(this.store.doc)) {
-      this.keptJson = JSON.stringify(picked);
-      void this.swapIn(picked);
-    } else this.keptJson = JSON.stringify(this.store.doc);
-    this.store.subscribe(() => {
-      window.clearTimeout(this.keepTimer);
-      this.keepTimer = window.setTimeout(() => this.keepDesk(), 600);
-    });
-    window.addEventListener('pagehide', () => this.keepDesk());
-    // Leaving the tab: the picture is taken now, while the page can still keep it.
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'hidden') return;
-      this.keepDesk();
-      this.takePicture();
-    });
-    this.pictureSoon(2500);
-    // The same circuit open in another tab or window: its changes show here too, as it keeps them.
-    onCircuitDocChange((changed) => {
-      if (this.example || this.swapping || changed !== currentId()) return;
-      const doc = readCircuit(changed);
-      if (!doc) return;
-      const json = JSON.stringify(doc);
-      const here = JSON.stringify(this.store.doc);
-      if (json === here) {
-        this.keptJson = json;
-        return;
-      }
-      // Changed here too and not kept yet: this edit is the newer one, so it's kept over the other.
-      if (here !== this.keptJson) return this.keepDesk();
-      this.tools.powerOff();
-      this.tools.dropUnfinished();
-      this.keptJson = json;
-      this.store.replace(doc);
-    });
-    // Deleted in another tab while it's on this desk.
-    onCircuitsChange(() => {
-      const cur = currentId();
-      if (this.example || !cur || getCircuit(cur)) return;
-      const next = listCircuits()[0];
-      if (next) void this.switchTo(next.id);
-      else void this.placeNew(emptyDoc());
-      this.toast('That circuit was deleted in another tab');
-    });
-    const note = document.getElementById('saved');
-    if (note) this.saveNote = new SaveNote(note, () => !this.example && this.hasSomething());
-  }
-
-  /** Keeps the desk's circuit in the list if it changed since it was last kept. */
-  private keepDesk(): void {
-    window.clearTimeout(this.keepTimer);
-    if (this.swapping) return;
-    if (this.example) {
-      if (this.store.changed) this.keepExample();
-      return;
-    }
-    const id = currentId();
-    const json = JSON.stringify(this.store.doc);
-    if (!id || json === this.keptJson) return;
-    if (saveCircuit(id, this.store.doc)) {
-      this.keptJson = json;
-      this.saveNote?.kept();
-      this.pictureSoon();
-    }
-  }
-
-  /**
-   * The example on the desk becomes one of My circuits, as it is now. An empty circuit from before is
-   * reused rather than left behind.
-   */
-  private keepExample(): void {
-    const doc = this.store.doc;
-    const cur = currentId();
-    const before = cur && getCircuit(cur) ? readCircuit(cur) : null;
-    let id: string | null = null;
-    if (cur && before && isEmpty(before)) {
-      if (saveCircuit(cur, doc)) id = cur;
-    } else id = addCircuit(doc)?.id ?? null;
-    if (!id) {
-      this.toast('Couldn’t keep it in this browser: its storage is full or blocked. Save your circuit to a file');
-      return;
-    }
-    this.example = false;
-    setCurrent(id);
-    this.store.hold(false, true);
-    this.keptJson = JSON.stringify(doc);
-    this.saveNote?.kept();
-    this.pictureSoon();
-  }
-
-  /** Back from looking at an example: autosave goes on, as whatever is put on the desk next is kept. */
-  private leaveExample(): void {
-    this.example = false;
-    this.store.hold(false);
-  }
-
-  private pictureTimer = 0;
-  /** The desk's circuit gets its picture once it has settled for a moment. */
-  private pictureSoon(wait = 3000): void {
-    window.clearTimeout(this.pictureTimer);
-    this.pictureTimer = window.setTimeout(() => this.takePicture(), wait);
-  }
-
-  /**
-   * The picture of the desk's circuit for My circuits (and the account), if it changed since the last
-   * one: always from straight above with the boards framed, never whatever the view happens to be. One
-   * framed by hand stays until it's reset.
-   */
-  private takePicture(): void {
-    window.clearTimeout(this.pictureTimer);
-    const id = currentId();
-    const c = id ? getCircuit(id) : null;
-    if (!id || !c || this.example || this.swapping || c.pictureCustom || this.tools.playOnly || !this.hasSomething())
-      return;
-    if (c.picture && c.picture >= c.changed) return;
-    void setLocalPicture(id, this.view.pictureAbove(this.sync.boardsBox()));
-  }
-
-  /** Puts one of My circuits on the desk. */
-  /** Settles once it's on the desk. */
-  private switchTo(id: string): Promise<void> {
-    this.keepDesk();
-    this.takePicture();
-    const doc = readCircuit(id);
-    if (!doc) {
-      this.toast('Couldn’t open that circuit');
-      return Promise.resolve();
-    }
-    setCurrent(id);
-    this.keptJson = JSON.stringify(doc);
-    return this.swapIn(doc, () => this.leaveExample());
-  }
-
-  /**
-   * Puts a circuit on the desk as a new one in My circuits, so nothing that was there is lost. An
-   * empty desk is reused rather than leaving an empty circuit behind.
-   */
-  private placeNew(doc: CircuitDoc): Promise<void> {
-    this.keepDesk();
-    this.takePicture();
-    const cur = currentId();
-    // An example only looked at isn't something on the desk: the circuit from before is what's there.
-    const blank = this.example ? isEmpty(readCircuit(cur ?? '') ?? emptyDoc()) : !this.hasSomething();
-    if (cur && getCircuit(cur) && blank) {
-      if (!saveCircuit(cur, doc)) {
-        this.toast('Couldn’t keep it in this browser: its storage is full or blocked');
-        return Promise.resolve();
-      }
-    } else {
-      const info = addCircuit(doc);
-      if (!info) {
-        this.toast('Couldn’t keep it in this browser: its storage is full or blocked. Save your circuit to a file');
-        return Promise.resolve();
-      }
-      setCurrent(info.id);
-    }
-    this.keptJson = JSON.stringify(doc);
-    return this.swapIn(doc, () => this.leaveExample());
+  /** Stops autosaving to the project: whatever goes on the desk next is a scratch circuit. */
+  private leaveProject(): void {
+    const sync = this.deskSync;
+    if (!sync) return;
+    this.deskSync = null;
+    void sync.flush().finally(() => sync.stop());
+    this.deskSyncUI.attach(null);
   }
 
   // ---- bar 1: the name, running, the menu ----
@@ -592,14 +382,12 @@ export class UI {
       yamlPicker.value = '';
       if (file) void this.openYamlFile(file);
     });
-    if (WORKSPACES) {
-      document.querySelectorAll<HTMLElement>('[data-workspaces]').forEach((el) => {
-        el.hidden = false;
-      });
-      document.querySelectorAll<HTMLElement>('[data-circuit-library]').forEach((el) => {
-        el.hidden = false;
-      });
-    }
+    document.querySelectorAll<HTMLElement>('[data-workspaces]').forEach((el) => {
+      el.hidden = false;
+    });
+    document.querySelectorAll<HTMLElement>('[data-circuit-library]').forEach((el) => {
+      el.hidden = false;
+    });
     document
       .querySelectorAll<HTMLButtonElement>('[data-gfx]')
       .forEach((b) => b.addEventListener('click', () => this.setGraphics(b.dataset.gfx === 'low' ? 'low' : 'high')));
@@ -684,7 +472,12 @@ export class UI {
       fold.dataset.tip = closed ? 'Show parts' : 'Hide parts';
       fold.setAttribute('aria-label', fold.dataset.tip);
     };
-    if (PHONE || document.documentElement.classList.contains('panel-closed')) work.classList.add('collapsed');
+    if (
+      PHONE ||
+      document.documentElement.classList.contains('panel-closed') ||
+      document.documentElement.classList.contains('embed')
+    )
+      work.classList.add('collapsed');
     fold.addEventListener('click', () => {
       if (PHONE) return;
       const closed = work.classList.toggle('collapsed');
@@ -968,12 +761,12 @@ export class UI {
     );
   }
 
-  /** Offers to save to a file before leaving work that exists only in this browser. */
+  /** Offers to save to a file before leaving a scratch circuit (a project desk is always saved). */
   private saveFirst(then: () => void): void {
-    if (!this.hasSomething() || !this.store.changed) return then();
+    if (this.deskSync || !this.hasSomething() || !this.store.changed) return then();
     const n = this.store.doc.name?.trim() || 'Untitled circuit';
     setText($('#ask-t'), `Save “${n}” first?`);
-    setText($('#ask-p'), 'It’s only in this browser. A file keeps it safe.');
+    setText($('#ask-p'), 'It isn’t saved anywhere yet. A file keeps it safe.');
     this.openAsk('save', then);
   }
 
@@ -1037,51 +830,40 @@ export class UI {
     );
   }
 
-  /** A new, empty circuit in My circuits; the one that was on the desk stays there. */
-  /** Settles once the empty circuit is on the desk. */
+  /** A new, empty scratch circuit. Settles once it's on the desk. */
   private newCircuit(): Promise<void> {
-    // An example only looked at is left, not kept.
-    const had = this.hasSomething() && (!this.example || this.store.changed);
-    return this.placeNew(emptyDoc()).then(() =>
-      this.toast(had ? 'New circuit. The other one is in My circuits' : 'New circuit'),
+    const project = this.deskSync !== null;
+    clearCompileLvs();
+    return this.swapIn(emptyDoc()).then(() =>
+      this.toast(project ? 'New scratch circuit. The project desk is saved in its files' : 'New circuit'),
     );
   }
 
   /**
    * Puts another circuit on the desk; a big one takes a moment to build, so the loader covers the desk.
-   * `swapping` runs just before the circuit goes in, while the desk still holds the one from before.
+   * Anything but the project's own desk (`project`) is a scratch circuit: autosave to the project stops.
    */
-  private swapIn(doc: CircuitDoc, swapping?: () => void): Promise<void> {
+  private swapIn(doc: CircuitDoc, options: { project?: boolean } = {}): Promise<void> {
+    if (!options.project) this.leaveProject();
     this.tools.powerOff();
     this.tools.dropUnfinished();
     this.swapping++;
     return whileBusy($('#desk'), 'Opening the circuit', () => {
       try {
-        swapping?.();
         this.store.replace(doc);
       } finally {
         this.swapping--;
       }
       // A phone starts from straight above, as the app does.
       this.view.fit(this.sync.boardsBox(), false, PHONE || undefined);
-    }).then(() => this.pictureSoon(2500));
+    });
   }
 
-  /**
-   * An example goes on the desk to look at and run, and joins My circuits only once it's edited (see
-   * `example`). What was on the desk stays where it is, in My circuits and in this browser's autosave.
-   */
+  /** An example goes on the desk as a scratch circuit, to look at, run and change. */
   private openExample(example: (typeof EXAMPLES)[number]): Promise<void> {
+    clearCompileLvs();
     return Promise.resolve(example.make()).then(
-      (doc) => {
-        this.keepDesk();
-        this.takePicture();
-        return this.swapIn(doc, () => {
-          this.example = true;
-          this.store.hold(true);
-          this.keptJson = JSON.stringify(doc);
-        });
-      },
+      (doc) => this.swapIn(doc),
       () => this.toast('Couldn’t load that example. Check the connection and try again'),
     );
   }
@@ -1130,27 +912,39 @@ export class UI {
     const variants = detail.variants;
     if (!variants.length) {
       throw new Error(
-        `No circuit variants in ${detail.id} (${detail.circuitsDir}/). Known projects: (see /api/projects)`,
+        `No circuit variants in ${detail.id} (${detail.circuitsDir}/). Known projects: (see ${apiUrls.projects()})`,
       );
     }
-    const variant =
-      (variantId ? variants.find((v) => v.id === variantId) : undefined) ?? variants[0]!;
+    const variant = (variantId ? variants.find((v) => v.id === variantId) : undefined) ?? variants[0]!;
     if (variantId && variant.id !== variantId) {
       throw new Error(
         `No variant \`${variantId}\` in ${detail.id}. Known variants: ${variants.map((v) => v.id).join(', ')}`,
       );
     }
-    const text = await fetchProjectNetlist(detail.id, variant.path);
-    await this.importYamlText(text, `${detail.id}/${variant.id}`);
+    // The desk is the project's files: loaded from them, autosaved to them, versioned.
+    clearCompileLvs();
+    this.leaveProject();
+    const sync = new DeskSync(this.store, detail.id, variant.id, {
+      onStatus: (status) => this.deskSyncUI.status(status),
+      onDrift: (drift) => this.deskSyncUI.setDrift(drift),
+      onExternal: (version, notes) => {
+        this.tools.dropUnfinished();
+        this.deskSyncUI.external(version, notes);
+      },
+      onVersions: () => this.deskSyncUI.versionsChanged(),
+    });
+    const loaded = await sync.load();
+    showCompileLvs(loaded.findings);
+    await this.swapIn(loaded.doc, { project: true });
+    this.deskSync = sync;
+    this.deskSyncUI.attach(sync);
+    sync.start();
+    if (loaded.notes.length) this.toast(`Netlist changed since the desk was saved: ${loaded.notes.join('; ')}`, 9000);
     this.projectDetail = detail;
     this.projectVariantId = variant.id;
     this.docsDrawer.setProject(detail);
     this.benchPanel.setProject(detail);
-    const url = new URL(location.href);
-    url.searchParams.set('project', detail.id);
-    url.searchParams.set('variant', variant.id);
-    url.searchParams.delete('board');
-    history.replaceState(null, '', url);
+    history.replaceState(null, '', updateDeskUrl(location.href, { project: detail.id, variant: variant.id }));
     this.updateProjectContext();
   }
 
@@ -1199,8 +993,7 @@ export class UI {
           b.setAttribute('role', 'menuitem');
           const label = el('span', '', variant.id);
           const sub = el('span', 'mi-sub', '');
-          const active =
-            this.projectDetail?.id === project.id && this.projectVariantId === variant.id;
+          const active = this.projectDetail?.id === project.id && this.projectVariantId === variant.id;
           if (active) b.classList.add('on');
           b.append(label);
           if (variant.mirrorPath) sub.textContent = 'mirror';
@@ -1226,6 +1019,7 @@ export class UI {
     const path = normalizeCircuitQueryPath(raw);
     if (/\.breadboard\.json$/i.test(path)) {
       const doc = await fetchCircuitLibraryDesk(path);
+      clearCompileLvs();
       await this.swapIn(doc);
       this.toast(`Loaded ${path}`);
       return;
@@ -1256,10 +1050,11 @@ export class UI {
         b.addEventListener('click', () => {
           closeMenus();
           void loadWorkspace(w.slug)
-            .then((doc) => this.swapIn(doc).then(() => this.toast(`Opened workspace “${w.name}”`)))
-            .catch((err: unknown) =>
-              this.toast(err instanceof Error ? err.message : String(err)),
-            );
+            .then((doc) => {
+              clearCompileLvs();
+              return this.swapIn(doc).then(() => this.toast(`Opened workspace “${w.name}”`));
+            })
+            .catch((err: unknown) => this.toast(err instanceof Error ? err.message : String(err)));
         });
         list.append(b);
       }
@@ -1275,11 +1070,7 @@ export class UI {
     if (!slug) return;
     try {
       const where = await saveWorkspace(slug, this.store.doc);
-      this.toast(
-        where === 'disk'
-          ? `Saved agent-out/${slug}.breadboard.json`
-          : `Saved “${slug}” in this browser`,
-      );
+      this.toast(where === 'disk' ? `Saved agent-out/${slug}.breadboard.json` : `Saved “${slug}” in this browser`);
     } catch (err: unknown) {
       this.toast(err instanceof Error ? err.message : String(err));
     }
@@ -1294,6 +1085,7 @@ export class UI {
 
   /** Import a YAML netlist (compile + LVS) then load the resulting desk document. */
   private async importYamlText(text: string, label: string): Promise<void> {
+    clearCompileLvs();
     const result = compileFromYaml(text);
     showCompileLvs(result.lvs.findings);
     const read = readDoc(result.doc);
@@ -1302,7 +1094,7 @@ export class UI {
       return;
     }
     const go = (): Promise<void> =>
-      this.placeNew(read.doc).then(() => {
+      this.swapIn(read.doc).then(() => {
         this.toast(`Imported ${label}`);
       });
     if (read.notes.length) this.confirmPartial(label, read.notes, go);
@@ -1339,7 +1131,10 @@ export class UI {
           if (add) {
             this.tools.addCircuit(read.doc, 'right');
             this.toast(`Added ${file.name}. Drag it into place`);
-          } else void this.placeNew(read.doc).then(() => this.toast(`Opened ${file.name}`));
+          } else {
+            clearCompileLvs();
+            void this.swapIn(read.doc).then(() => this.toast(`Opened ${file.name}`));
+          }
         };
         if (read.notes.length) this.confirmPartial(file.name, read.notes, go);
         else go();

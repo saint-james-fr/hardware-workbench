@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeCircuitQueryPath as normalizeDecodedLibraryPath } from '../src/shared/urls.js';
 
 export type CircuitLibraryItem = {
   /** Repo-relative, e.g. `circuits/clocker/foo.yaml` */
@@ -16,9 +17,7 @@ const normalizeRel = (rel: string): string => rel.replaceAll('\\', '/').replace(
 /** Read a netlist or desk file under `circuits/` or `public/circuits/`. */
 export const resolveCircuitLibraryPath = (root: string, rel: string): string => {
   const normalized = normalizeRel(rel);
-  const ok = READ_PREFIXES.some(
-    (p) => normalized === p.slice(0, -1) || normalized.startsWith(p),
-  );
+  const ok = READ_PREFIXES.some((p) => normalized === p.slice(0, -1) || normalized.startsWith(p));
   if (!ok) throw new Error('Path must be under circuits/ or public/circuits/');
   if (!/\.(ya?ml|breadboard\.json)$/i.test(normalized)) {
     throw new Error('Only .yaml and .breadboard.json are allowed');
@@ -97,9 +96,7 @@ const itemAt = (root: string, rel: string): CircuitLibraryItem | null => {
 export const listCircuitLibrary = (root: string): CircuitLibraryItem[] => {
   const manifest = loadLibraryManifest(root);
   if (manifest) {
-    return manifest
-      .map((rel) => itemAt(root, rel))
-      .filter((i): i is CircuitLibraryItem => i !== null);
+    return manifest.map((rel) => itemAt(root, rel)).filter((i): i is CircuitLibraryItem => i !== null);
   }
   const items: CircuitLibraryItem[] = [];
   walkDir(root, path.join(root, 'circuits'), 'circuits/', items);
@@ -107,13 +104,6 @@ export const listCircuitLibrary = (root: string): CircuitLibraryItem[] => {
   return items.sort((a, b) => a.path.localeCompare(b.path));
 };
 
-/** Turn `?circuit=` values into a repo-relative library path. */
-export const normalizeCircuitQueryPath = (raw: string): string => {
-  let p = normalizeRel(decodeURIComponent(raw.trim()));
-  if (!p) throw new Error('Empty circuit path');
-  if (!p.startsWith('circuits/') && !p.startsWith('public/circuits/')) {
-    p = `circuits/${p}`;
-  }
-  if (!/\.(ya?ml|breadboard\.json)$/i.test(p)) p = `${p}.yaml`;
-  return p;
-};
+/** Turn `?circuit=` values (possibly URI-encoded) into a repo-relative library path. */
+export const normalizeCircuitQueryPath = (raw: string): string =>
+  normalizeDecodedLibraryPath(decodeURIComponent(raw.trim()));

@@ -1,9 +1,9 @@
-// Holds the document, keeps undo/redo history, and autosaves to this browser.
+// Holds the document and keeps undo/redo history. Nothing is kept in the browser: a project desk is
+// autosaved to the project's files by DeskSync (src/app/desk-sync.ts); anything else is a scratch
+// desk that lives until it's saved to a file.
 
-import { emptyDoc, withoutBenchLeads, type CircuitDoc } from '../engine/circuit';
-import { readDoc } from '../engine/document';
+import { emptyDoc, type CircuitDoc } from '../engine/circuit';
 
-const STORAGE_KEY = 'breadboard-sim/doc';
 const HISTORY_LIMIT = 200;
 
 export class Store {
@@ -11,58 +11,16 @@ export class Store {
   private past: CircuitDoc[] = [];
   private future: CircuitDoc[] = [];
   private readonly listeners = new Set<() => void>();
-  private saveTimer: number | undefined;
   /**
    * How many undo steps back the circuit matched what was opened or last saved to a file; -1 when
-   * that state can't be got back to (or was never known, as for a circuit picked up from autosave).
+   * that state can't be got back to.
    */
-  private cleanAt = -1;
-  /** Whether changes are autosaved to this browser. */
-  private persist: boolean;
-  /** Set while a shared circuit is being played: nothing is saved until it's let go. */
-  /**
-   * Set while an example is only being looked at: changes aren't autosaved, so this browser keeps the
-   * circuit that was there before until the example is changed and becomes one of My circuits.
-   */
-  private held = false;
-  /** Set while autosave is failing, so the warning is given once rather than on every change. */
-  private saveFailing = false;
+  private cleanAt = 0;
+  /** The document under a version being previewed (see {@link peek}); null when not previewing. */
+  private peeked: CircuitDoc | null = null;
 
-  /**
-   * Why autosave is paused, to tell the user, or null. The saved circuit couldn't be opened, or opened
-   * with things left out (saved by a newer version of the app, say): saving over it would lose them
-   * for good, so it's left alone until the user starts a new circuit or opens a file or an example.
-   */
-  readonly loadProblem: string | null = null;
-
-  /** Called once when autosave starts failing (storage full or blocked). */
-  onSaveFailed: () => void = () => {};
-
-  /**
-   * With a document given, starts from that and never touches the browser's saved circuit (the
-   * landing page's demo board); otherwise picks up where the workbench left off and autosaves.
-   */
   constructor(initial?: CircuitDoc) {
-    this.persist = !initial;
-    if (initial) {
-      this.doc = initial;
-      return;
-    }
-    const saved = load();
-    this.doc = saved.doc ?? emptyDoc();
-    if (saved.problem) {
-      this.loadProblem = saved.problem;
-      this.persist = false;
-    }
-  }
-
-  /** Pauses autosave (see `held`); letting go saves what's on the desk now when asked to. */
-  hold(on: boolean, saveNow = false): void {
-    this.held = on;
-    if (!on && saveNow && this.persist) {
-      window.clearTimeout(this.saveTimer);
-      this.save();
-    }
+    this.doc = initial ?? emptyDoc();
   }
 
   subscribe(fn: () => void): () => void {
@@ -72,7 +30,8 @@ export class Store {
 
   /**
    * Applies a change. Edits are undoable; flipping switches and power (`history: false`) isn't,
-   * and undo leaves switch positions as they are, the way a real bench works.
+   * and undo leaves switch positions as they are, the way a real bench works. While a version is
+   * previewed, edits are ignored: the preview is read-only.
    */
   update(mutate: (doc: CircuitDoc) => void, options: { history?: boolean } = {}): void {
     if (options.history === false) {
@@ -80,6 +39,7 @@ export class Store {
       this.emit();
       return;
     }
+    if (this.peeked) return;
     const before = structuredClone(this.doc);
     mutate(this.doc);
     // Undone back past the clean point, then edited: that state is gone with the redo history.
@@ -94,21 +54,48 @@ export class Store {
   }
 
   /**
-   * Swaps in a whole new document. That's the user moving on from what was there (they were asked
-   * to save first), so it starts a fresh undo history, and autosave resumes if it was paused to
-   * protect a saved circuit that couldn't be opened.
+   * Swaps in a whole new document as a fresh start (opening another circuit): the undo history
+   * starts over.
    */
   replace(doc: CircuitDoc): void {
-    if (this.loadProblem !== null) this.persist = true;
+    this.peeked = null;
+    this.doc = structuredClone(doc);
+    this.past = [];
+    this.future = [];
+    this.cleanAt = 0;
+    this.emit();
+  }
+
+  /**
+   * Takes in a whole new version of the same circuit as one undoable step: what an agent (or another
+   * desk) changed in the project files arrives this way, so Ctrl+Z takes it back.
+   */
+  adopt(doc: CircuitDoc): void {
+    if (this.peeked) this.unpeek();
     this.update((d) => {
       // Nothing of the old one stays behind, not even fields the new one leaves out (probes, a name).
       for (const key of Object.keys(d)) delete (d as unknown as Record<string, unknown>)[key];
       Object.assign(d, structuredClone(doc));
     });
-    this.past = [];
-    this.future = [];
-    this.cleanAt = 0;
+  }
+
+  /** Shows another document (a past version) without touching the circuit or its undo history. */
+  peek(doc: CircuitDoc): void {
+    if (!this.peeked) this.peeked = this.doc;
+    this.doc = structuredClone(doc);
     this.emit();
+  }
+
+  /** Back from a preview to the circuit as it was. */
+  unpeek(): void {
+    if (!this.peeked) return;
+    this.doc = this.peeked;
+    this.peeked = null;
+    this.emit();
+  }
+
+  get peeking(): boolean {
+    return this.peeked !== null;
   }
 
   /** Whether there are edits since the circuit was opened or last saved to a file. */
@@ -116,12 +103,13 @@ export class Store {
     return this.past.length !== this.cleanAt;
   }
 
-  /** The circuit as it is now has been saved to a file. */
+  /** The circuit as it is now has been saved (to a file, or to the project). */
   markSaved(): void {
     this.cleanAt = this.past.length;
   }
 
   undo(): boolean {
+    if (this.peeked) return false;
     const prev = this.past.pop();
     if (!prev) return false;
     this.future.push(this.doc);
@@ -131,6 +119,7 @@ export class Store {
   }
 
   redo(): boolean {
+    if (this.peeked) return false;
     const next = this.future.pop();
     if (!next) return false;
     this.past.push(this.doc);
@@ -140,24 +129,15 @@ export class Store {
   }
 
   get canUndo(): boolean {
-    return this.past.length > 0;
+    return !this.peeked && this.past.length > 0;
   }
 
   get canRedo(): boolean {
-    return this.future.length > 0;
+    return !this.peeked && this.future.length > 0;
   }
 
   private emit(): void {
     for (const fn of this.listeners) fn();
-    if (!this.persist || this.held) return;
-    window.clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => this.save(), 400);
-  }
-
-  private save(): void {
-    const ok = save(this.doc);
-    if (!ok && !this.saveFailing) this.onSaveFailed();
-    this.saveFailing = !ok;
   }
 }
 
@@ -175,43 +155,4 @@ function keepSwitches(current: CircuitDoc, target: CircuitDoc): CircuitDoc {
     else p.data = now.data;
   }
   return target;
-}
-
-/**
- * The circuit saved in this browser, if there is one, and what went wrong reading it. Storage that
- * can't be reached at all isn't a problem with the saved circuit: there's nothing there to protect.
- */
-function load(): { doc: CircuitDoc | null; problem: string | null } {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return { doc: null, problem: null };
-  }
-  if (!raw) return { doc: null, problem: null };
-  let read: ReturnType<typeof readDoc>;
-  try {
-    read = readDoc(JSON.parse(raw));
-  } catch {
-    return { doc: null, problem: 'The circuit saved in this browser is damaged and couldn’t be opened' };
-  }
-  if ('error' in read)
-    return { doc: null, problem: `The circuit saved in this browser couldn’t be opened (${read.error})` };
-  if (read.notes.length)
-    return {
-      doc: read.doc,
-      problem: `The circuit saved in this browser opened with things left out (${read.notes.join(', ')})`,
-    };
-  return { doc: read.doc, problem: null };
-}
-
-/** Whether it saved. */
-function save(doc: CircuitDoc): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(withoutBenchLeads(doc)));
-    return true;
-  } catch {
-    // Storage blocked or full: keep working, just without autosave.
-    return false;
-  }
 }

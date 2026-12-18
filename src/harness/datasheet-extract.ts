@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isContainedPath } from './datasheet.js';
+import { resolvePdfToTextBinary } from './workspace-tools.js';
 
 export type DatasheetExtraction = {
   mpn: string;
@@ -245,6 +246,14 @@ export const parsePinTableRows = parsePinTableText;
 export const parsePinTablePages = (pages: PinTextPage[]): PinTableRow[] =>
   pages.flatMap((entry) => parsePinTableText(entry.text, entry.page));
 
+/** Prefer the pdfinfo sibling of a configured pdftotext binary, else PATH `pdfinfo`. */
+const pdfInfoBinary = (pdftotextBinary: string): string => {
+  if (!pdftotextBinary.includes('/') && !pdftotextBinary.includes('\\')) return 'pdfinfo';
+  const name = process.platform === 'win32' ? 'pdfinfo.exe' : 'pdfinfo';
+  const sibling = join(dirname(pdftotextBinary), name);
+  return existsSync(sibling) ? sibling : name;
+};
+
 /** Parse `pdfinfo` stdout to a page count when present. */
 export const parsePdfPageCount = (infoText: string): number | null => {
   const match = /^\s*Pages:\s*(\d+)\s*$/m.exec(infoText);
@@ -253,9 +262,9 @@ export const parsePdfPageCount = (infoText: string): number | null => {
   return Number.isInteger(count) && count > 0 ? count : null;
 };
 
-const pdfPageCount = (pdfAbs: string): number | null => {
+const pdfPageCount = (pdfAbs: string, pdftotextBinary: string): number | null => {
   try {
-    const info = execFileSync('pdfinfo', [pdfAbs], {
+    const info = execFileSync(pdfInfoBinary(pdftotextBinary), [pdfAbs], {
       encoding: 'utf8',
       maxBuffer: 8 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -279,7 +288,7 @@ const ensureInside = (root: string, abs: string, label: string): void => {
 export const extractDatasheet = (
   projectDir: string,
   mpn: string,
-  options?: { pages?: number[]; write?: boolean },
+  options?: { pages?: number[]; write?: boolean; pdftotext?: string },
 ): DatasheetExtraction => {
   if (!MPN_PATTERN.test(mpn)) {
     throw new Error(`MPN must be a simple part id (letters, digits, . _ -): ${mpn}`);
@@ -323,7 +332,8 @@ export const extractDatasheet = (
   }
 
   const warnings: string[] = [];
-  const totalPages = pdfPageCount(pdfAbs);
+  const pdftotextBinary = resolvePdfToTextBinary(options?.pdftotext);
+  const totalPages = pdfPageCount(pdfAbs, pdftotextBinary);
   let pages: number[];
   if (options?.pages !== undefined) {
     if (!Array.isArray(options.pages) || options.pages.some((p) => !Number.isInteger(p) || p < 1)) {
@@ -351,7 +361,7 @@ export const extractDatasheet = (
     let text: string;
     try {
       text = execFileSync(
-        'pdftotext',
+        pdftotextBinary,
         ['-layout', '-f', String(page), '-l', String(page), pdfAbs, '-'],
         { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] },
       );

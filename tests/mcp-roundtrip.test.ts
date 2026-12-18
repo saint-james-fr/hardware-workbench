@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -7,7 +7,7 @@ import { makeTempProject } from '../src/harness/project';
 import { sha256Artifact } from '../src/harness/tool-log';
 
 const ROOT = join(import.meta.dirname, '..');
-const prototypeYaml = readFileSync(join(ROOT, 'circuits/tape-echo/prototype-v1.yaml'), 'utf8');
+const sampleYaml = readFileSync(join(ROOT, 'circuits/pico-blink.yaml'), 'utf8');
 
 const textOf = (result: unknown): string => {
   const content = (result as { content?: { type: string; text?: string }[] }).content ?? [];
@@ -18,10 +18,10 @@ const textOf = (result: unknown): string => {
 };
 
 describe('bredbord MCP stdio round-trip', () => {
-  it('serves the tape-echo prototype through netlist_lvs and netlist_compile', async () => {
+  it('serves a sample netlist through netlist_lvs and netlist_compile', async () => {
     const transport = new StdioClientTransport({
       command: join(ROOT, 'node_modules/.bin/tsx'),
-      args: ['scripts/bredbord-mcp.ts'],
+      args: ['scripts/hwb-mcp.ts'],
       cwd: ROOT,
       stderr: 'pipe',
     });
@@ -30,7 +30,7 @@ describe('bredbord MCP stdio round-trip', () => {
     const spillFiles: string[] = [];
     try {
       const tools = await client.listTools();
-      expect(tools.tools).toHaveLength(26);
+      expect(tools.tools).toHaveLength(30);
       expect(tools.tools.map((tool) => tool.name)).toEqual(
         expect.arrayContaining([
           'circuits_list',
@@ -42,6 +42,9 @@ describe('bredbord MCP stdio round-trip', () => {
           'hwb_datasheet_extract',
           'hwb_model_gaps',
           'hwb_bench_verify',
+          'hwb_desk_history',
+          'hwb_desk_commit',
+          'hwb_variant_new',
         ]),
       );
       expect(tools.tools.find((tool) => tool.name === 'circuits_list')?.annotations?.readOnlyHint).toBe(true);
@@ -55,23 +58,23 @@ describe('bredbord MCP stdio round-trip', () => {
 
       const lvs = await client.callTool({
         name: 'netlist_lvs',
-        arguments: { yaml: prototypeYaml },
+        arguments: { yaml: sampleYaml },
       });
       expect(textOf(lvs)).toBe('LVS: OK');
 
       const lvsByPath = await client.callTool({
         name: 'netlist_lvs',
-        arguments: { path: 'circuits/tape-echo/prototype-v1.yaml' },
+        arguments: { path: 'circuits/pico-blink.yaml' },
       });
       expect(textOf(lvsByPath)).toBe('LVS: OK');
 
       const compiled = await client.callTool({
         name: 'netlist_compile',
-        arguments: { yaml: prototypeYaml },
+        arguments: { yaml: sampleYaml },
       });
       const compiledText = textOf(compiled);
       expect(compiledText).toContain('LVS: OK');
-      expect(compiledText).toContain('Circuit: tape-echo');
+      expect(compiledText).toContain('Circuit: Pico blink');
       expect(compiledText).not.toContain('--- CircuitDoc JSON ---');
       const spillMatch = /Wrote desk JSON → (agent-out\/[^\s]+)/.exec(compiledText);
       expect(spillMatch).not.toBeNull();
@@ -79,19 +82,19 @@ describe('bredbord MCP stdio round-trip', () => {
       spillFiles.push(spillAbs);
       expect(spillAbs.startsWith(join(ROOT, 'agent-out/'))).toBe(true);
       const spilledRaw = readFileSync(spillAbs, 'utf8');
-      expect(spilledRaw).toContain('"def": "PT2399"');
-      expect(spilledRaw).toContain('"def": "jack-6.35mm"');
+      expect(spilledRaw).toContain('"def": "pico"');
+      expect(spilledRaw).toContain('"def": "led-green"');
 
       const explicitRel = `agent-out/mcp-roundtrip-${process.pid}-${Date.now()}.breadboard.json`;
       const explicitAbs = join(ROOT, explicitRel);
       spillFiles.push(explicitAbs);
       const compiledExplicit = await client.callTool({
         name: 'netlist_compile',
-        arguments: { path: 'circuits/tape-echo/prototype-v1.yaml', deskJsonPath: explicitRel },
+        arguments: { path: 'circuits/pico-blink.yaml', deskJsonPath: explicitRel },
       });
       expect(textOf(compiledExplicit)).toContain(`Wrote desk JSON → ${explicitRel}`);
       expect(textOf(compiledExplicit)).not.toContain('--- CircuitDoc JSON ---');
-      expect(readFileSync(explicitAbs, 'utf8')).toContain('"def": "PT2399"');
+      expect(readFileSync(explicitAbs, 'utf8')).toContain('"def": "pico"');
 
       const protectedTarget = join(ROOT, 'src/harness/audit.ts');
       const protectedBefore = readFileSync(protectedTarget, 'utf8');
@@ -102,7 +105,7 @@ describe('bredbord MCP stdio round-trip', () => {
         { name: 'netlist_lvs', arguments: { path: '../package.json' } },
         {
           name: 'netlist_compile',
-          arguments: { yaml: prototypeYaml, deskJsonPath: 'circuits/../src/harness/audit.ts' },
+          arguments: { yaml: sampleYaml, deskJsonPath: 'circuits/../src/harness/audit.ts' },
         },
       ];
       for (const call of rejected) {
@@ -130,6 +133,7 @@ describe('bredbord MCP stdio round-trip', () => {
 
   it('serves project-level hwb_validate, hwb_status, and hwb_context over stdio', async () => {
     const project = makeTempProject({ name: 'mcp-project' });
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-18-a.yaml'),
       'revision: 2026-12-18-a\nreason: "mcp smoke"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
@@ -140,7 +144,7 @@ describe('bredbord MCP stdio round-trip', () => {
     );
     const transport = new StdioClientTransport({
       command: join(ROOT, 'node_modules/.bin/tsx'),
-      args: ['scripts/bredbord-mcp.ts'],
+      args: ['scripts/hwb-mcp.ts'],
       cwd: ROOT,
       stderr: 'pipe',
     });
@@ -189,6 +193,7 @@ describe('bredbord MCP stdio round-trip', () => {
 
   it('serves write-capable project workflow tools over stdio', async () => {
     const project = makeTempProject({ name: 'mcp-write-project' });
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-18-a.yaml'),
       [
@@ -219,7 +224,7 @@ describe('bredbord MCP stdio round-trip', () => {
 
     const transport = new StdioClientTransport({
       command: join(ROOT, 'node_modules/.bin/tsx'),
-      args: ['scripts/bredbord-mcp.ts'],
+      args: ['scripts/hwb-mcp.ts'],
       cwd: ROOT,
       stderr: 'pipe',
     });
@@ -253,7 +258,7 @@ describe('bredbord MCP stdio round-trip', () => {
         revision: '2026-12-18-b',
         board: 'mcp-write-project',
       });
-      expect(String(exported.artifact)).toContain('bom/exports/jlcpcb-pcb-fab-only-2026-12-18-b-');
+      expect(String(exported.artifact)).toContain('bom/variants/prototype/exports/jlcpcb-pcb-fab-only-2026-12-18-b-');
 
       const imported = await callJson('hwb_bom_import', {
         projectDir: project,
@@ -450,9 +455,19 @@ describe('bredbord MCP stdio round-trip', () => {
       const createdDir = join(project, '..', 'mcp-created');
       const created = await client.callTool({
         name: 'hwb_project_new',
-        arguments: { dir: createdDir, name: 'mcp-created' },
+        arguments: {
+          dir: createdDir,
+          name: 'mcp-created',
+          schematicAdapter: 'skidl',
+          pcbAdapter: 'kicad',
+          edaGitPolicy: 'track',
+        },
       });
       expect(textOf(created)).toContain('Created full HWB project');
+      expect(readFileSync(join(createdDir, 'hwb.yaml'), 'utf8')).toContain('schematic: skidl');
+      expect(readFileSync(join(createdDir, 'hwb.yaml'), 'utf8')).toContain('pcb: kicad');
+      expect(readFileSync(join(createdDir, 'hwb.yaml'), 'utf8')).toContain('git_policy: track');
+      expect(readFileSync(join(createdDir, 'decisions/log.jsonl'), 'utf8')).toBe('');
       const createdEvents = readFileSync(join(createdDir, 'events/tool.jsonl'), 'utf8')
         .trim()
         .split('\n')
@@ -462,6 +477,13 @@ describe('bredbord MCP stdio round-trip', () => {
       expect((createdEvents[0]!.outputs as { sha256: string }).sha256).toBe(
         sha256Artifact(join(createdDir, 'hwb.yaml')),
       );
+      const firstBom = await callJson('hwb_bom_new_revision', {
+        projectDir: createdDir,
+        reason: 'mcp initial BOM',
+        revision: '2026-12-18-a',
+      });
+      expect(firstBom.from).toBeNull();
+      expect(firstBom.revision).toBe('2026-12-18-a');
     } finally {
       await client.close();
       await transport.close();

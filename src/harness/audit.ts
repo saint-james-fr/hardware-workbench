@@ -2,7 +2,17 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { assertValidBomRevisionId, bomVersionPath, isValidBomRevisionId } from './bom';
+import {
+  assertValidBomRevisionId,
+  bomVariantVersionRel,
+  bomVersionPath,
+  isValidBomRevisionId,
+  listBomVariantIds,
+  locateBomRevision,
+  migrateLegacyBom,
+  resolveBomVariant,
+} from './bom';
+import { isBomExtraKind } from './bom-extras';
 import { analyzeModelGaps } from './model-gaps';
 import { buildContext } from './project';
 import { resolveInsideRoot, resolveProjectOutput } from './safe-path';
@@ -22,6 +32,7 @@ export type BredbordAuditReport = {
   report_kind: 'cli-audit';
   seeded: false;
   bom_revision: string | null;
+  variant: string | null;
   circuit: string | null;
   findings: AuditFinding[];
   summary: { error: number; warning: number; info: number };
@@ -29,6 +40,7 @@ export type BredbordAuditReport = {
 
 export type BredbordAuditOptions = {
   bomRevision?: string;
+  variant?: string;
   netlist?: string;
   out?: string;
   write?: boolean;
@@ -125,11 +137,17 @@ const drcSummary = (doc: Record<string, unknown> | null): DrcSummary => {
   return { errors, warnings, clean };
 };
 
-const findNetlistFile = (root: string, explicit?: string): string | null => {
+const findNetlistFile = (root: string, explicit?: string, preferredVariant?: string | null): string | null => {
   if (explicit !== undefined) {
     const abs = resolveInsideRoot(root, explicit, { label: 'Netlist path' });
     if (!existsSync(abs)) throw new Error(`Netlist file not found: ${explicit}`);
     return abs;
+  }
+  if (typeof preferredVariant === 'string' && preferredVariant.trim()) {
+    for (const ext of ['yaml', 'yml']) {
+      const candidate = join(root, 'circuits', `${preferredVariant.trim()}.${ext}`);
+      if (existsSync(candidate)) return candidate;
+    }
   }
   const dir = join(root, 'circuits');
   if (!existsSync(dir)) return null;
@@ -160,17 +178,34 @@ const normalizeToken = (value: string): string =>
 export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptions = {}): BredbordAuditResult => {
   const root = resolve(projectDir);
   if (!existsSync(join(root, 'hwb.yaml'))) throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
+  try {
+    migrateLegacyBom(root);
+  } catch {
+    /* validation reports migration conflicts */
+  }
   const context = buildContext(root);
   const ts = (options.now ?? new Date().toISOString()).replace(/\.\d+Z$/, 'Z');
   const explicitBomRevision = options.bomRevision === undefined ? null : assertValidBomRevisionId(options.bomRevision);
-  const netlistAbs = findNetlistFile(root, options.netlist);
+  const bomRevision = explicitBomRevision ?? context.bom.revision;
+  let variant: string | null =
+    typeof options.variant === 'string' && options.variant.trim() ? options.variant.trim() : null;
+  if (variant === null && bomRevision !== null && isValidBomRevisionId(bomRevision)) {
+    variant = locateBomRevision(root, bomRevision, null)?.variant ?? null;
+  }
+  if (variant === null) variant = context.bom.variant ?? listBomVariantIds(root)[0] ?? null;
+  if (variant === null && listBomVariantIds(root).length === 0 && bomRevision !== null) {
+    variant = resolveBomVariant(root);
+  }
+  const netlistAbs = findNetlistFile(root, options.netlist, variant);
   const circuit = netlistAbs === null ? null : relative(root, netlistAbs).split('\\').join('/');
   const circuitDoc = netlistAbs === null ? null : readYamlObject(netlistAbs);
   const circuitParts = circuitDoc !== null && isRecord(circuitDoc.parts) ? circuitDoc.parts : {};
   const circuitRefs = new Set(Object.keys(circuitParts));
-  const bomRevision = explicitBomRevision ?? context.bom.revision;
   const bomRevisionValid = bomRevision === null || isValidBomRevisionId(bomRevision);
-  const bomDoc = bomRevision === null || !bomRevisionValid ? null : readYamlObject(bomVersionPath(root, bomRevision));
+  const bomDoc =
+    bomRevision === null || !bomRevisionValid || variant === null
+      ? null
+      : readYamlObject(bomVersionPath(root, variant, bomRevision));
   const bomItems =
     bomDoc !== null && Array.isArray(bomDoc.items)
       ? bomDoc.items.filter((item): item is Record<string, unknown> => isRecord(item))
@@ -180,6 +215,28 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     findings.push(finding);
   };
   const modelGapAnalysis = analyzeModelGaps(root, netlistAbs === null ? {} : { netlist: netlistAbs });
+  if (context.manifest !== null) {
+    const buildMedium = context.manifest.build_medium ?? null;
+    if (buildMedium === null) {
+      add({
+        severity: 'info',
+        code: 'BUILD_MEDIUM_UNSET',
+        ref: 'hwb.yaml',
+        expected: 'Optional build_medium declared for part-package and BOM extra rules',
+        actual: 'build_medium not set',
+        next_action: 'Set build_medium: breadboard | perfboard | pcb in hwb.yaml (see docs/conventions/bom.md)',
+      });
+    } else {
+      add({
+        severity: 'info',
+        code: 'BUILD_MEDIUM',
+        ref: 'hwb.yaml',
+        expected: 'Build medium declared for part-package and BOM extra rules',
+        actual: `build_medium: ${buildMedium}`,
+        next_action: 'None — keep BOM extra kinds consistent with this build medium',
+      });
+    }
+  }
 
   if (netlistAbs === null) {
     add({
@@ -195,28 +252,28 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     add({
       severity: 'error',
       code: 'BOM_REVISION_MISSING',
-      ref: 'bom/current.yaml',
-      expected: 'Current BOM revision recorded in bom/current.yaml',
+      ref: 'bom/variants/',
+      expected: 'Current BOM revision recorded in bom/variants/<variant>/current.yaml',
       actual: 'No current BOM revision',
-      next_action: 'Record a BOM revision in bom/current.yaml (`hwb bom new-revision`)',
+      next_action: 'Create a BOM revision for a variant (`hwb bom new-revision --variant <id> --reason ...`)',
     });
   } else if (!bomRevisionValid) {
     add({
       severity: 'error',
       code: 'BOM_REVISION_MISSING',
-      ref: 'bom/current.yaml',
+      ref: 'bom/variants/',
       expected: 'BOM revision id shaped like YYYY-MM-DD-<suffix>',
       actual: `Invalid BOM revision id: ${bomRevision}`,
-      next_action: 'Fix bom/current.yaml revision or pass a valid --bom-revision',
+      next_action: 'Fix the variant current.yaml revision or pass a valid --bom-revision',
     });
   } else if (bomDoc === null) {
     add({
       severity: 'error',
       code: 'BOM_REVISION_MISSING',
-      ref: `bom/versions/${bomRevision}.yaml`,
-      expected: `BOM revision file bom/versions/${bomRevision}.yaml`,
+      ref: variant !== null ? bomVariantVersionRel(variant, bomRevision!) : 'bom/variants/',
+      expected: variant !== null ? bomVariantVersionRel(variant, bomRevision!) : 'BOM revision file under bom/variants/<variant>/versions/',
       actual: 'BOM revision file missing or unreadable',
-      next_action: 'Create the BOM revision file or fix bom/current.yaml / --bom-revision',
+      next_action: 'Create the BOM revision file or fix the variant current.yaml / --bom-revision',
     });
   }
 
@@ -224,7 +281,7 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     add({
       severity: 'warning',
       code: 'BOM_PROCUREMENT_UNVERIFIED',
-      ref: `bom/versions/${bomRevision}.yaml`,
+      ref: variant !== null && bomRevision !== null ? bomVariantVersionRel(variant, bomRevision) : 'bom/variants/',
       expected: 'Vendor-verified orderable MPNs/SKUs with pricing when ordering physically',
       actual: `BOM ${bomRevision} is status draft (${bomItems?.length ?? 0} item(s)); MPNs may be generic/unverified`,
       next_action: 'Replace generic MPNs with vendor-verified orderable parts before any physical order',
@@ -277,23 +334,48 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
 
   if (bomItems !== null) {
     const bomByRef = new Map(bomItems.map((item) => [String(item.ref ?? ''), item]));
-    const bomOnly = [...bomByRef.keys()].filter((ref) => ref !== '' && circuitRefs.size > 0 && !circuitRefs.has(ref));
-    if (bomOnly.length > 0) {
+    const bomOnlyItems = bomItems.filter((item) => {
+      const ref = String(item.ref ?? '');
+      return ref !== '' && circuitRefs.size > 0 && !circuitRefs.has(ref);
+    });
+    const unlabeledOnly = bomOnlyItems
+      .filter((item) => !isBomExtraKind(item.kind))
+      .map((item) => String(item.ref ?? ''))
+      .filter((ref) => ref !== '');
+    const labeledExtras = bomOnlyItems.filter((item) => isBomExtraKind(item.kind));
+    if (unlabeledOnly.length > 0) {
       add({
         severity: 'info',
         code: 'BOM_REF_NOT_IN_NETLIST',
-        ref: bomOnly.join(','),
+        ref: unlabeledOnly.join(','),
         expected: 'BOM refs correspond to circuit netlist parts',
-        actual: `${bomOnly.length} BOM item(s) absent from ${circuit ?? 'circuit'} (draft/optional/mechanical)`,
+        actual: `${unlabeledOnly.length} BOM item(s) absent from ${circuit ?? 'circuit'} (draft/optional/mechanical)`,
         next_action: 'Keep draft BOM-only items labeled until placed in an approved topology',
       });
       add({
         severity: 'info',
         code: 'BOM_ONLY_NOT_IN_PROOF_NETLIST',
-        ref: bomOnly.join(','),
+        ref: unlabeledOnly.join(','),
         expected: 'BOM refs correspond to proof netlist/schematic for build',
-        actual: `${bomOnly.length} BOM ${bomRevision ?? ''} item(s) absent from ${circuit ?? 'circuit'} (draft/optional/mechanical)`,
+        actual: `${unlabeledOnly.length} BOM ${bomRevision ?? ''} item(s) absent from ${circuit ?? 'circuit'} (draft/optional/mechanical)`,
         next_action: 'Decide protection/bypass/mechanical layout in PRODUCT/rev-2 or build planning',
+      });
+    }
+    if (labeledExtras.length > 0) {
+      const summary = [...labeledExtras]
+        .map((item) => `${String(item.ref ?? '')}(${String(item.kind)})`)
+        .sort()
+        .join(', ');
+      add({
+        severity: 'info',
+        code: 'BOM_EXTRA_LABELED',
+        ref: [...labeledExtras]
+          .map((item) => String(item.ref ?? ''))
+          .sort()
+          .join(','),
+        expected: 'BOM-only extras labeled with kind/needed_qty/pack_size/used_by metadata',
+        actual: `${labeledExtras.length} labeled BOM-only item(s): ${summary}`,
+        next_action: 'None — keep labeled extras synced with the netlist and build_medium',
       });
     }
     const missingFromBom = [...circuitRefs].filter((ref) => !bomByRef.has(ref)).sort();
@@ -750,6 +832,7 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     report_kind: 'cli-audit',
     seeded: false,
     bom_revision: bomRevision,
+    variant,
     circuit,
     findings,
     summary,

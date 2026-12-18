@@ -77,7 +77,7 @@ From [Chat and Agent modes](https://docs.flux.ai/reference/chat---agent-mode):
 
 ## Weaknesses vs HWB thesis (where we are not trying to clone Flux)
 
-1. **Files-first / offline / forkability** — designs live in their cloud; HWB wants tape-echo (or any project) **in git** with full agent resume.
+1. **Files-first / offline / forkability** — designs live in their cloud; HWB wants demo-pedal (or any project) **in git** with full agent resume.
 2. **Breadboard / perfboard prototype** — Flux is PCB-editor-centric; no bredbord-style layout+LVS harness in their story.
 3. **Explicit bridge/breakout lesson** (TLP2355) — enterprise editors rarely model adapter semantics; HWB `validate` + locks is a deliberate gap fill.
 4. **No vendor monolith** — user may choose EasyEDA MCP, KiCad, SKiDL; HWB orchestrates, does not replace all EDA with one UI.

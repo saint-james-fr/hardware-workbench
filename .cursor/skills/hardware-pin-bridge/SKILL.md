@@ -11,14 +11,15 @@ description: >-
 HWB's TLP lesson: **never collapse three layers**:
 
 1. **Chip pinout** — datasheet pin number/name/package (`datasheets/<MPN>.pdf` + `locks/`).
-2. **Breakout map** — adapter board / module pad → device leg + rail mapping (`spec/` or module file; document source).
+2. **Breakout map** — adapter board / module pad → device leg + rail mapping (`modules/<id>.yaml` record with `pads`, `package`, `dimensions_mm`, `source`, `bom_ref`; see `docs/conventions/modules.md`).
 3. **Netlist** — project `circuits/*.yaml` refs/nets and physical board placement.
 
 ## Practice
 
 - Extract and cite the datasheet pin function page before wiring; keep a draft `locks/<ref>-<mpn>.yaml` with evidence refs and datasheet sha256 sidecar.
 - Draft first, **human locks** (`status: locked`, `locked_by: human`, `locked_at`). Lock per ref, not one giant file, so partial stale is visible.
-- If a breakout/module is used, write its pad↔pin map explicitly (including NC/unconnected pins). Do not assume DIP pin order matches a breakout's silkscreen order.
+- If a breakout/module is used, write its pad↔pin map explicitly in `modules/<id>.yaml` (including NC/unconnected pins as `{ nc: true }`) and cite the breakout schematic/photo in `source`. Do not assume DIP pin order matches a breakout's silkscreen order. `hwb validate` checks module records (`MODULE_*` codes: pads shape, duplicate legs, source evidence, dimensions, `bom_ref` present in a BOM revision).
+- On breadboard/perfboard builds, decide breakout/module vs direct DIP before the BOM: label BOM-only extras with `kind`/`needed_qty`/`pack_size`/`used_by` (`docs/conventions/bom.md`); on `build_medium: pcb` do not carry breakout rows.
 - In `circuits/*.yaml`, declare every unused pin explicitly in `unconnected` (wildcards like `PICO.*` are OK) so LVS catches accidental floating/connected pins.
 - Run LVS/compile before trusting a layout: `npm run lvs -- circuits/foo.yaml` or MCP `netlist_lvs` / `netlist_compile`. Fix findings, don't waive them.
 - On datasheet hash change or netlist edit touching a locked ref, mark that lock `stale` until a human re-checks. `hwb validate` warns `LOCK_STALE_DATASHEET` (sidecar fetched_at newer than locked_at) / `LOCK_STALE_EVIDENCE` (digest mismatch) and the visualizer registry reports the lock stale; a human re-locks.

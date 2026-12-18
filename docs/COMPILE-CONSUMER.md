@@ -16,9 +16,9 @@ Ship only YAML in your hardware repo; keep bredbord-specific extensions under
 
 ```yaml
 - run: npm ci
-  working-directory: tools/bredbord-compile
+  working-directory: tools/hardware-workbench
 - run: npm run lvs -- ../hardware/circuits/clocker-debug.yaml
-  working-directory: tools/bredbord-compile
+  working-directory: tools/hardware-workbench
 ```
 
 No browser or simulator required for LVS.
@@ -38,5 +38,5 @@ Reserved for multi-board desk layout; default is one `bb830` at the origin.
 ```
 clocker/
   hardware/circuits/*.yaml
-  tools/bredbord-compile/   # this fork
+  tools/hardware-workbench/   # this fork
 ```

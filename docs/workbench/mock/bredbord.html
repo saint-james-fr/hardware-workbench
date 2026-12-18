@@ -14,11 +14,11 @@
       <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
     <a class="project-card" href="projects.html" data-annotatable title="Switch project">
-      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="pc-head"><span class="ps-name">demo-pedal</span></span>
       <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
       <span class="pc-grid">
         <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
-        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/hardware-projects/demo-pedal</b></span>
         <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
       </span>
       <span class="pc-more">Switch project ▾</span>
@@ -38,9 +38,9 @@
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>Bredbord &amp; bench</strong></nav>
-      <label class="variant-picker" title="Global variant scope — changes every page">Variant
-        <select data-variant-select aria-label="Global variant scope">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">demo-pedal</a><span class="sep">/</span><strong>Bredbord &amp; bench</strong></nav>
+      <label class="variant-picker" title="Global variant — applies to every project page"><span class="variant-label">Global variant</span>
+        <select data-variant-select aria-label="Global variant scope (applies to every project page)">
           <option value="prototype-v1">prototype-v1</option>
           <option value="pcb-v1">pcb-v1</option>
         </select>
@@ -57,16 +57,16 @@
           <h1>Bredbord &amp; bench</h1>
           <p class="lead">A guided desk for exploring, debugging and validating the board. The live 3D visualizer stays in view and follows the step or component you pick below.</p>
         </div>
-        <div class="actions"><a class="btn" href="../../../app/index.html?project=tape-echo&amp;variant=prototype-v1" target="_blank" rel="noopener">Open full visualizer ↗</a></div>
+        <div class="actions"><a class="btn" href="../../../app/index.html?project=demo-pedal&amp;variant=prototype-v1" target="_blank" rel="noopener">Open full visualizer ↗</a></div>
       </header>
 
       <section class="desk-surface" data-annotatable>
         <div class="desk-surface-bar">
-          <div class="row wrap"><span class="badge outline">live 3D desk</span><span class="mut small">tape-echo · prototype-v1 · desk-only embed</span></div>
+          <div class="row wrap"><span class="badge outline">live 3D desk</span><span class="mut small">demo-pedal · prototype-v1 · desk-only embed</span></div>
           <span class="mut small">guide selection → desk focus &amp; probe hints</span>
         </div>
         <div class="desk-embed-wrap">
-          <iframe class="real-desk-frame" title="Live Hardware Workbench 3D visualizer — tape-echo prototype-v1" src="../../../app/index.html?project=tape-echo&amp;variant=prototype-v1"></iframe>
+          <iframe class="real-desk-frame" title="Live Hardware Workbench 3D visualizer — demo-pedal prototype-v1" src="../../../app/index.html?project=demo-pedal&amp;variant=prototype-v1"></iframe>
           <div class="desk-target-hud" data-desk-target-hud><span class="pulse-dot"></span><span data-desk-target-text>Focus · step 2: J2 tip ↔ GND</span></div>
           <div class="desk-spot probe-a" data-desk-spot="a" hidden><div class="spot-ring"></div><div class="spot-label"></div></div>
           <div class="desk-spot probe-b" data-desk-spot="b" hidden><div class="spot-ring"></div><div class="spot-label"></div></div>
@@ -77,7 +77,7 @@
         <div class="guide-head">
           <div class="grow">
             <div class="eyebrow">GUIDED SESSION</div>
-            <div class="row wrap" style="gap:8px"><strong class="guide-title" data-guide-title>Debug scenario · right output missing</strong><span class="status-chip needs" data-guide-state>! step 2 open</span></div>
+            <div class="row wrap" style="gap:8px"><strong class="guide-title" data-guide-title>Debug scenario · right output missing</strong><span class="status-chip warn" data-guide-state>! step 2 open</span></div>
             <p class="mut small" style="margin-top:3px" data-guide-sub>Agent-prepared from bench logs · follow one step at a time; the desk highlights where to look.</p>
           </div>
           <div class="guide-tabs" role="tablist" aria-label="Guide mode">
@@ -92,7 +92,7 @@
             <div class="guide-col">
               <div class="guide-kicker">1 · Pick a part on the board</div>
               <div class="part-nav">
-                <button type="button" class="part-nav-item" data-component="U2"><span class="pn-ref">U2</span><span><strong>PT2399</strong><span class="pn-role">Echo processor · creates the delay</span></span><span class="status-chip needs sm">draft lock</span></button>
+                <button type="button" class="part-nav-item" data-component="U2"><span class="pn-ref">U2</span><span><strong>PT2399</strong><span class="pn-role">Echo processor · creates the delay</span></span><span class="status-chip warn sm">draft lock</span></button>
                 <button type="button" class="part-nav-item" data-component="U1"><span class="pn-ref">U1</span><span><strong>TL072CP</strong><span class="pn-role">Input buffer · protects the guitar signal</span></span></button>
                 <button type="button" class="part-nav-item" data-component="U4"><span class="pn-ref">U4</span><span><strong>TL072CP</strong><span class="pn-role">Right output buffer · drives J2</span></span></button>
                 <button type="button" class="part-nav-item" data-component="U5"><span class="pn-ref">U5</span><span><strong>LM78L05</strong><span class="pn-role">5 V regulator · powers the PT2399</span></span></button>
@@ -108,7 +108,7 @@
             <div class="component-focus" data-component-focus>
               <div class="cf-head">
                 <div><div class="guide-kicker" style="margin-bottom:2px">2 · Component-only 3D</div><div class="cf-title" data-cf-title>U2 · PT2399</div></div>
-                <span class="status-chip needs" data-cf-state>draft lock</span>
+                <span class="status-chip warn" data-cf-state>draft lock</span>
               </div>
               <div class="cf-grid">
                 <div class="component-3d" data-component-3d>
@@ -153,7 +153,7 @@
                   <div class="cf-facts">
                     <div><span class="k">On the board</span><span data-cf-place>Center · DIP-16 socket</span></div>
                     <div><span class="k">Connected to</span><span data-cf-nets>VCO, CLK_O, DELAY_RAW, PWR_5V</span></div>
-                    <div><span class="k">Datasheet</span><span><a class="datasheet-link" data-cf-datasheet href="/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">PT2399 p.3 · pinout ↗</a></span></div>
+                    <div><span class="k">Datasheet</span><span><a class="datasheet-link" data-cf-datasheet href="/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">PT2399 p.3 · pinout ↗</a></span></div>
                   </div>
                   <div class="actions">
                     <button type="button" class="btn primary sm" data-show-desk="component">Locate on desk</button>
@@ -168,7 +168,7 @@
 
         <div data-panel="debug">
           <div class="scenario-head">
-            <div class="row wrap"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span><span class="badge outline">agent-created scenario</span><span class="status-chip needs" data-debug-state>! step 2 open</span></div>
+            <div class="row wrap"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span><span class="badge outline">agent-created scenario</span><span class="status-chip warn" data-debug-state>! step 2 open</span></div>
             <strong class="scenario-title">Right output missing — J2 tip open</strong>
             <p class="mut small">The agent drafted this debug path from bench logs. Follow one step at a time; each step points to the exact part and probe points on the live desk. Results append to <code>events/bench.jsonl</code>.</p>
           </div>
@@ -184,7 +184,7 @@
             </div>
 
             <div class="debug-card">
-              <div class="row wrap"><span class="step-badge" data-ds-num>Step 2 of 5</span><span class="status-chip needs sm" data-ds-status>! open</span><span class="mut small" data-ds-when>Last tried 2026-12-18 00:40:11</span></div>
+              <div class="row wrap"><span class="step-badge" data-ds-num>Step 2 of 5</span><span class="status-chip warn sm" data-ds-status>! open</span><span class="mut small" data-ds-when>Last tried 2026-12-18 00:40:11</span></div>
               <h2 data-ds-title>Check J2 tip continuity</h2>
               <p class="ds-why" data-ds-why>A missing right output can be as simple as an open jack tip. This check confirms the signal reaches U4 pin 3 through J2 before looking at the chips.</p>
               <div class="probe-guide">
@@ -228,7 +228,7 @@
           <div class="guide-body validate-grid">
             <div class="validate-card">
               <div class="guide-kicker">Human check before power / operate</div>
-              <div class="row wrap" style="gap:8px"><h2 class="validate-title">Validate U2 · PT2399 pinout</h2><span class="status-chip needs">! needs you</span></div>
+              <div class="row wrap" style="gap:8px"><h2 class="validate-title">Validate U2 · PT2399 pinout</h2><span class="status-chip warn">! needs you</span></div>
               <p class="ds-why">You are confirming that the PT2399 pinout matches the datasheet before the board is used for bench or PCB work. The agent checked the netlist; this lock is human-only.</p>
               <div class="plain-checks">
                 <div class="plain-check ok"><span class="pc-ic">✓</span><div><strong>Datasheet downloaded and verified</strong><span>PT2399.pdf p.3 · sha256 56c6…6d43 matches sidecar</span></div></div>
@@ -238,7 +238,7 @@
               </div>
               <div class="actions">
                 <button type="button" class="btn primary" data-toast="Mock: hold to approve U2 pinout as human">Hold to approve pinout</button>
-                <a class="btn" href="/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">Open datasheet p.3 ↗</a>
+                <a class="btn" href="/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">Open datasheet p.3 ↗</a>
                 <a class="btn ghost sm" href="artifacts.html">Audit JSON</a>
               </div>
               <p class="meta-line">Lock applies to U2 in this variant; stale if datasheet hash or map changes. Separate from document freeze in Spec &amp; decisions.</p>
@@ -267,7 +267,7 @@
               <div class="datasheet-snippet">
                 <span class="guide-kicker">Datasheet · p.3 pin description</span>
                 <code>1 VCC · 2 REF · 3 AGND · 4 DGND … 16 VCC</code>
-                <a class="datasheet-link" href="/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">PT2399.pdf ↗</a>
+                <a class="datasheet-link" href="/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">PT2399.pdf ↗</a>
               </div>
             </div>
           </div>

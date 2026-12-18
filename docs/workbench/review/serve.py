@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Catalog review UI + comment sync for agents (bredbord-compile docs)."""
+"""Catalog review UI + comment sync for agents (hardware-workbench docs)."""
 from __future__ import annotations
 
 import json

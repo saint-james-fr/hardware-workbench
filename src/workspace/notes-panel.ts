@@ -1,17 +1,16 @@
 // Persistent project notebook side panel: one markdown file (notes/notes.md) with pasted images
 // stored under assets/notes/. Docked on normal pages, overlays full-bleed desk pages (CSS).
 
-import type { ProjectNotes, WorkspaceAsset } from '../shared/workspace-types';
+import type { ProjectNotes } from '../shared/workspace-types';
 import type { ToastTone, WorkspaceApi } from './types';
 import { el, formatTimestamp, icon } from './ui';
 import { renderProjectMarkdownHtml } from './markdown-preview';
 import {
-  bindImageMarkdownTextarea,
-  insertTextIntoTextarea,
-  markdownImageRef,
-  pickImage,
-  relativeMarkdownAssetPath,
-} from './attachments';
+  canonicalMarkdown,
+  createMarkdownEditor,
+  type MarkdownEditorHandle,
+} from './markdown-editor';
+import { pickImage } from './attachments';
 
 export type NotesPanelToast = (message: string, tone?: ToastTone) => void;
 
@@ -63,6 +62,7 @@ export class NotesPanel {
     this.mode = 'preview';
     this.loadSeq += 1;
     if (!projectId) {
+      this.clearCleanups();
       this.host.hidden = true;
       this.host.replaceChildren();
       this.onOpenChange?.(false);
@@ -72,6 +72,7 @@ export class NotesPanel {
       void this.load();
       this.render();
     } else {
+      this.clearCleanups();
       this.host.replaceChildren();
     }
   }
@@ -171,12 +172,6 @@ export class NotesPanel {
     this.render();
   }
 
-  private insertPickedAsset(textarea: HTMLTextAreaElement, asset: WorkspaceAsset, docPath: string): void {
-    const rel = relativeMarkdownAssetPath(docPath, asset.path);
-    insertTextIntoTextarea(textarea, markdownImageRef('pasted image', rel), { block: true });
-    this.toast(`Image saved to ${asset.path}`, 'ok');
-  }
-
   private render(): void {
     this.clearCleanups();
     const projectId = this.projectId;
@@ -215,7 +210,7 @@ export class NotesPanel {
       class: `notes-mode-btn${this.mode === 'edit' ? ' on' : ''}`,
       'aria-pressed': String(this.mode === 'edit'),
       'data-testid': 'notes-mode-edit',
-    }, 'Markdown');
+    }, 'Edit');
     previewBtn.addEventListener('click', () => this.setMode('preview'));
     editBtn.addEventListener('click', () => this.setMode('edit'));
     sub.append(el('span', { class: 'notes-panel-modes', role: 'group', 'aria-label': 'Notes view' }, previewBtn, editBtn));
@@ -265,42 +260,60 @@ export class NotesPanel {
       }
       this.host.append(body);
 
-      // Composer
+      // Composer (rendered markdown editing).
       const composerWrap = el('footer', { class: 'notes-composer' });
       const toolbar = el('div', { class: 'notes-composer-toolbar' });
-      toolbar.append(el('span', {}, 'Write a note · markdown'));
-      const attachBtn = el('button', { type: 'button', class: 'btn sm ghost', 'data-testid': 'notes-attach' }, 'Attach image');
+      toolbar.append(el('span', {}, 'Write a note · rendered markdown'));
+      const attachBtn = el(
+        'button',
+        { type: 'button', class: 'btn sm ghost', 'data-testid': 'notes-attach' },
+        'Attach image',
+      ) as HTMLButtonElement;
       attachBtn.disabled = this.saving;
       toolbar.append(attachBtn);
       composerWrap.append(toolbar);
 
-      const composerInput = el('textarea', {
-        class: 'notes-composer-input',
-        rows: '3',
-        placeholder: 'Write a note… paste or drop a screenshot',
-        'aria-label': 'Write a note',
-        'data-testid': 'notes-composer',
-      }) as HTMLTextAreaElement;
-      composerInput.value = this.composer;
-      composerInput.addEventListener('input', () => {
-        this.composer = composerInput.value;
-        addBtn.disabled = this.saving || !this.composer.trim();
-      });
-      composerWrap.append(composerInput);
-
       const footer = el('div', { class: 'notes-composer-foot' });
       footer.append(el('span', { class: 'mut small' }, 'Images go to assets/notes/ · visible to agents'));
-      const addBtn = el('button', {
-        type: 'button',
-        class: 'btn sm primary',
-        'data-testid': 'notes-add',
-      }, 'Add note') as HTMLButtonElement;
+      const addBtn = el(
+        'button',
+        {
+          type: 'button',
+          class: 'btn sm primary',
+          'data-testid': 'notes-add',
+        },
+        'Add note',
+      ) as HTMLButtonElement;
       addBtn.disabled = this.saving || !this.composer.trim();
+      footer.append(addBtn);
+
+      let composerHandle: MarkdownEditorHandle | null = null;
+      const composer = createMarkdownEditor({
+        initialMarkdown: this.composer,
+        api: this.api,
+        projectId,
+        docPath,
+        toast: this.toast,
+        placeholder: 'Write a note… paste or drop a screenshot',
+        ariaLabel: 'Write a note',
+        testId: 'notes-composer',
+        compact: true,
+        className: 'notes-composer-editor',
+        onChange: (markdown) => {
+          this.composer = markdown;
+          addBtn.disabled = this.saving || !this.composer.trim();
+        },
+      });
+      composerHandle = composer;
+      this.cleanups.push(composer.dispose);
+      composerWrap.append(composer.element, footer);
+      this.host.append(composerWrap);
+
       addBtn.addEventListener('click', () => {
         const text = this.composer.trim();
         if (!text || this.saving) {
           this.toast('Write a note before adding it', 'info');
-          composerInput.focus();
+          composerHandle?.focus();
           return;
         }
         const base = (this.notes?.content ?? '').replace(/\s+$/, '');
@@ -309,101 +322,82 @@ export class NotesPanel {
         const next = base ? `${base}\n\n${block}` : block;
         void this.saveNotes(next, 'Added note', 'preview');
       });
-      footer.append(addBtn);
-      composerWrap.append(footer);
-      this.host.append(composerWrap);
-
-      const binding = bindImageMarkdownTextarea({
-        textarea: composerInput,
-        docPath,
-        api: this.api,
-        projectId,
-        toast: this.toast,
-        onUploaded: () => {
-          this.composer = composerInput.value;
-          addBtn.disabled = this.saving || !this.composer.trim();
-        },
-      });
-      this.cleanups.push(binding.dispose);
       attachBtn.addEventListener('click', () => {
+        if (this.saving || !composerHandle) return;
         void pickImage(this.api, projectId, this.toast).then((asset) => {
-          if (!asset || projectId !== this.projectId) return;
-          this.insertPickedAsset(composerInput, asset, docPath);
-          this.composer = composerInput.value;
-          addBtn.disabled = this.saving || !this.composer.trim();
+          if (!asset || projectId !== this.projectId || !composerHandle) return;
+          composerHandle.insertAsset(asset);
         });
       });
       return;
     }
 
-    // ---- Markdown edit mode ----
+    // ---- Rendered markdown edit mode ----
     const editBody = el('div', { class: 'notes-panel-body notes-panel-body--edit' });
-    const editor = el('textarea', {
-      class: 'notes-editor',
-      spellcheck: 'false',
-      'aria-label': 'Edit notes/notes.md',
-      'data-testid': 'notes-editor',
-    }) as HTMLTextAreaElement;
-    editor.value = this.draft;
-    const saveBtn = el('button', {
-      type: 'button',
-      class: 'btn sm primary',
-      'data-testid': 'notes-save',
-    }, 'Save') as HTMLButtonElement;
+    const saveBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'btn sm primary',
+        'data-testid': 'notes-save',
+      },
+      'Save',
+    ) as HTMLButtonElement;
     const reloadBtn = el('button', { type: 'button', class: 'btn sm' }, 'Reload') as HTMLButtonElement;
     const attachBtn = el('button', { type: 'button', class: 'btn sm' }, 'Attach image') as HTMLButtonElement;
+    const savedCanonical = canonicalMarkdown(this.notes?.content ?? '');
+    let editorHandle: MarkdownEditorHandle | null = null;
     const syncDirty = (): void => {
-      const dirty = editor.value !== (this.notes?.content ?? '');
+      if (!editorHandle) return;
+      const dirty = editorHandle.getMarkdown() !== savedCanonical;
       saveBtn.disabled = this.saving || !dirty;
       reloadBtn.disabled = this.saving || !dirty;
+      attachBtn.disabled = this.saving;
     };
-    editor.addEventListener('input', () => {
-      this.draft = editor.value;
-      syncDirty();
+    const editor = createMarkdownEditor({
+      initialMarkdown: this.draft,
+      api: this.api,
+      projectId,
+      docPath,
+      toast: this.toast,
+      placeholder: 'Edit notes markdown…',
+      ariaLabel: 'Edit notes/notes.md',
+      testId: 'notes-editor',
+      className: 'notes-editor',
+      onChange: (markdown) => {
+        this.draft = markdown;
+        syncDirty();
+      },
+      onSaveShortcut: () => {
+        if (!saveBtn.disabled) saveBtn.click();
+      },
     });
+    editorHandle = editor;
+    this.cleanups.push(editor.dispose);
     syncDirty();
-    editBody.append(editor);
+    editBody.append(editor.element);
     const foot = el('div', { class: 'notes-editor-actions' });
     foot.append(attachBtn, reloadBtn, saveBtn);
     editBody.append(foot);
     this.host.append(editBody);
 
-    const binding = bindImageMarkdownTextarea({
-      textarea: editor,
-      docPath,
-      api: this.api,
-      projectId,
-      toast: this.toast,
-      onUploaded: () => {
-        this.draft = editor.value;
-        syncDirty();
-      },
-    });
-    this.cleanups.push(binding.dispose);
     attachBtn.addEventListener('click', () => {
+      if (this.saving || !editorHandle) return;
       void pickImage(this.api, projectId, this.toast).then((asset) => {
-        if (!asset || projectId !== this.projectId) return;
-        this.insertPickedAsset(editor, asset, docPath);
-        this.draft = editor.value;
-        syncDirty();
+        if (!asset || projectId !== this.projectId || !editorHandle) return;
+        editorHandle.insertAsset(asset);
       });
     });
     reloadBtn.addEventListener('click', () => {
       this.draft = this.notes?.content ?? '';
-      editor.value = this.draft;
+      editorHandle?.setMarkdown(this.draft);
       this.error = null;
       syncDirty();
     });
     saveBtn.addEventListener('click', () => {
-      const next = editor.value;
-      if (next === (this.notes?.content ?? '')) return;
+      const next = editorHandle?.getMarkdown() ?? '';
+      if (next === savedCanonical) return;
       void this.saveNotes(next, 'Edited notes', 'edit');
-    });
-    editor.addEventListener('keydown', (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        if (!saveBtn.disabled) saveBtn.click();
-      }
     });
   }
 }

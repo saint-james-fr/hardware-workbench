@@ -249,11 +249,11 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
   card.appendChild(sectionTitle('Project card'));
   const kv = el('div', { class: 'kv' });
   kv.append(
-    kvRow('Global variant', variantLabel),
+    kvRow('Active variant', variantLabel),
     kvRow('Folder', project.dir ?? ctx.project?.dir ?? '—', { mono: true }),
     kvRow('Schematic adapter', adapters.schematic ?? '—'),
     kvRow('PCB adapter', adapters.pcb ?? '—'),
-    kvRow('BOM revision', overview.bom?.revision ?? project.bomRevision ?? ctx.project?.bomRevision ?? '—', {
+    kvRow('BOM revision', overview.bom?.revision ?? '—', {
       mono: true,
     }),
     kvRow('Hardware locks', summarizeLocks(locks)),
@@ -318,7 +318,7 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
     const fallback: Array<[PageId, string, string]> = [
       ['spec', 'Spec & decisions', 'spec files, decisions, comments'],
       ['bom', 'BOM & orders', 'revisions, exports, orders'],
-      ['schematic', 'Schematic / EDA', 'adapter manifest and artifacts'],
+      ['schematic', 'Schematic / EDA', 'schematic PDF and EDA handoff'],
       ['artifacts', 'Artifacts', 'all indexed project files'],
     ];
     for (const [page, title, sub] of fallback) {
@@ -376,7 +376,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const title = ctx.project?.name ?? projectId;
   root.replaceChildren(head(title, projectTagline(ctx.project), ctx), loadingBlock('Loading project overview…'));
   try {
-    const overview = await ctx.api.overview(projectId);
+    const overview = await ctx.api.overview(projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     renderOverview(root, ctx, overview);
   } catch (error) {

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import {
   buildContext,
   createProject,
@@ -29,11 +30,45 @@ describe('hwb conventions v0', () => {
     expect(manifest?.mode).toBe('full');
     expect(manifest?.adapters).toEqual({ schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' });
     expect(existsSync(join(project, 'decisions/log.jsonl'))).toBe(true);
-    expect(existsSync(join(project, 'spec/benchmark.md'))).toBe(true);
+    expect(readFileSync(join(project, 'decisions/log.jsonl'), 'utf8')).toBe('');
+    for (const doc of ['benchmark.md', 'goals.md', 'signal-chain.md', 'power.md', 'open-questions.md']) {
+      expect(existsSync(join(project, 'spec', doc))).toBe(true);
+    }
+    expect(readFileSync(join(project, 'spec/benchmark.md'), 'utf8')).toContain('# Circuit benchmark — test-pedal');
+    expect(readFileSync(join(project, 'spec/benchmark.md'), 'utf8')).not.toContain('{{project}}');
+    expect(readFileSync(join(project, 'spec/goals.md'), 'utf8')).toContain('# Goals — test-pedal');
     expect(existsSync(join(project, 'circuits/.gitkeep'))).toBe(true);
     expect(readFileSync(join(project, 'hwb.yaml'), 'utf8')).toContain('name: test-pedal');
     expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toContain('# test-pedal');
+    expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toContain('30 tools');
     expect(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')).toContain('eda/test-pedal');
+  });
+
+  it('applies adapter and EDA git policy options to hwb.yaml and eda/manifest.yaml', () => {
+    const project = track(
+      makeTempProject({
+        name: 'option-pedal',
+        schematicAdapter: 'kicad',
+        pcbAdapter: 'import-only',
+        edaGitPolicy: 'track',
+      }),
+    );
+    const manifest = validateProject(project).manifest;
+    expect(manifest?.adapters).toEqual({ schematic: 'kicad', pcb: 'import-only' });
+    expect(manifest?.eda?.git_policy).toBe('track');
+    const edaManifest = parseYaml(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')) as {
+      adapter: string;
+      git_policy: string;
+    };
+    expect(edaManifest.adapter).toBe('kicad');
+    expect(edaManifest.git_policy).toBe('track');
+    expect(validateProject(project).findings.some((f) => f.code === 'EDA_GIT_POLICY_MISMATCH')).toBe(false);
+    expect(() =>
+      createProject(join(project, 'nested'), {
+        name: 'bad-adapter',
+        schematicAdapter: 'eagle' as never,
+      }),
+    ).toThrow(/schematicAdapter must be one of/);
   });
 
   it('refuses to scaffold into a non-empty directory', () => {
@@ -87,11 +122,12 @@ describe('hwb conventions v0', () => {
     const base = track(makeTempProject({ name: 'link-check' }));
     writeFileSync(
       join(base, 'spec/goals.md'),
-      '# Goals\n\nSee [signal chain](signal-chain.md) and [audit](../reports/audit.md).\n\n[ok](https://example.com).\n',
+      '# Goals\n\nSee [missing](missing.md) and [audit](../reports/audit.md).\n\n[ok](https://example.com).\n',
     );
+    mkdirSync(join(base, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(base, 'bom/versions/2026-12-18-a.yaml'),
-      'revision: 2026-12-18-a\nitems: []\nlinks:\n  spec: spec/signal-chain.md\n  circuit: circuits/missing.yaml\n',
+      'revision: 2026-12-18-a\nitems: []\nlinks:\n  spec: spec/missing-spec.md\n  circuit: circuits/missing.yaml\n',
     );
     const findings = validateProject(base).findings;
     expect(
@@ -101,7 +137,7 @@ describe('hwb conventions v0', () => {
         .sort(),
     ).toEqual([
       'spec/goals.md -> ../reports/audit.md',
-      'spec/goals.md -> signal-chain.md',
+      'spec/goals.md -> missing.md',
     ]);
     expect(
       findings
@@ -109,11 +145,12 @@ describe('hwb conventions v0', () => {
         .map((f) => `${f.ref} -> ${f.actual}`)
         .sort(),
     ).toEqual([
-      'bom/versions/2026-12-18-a.yaml:links.circuit -> circuits/missing.yaml',
-      'bom/versions/2026-12-18-a.yaml:links.spec -> spec/signal-chain.md',
+      'bom/variants/prototype-v1/versions/2026-12-18-a.yaml:links.circuit -> circuits/missing.yaml',
+      'bom/variants/prototype-v1/versions/2026-12-18-a.yaml:links.spec -> spec/missing-spec.md',
     ]);
     // As the harness/agent creates the referenced files, the warnings go away.
-    writeFileSync(join(base, 'spec/signal-chain.md'), '# Signal chain\n');
+    writeFileSync(join(base, 'spec/missing.md'), '# Missing doc\n');
+    writeFileSync(join(base, 'spec/missing-spec.md'), '# Signal chain\n');
     writeFileSync(join(base, 'reports/audit.md'), '# Audit\n');
     writeFileSync(join(base, 'circuits/missing.yaml'), 'name: missing\nparts: {}\nnets: {}\n');
     const after = validateProject(base).findings;
@@ -128,6 +165,7 @@ describe('hwb conventions v0', () => {
       'revision: 2026-12-18-a\nreason: test\nsince: "2026-12-18T00:00:00Z"\n',
     );
     expect(validateProject(base).findings.some((f) => f.code === 'BOM_VERSION_MISSING')).toBe(true);
+    mkdirSync(join(base, 'bom/versions'), { recursive: true });
     writeFileSync(join(base, 'bom/versions/2026-12-18-a.yaml'), 'revision: 2026-12-18-a\nitems: []\n');
     expect(validateProject(base).findings.some((f) => f.code === 'BOM_VERSION_MISSING')).toBe(false);
   });
@@ -147,6 +185,35 @@ describe('hwb conventions v0', () => {
     expect(validateProject(base).findings.filter((f) => f.severity === 'error')).toEqual([]);
   });
 
+  it('strict gate treats warnings as errors and blocks draft locks', () => {
+    const base = track(makeTempProject({ name: 'strict-gate' }));
+    rmSync(join(base, 'spec/benchmark.md'));
+    expect(validateProject(base).findings.find((f) => f.code === 'BENCHMARK_MISSING')?.severity).toBe('warning');
+    const strict = validateProject(base, { strict: true }).findings;
+    expect(strict.find((f) => f.code === 'BENCHMARK_MISSING')?.severity).toBe('error');
+    writeFileSync(
+      join(base, 'locks/u1.yaml'),
+      'ref: U1\nmpn: NE555\nstatus: draft\npinout:\n  "1": GND\nevidence:\n  - type: datasheet\n',
+    );
+    const findings = validateProject(base, { strict: true }).findings;
+    expect(findings.some((f) => f.code === 'LOCK_NOT_LOCKED' && f.severity === 'error')).toBe(true);
+    expect(validateProject(base).findings.some((f) => f.code === 'LOCK_NOT_LOCKED')).toBe(false);
+  });
+
+  it('accepts an actor field on JSONL events and rejects an empty one', () => {
+    const base = track(makeTempProject({ name: 'actor-jsonl' }));
+    writeFileSync(
+      join(base, 'decisions/log.jsonl'),
+      [
+        '{"ts":"2026-12-18T00:00:00Z","kind":"decision","by":"human","actor":"Maxence","topic":"ok","decision":"yes"}',
+        '{"ts":"2026-12-18T00:00:01Z","kind":"decision","by":"human","actor":"","topic":"empty","decision":"no"}',
+      ].join('\n') + '\n',
+    );
+    const findings = validateProject(base).findings;
+    expect(findings.some((f) => f.code === 'JSONL_FIELD_TYPE' && f.ref === 'decisions/log.jsonl:2')).toBe(true);
+    expect(findings.some((f) => f.ref === 'decisions/log.jsonl:1')).toBe(false);
+  });
+
   it('builds a resume context from project files', () => {
     const base = track(makeTempProject({ name: 'context-check' }));
     writeFileSync(join(base, 'spec/goals.md'), '# Goals\n');
@@ -162,7 +229,13 @@ describe('hwb conventions v0', () => {
       ].join('\n') + '\n',
     );
     const context = buildContext(base);
-    expect(context.specFiles).toEqual(['spec/benchmark.md', 'spec/goals.md']);
+    expect(context.specFiles).toEqual([
+      'spec/benchmark.md',
+      'spec/goals.md',
+      'spec/open-questions.md',
+      'spec/power.md',
+      'spec/signal-chain.md',
+    ]);
     expect(context.decisions).toHaveLength(1);
     expect(context.openQuestions).toHaveLength(1);
     const markdown = formatContextMarkdown(context);

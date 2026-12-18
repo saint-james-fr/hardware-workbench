@@ -12,7 +12,7 @@ import {
 
 const h = (hole: string, board = 'b1'): HoleRef => ({ board, hole });
 
-/** A small desk like tape-echo: U4 DIP on b1, J2 off-board jack, R1 resistor (desk id p1), declared nets. */
+/** A small desk like demo-pedal: U4 DIP on b1, J2 off-board jack, R1 resistor (desk id p1), declared nets. */
 function probeDoc(): CircuitDoc {
   const doc = createDoc();
   doc.parts.push({
@@ -193,7 +193,7 @@ describe('desk bridge protocol validation', () => {
   });
 
   it('validates desk -> workspace messages', () => {
-    expect(isDeskToWorkspaceMessage({ type: 'hwb:ready', projectId: 'tape-echo', variantId: 'prototype-v1' })).toBe(
+    expect(isDeskToWorkspaceMessage({ type: 'hwb:ready', projectId: 'demo-pedal', variantId: 'prototype-v1' })).toBe(
       true,
     );
     expect(isDeskToWorkspaceMessage({ type: 'hwb:ready', projectId: null, variantId: null })).toBe(true);

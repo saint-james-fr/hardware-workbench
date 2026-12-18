@@ -30,6 +30,8 @@ export type NetlistDoc = {
     project?: string;
     board?: string;
     desk?: { boards: { id: string; type: string; x: number; z: number }[] };
+    /** `desk`: placement/wires were written by the desk; loading reconciles them with the netlist. */
+    layout?: string;
   };
   board?: { splitRails?: boolean; kind?: string };
   parts?: Record<string, PartSpec>;

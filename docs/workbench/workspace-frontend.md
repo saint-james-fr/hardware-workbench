@@ -27,12 +27,12 @@ real workspace routes in dev.
 | Page id | Page |
 | --- | --- |
 | `projects` | project cards / New project CTA (no palette, no experiments/library) |
-| `kickoff` | directory path + project options (schematic/PCB adapters, EDA git policy prefilled from Settings) + scaffold preview + agent kickoff prompt + create project |
-| `settings` | workspace defaults for new projects: default adapters (`easyeda-mcp`/`kicad`/`skidl`/`import-only`) + EDA git policy (`track`/`ignore`/`manifest_only`), stored in `.hwb/workspace-settings.json` (token-protected save) |
+| `kickoff` | directory path with folder-picker Browse (shared modal), optional name, project options prefilled from Settings (schematic/PCB adapters, EDA git policy, verification mode as detailed selectable cards) + scaffold "Will create" preview + agent kickoff prompt + create project; same card/typography styling as Settings |
+| `settings` | workspace defaults stored in `.hwb/workspace-settings.json` (autosaved via token-protected PUT after changes; **Reset to template defaults** is a danger action with a second-click confirmation): project roots as removable rows added via a folder-picker modal (`GET /api/workspace/fs`; default `~/hardware-projects`, env `HWB_PROJECT_ROOTS` overrides), adapters (`easyeda-mcp`/`kicad`/`skidl`/`import-only`), EDA git policy (`track`/`ignore`/`manifest_only`), verification mode (`full-bench`/`desk-analysis`) and gate strictness (`standard`/`strict`) as selectable option cards with gate details, default variant name (`prototype-v1`), author name (`actor` on human events), local toolchain paths pre-filled from detection with status + install help (`pdftotext`, EasyEDA Pro executable, `kicad-cli`, SKiDL Python — auto-discovers SKiDL venvs under project roots and KiCad under `/Applications`), and desk history retention (max versions / max age days, defaults 100 / 90, `0` = unlimited) |
 | `home` | seven-stage status table, Needs you, project card, compact activity |
 | `spec` | spec file editor + comments + Edited/locked doc freeze + central decisions |
-| `bom` | Spec-style revisions sidebar + main column (selected revision, diff vs previous, stable-width items table with photos + datasheet/manufacturer/DigiKey/Mouser links); separate Exports & orders tab; direct header actions (Import BOM…, Upload order…, Export DigiKey CSV, Exports ▾ menu with previous exports) |
-| `schematic` | EDA manifest/handoff, artifacts, data sources |
+| `bom` | Spec-style revisions sidebar + main column (selected revision, diff vs previous, stable-width items table with photos (hover or keyboard-focus a thumbnail for a larger preview tooltip) + datasheet/manufacturer/DigiKey/Mouser links and a Compact/Expanded toggle — Expanded shows one row per ref, Compact merges identical components ignoring ref and sums qty with a ref-count hover; choice persists in localStorage); separate Exports & orders tab; direct header actions (New revision, Import supplier BOM…, Upload order…, Export DigiKey CSV, Exports ▾ menu with previous exports); BOM revisions are scoped to the active variant and the page header names it |
+| `schematic` | interactive schematic viewer drawn live from the variant netlist + `Emit` (saves `reports/schematic/<variant>-schematic.pdf`) + `Download PDF` + agent-driven EDA handoff prompt; details collapsed |
 | `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards) |
 | `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk |
 | `pcb` | PCB revision/manifest/artifacts/exports |
@@ -48,8 +48,11 @@ URLs (workspace routes, desk embeds, API endpoints) are parsed/built in `src/sha
 Shell context:
 - Workspace-level pages (no project selected) list every discovered project in the sidebar and keep
   the active nav item in sync (`All projects` on `page=projects`, `New project` on `page=kickoff`).
-- Project pages expose the global variant selector in the topbar; it applies to every page (Bredbord,
-  Bench, overview, handoff prompt) and is kept in the URL as `variant=...`.
+- A project page still shows the **Workspace** nav section below the project nav (`All projects`,
+  `New project`, `Settings`) so global pages like Settings stay one click away.
+- Project pages expose the **Active variant** selector in the topbar with `+ New variant`; it scopes BOM,
+  Schematic, Bredbord, Bench, overview and the handoff prompt and is kept in the URL as `variant=...`.
+  Specs, the EDA/PCB manifest and events stay project-wide.
 - The project card on the Projects page has an inline confirm to delete a project: the dev API moves
   the folder to `<root>/.hwb-trash/<id>-<timestamp>` (recoverable on disk; token-protected
   `DELETE /api/workspace/projects/:id`).
@@ -64,12 +67,16 @@ Everything the UI writes is a plain project file documented in
 - **Project notes**: one notebook `notes/notes.md` with images in `assets/notes/<sha256-16>.<png|jpg|webp|gif>`;
   topbar **Notes** button (or `N`) opens a persistent side panel available on every project page
   (docked on wide normal pages, overlay on Bredbord/Bench and below 1180px). The panel has a
-  rendered markdown preview + "Add note" composer and a raw **Markdown** edit mode; pasting,
-  dropping or attaching an image uploads it via `POST .../assets` and inserts a relative markdown
-  image link (`../assets/notes/...`).
-- **Spec markdown images**: the spec doc card has Edit/Preview modes; Edit keeps the textarea with
-  paste/drop/attach image support (uploads + inserts relative markdown links); Preview renders the
-  markdown safely with images. The docs drawer also renders project-relative `assets/` images.
+  rendered markdown preview + "Add note" composer and an **Edit** mode. Both the composer and the
+  full-file editor render markdown as editable rich text (Tiptap/ProseMirror) with a formatting
+  toolbar, typing shortcuts (`# `, `- `, `**bold**`, `` ``` ``) and markdown round-tripping on save;
+  pasting, dropping or attaching an image uploads it via `POST .../assets` and inserts a relative
+  markdown image link (`../assets/notes/...`).
+- **Spec markdown editing**: the spec doc card uses the same rendered markdown editor — markdown
+  files are edited as rendered rich text (toolbar + markdown shortcuts, Cmd/Ctrl+S to save) and
+  serialized back to markdown on save, with paste/drop/attach image support (uploads + inserts
+  relative markdown links). Frozen docs render read-only without the toolbar. The docs drawer also
+  renders project-relative `assets/` images.
 - **Comments**: append-only `events/comments.jsonl` (`{id, ts, by, doc, quote?, body, parent?, images?}`);
   the composer attaches pasted/dropped/picked images (shown as thumbnails in the thread).
 - **Doc freeze**: `doc-locks.json` at project root — separate from physical `locks/*.yaml`; frozen
@@ -78,18 +85,21 @@ Everything the UI writes is a plain project file documented in
 - **Debug scenarios**: `reports/debug-scenarios/<id>.yaml` (strict schema/parser in
   `src/shared/debug-scenarios.ts`); malformed files surface as errors and are never silently run.
   Steps may carry `instrument: { kind: multimeter, mode: dcv|acv|hz|ohm|diode|cont|ma|a }` so the
-  Bench page drives the real desk multimeter dial, jack highlights and lead guides. Legacy
-  `reports/bench-checklist-*.md` still works as `legacy-bench` with simple probe inference.
-- **BOM workspace API**: `GET /api/workspace/projects/:id/bom?revision=<id>` returns all revision
+  Bench page drives the real desk multimeter dial, jack highlights and lead guides. `expect: { min?,
+  max?, unit? }` is an optional numeric range for validation/cross-check/suggestions. Legacy
+  `reports/bench-checklist-*.md` files are no longer read or validated — debug scenario YAML is the
+  only bench checklist format.
+- **BOM workspace API**: `GET /api/workspace/projects/:id/bom?variant=<id>&revision=<id>` returns variant-scoped revision
   summaries, the selected revision (items enriched from `assets/bom/manifest.yaml` + project
   datasheets), the diff vs the previous revision, and exports/orders. Direct actions are
-  token-protected: `POST /bom-export`, `POST /bom-import` (base64 data URL upload), and
-  `POST /order-attach` (uploaded PDF/CSV invoice files). The BOM page mirrors the Spec layout:
+  token-protected: `POST /bom-revision` (copy current/from), `POST /bom-export`, `POST /bom-import` (base64 data URL upload), `POST /order-attach` and `POST /variants` (uploaded PDF/CSV invoice files). The BOM page mirrors the Spec layout:
   revisions in a left sidebar, selected revision + diff + items in the main column, and a separate
   Exports & orders tab; previous exports are reachable from the header menu too.
 - **BOM assets**: `assets/bom/manifest.yaml` maps refs/prefixes/MPNs to project-relative part
   photos and datasheet/source links (see `docs/conventions/workspace-files.md`); items without a
-  photo get a component-symbol SVG fallback, and every MPN gets a vendor search link.
+  photo get a component-symbol SVG fallback (generic placeholder with a dashed border), and every MPN gets a vendor search link. Hovering or
+  keyboard-focusing a thumbnail opens a larger fixed preview tooltip (image or enlarged symbol,
+  with ref/MPN and description); it closes on pointer leave, blur, Escape, scroll or rerender.
 - **Bench results**: `events/bench.jsonl` (`scenario?`, `step`, `result`, `measurement?`,
   `probes?`, `selection?`, `note?`, `images?`; human-only writes via token). Active-step forms
   accept pasted/dropped/picked photos (uploaded to `assets/notes/`); thumbnails render in the
@@ -104,9 +114,13 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
 
 - **Bredbord** (`page=bredbord`) is the desk only: same-origin iframe
   `/app/?project=<id>&variant=<id>&embed=breadboard`, full-bleed, minimal overlay controls
-  (fullscreen + open-in-new-tab) placed top-left in the embed's blank header strip so they never
-  overlap the app's run/power/menu/tools/parts controls; no guide/text cards. Desk info stays
-  inside the Three.js app (inspector/selection card/parts/probes/settings/shortcuts).
+  (fullscreen + LVS status + open-in-new-tab) placed top-left in the embed's blank header strip so
+  they never overlap the app's run/power/menu/tools/parts controls; the saved/History pill moves up
+  beside them via `hwb:controls` so it doesn't collide with the Bench desk status bottom-left. No
+  guide/text cards. The LVS
+  pill shows a green check when the netlist matches, or a red error count that opens a modal with
+  every finding and a copy action (warnings-only is amber). Desk info stays inside the Three.js app
+  (inspector/selection card/parts/probes/settings/shortcuts).
 - **Bench** (`page=bench`) is a focused debug guide + live 3D desk:
   - **Scenario header**: labelled native Scenario select (always visible, includes progress counts),
     refresh button, title/goal, thin progress bar (`done/total passed`, failed count) and a quiet
@@ -133,16 +147,32 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
     auto-adds/sets the real multimeter, highlights its jacks, auto-wires real temporary test leads to
     the accessible probe holes (replacing the guide tubes), drives power/running per test kind and
     streams live simulated readings back to the sidebar.
-- **EDA page**: "Open ..." links to the real local project file (`.eprj3`/`.kicad_sch`/etc.) and a
-  **Reveal EDA folder** action uses token-protected `POST /api/workspace/projects/:id/reveal` to
-  open the folder in Finder/Explorer; it never falls back to `https://easyeda.com`.
+- **Schematic / EDA page**:
+  - The hero is the circuit schematic drawn live from the selected variant YAML with the engine
+    (`compileFromYaml` → `drawSchematic` → SVG sheets): sheet tabs for multi-sheet circuits,
+    zoom/pan, hover net highlight + tooltip, click a net to jump to its next sheet. No schematic
+    file is required to read it.
+  - **Emit** is a real local action (`POST /api/workspace/projects/:id/schematic-emit`, token)
+    that compiles the variant netlist server-side, writes the vector PDF to
+    `reports/schematic/<variant>-schematic.pdf`, appends a `workspace schematic emit` tool event,
+    and refreshes the page (counts/timestamp/Open PDF link). **Download PDF** builds the same PDF
+    client-side.
+  - **EasyEDA/EDA handoff is agent-driven, never from the browser**: the page shows handoff state
+    (adapter, project exists, stale netlist vs manifest `source_netlist`, parity/DRC chips) and a
+    generated **agent handoff prompt** (`Copy agent prompt`, collapsed `<details>`) telling the
+    agent to use the adapter CLI/MCP through `hardware-eda-sync` + `node scripts/easyeda-cli.mjs`
+    with full filesystem access. `Open ...` links to the real local project file
+    (`.eprj3`/`.kicad_sch`/etc.) and a **Reveal EDA folder** action uses token-protected
+    `POST /api/workspace/projects/:id/reveal`; it never falls back to `https://easyeda.com`.
+  - Manifest/artifact details live in a collapsed **Handoff & files** disclosure; data sources are
+    no longer duplicated here (files are in Artifacts, datasheets per component on Bredbord).
 - **Fullscreen**: both pages request fullscreen on the desk surface wrapper (not the shell);
   Esc/exit button work; `aria-pressed`/labels update.
 - **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/
   project bar/saved marker/docs/bench drawers and all non-desk menu entries (New circuit, Open file,
   Import netlist YAML, Add from file, Save to file, Workspace, Circuit library, Source on GitHub);
-  only Settings and Shortcuts stay in the main menu. Desk tools, parts panel, selection/inspector,
-  run/power, probes/notes remain.
+  only Settings and Shortcuts stay in the main menu. Desk tools, parts panel (folded by default,
+  open via the right-edge handle), selection/inspector, run/power, probes/notes remain.
 
 ## Agent-instructable desk bridge
 
@@ -151,7 +181,7 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
 - Same-origin `postMessage` types (`src/shared/desk-bridge.ts`):
   workspace → desk: `hwb:focus` (`{kind:'part',ref}` or `{kind:'probes',red,black?,instrument?}`),
   `hwb:clear`, `hwb:frame`, `hwb:frame-instrument`, `hwb:ping`; desk → workspace: `hwb:ready`,
-  `hwb:selection`, `hwb:focus-applied`, `hwb:instrument-applied`, `hwb:error`.
+  `hwb:selection`, `hwb:focus-applied`, `hwb:instrument-applied`, `hwb:lvs`, `hwb:error`.
 - `window.hwbDesk` in the iframe: `focus`, `clear`, `frame`, `frameInstrument`, `selectPart`,
   `getState`, `onSelection`; `window.hwbDesk.getState()` is JSON-serializable (agents/devtools/tests).
 - Focus uses **real Three.js scene objects** (`src/view/debug-overlay.ts`): glowing part boxes,
@@ -179,6 +209,6 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
   attachment helpers, notes/asset wiring + docs), `tests/debug-scenarios.test.ts`,
   `tests/workspace-debug-pages.test.ts`, `tests/desk-bridge.test.ts`, `tests/embed-mode.test.ts`.
 - `npx vite build` emits `workspace/index.html` + chunks.
-- Browser smoke: `/workspace/` pages render with real tape-echo data; Bredbord embed hides
+- Browser smoke: `/workspace/` pages render with real demo-pedal data; Bredbord embed hides
   workspace/docs/bench/menu-file chrome; `window.hwbDesk.focus` selects/frames parts and places
   real probe markers; Bench sends probes (`J2 tip`/`GND`) to the desk and shows fullscreen control.

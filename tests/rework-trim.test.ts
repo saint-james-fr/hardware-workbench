@@ -22,8 +22,8 @@ describe('visualizer fork trim', () => {
     expect(main).not.toContain('touchOk');
   });
 
-  it('drops the phone notice CSS hook and defaults to a local-first workbench', () => {
+  it('drops the phone notice CSS hook and is local-first with no env flag', () => {
     expect(read('../src/styles.css')).not.toContain('#phone.open');
-    expect(read('../.env.example')).toContain('VITE_LOCAL_ONLY=true');
+    expect(read('../src/ui/ui.ts')).not.toContain('VITE_LOCAL_ONLY');
   });
 });

@@ -31,7 +31,20 @@ export type DebugScenarioParseOptions = {
 };
 
 const PROBE_KEYS = new Set(['ref', 'pin', 'hole', 'net']);
-const STEP_KEYS = new Set(['step', 'title', 'detail', 'explain', 'refs', 'probes', 'instrument', 'expected']);
+const STEP_KEYS = new Set([
+  'step',
+  'title',
+  'detail',
+  'explain',
+  'refs',
+  'probes',
+  'instrument',
+  'expected',
+  'expect',
+  'answer',
+]);
+const EXPECT_KEYS = new Set(['min', 'max', 'unit']);
+const ANSWERS = new Set(['pass-fail', 'number', 'text']);
 const SCENARIO_KEYS = new Set(['id', 'title', 'created_by', 'goal', 'selection', 'steps']);
 const PROBES_KEYS = new Set(['red', 'black']);
 const INSTRUMENT_KEYS = new Set(['kind', 'mode']);
@@ -172,6 +185,50 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
     }
   }
 
+  let expect: DebugStep['expect'];
+  if ('expect' in value && value.expect !== undefined) {
+    if (!isRecord(value.expect)) {
+      errors.push(`${label}: \`expect\` must be an object with \`min\`/\`max\`/\`unit\``);
+    } else {
+      const expectErrors: string[] = [];
+      for (const key of unknownKeys(value.expect, EXPECT_KEYS)) {
+        expectErrors.push(`${label}.expect: unknown field \`${key}\` (allowed: min, max, unit)`);
+      }
+      for (const key of ['min', 'max'] as const) {
+        if (!(key in value.expect) || value.expect[key] === undefined) continue;
+        const num = value.expect[key];
+        if (typeof num !== 'number' || !Number.isFinite(num)) {
+          expectErrors.push(`${label}.expect: \`${key}\` must be a finite number`);
+        }
+      }
+      if ('unit' in value.expect && value.expect.unit !== undefined) {
+        if (!isNonEmptyString(value.expect.unit)) {
+          expectErrors.push(`${label}.expect: \`unit\` must be a non-empty string`);
+        }
+      }
+      if (Object.keys(value.expect).length === 0) {
+        expectErrors.push(`${label}.expect: at least one of min, max, unit is required`);
+      }
+      errors.push(...expectErrors);
+      if (expectErrors.length === 0) {
+        const parsedExpect: NonNullable<DebugStep['expect']> = {};
+        if (typeof value.expect.min === 'number') parsedExpect.min = value.expect.min;
+        if (typeof value.expect.max === 'number') parsedExpect.max = value.expect.max;
+        if (isNonEmptyString(value.expect.unit)) parsedExpect.unit = value.expect.unit.trim();
+        expect = parsedExpect;
+      }
+    }
+  }
+
+  let answer: DebugStep['answer'];
+  if ('answer' in value && value.answer !== undefined) {
+    if (!isNonEmptyString(value.answer) || !ANSWERS.has(value.answer)) {
+      errors.push(`${label}: \`answer\` must be one of pass-fail, number, text`);
+    } else {
+      answer = value.answer as DebugStep['answer'];
+    }
+  }
+
   let instrument: DebugStep['instrument'];
   if ('instrument' in value && value.instrument !== undefined) {
     if (!isRecord(value.instrument)) {
@@ -208,6 +265,8 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
   if (refs !== undefined) out.refs = refs;
   if (probes !== undefined) out.probes = probes;
   if (instrument !== undefined) out.instrument = instrument;
+  if (expect !== undefined) out.expect = expect;
+  if (answer !== undefined) out.answer = answer;
   return out;
 };
 
@@ -337,15 +396,13 @@ const isLaterEvent = (candidate: ScenarioBenchEvent, current: ScenarioBenchEvent
 
 const scenarioMatchesEvent = (scenario: DebugScenario, event: ScenarioBenchEvent): boolean => {
   const eventScenario = eventScenarioId(event);
-  if (eventScenario !== null) return eventScenario === scenario.id;
-  // Legacy checklist events (no `scenario` field) belong to the fallback scenario only.
-  return scenario.legacy === true || scenario.id === 'legacy-bench';
+  return eventScenario !== null && eventScenario === scenario.id;
 };
 
 /**
  * Merge `events/bench.jsonl` records into scenario steps.
- * Matching: event.scenario === scenario.id; events without `scenario` match the legacy fallback
- * scenario (`legacy-bench`). Steps match by stringified step id.
+ * Matching: event.scenario === scenario.id (events without a `scenario` field match no scenario).
+ * Steps match by stringified step id.
  */
 export const mergeBenchScenarioResults = (
   scenarios: readonly DebugScenario[],

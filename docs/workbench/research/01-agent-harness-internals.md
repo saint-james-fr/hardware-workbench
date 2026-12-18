@@ -415,7 +415,7 @@ Keep the list short (about 12–15 tools), stable for the whole session (Manus: 
 | `bench_checklist_create` | write (workspace) | The agent proposes checklist items. It cannot mark them passed. |
 | `gate_status` | read | What blocks the next stage, with the hashes. Used by Stop/TaskCompleted hooks. |
 
-Concrete fixes for today's `scripts/bredbord-mcp.ts`:
+Concrete fixes for today's `scripts/hwb-mcp.ts`:
 - `netlist_compile` without `deskJsonPath` returns the entire CircuitDoc JSON inline. It should always spill to `agent-out/` and return a path, in line with the 2k-line / 50 KiB / 25k-token norms.
 - `netlist_lvs` and `netlist_compile` take raw `yaml` strings. Add a `path` input so agents stop copying whole files into tool calls; this saves tokens and avoids drift from the file on disk.
 - LVS findings come back as plain text with no `isError`. Return `isError: true` when an error-severity finding exists, plus `structuredContent` with `{severity, code, ref, message}`, and declare an `outputSchema`.

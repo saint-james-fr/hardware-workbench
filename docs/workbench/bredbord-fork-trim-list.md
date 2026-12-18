@@ -4,7 +4,7 @@ topic: bredbord-fork-trim
 basis: ARCHITECTURE.md + line-count survey of saint-james-fr/bredbord fork
 ---
 
-# bredbord-compile fork — trim vs keep
+# hardware-workbench fork — trim vs keep
 
 You asked to **start from the fork**, **list what we remove**, then enrich what matters. This is that list. Removal can be phased (hide UI first, delete dead entries later).
 
@@ -18,7 +18,7 @@ You asked to **start from the fork**, **list what we remove**, then enrich what 
 | Desk app | `src/app/` (~2.5k LOC) | Store, tools, scene-sync, simulation driver |
 | Inspector / instruments UI | `src/ui/inspector.ts`, `meter`, `scope`, `dock`, `pin-trace`, `about` | Bench + compile metadata |
 | Schematic lens | `src/engine/schematic/`, `schematic-view` | Verification lens, not ECAD authority |
-| Circuits + MCP | `circuits/`, `scripts/bredbord-mcp.ts`, `vite-*-api.ts` | Harness + dev library |
+| Circuits + MCP | `circuits/`, `scripts/hwb-mcp.ts`, `vite-*-api.ts` | Harness + dev library |
 | Clocker extension | `catalog/extensions/clocker/` | Customer zero |
 | Tests | `tests/compile-*`, `document`, engine sim tests | Safety net |
 
@@ -30,7 +30,7 @@ You asked to **start from the fork**, **list what we remove**, then enrich what 
 | Landing marketing | `src/landing/`, root `index.html` (~2.6k LOC) | Optional separate entry or static redirect to `/app/` |
 | Phone site + embed phone | `public/m/` (~3 MB, 82 files), `scripts/build-phone.mjs`, `middleware.ts` phone routes | React-native-web mirror |
 | Phone embed parity | `src/embed.ts` messaging for mobile app | Keep minimal `/embed/` only if needed for iframe |
-| Supabase sync | `src/app/circuits.ts`, `src/community/sync.ts`, `account-ui` account flows | Replaced by project model + local/ hwb |
+| Supabase sync | `src/app/circuits.ts`, `src/community/sync.ts`, `account-ui` account flows | **Removed 2026-12-18**: browser circuit library (`circuits.ts`, `pictures.ts`, `save-note.ts`, localStorage autosave) deleted; project desks autosave to their files with version history (`desk-persistence.md`) |
 | Examples gallery | `src/app/examples/`, Ben Eater demos in menu | Keep one debug circuit; drop gallery UX |
 | 6502 / bus trace (optional) | `cpu65`, `busview`, `codepanel`, `busfollow` (~2k LOC) | Great product, not Clocker — hide behind flag or upstream-only merge |
 | Nano AVR (optional) | `nano.ts`, avr8js | Keep if you still use Nano demos |
@@ -40,7 +40,7 @@ You asked to **start from the fork**, **list what we remove**, then enrich what 
 | Today | Target |
 | --- | --- |
 | File → workspace / `agent-out` as silent SoT | **Project → variant** + events; workspace = export only |
-| My circuits / remix / share | **Hardware project list** linked to git roots |
+| My circuits / remix / share | **Hardware project list** linked to git roots (done: My circuits removed; project desk = files + History) |
 | Circuit library YAML only | Library + **registered baselines** from `hwb import` |
 | `compileMeta` only | **Locks**, datasheet refs, checklist state |
 
@@ -58,7 +58,7 @@ Priority merges:
 
 | Band | Work |
 | --- | --- |
-| S | Hide menu items (Community, My circuits, phone); `VITE_LOCAL_ONLY` default for workbench |
+| S | Hide menu items (Community, My circuits, phone); local-first is always on |
 | M | Drop extra Vite entries (`community`, `mine`, …) from dev build |
 | L | Delete Supabase + phone `public/m/` from fork; shrink `package.json` scripts |
 

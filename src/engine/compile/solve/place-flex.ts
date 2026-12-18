@@ -296,12 +296,24 @@ const placeBySearch = (
   return null;
 };
 
-export const placeFlexibleParts = (netlist: Netlist, rigid: readonly RigidPlacement[]): FlexibleItem[] => {
+export const placeFlexibleParts = (
+  netlist: Netlist,
+  allRigid: readonly RigidPlacement[],
+  /** Flexible parts already on the board (a pinned desk layout): kept, and their holes stay taken. */
+  fixed: readonly FlexibleItem[] = [],
+  /** Wire ends already on the solve board: their holes and strips are off-limits to new leads. */
+  wireHoles: readonly Hole[] = [],
+): FlexibleItem[] => {
   const pinNets = netOfPin(netlist.nets);
   const board = netlist.board;
   const { columns } = boardProfile(board);
   const occ = new Occupancy();
+  // Only the solve board takes part: the occupancy is keyed by hole name alone.
+  const rigid = allRigid.filter((p) => p.boardId === SOLVE_BOARD_ID);
   for (const p of rigid) occ.claimRigid(p);
+  const onSolveBoard = fixed.filter((f) => f.boardId === SOLVE_BOARD_ID);
+  for (const f of onSolveBoard) occ.claimFlexible(f);
+  const fixedRefs = new Set(fixed.map((f) => f.ref));
 
   const nodeKey = (hole: Hole): string => (hole.kind === 'rail' ? `rail:${hole.polarity}` : nodeId(hole, board));
   const nodeOwners = new Map<string, string>();
@@ -318,12 +330,27 @@ export const placeFlexibleParts = (netlist: Netlist, rigid: readonly RigidPlacem
   for (const p of rigid) {
     for (const pin of p.def.pins) {
       try {
-        claimNode(pinHole(p, pin.id), pinNets.get(`${p.ref}.${pin.id}`));
+        const pinRef = `${p.ref}.${pin.id}`;
+        // An unconnected rigid pin still occupies its half-column strip: give its node a
+        // unique owner so no flexible lead can land on the same strip and short to it.
+        const net = pinNets.get(pinRef) ?? `__unconnected__:${pinRef}`;
+        claimNode(pinHole(p, pin.id), net);
       } catch {
         /* pin outside board: placement check reports it */
       }
     }
   }
+  for (const f of onSolveBoard) {
+    f.at.forEach((hole, i) => {
+      const pinRef = `${f.ref}.${f.def.leads[i]}`;
+      claimNode(hole, pinNets.get(pinRef) ?? `__unconnected__:${pinRef}`);
+    });
+  }
+  wireHoles.forEach((hole, i) => {
+    if (!occ.has(hole)) occ.claim(hole, `fil #${i + 1}`);
+    // A strip only a wire reaches carries an unknown net: no new lead lands there.
+    if (hole.kind !== 'rail') claimNode(hole, `__wire__:${i}`);
+  });
 
   const u1 = rigid.find((p) => p.ref === 'U1');
   const pico = rigid.find((p) => p.ref === 'PICO' || p.ref === 'A1');
@@ -341,7 +368,9 @@ export const placeFlexibleParts = (netlist: Netlist, rigid: readonly RigidPlacem
     return endsA.length * endsB.length;
   };
 
-  const flexOrder = [...netlist.flexible].sort((a, b) => flexConstraint(a) - flexConstraint(b));
+  const flexOrder = netlist.flexible
+    .filter((spec) => !fixedRefs.has(spec.ref))
+    .sort((a, b) => flexConstraint(a) - flexConstraint(b));
 
   const placementAllowed = (item: FlexibleItem, netA: string, netB: string): boolean => {
     const [a, b] = item.at;
@@ -524,5 +553,5 @@ export const placeFlexibleParts = (netlist: Netlist, rigid: readonly RigidPlacem
     items.push(placed);
   }
 
-  return items;
+  return [...fixed, ...items];
 };

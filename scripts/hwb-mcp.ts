@@ -4,14 +4,14 @@
  * Wire from another project via Cursor/Claude mcpServers (stdio).
  */
 import { randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { stringify as stringifyYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
   ADAPTER_INFO,
   formatAdaptersMarkdown,
@@ -28,6 +28,7 @@ import {
   formatBomDiff,
   importBom,
 } from '../src/harness/bom.ts';
+import { createProjectVariant } from '../src/harness/variants.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
 import { extractDatasheet } from '../src/harness/datasheet-extract.ts';
 import { analyzeModelGaps } from '../src/harness/model-gaps.ts';
@@ -138,16 +139,18 @@ const slugify = (value: string): string =>
     .slice(0, 48);
 
 const server = new McpServer(
-  { name: 'bredbord-compile', version: '0.1.0' },
+  { name: 'hardware-workbench', version: '0.1.0' },
   {
-    instructions: `bredbord-compile: edit circuits as YAML netlists, compile to 3D breadboard desk JSON, run LVS.
+    instructions: `hardware-workbench: edit circuits as YAML netlists, compile to 3D breadboard desk JSON, run LVS.
 
 Syntax: breadborder holes (e.g. 30f, top+12), parts + nets; optional placement/wires or omit for auto solver.
 Read resource bredbord://agents for full agent notes. Example netlist: resource bredbord://circuits/breadboard-debug.netlist.yaml.
 
 Workflow from another repo: circuit_write or edit circuits/*.yaml → netlist_compile → import JSON in app (File → Open) or placeNew via saved .breadboard.json.
-Project-level tools mirror the hwb CLI workflow (pass projectDir, e.g. ~/code/hw/tape-echo): read/analyze (hwb_validate, hwb_status, hwb_context, hwb_prime, hwb_schematic_plan/explain/emit, hwb_bom_diff, hwb_adapter_list), write actions (hwb_bom_new_revision/export/import, hwb_order_attach, hwb_bredbord_audit, hwb_adapter_kicad_import, hwb_datasheet_fetch, hwb_project_new), and event logging (hwb_log → decisions/log.jsonl or events/session.jsonl; defaults by: agent).
-Auto-logging: successful mutating project write actions append one schema-valid tool.run event to <project>/events/tool.jsonl with inputs, artifact paths + sha256, exit status; dry-runs and read-only tools do not log; hwb_log does not self-log a tool event. 26 tools total.
+Catalog: hwb_parts lists supported YAML part types, desk DIP ids, desk palette and simulator-model availability.
+Project-level tools mirror the hwb CLI workflow (pass projectDir, e.g. /path/to/your-project): read/analyze (hwb_validate, hwb_status, hwb_context, hwb_prime, hwb_schematic_plan/explain/emit, hwb_bom_diff, hwb_adapter_list), write actions (hwb_bom_new_revision/export/import, hwb_order_attach, hwb_bredbord_audit, hwb_adapter_kicad_import, hwb_datasheet_fetch, hwb_project_new), and event logging (hwb_log → decisions/log.jsonl or events/session.jsonl; defaults by: agent).
+Auto-logging: successful mutating project write actions append one schema-valid tool.run event to <project>/events/tool.jsonl with inputs, artifact paths + sha256, exit status; dry-runs and read-only tools do not log; hwb_log does not self-log a tool event. 29 tools total.
+Desk versions: a human's desk is autosaved into the project variant YAML (placement/wires, meta.layout: desk) and versioned. When you edit a desk-pinned YAML, change parts/nets and leave placement/wires in place (new parts are placed around them); then call hwb_desk_commit with a one-line message so the human sees your change in History. hwb_desk_history lists versions.
 Human-only surfaces: physical-fact lock/unlock is NOT exposed as an agent MCP tool (human lock UI/API only); hwb_validate remains read-only.`,
   },
 );
@@ -206,15 +209,31 @@ server.registerTool(
 server.registerTool(
   'circuit_write',
   {
-    description: 'Write netlist YAML under circuits/ or agent-out/ (overwrites an existing file in those dirs)',
+    description:
+      'Write netlist YAML under circuits/ or agent-out/ (overwrites an existing file in those dirs). A file whose layout a human arranged on the desk (meta.layout: desk) keeps its placement/wires: edit parts/nets and leave those sections in place (new parts are placed around them on load); dropping them needs layoutReset: true.',
     inputSchema: {
       path: z.string(),
       yaml: z.string(),
+      layoutReset: z
+        .boolean()
+        .optional()
+        .describe('Allow discarding a desk-pinned placement/wires layout (the human loses their arrangement)'),
     },
     annotations: WRITE,
   },
-  async ({ path, yaml }) => {
+  async ({ path, yaml, layoutReset }) => {
     const abs = resolveRepoPath(path, { write: true });
+    if (existsSync(abs) && layoutReset !== true) {
+      const before = (parseYaml(readFileSync(abs, 'utf8')) ?? {}) as Record<string, unknown>;
+      const after = (parseYaml(yaml) ?? {}) as Record<string, unknown>;
+      const pinned = (before.meta as Record<string, unknown> | undefined)?.layout === 'desk';
+      if (pinned && (after.placement === undefined || after.wires === undefined))
+        return resultWithStructured(
+          `Refused: ${path} holds a layout a human arranged on the desk (meta.layout: desk). Keep its placement/wires sections (edit parts/nets only; new parts are placed around them), or pass layoutReset: true to discard it.`,
+          { ok: false, code: 'DESK_LAYOUT_KEPT' },
+          true,
+        );
+    }
     mkdirSync(dirname(abs), { recursive: true });
     writeFileSync(abs, yaml.endsWith('\n') ? yaml : `${yaml}\n`, 'utf8');
     return textResult(`Wrote ${relative(ROOT, abs)} (${yaml.length} bytes)`);
@@ -323,18 +342,36 @@ server.registerTool(
 );
 
 server.registerTool(
+  'hwb_parts',
+  {
+    description:
+      'List supported YAML part types, desk DIP ids, desk palette parts and simulator-model availability (read-only)',
+    inputSchema: { json: z.boolean().optional().describe('Return catalog as JSON') },
+    annotations: READ_ONLY,
+  },
+  async ({ json }) => {
+    const { buildPartsCatalog, formatPartsCatalogMarkdown } = await import('../src/harness/catalog.ts');
+    const catalog = buildPartsCatalog();
+    return textResult(json === true ? JSON.stringify(catalog, null, 2) : formatPartsCatalogMarkdown(catalog));
+  },
+);
+
+server.registerTool(
   'hwb_validate',
   {
     description: 'Validate a hardware project directory with hwb conventions (read-only)',
     inputSchema: {
-      projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
+      projectDir: z.string().describe('Project directory (absolute path or ~/...)'),
       json: z.boolean().optional().describe('Return findings as JSON'),
     },
     annotations: READ_ONLY,
   },
   async ({ projectDir, json }) => {
     const dir = resolveProjectDir(projectDir);
-    const { findings } = validateProject(dir);
+    const { readRepoWorkspaceSettings } = await import('../src/harness/workspace-tools.ts');
+    const { findings } = validateProject(dir, {
+      strict: readRepoWorkspaceSettings().gateStrictness === 'strict',
+    });
     if (json === true) return textResult(JSON.stringify({ projectDir: dir, findings }, null, 2));
     const errors = findings.filter((finding) => finding.severity === 'error').length;
     const warnings = findings.filter((finding) => finding.severity === 'warning').length;
@@ -347,11 +384,60 @@ server.registerTool(
 );
 
 server.registerTool(
+  'hwb_desk_history',
+  {
+    description:
+      'Version history of a project variant desk (Google-Docs style: every desk autosave, agent commit, direct file edit and restore), newest first (read-only)',
+    inputSchema: {
+      projectDir: z.string().describe('Project directory (absolute path or ~/...)'),
+      variant: z.string().describe('Variant id, e.g. prototype-v1 (circuits/<variant>.yaml)'),
+    },
+    annotations: READ_ONLY,
+  },
+  async ({ projectDir, variant }) => {
+    const { listVersions } = await import('../src/harness/desk-state.ts');
+    const versions = listVersions(resolveProjectDir(projectDir), variant, `circuits/${variant}.yaml`);
+    const lines = versions.map(
+      (v) => `${v.id}  ${v.ts}  ${v.author}  ${v.label ? `[${v.label}] ` : ''}${v.message ?? v.summary}`,
+    );
+    return resultWithStructured(lines.join('\n') || '(no versions yet)', { versions });
+  },
+);
+
+server.registerTool(
+  'hwb_desk_commit',
+  {
+    description:
+      'After editing circuits/<variant>.yaml in a project, sign the current file as an agent version with what you changed (shows in the desk History as "Agent"; the open desk takes it in live and Ctrl+Z can undo it)',
+    inputSchema: {
+      projectDir: z.string().describe('Project directory (absolute path or ~/...)'),
+      variant: z.string().describe('Variant id, e.g. prototype-v1'),
+      message: z.string().describe('What you changed and why, one line'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false } as const,
+  },
+  async ({ projectDir, variant, message }) => {
+    const { commitAgentVersion } = await import('../src/harness/desk-state.ts');
+    const { readRepoWorkspaceSettings } = await import('../src/harness/workspace-tools.ts');
+    const limits = readRepoWorkspaceSettings().retention;
+    const version = commitAgentVersion(
+      resolveProjectDir(projectDir),
+      variant,
+      `circuits/${variant}.yaml`,
+      message,
+      undefined,
+      { maxVersions: limits.deskHistoryMaxVersions, maxAgeDays: limits.deskHistoryMaxAgeDays },
+    );
+    return resultWithStructured(`Version ${version.id} by agent: ${version.message ?? version.summary}`, { version });
+  },
+);
+
+server.registerTool(
   'hwb_status',
   {
     description: 'Show hardware project gates, needs-you items, and next step (read-only)',
     inputSchema: {
-      projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
+      projectDir: z.string().describe('Project directory (absolute path or ~/...)'),
       json: z.boolean().optional().describe('Return status as JSON'),
     },
     annotations: READ_ONLY,
@@ -368,7 +454,7 @@ server.registerTool(
   {
     description: 'Return the cold-agent resume pack for a hardware project (read-only)',
     inputSchema: {
-      projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
+      projectDir: z.string().describe('Project directory (absolute path or ~/...)'),
       json: z.boolean().optional().describe('Return context as JSON'),
     },
     annotations: READ_ONLY,
@@ -385,7 +471,7 @@ server.registerTool(
   {
     description: 'Session primer for a hardware project: reviewed skills + gates/next state (read-only)',
     inputSchema: {
-      projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo'),
+      projectDir: z.string().describe('Project directory (absolute path or ~/...)'),
       json: z.boolean().optional().describe('Return skills + status as JSON'),
     },
     annotations: READ_ONLY,
@@ -403,22 +489,25 @@ server.registerTool(
 server.registerTool(
   'hwb_bom_new_revision',
   {
-    description: 'Create a new BOM revision copied from current/--from and update bom/current.yaml',
+    description:
+      'Create a new BOM revision for a variant copied from that variant current/--from (or empty items on first revision) and update bom/variants/<variant>/current.yaml',
     inputSchema: {
       projectDir: z.string(),
       reason: z.string(),
+      variant: z.string().optional().describe('Circuit variant id (defaults to the project first variant)'),
       from: z.string().optional(),
       revision: z.string().optional().describe('Explicit revision id (YYYY-MM-DD-<suffix>)'),
       since: z.string().optional(),
     },
     annotations: WRITE,
   },
-  async ({ projectDir, reason, from, revision, since }) => {
+  async ({ projectDir, reason, variant, from, revision, since }) => {
     const dir = resolveProjectDir(projectDir);
     const safeFrom = from !== undefined ? validatedRevision(from, 'from') : undefined;
     const safeRevision = revision !== undefined ? validatedRevision(revision, 'revision') : undefined;
     const result = createBomRevision(dir, {
       reason,
+      ...(variant !== undefined ? { variant } : {}),
       ...(safeFrom !== undefined ? { from: safeFrom } : {}),
       ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(since !== undefined ? { since } : {}),
@@ -428,6 +517,7 @@ server.registerTool(
     appendToolEvent(dir, {
       tool: 'hwb_bom_new_revision',
       inputs: {
+        variant: result.variant,
         from: result.from,
         ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
         reason,
@@ -439,8 +529,47 @@ server.registerTool(
           { path: result.versionPath, sha256: versionSha },
           { path: result.currentPath, sha256: currentSha },
         ],
+        variant: result.variant,
         revision: result.revision,
         from: result.from,
+      },
+      exit: 0,
+    });
+    return textResult(JSON.stringify(result, null, 2));
+  },
+);
+
+server.registerTool(
+  'hwb_variant_new',
+  {
+    description: 'Create a new circuit variant (circuits/<id>.yaml + its variant-scoped BOM namespace)',
+    inputSchema: {
+      projectDir: z.string(),
+      id: z.string(),
+      name: z.string().optional(),
+      from: z.string().optional().describe('Copy parts/nets/unconnected from an existing variant id'),
+      copyLayout: z.boolean().optional().describe('Also copy desk layout (placement/wires) from --from'),
+    },
+    annotations: WRITE,
+  },
+  async ({ projectDir, id, name, from, copyLayout }) => {
+    const dir = resolveProjectDir(projectDir);
+    const result = createProjectVariant(dir, {
+      id,
+      ...(name !== undefined ? { name } : {}),
+      ...(from !== undefined ? { from } : {}),
+      ...(copyLayout === true ? { copyLayout: true } : {}),
+    });
+    const yamlSha = sha256Artifact(join(dir, result.path));
+    appendToolEvent(dir, {
+      tool: 'hwb_variant_new',
+      inputs: { variant: id, ...(name !== undefined ? { name } : {}), ...(from !== undefined ? { from } : {}), copy_layout: copyLayout === true },
+      outputs: {
+        artifact: result.path,
+        sha256: yamlSha,
+        artifacts: [{ path: result.path, sha256: yamlSha }],
+        variant: result.id,
+        bom_current: result.bomCurrentPath,
       },
       exit: 0,
     });
@@ -456,14 +585,15 @@ server.registerTool(
       projectDir: z.string(),
       from: z.string(),
       to: z.string(),
+      variant: z.string().optional(),
       json: z.boolean().optional(),
     },
     annotations: READ_ONLY,
   },
-  async ({ projectDir, from, to, json }) => {
+  async ({ projectDir, from, to, variant, json }) => {
     const safeFrom = validatedRevision(from, 'from');
     const safeTo = validatedRevision(to, 'to');
-    const diff = diffBomRevisions(resolveProjectDir(projectDir), safeFrom, safeTo);
+    const diff = diffBomRevisions(resolveProjectDir(projectDir), safeFrom, safeTo, variant);
     return textResult(json === true ? JSON.stringify(diff, null, 2) : formatBomDiff(diff));
   },
 );
@@ -471,10 +601,11 @@ server.registerTool(
 server.registerTool(
   'hwb_bom_export',
   {
-    description: 'Export an immutable DigiKey or JLCPCB fab-only CSV from a BOM revision (writes bom/exports/)',
+    description: 'Export an immutable DigiKey or JLCPCB fab-only CSV from a variant BOM revision (writes bom/variants/<variant>/exports/)',
     inputSchema: {
       projectDir: z.string(),
       vendor: z.enum(['digikey', 'jlcpcb']),
+      variant: z.string().optional(),
       revision: z.string().optional(),
       smtAssembly: z.boolean().optional(),
       board: z.string().optional(),
@@ -490,6 +621,7 @@ server.registerTool(
   async ({
     projectDir,
     vendor,
+    variant,
     revision,
     smtAssembly,
     board,
@@ -504,6 +636,7 @@ server.registerTool(
     const dir = resolveProjectDir(projectDir);
     const result = exportBom(dir, {
       vendor,
+      ...(variant !== undefined ? { variant } : {}),
       ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(smtAssembly !== undefined ? { smtAssembly } : {}),
       ...(board !== undefined ? { board } : {}),
@@ -518,6 +651,7 @@ server.registerTool(
       tool: 'hwb_bom_export',
       inputs: {
         vendor,
+        variant: result.variant,
         revision: result.revision,
         smt_assembly: smtAssembly ?? false,
         ...(board !== undefined ? { board } : {}),
@@ -533,6 +667,7 @@ server.registerTool(
         sha256: result.sha256,
         artifacts: [{ path: result.artifact, sha256: result.sha256 }],
         vendor: result.vendor,
+        variant: result.variant,
         revision: result.revision,
         rows: result.rows,
         format: result.format,
@@ -551,18 +686,20 @@ server.registerTool(
       projectDir: z.string(),
       file: z.string().describe('Supplier CSV/JSON path (absolute or relative to projectDir)'),
       reason: z.string(),
+      variant: z.string().optional(),
       revision: z.string().optional(),
       since: z.string().optional(),
       dryRun: z.boolean().optional(),
     },
     annotations: WRITE,
   },
-  async ({ projectDir, file, reason, revision, since, dryRun }) => {
+  async ({ projectDir, file, reason, variant, revision, since, dryRun }) => {
     const dir = resolveProjectDir(projectDir);
     const safeRevision = revision !== undefined ? validatedRevision(revision, 'revision') : undefined;
     const result = importBom(dir, {
       file: resolveProjectPath(dir, file),
       reason,
+      ...(variant !== undefined ? { variant } : {}),
       ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(since !== undefined ? { since } : {}),
       dryRun: dryRun === true,
@@ -575,6 +712,7 @@ server.registerTool(
         inputs: {
           file: displayProjectPath(dir, fileUriToPath(result.source)),
           reason,
+          ...(variant !== undefined ? { variant } : {}),
           ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
           ...(result.revision !== null ? { imported_revision: result.revision } : {}),
           dry_run: false,
@@ -587,6 +725,7 @@ server.registerTool(
             { path: result.versionPath, sha256: versionSha },
             { path: result.currentPath, sha256: currentSha },
           ],
+          variant: result.variant,
           revision: result.revision,
           items: result.items.length,
           warnings: result.warnings.length,
@@ -609,6 +748,7 @@ server.registerTool(
       files: z.array(z.string()).min(1),
       vendor: z.string(),
       bomRevision: z.string(),
+      variant: z.string().optional(),
       kind: z.string().optional(),
       orderId: z.string().optional(),
       placed: z.string().optional(),
@@ -616,13 +756,14 @@ server.registerTool(
     },
     annotations: WRITE,
   },
-  async ({ projectDir, files, vendor, bomRevision, kind, orderId, placed, note }) => {
+  async ({ projectDir, files, vendor, bomRevision, variant, kind, orderId, placed, note }) => {
     const dir = resolveProjectDir(projectDir);
     const safeBomRevision = validatedRevision(bomRevision, 'bomRevision');
     const result = attachOrder(dir, {
       files: files.map((file) => resolveProjectPath(dir, file)),
       vendor,
       bomRevision: safeBomRevision,
+      ...(variant !== undefined ? { variant } : {}),
       ...(kind !== undefined ? { kind } : {}),
       ...(orderId !== undefined ? { orderId } : {}),
       ...(placed !== undefined ? { placed } : {}),
@@ -633,6 +774,7 @@ server.registerTool(
       tool: 'hwb_order_attach',
       inputs: {
         vendor,
+        variant: result.variant,
         bom_revision: safeBomRevision,
         ...(kind !== undefined ? { kind } : {}),
         order_id: result.orderId,
@@ -670,6 +812,7 @@ server.registerTool(
     description: 'Build (and normally archive) a structured bredbord audit report for a project',
     inputSchema: {
       projectDir: z.string(),
+      variant: z.string().optional(),
       bomRevision: z.string().optional(),
       netlist: z.string().optional(),
       out: z.string().optional().describe('Project-relative report path under reports/'),
@@ -679,11 +822,12 @@ server.registerTool(
     },
     annotations: WRITE,
   },
-  async ({ projectDir, bomRevision, netlist, out, dryRun, json, force }) => {
+  async ({ projectDir, variant, bomRevision, netlist, out, dryRun, json, force }) => {
     const dir = resolveProjectDir(projectDir);
     const safeBomRevision = bomRevision !== undefined ? validatedRevision(bomRevision, 'bomRevision') : undefined;
     const write = dryRun !== true;
     const result = runBredbordAudit(dir, {
+      ...(variant !== undefined ? { variant } : {}),
       ...(safeBomRevision !== undefined ? { bomRevision: safeBomRevision } : {}),
       ...(netlist !== undefined ? { netlist } : {}),
       ...(out !== undefined ? { out } : {}),
@@ -695,6 +839,7 @@ server.registerTool(
       appendToolEvent(dir, {
         tool: 'hwb_bredbord_audit',
         inputs: {
+          ...(variant !== undefined ? { variant } : {}),
           ...(safeBomRevision !== undefined ? { bom_revision: safeBomRevision } : {}),
           ...(netlist !== undefined ? { netlist } : {}),
           ...(out !== undefined ? { out } : {}),
@@ -735,7 +880,9 @@ server.registerTool(
     const result = getSchematicPlan(resolveProjectDir(projectDir));
     if (json === true) return textResult(JSON.stringify(result, null, 2));
     return textResult(
-      result.exists && result.markdown !== null ? result.markdown : `Schematic plan not found: ${result.path}`,
+      result.exists && result.markdown !== null
+        ? result.markdown
+        : `Schematic plan not found: ${result.path}\nCreate spec/schematic-plan.md before schematic emit (scene 3); see docs/conventions/eda-storage.md and docs/agents/agent-routing.md §B.`,
     );
   },
 );
@@ -947,19 +1094,34 @@ server.registerTool(
 server.registerTool(
   'hwb_project_new',
   {
-    description: 'Scaffold a new full HWB project directory from the template',
+    description:
+      'Scaffold a new full HWB project directory from the template (build medium, schematic/pcb adapters, eda git policy, verification mode, starter variant name and author identity options; workspace UI scaffold applies workspace settings defaults)',
     inputSchema: {
       dir: z.string().describe('Target directory (absolute or relative to repo root)'),
       name: z.string().optional(),
       visualizerRepo: z.string().optional(),
+      buildMedium: z.enum(['breadboard', 'perfboard', 'pcb']).optional(),
+      schematicAdapter: z.enum(['easyeda-mcp', 'kicad', 'skidl', 'import-only']).optional(),
+      pcbAdapter: z.enum(['easyeda-mcp', 'kicad', 'skidl', 'import-only']).optional(),
+      edaGitPolicy: z.enum(['track', 'ignore', 'manifest_only']).optional(),
+      verificationMode: z.enum(['full-bench', 'desk-analysis']).optional(),
+      variantName: z.string().optional(),
+      authorName: z.string().optional(),
     },
     annotations: WRITE,
   },
-  async ({ dir, name, visualizerRepo }) => {
+  async ({ dir, name, visualizerRepo, buildMedium, schematicAdapter, pcbAdapter, edaGitPolicy, verificationMode, variantName, authorName }) => {
     const target = isAbsolute(dir) ? resolve(dir) : resolve(ROOT, dir);
     const created = createProject(target, {
       ...(name !== undefined ? { name } : {}),
       ...(visualizerRepo !== undefined ? { visualizerRepo } : {}),
+      ...(buildMedium !== undefined ? { buildMedium } : {}),
+      ...(schematicAdapter !== undefined ? { schematicAdapter } : {}),
+      ...(pcbAdapter !== undefined ? { pcbAdapter } : {}),
+      ...(edaGitPolicy !== undefined ? { edaGitPolicy } : {}),
+      ...(verificationMode !== undefined ? { verificationMode } : {}),
+      ...(variantName !== undefined ? { variantName } : {}),
+      ...(authorName !== undefined ? { authorName } : {}),
     });
     const hwbYamlSha = sha256Artifact(join(created, 'hwb.yaml'));
     appendToolEvent(created, {
@@ -968,6 +1130,13 @@ server.registerTool(
         dir: created,
         ...(name !== undefined ? { name } : {}),
         ...(visualizerRepo !== undefined ? { visualizer_repo: visualizerRepo } : {}),
+        ...(buildMedium !== undefined ? { build_medium: buildMedium } : {}),
+        ...(schematicAdapter !== undefined ? { schematic_adapter: schematicAdapter } : {}),
+        ...(pcbAdapter !== undefined ? { pcb_adapter: pcbAdapter } : {}),
+        ...(edaGitPolicy !== undefined ? { eda_git_policy: edaGitPolicy } : {}),
+        ...(verificationMode !== undefined ? { verification_mode: verificationMode } : {}),
+        ...(variantName !== undefined ? { variant: variantName } : {}),
+        ...(authorName !== undefined ? { actor: authorName } : {}),
       },
       outputs: {
         artifact: 'hwb.yaml',
@@ -1115,7 +1284,7 @@ server.registerTool(
   'hwb_bench_verify',
   {
     description:
-      'Advisory typed-bench checklist cross-check against the headless simulator/net rules (returns checks + BENCH_SIM_MISMATCH warnings; physical human results remain authoritative)',
+      'Advisory debug-scenario expect-range cross-check against the headless simulator/net rules (returns checks + BENCH_SIM_MISMATCH warnings; physical human results remain authoritative)',
     inputSchema: { projectDir: z.string() },
     annotations: READ_ONLY,
   },

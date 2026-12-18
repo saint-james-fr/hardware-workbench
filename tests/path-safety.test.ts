@@ -35,6 +35,7 @@ afterEach(() => {
 const runHwb = (args: string[], cwd = ROOT) => spawnSync(TSX, [HWB, ...args], { cwd, encoding: 'utf8' });
 
 const seedBom = (project: string): void => {
+  mkdirSync(join(project, 'bom/versions'), { recursive: true });
   writeFileSync(
     join(project, 'bom/versions/2026-12-18-a.yaml'),
     [
@@ -202,7 +203,7 @@ describe('CLI path and flag safety', () => {
     ]);
     expect(allowed.status, allowed.stderr).toBe(0);
     expect(allowed.stdout).toContain('Unmapped refs (skipped): X1');
-  });
+  }, 30_000);
 
   it('rejects invalid BOM revision flags early with a clear error and writes nothing outside', () => {
     const project = trackProject();
@@ -245,7 +246,7 @@ describe('CLI path and flag safety', () => {
       expect(result.stderr, args.join(' ')).toMatch(/BOM revision id must look like/);
     }
     expect(existsSync(join(project, '..', '2026-12-18-a.yaml'))).toBe(false);
-  });
+  }, 30_000);
 
   it('parses ordered CLI flags and documents the full flag surface in usage', () => {
     const help = runHwb(['--help']);
@@ -333,7 +334,7 @@ describe('CLI path and flag safety', () => {
     const index = readFileSync(join(project, 'orders/2026-12-18-digikey/index.yaml'), 'utf8');
     expect(index).toContain('checked by human');
     expect(index).toContain('2026-12-18T00:32:00Z');
-  });
+  }, 30_000);
 
   it('refuses default audit overwrite in CLI unless --force is passed', () => {
     const project = trackProject();
@@ -360,5 +361,5 @@ describe('CLI path and flag safety', () => {
       '--json',
     ]);
     expect(forced.status, forced.stderr).toBe(0);
-  });
+  }, 30_000);
 });

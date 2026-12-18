@@ -1,13 +1,16 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { runBredbordAudit } from '../src/harness/audit';
-import { exportBom, importBom } from '../src/harness/bom';
+import { createBomRevision, exportBom, importBom } from '../src/harness/bom';
 import { attachOrder } from '../src/harness/orders';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status';
+
+const ROOT = join(import.meta.dirname, '..');
 
 const temps: string[] = [];
 const track = (dir: string): string => {
@@ -20,6 +23,7 @@ afterEach(() => {
 });
 
 const seedBom = (project: string): void => {
+  mkdirSync(join(project, 'bom/versions'), { recursive: true });
   writeFileSync(
     join(project, 'bom/versions/2026-12-18-a.yaml'),
     [
@@ -65,7 +69,7 @@ describe('P2.1 harness CLI parity', () => {
       vendor: 'digikey',
       now: '2026-12-18T09:00:00Z',
     });
-    expect(digikey.artifact).toBe('bom/exports/digikey-2026-12-18-a-20261218T090000Z.csv');
+    expect(digikey.artifact).toBe('bom/variants/prototype-v1/exports/digikey-2026-12-18-a-20261218T090000Z.csv');
     expect(digikey.rows).toBe(2);
     expect(readFileSync(join(project, digikey.artifact), 'utf8')).toBe(
       [
@@ -83,7 +87,7 @@ describe('P2.1 harness CLI parity', () => {
       smtAssembly: false,
       board: 'bom-export',
     });
-    expect(jlc.artifact).toBe('bom/exports/jlcpcb-pcb-fab-only-2026-12-18-a-20261218T090000Z.csv');
+    expect(jlc.artifact).toBe('bom/variants/prototype-v1/exports/jlcpcb-pcb-fab-only-2026-12-18-a-20261218T090000Z.csv');
     expect(readFileSync(join(project, jlc.artifact), 'utf8')).toBe(
       'board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly\nbom-export,2026-12-18-a,1,2,1.6,1,green,HASL,off\n',
     );
@@ -115,16 +119,16 @@ describe('P2.1 harness CLI parity', () => {
     expect(dry.items.map((item) => item.ref)).toEqual(['U1', 'R1', 'X9', 'U2', 'C1']);
     expect(dry.warnings.map((warning) => warning.code)).toContain('BOM_IMPORT_DUPLICATE_REF');
     expect(dry.warnings.map((warning) => warning.code)).toContain('BOM_IMPORT_UNKNOWN_REF');
-    expect(existsSync(join(project, 'bom/versions/2026-12-18-e.yaml'))).toBe(false);
+    expect(existsSync(join(project, 'bom/variants/prototype/versions/2026-12-18-e.yaml'))).toBe(false);
 
     const result = importBom(project, { file: csv, reason: 'supplier sbom', revision: '2026-12-18-e' });
     expect(result.revision).toBe('2026-12-18-e');
-    const version = parseYaml(readFileSync(join(project, 'bom/versions/2026-12-18-e.yaml'), 'utf8'));
+    const version = parseYaml(readFileSync(join(project, 'bom/variants/prototype/versions/2026-12-18-e.yaml'), 'utf8'));
     expect(version.source).toBe('import');
     expect(version.previous_revision).toBe('2026-12-18-a');
     expect(version.items).toHaveLength(5);
     expect(version.items[0]).toMatchObject({ ref: 'U1', mpn: 'TL072CP', qty: 1, footprint: 'DIP-8' });
-    expect(parseYaml(readFileSync(join(project, 'bom/current.yaml'), 'utf8')).revision).toBe('2026-12-18-e');
+    expect(parseYaml(readFileSync(join(project, 'bom/variants/prototype/current.yaml'), 'utf8')).revision).toBe('2026-12-18-e');
     expect(validateProject(project).findings.filter((finding) => finding.severity === 'error')).toEqual([]);
 
     const jsonFile = join(project, 'supplier-sbom.json');
@@ -139,6 +143,73 @@ describe('P2.1 harness CLI parity', () => {
       dryRun: true,
     });
     expect(jsonResult.items).toEqual([{ ref: 'R1', mpn: 'MFR-25FBF52-1M', qty: 3, description: 'resistor' }]);
+  });
+
+  it('guides a fresh project through scene 1 benchmark before BOM and creates the first BOM revision', () => {
+    const project = track(makeTempProject({ name: 'status-kickoff' }));
+    const fresh = buildStatus(project);
+    expect(fresh.gates.find((gate) => gate.id === 'benchmark')?.done).toBe(false);
+    expect(fresh.next).toMatch(/scene-1 kickoff|benchmark/i);
+    expect(fresh.next).not.toMatch(/^Create a BOM revision/);
+    expect(fresh.counts.bench).toBe(0);
+
+    writeFileSync(
+      join(project, 'spec/benchmark.md'),
+      '# Circuit benchmark — status-kickoff\n\n## References\n- TL072CP datasheet verified for input buffer.\n\n## Selected parts\n- TL072CP dual op-amp.\n',
+    );
+    const ready = buildStatus(project);
+    expect(ready.gates.find((gate) => gate.id === 'benchmark')?.done).toBe(true);
+    expect(ready.next).toMatch(/Create a BOM revision/);
+    expect(ready.counts.bench).toBe(0);
+
+    const initial = createBomRevision(project, { reason: 'initial BOM', revision: '2026-12-18-a' });
+    expect(initial.from).toBeNull();
+    const withBom = buildStatus(project);
+    expect(withBom.bomRevision).toBe('2026-12-18-a');
+    expect(withBom.gates.find((gate) => gate.id === 'bom')?.done).toBe(true);
+  });
+
+  it('runs CLI project new flags, fresh BOM first revision, and actionable schematic plan message', () => {
+    const project = track(makeTempProject({ name: 'cli-project-new' }));
+    const target = join(project, '..', 'cli-created');
+    const run = (args: string[]) =>
+      spawnSync(join(ROOT, 'node_modules/.bin/tsx'), [join(ROOT, 'scripts/hwb.ts'), ...args], {
+        cwd: ROOT,
+        encoding: 'utf8',
+      });
+
+    const created = run([
+      'project',
+      'new',
+      target,
+      '--name',
+      'cli-created',
+      '--schematic',
+      'kicad',
+      '--pcb',
+      'import-only',
+      '--git-policy',
+      'manifest_only',
+    ]);
+    expect(created.status, created.stderr).toBe(0);
+    const manifest = validateProject(target).manifest;
+    expect(manifest?.adapters).toEqual({ schematic: 'kicad', pcb: 'import-only' });
+    expect(manifest?.eda?.git_policy).toBe('manifest_only');
+    expect(readFileSync(join(target, 'decisions/log.jsonl'), 'utf8')).toBe('');
+
+    const bad = run(['project', 'new', join(project, '..', 'cli-bad'), '--schematic', 'eagle']);
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toMatch(/invalid --schematic value/);
+
+    const firstBom = run(['bom', 'new-revision', '--reason', 'initial BOM', '--id', '2026-12-18-a', '--project', target]);
+    expect(firstBom.status, firstBom.stderr).toBe(0);
+    expect(firstBom.stdout).toContain('Created initial BOM revision 2026-12-18-a');
+    expect(parseYaml(readFileSync(join(target, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).revision).toBe('2026-12-18-a');
+
+    const plan = run(['schematic', 'plan', '--project', target]);
+    expect(plan.status).toBe(1);
+    expect(plan.stderr).toContain('Schematic plan not found: spec/schematic-plan.md');
+    expect(plan.stderr).toMatch(/docs\/conventions\/eda-storage\.md/);
   });
 
   it('builds status and prime output including skills and gates', () => {
@@ -345,6 +416,7 @@ describe('P2.1 harness CLI parity', () => {
       join(project, 'circuits/prototype.yaml'),
       ['name: audit-mpn-fallback', 'parts:', '  U1: { type: dip, mpn: TL072CP }', 'nets: {}', ''].join('\n'),
     );
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-18-a.yaml'),
       [

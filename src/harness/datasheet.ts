@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Finding } from './project';
+import { resolvePdfToTextBinary } from './workspace-tools';
 
 export type DatasheetSidecar = {
   mpn: string;
@@ -302,16 +303,21 @@ export type PdfPageTextResult =
   | { ok: false; code: 'PDF_MISSING' | 'PDFTOTEXT_UNAVAILABLE' | 'PDFTOTEXT_FAILED'; message: string };
 
 /** Extract one PDF page as layout text with `pdftotext -layout -f page -l page`. */
-export const readPdfPageText = (pdfPath: string, page: number): PdfPageTextResult => {
+export const readPdfPageText = (
+  pdfPath: string,
+  page: number,
+  options: { pdftotext?: string } = {},
+): PdfPageTextResult => {
   if (!Number.isInteger(page) || page < 1) {
     return { ok: false, code: 'PDFTOTEXT_FAILED', message: `Invalid PDF page number: ${String(page)}` };
   }
   if (!existsSync(pdfPath)) {
     return { ok: false, code: 'PDF_MISSING', message: `Datasheet PDF not found on disk: ${pdfPath}` };
   }
+  const binary = resolvePdfToTextBinary(options.pdftotext);
   try {
     const text = execFileSync(
-      'pdftotext',
+      binary,
       ['-layout', '-f', String(page), '-l', String(page), pdfPath, '-'],
       { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] },
     );
@@ -322,7 +328,8 @@ export const readPdfPageText = (pdfPath: string, page: number): PdfPageTextResul
       return {
         ok: false,
         code: 'PDFTOTEXT_UNAVAILABLE',
-        message: 'pdftotext is not installed or not on PATH (install poppler-utils)',
+        message:
+          'pdftotext is not installed or not on PATH (install poppler-utils, or set it in Workspace settings → Local toolchain)',
       };
     }
     const stderr = err.stderr === undefined ? '' : String(err.stderr).trim();

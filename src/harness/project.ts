@@ -6,7 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,10 +16,24 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { PART_LIST } from '../engine/parts.js';
 import {
+  bomCurrentPath,
+  bomVariantCurrentRel,
+  bomVariantDirRel,
+  bomVariantVersionRel,
   bomVersionPath,
   isValidBomRevisionId,
+  isValidBomVariant,
+  listBomVariantIds,
+  locateBomRevision,
+  migrateLegacyBom,
   validateBomRevisions,
 } from './bom.js';
+import {
+  PROJECT_BUILD_MEDIA,
+  isProjectBuildMedium,
+  type ProjectBuildMedium,
+} from './bom-extras.js';
+import { validateModules } from './modules.js';
 import {
   isContainedPath,
   parseStrictIsoTimestamp,
@@ -30,6 +44,14 @@ import {
 } from './datasheet.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { validateBenchChecklist } from './bench.js';
+import { sidecarStale } from './desk-state.js';
+import { appendDecisionEvent } from './tool-log.js';
+import {
+  isVerificationMode,
+  isValidVariantName,
+  verificationModeOption,
+  type VerificationMode,
+} from '../shared/workspace-settings.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
@@ -52,6 +74,7 @@ export type ProjectMode = 'full' | 'desk';
 export type HwbManifest = {
   name: string;
   mode: ProjectMode;
+  build_medium?: ProjectBuildMedium;
   adapters: { schematic: string; pcb: string };
   visualizer: { repo: string; circuits_dir: string };
   eda?: { project_dir: string; git_policy: GitPolicy };
@@ -66,7 +89,7 @@ export type HwbContext = {
   toolRuns: Record<string, unknown>[];
   bench: Record<string, unknown>[];
   locks: { ref: string; mpn: string; status: string }[];
-  bom: { revision: string | null; reason: string | null; versions: string[] };
+  bom: { variant: string | null; revision: string | null; reason: string | null; versions: string[]; variants: string[] };
   edaManifest: Record<string, unknown> | null;
   findings: Finding[];
 };
@@ -78,8 +101,6 @@ const BENCH_RESULTS = new Set(['pass', 'fail', 'skip']);
 
 const FULL_PROJECT_DIRS = [
   'spec',
-  'bom/versions',
-  'bom/exports',
   'circuits',
   'datasheets',
   'decisions',
@@ -187,6 +208,21 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
       message: 'adapters.schematic and adapters.pcb are required',
     });
   }
+
+  let buildMedium: ProjectBuildMedium | undefined;
+  if (raw.build_medium !== undefined) {
+    if (isProjectBuildMedium(raw.build_medium)) buildMedium = raw.build_medium;
+    else {
+      findings.push({
+        code: 'HWB_BUILD_MEDIUM_INVALID',
+        severity: 'error',
+        ref: 'hwb.yaml',
+        message: `build_medium must be one of: ${PROJECT_BUILD_MEDIA.join(', ')}`,
+        actual: String(raw.build_medium),
+        next_action: 'Set build_medium to breadboard | perfboard | pcb (or remove it)',
+      });
+    }
+  }
   const checkAdapter = (key: 'schematic' | 'pcb'): string | null => {
     const value = adaptersRaw?.[key];
     if (typeof value === 'string' && ADAPTERS.has(value)) return value;
@@ -240,6 +276,7 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
   return {
     name,
     mode,
+    ...(buildMedium !== undefined ? { build_medium: buildMedium } : {}),
     adapters: { schematic, pcb },
     visualizer: { repo: visualizerRepo, circuits_dir: circuitsDir },
     ...(eda !== undefined ? { eda } : {}),
@@ -305,6 +342,9 @@ const checkJsonlCommon = (record: Record<string, unknown>, ref: string, findings
     if (typeof record.by !== 'string' || !BY_VALUES.has(record.by)) {
       pushJsonlValue(ref, '`by` must be one of: human, agent, tool', record.by, findings);
     }
+  }
+  if (record.actor !== undefined && !isNonEmptyString(record.actor)) {
+    pushJsonlType(ref, 'actor', 'a non-empty string', record.actor, findings);
   }
   if (record.seeded !== undefined) {
     if (typeof record.seeded !== 'boolean') {
@@ -612,7 +652,7 @@ const collectCircuitParts = (
       try {
         const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
         if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
-        sawParts = true;
+        if (Object.keys(parsed.parts).length > 0) sawParts = true;
         const nets = isRecord(parsed.nets) ? parsed.nets : {};
         const unconnected = Array.isArray(parsed.unconnected) ? parsed.unconnected : [];
         for (const [partRef, rawSpec] of Object.entries(parsed.parts)) {
@@ -881,6 +921,7 @@ const validateLocks = (
   projectDir: string,
   findings: Finding[],
   reportedCircuits: Set<string> = new Set(),
+  strict = false,
 ): void => {
   const dir = join(projectDir, 'locks');
   if (!existsSync(dir)) return;
@@ -908,6 +949,16 @@ const validateLocks = (
         ref,
         message: `status must be one of: ${[...LOCK_STATUSES].join(', ')}`,
         actual: lock.status,
+      });
+    }
+    if (strict && lock.status === 'draft') {
+      findings.push({
+        code: 'LOCK_NOT_LOCKED',
+        severity: 'error',
+        ref,
+        message: 'Strict gate: lock is still draft — a human must lock it before validation passes',
+        actual: 'draft',
+        next_action: 'Human reviews the datasheet and locks the pinout in the workspace lock UI',
       });
     }
     if (!isRecord(lock.pinout)) {
@@ -1387,21 +1438,11 @@ const validateCircuitNetlists = (
             continue;
           }
           if (wildcard) {
-            const connected = [...pinToNets.entries()]
-              .filter(([pin]) => pin.startsWith(`${partRef}.`))
-              .map(([pin, nets]) => `${pin} (${nets.join(', ')})`);
-            if (connected.length > 0) {
-              findings.push({
-                code: 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED',
-                severity: 'error',
-                ref: `${circuit}#unconnected`,
-                message: `Wildcard ${entry} declares all ${partRef} pins unconnected, but connected pin(s) exist: ${connected.join(', ')}`,
-                expected: 'Connected pins are not covered by an unconnected wildcard',
-                actual: entry,
-                next_action: `Remove ${entry} or list only genuinely unconnected ${partRef} pins`,
-              });
-            }
-          } else if (pinToNets.has(entry)) {
+            // Compiler semantics: `REF.*` covers only pins of REF not otherwise declared in nets.
+            // Connected pins are allowed; only an unknown ref is an error (handled above).
+            continue;
+          }
+          if (pinToNets.has(entry)) {
             findings.push({
               code: 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED',
               severity: 'error',
@@ -1419,57 +1460,98 @@ const validateCircuitNetlists = (
   walk(circuitsDir);
 };
 
-const validateBom = (projectDir: string, findings: Finding[]): void => {
-  const currentPath = join(projectDir, 'bom/current.yaml');
-  if (!existsSync(currentPath)) {
+/**
+ * A desk sidecar (`circuits/<variant>.desk.json`) older than its YAML: the netlist changed outside the
+ * desk. Not an error — the desk recompiles and carries details over on the next open — but worth
+ * knowing (desk-only parts/instruments may need a look).
+ */
+const validateDeskSidecars = (projectDir: string, findings: Finding[]): void => {
+  const circuitsDir = join(projectDir, 'circuits');
+  if (!existsSync(circuitsDir)) return;
+  for (const name of readdirSync(circuitsDir).filter((n) => n.endsWith('.yaml') && n !== 'library.yaml').sort()) {
+    const rel = `circuits/${name}`;
+    if (!sidecarStale(projectDir, rel)) continue;
     findings.push({
-      code: 'BOM_CURRENT_MISSING',
-      severity: 'error',
-      ref: 'bom/current.yaml',
-      message: 'Full projects need a bom/current.yaml pointer',
-      next_action: 'Copy the template or create bom/current.yaml',
+      code: 'DESK_SIDECAR_STALE',
+      severity: 'warning',
+      ref: rel.replace(/\.ya?ml$/, '.desk.json'),
+      message: 'The desk sidecar was saved for an older version of this YAML (the netlist changed outside the desk)',
+      next_action: 'Open the variant on the desk once (it reconciles and re-saves), or check `hwb desk history`',
     });
-  } else {
-    const current = parseYamlObject(currentPath, 'bom/current.yaml', 'BOM_CURRENT', findings);
-    if (current !== null) {
-      if (current.revision === null || current.revision === undefined) {
+  }
+};
+
+const validateBom = (projectDir: string, findings: Finding[]): void => {
+  // Upgrade legacy project-level BOMs lazily before validating (idempotent; keeps projects clean).
+  try {
+    migrateLegacyBom(projectDir);
+  } catch {
+    /* migration conflicts are surfaced by the legacy file validation below */
+  }
+  for (const variant of listBomVariantIds(projectDir)) {
+    const currentRel = bomVariantCurrentRel(variant);
+    const currentPath = bomCurrentPath(projectDir, variant);
+    if (!existsSync(currentPath)) {
+      const versionsDir = join(projectDir, bomVariantDirRel(variant), 'versions');
+      const hasVersions = existsSync(versionsDir) && readdirSync(versionsDir).some((name) => /\.ya?ml$/i.test(name));
+      findings.push({
+        code: 'BOM_CURRENT_MISSING',
+        severity: hasVersions ? 'error' : 'warning',
+        ref: currentRel,
+        message: `Variant ${variant} BOM needs a current.yaml pointer`,
+        next_action: `Create ${currentRel} or run \`hwb bom new-revision --variant ${variant} --reason ...\``,
+      });
+      continue;
+    }
+    const current = parseYamlObject(currentPath, currentRel, 'BOM_CURRENT', findings);
+    if (current === null) continue;
+    if (current.variant !== undefined && current.variant !== variant) {
+      findings.push({
+        code: 'BOM_VARIANT_MISMATCH',
+        severity: 'error',
+        ref: currentRel,
+        message: 'current.yaml variant must match its folder',
+        expected: variant,
+        actual: String(current.variant),
+      });
+    }
+    if (current.revision === null || current.revision === undefined) {
+      findings.push({
+        code: 'BOM_NOT_INITIALIZED',
+        severity: 'warning',
+        ref: currentRel,
+        message: `No BOM revision selected yet for ${variant} (\`revision: null\`)`,
+        next_action: `Create ${bomVariantDirRel(variant)}/versions/<id>.yaml and point revision at it`,
+      });
+    } else if (!isNonEmptyString(current.revision)) {
+      findings.push({
+        code: 'BOM_CURRENT_FIELD',
+        severity: 'error',
+        ref: currentRel,
+        message: 'revision must be a string revision id or null',
+      });
+    } else if (!isValidBomRevisionId(current.revision.trim())) {
+      findings.push({
+        code: 'BOM_CURRENT_FIELD',
+        severity: 'error',
+        ref: currentRel,
+        message: 'revision must look like YYYY-MM-DD-<suffix>',
+        expected: 'YYYY-MM-DD-<suffix>',
+        actual: current.revision,
+        next_action: `Point ${currentRel} at an existing BOM revision id`,
+      });
+    } else {
+      const revision = current.revision.trim();
+      const versionPath = bomVersionPath(projectDir, variant, revision);
+      if (!existsSync(versionPath)) {
         findings.push({
-          code: 'BOM_NOT_INITIALIZED',
-          severity: 'warning',
-          ref: 'bom/current.yaml',
-          message: 'No BOM revision selected yet (`revision: null`)',
-          next_action: 'Create bom/versions/<id>.yaml and point revision at it',
-        });
-      } else if (!isNonEmptyString(current.revision)) {
-        findings.push({
-          code: 'BOM_CURRENT_FIELD',
+          code: 'BOM_VERSION_MISSING',
           severity: 'error',
-          ref: 'bom/current.yaml',
-          message: 'revision must be a string revision id or null',
-        });
-      } else if (!isValidBomRevisionId(current.revision.trim())) {
-        findings.push({
-          code: 'BOM_CURRENT_FIELD',
-          severity: 'error',
-          ref: 'bom/current.yaml',
-          message: 'revision must look like YYYY-MM-DD-<suffix>',
-          expected: 'YYYY-MM-DD-<suffix>',
+          ref: currentRel,
+          message: `Current BOM revision file does not exist: ${bomVariantVersionRel(variant, revision)}`,
           actual: current.revision,
-          next_action: 'Point bom/current.yaml at an existing BOM revision id',
+          next_action: `Create the revision file or fix ${currentRel}`,
         });
-      } else {
-        const revision = current.revision.trim();
-        const versionPath = bomVersionPath(projectDir, revision);
-        if (!existsSync(versionPath)) {
-          findings.push({
-            code: 'BOM_VERSION_MISSING',
-            severity: 'error',
-            ref: 'bom/current.yaml',
-            message: `Current BOM revision file does not exist: bom/versions/${revision}.yaml`,
-            actual: current.revision,
-            next_action: 'Create the revision file or fix bom/current.yaml',
-          });
-        }
       }
     }
   }
@@ -1664,24 +1746,34 @@ const validateLinks = (projectDir: string, findings: Finding[]): void => {
     }
   }
 
-  const versionsDir = join(projectDir, 'bom/versions');
-  if (existsSync(versionsDir)) {
-    for (const name of readdirSync(versionsDir).filter((f) => f.endsWith('.yaml')).sort()) {
-      const rel = `bom/versions/${name}`;
-      const raw = parseYamlObject(join(projectDir, rel), rel, 'BOM_VERSION', []);
-      if (raw === null || !isRecord(raw.links)) continue;
-      for (const [key, value] of Object.entries(raw.links)) {
-        if (typeof value !== 'string' || !value.trim() || isExternalLink(value)) continue;
-        if (linkTargetExists(projectDir, rel, value, true)) continue;
-        findings.push({
-          code: 'BOM_LINK_MISSING',
-          severity: 'warning',
-          ref: `${rel}:links.${key}`,
-          message: `BOM link target is missing: ${value}`,
-          actual: value,
-          next_action: 'Create the linked file or update the BOM links field',
-        });
-      }
+  const bomVersionFiles: string[] = [];
+  const legacyVersionsDir = join(projectDir, 'bom/versions');
+  if (existsSync(legacyVersionsDir)) {
+    for (const name of readdirSync(legacyVersionsDir).filter((f) => f.endsWith('.yaml')).sort()) {
+      bomVersionFiles.push(`bom/versions/${name}`);
+    }
+  }
+  for (const variant of listBomVariantIds(projectDir)) {
+    const dir = join(projectDir, bomVariantDirRel(variant), 'versions');
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir).filter((f) => /\.ya?ml$/i.test(f)).sort()) {
+      bomVersionFiles.push(`${bomVariantDirRel(variant)}/versions/${name}`);
+    }
+  }
+  for (const rel of bomVersionFiles) {
+    const raw = parseYamlObject(join(projectDir, rel), rel, 'BOM_VERSION', []);
+    if (raw === null || !isRecord(raw.links)) continue;
+    for (const [key, value] of Object.entries(raw.links)) {
+      if (typeof value !== 'string' || !value.trim() || isExternalLink(value)) continue;
+      if (linkTargetExists(projectDir, rel, value, true)) continue;
+      findings.push({
+        code: 'BOM_LINK_MISSING',
+        severity: 'warning',
+        ref: `${rel}:links.${key}`,
+        message: `BOM link target is missing: ${value}`,
+        actual: value,
+        next_action: 'Create the linked file or update the BOM links field',
+      });
     }
   }
 };
@@ -1711,14 +1803,60 @@ const validateSpec = (projectDir: string, findings: Finding[]): void => {
   }
 };
 
+export type BenchmarkState = {
+  present: boolean;
+  placeholder: boolean;
+  ready: boolean;
+  path: string | null;
+};
+
+const BENCHMARK_PLACEHOLDER_MARKERS = [
+  '{{project}}',
+  'What circuit/parts decision is being benchmarked',
+  'Example design / vendor build doc',
+];
+
+/** Whether a real (non-placeholder) circuit/parts benchmark exists under spec/. */
+export const benchmarkState = (projectDir: string): BenchmarkState => {
+  const dir = join(resolve(projectDir), 'spec');
+  if (!existsSync(dir)) return { present: false, placeholder: false, ready: false, path: null };
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith('.md') && /benchmark/i.test(name))
+    .sort();
+  if (files.length === 0) return { present: false, placeholder: false, ready: false, path: null };
+  const states = files.map((name) => {
+    const text = readFileSync(join(dir, name), 'utf8').trim();
+    const hasBodyContent = text
+      .replace(/^---[\s\S]*?---/, '')
+      .split('\n')
+      .some((line) => {
+        const trimmed = line.trim();
+        return trimmed.length > 0 && !trimmed.startsWith('#');
+      });
+    const placeholder =
+      text.length === 0 ||
+      !hasBodyContent ||
+      BENCHMARK_PLACEHOLDER_MARKERS.some((marker) => text.includes(marker));
+    return { name, placeholder };
+  });
+  const ready = states.find((state) => !state.placeholder);
+  return ready !== undefined
+    ? { present: true, placeholder: false, ready: true, path: `spec/${ready.name}` }
+    : { present: true, placeholder: true, ready: false, path: `spec/${states[0]!.name}` };
+};
+
 const ORDER_MAPPING_STATUSES = new Set(['needs-human-check', 'matched', 'ok', 'resolved', 'unresolved', 'mismatch', 'waived']);
 
-const readBomItemsByRef = (projectDir: string, revision: string): Map<string, string> | null => {
+const readBomItemsByRef = (
+  projectDir: string,
+  revision: string,
+  variant?: string | null,
+): Map<string, string> | null => {
   if (!isValidBomRevisionId(revision)) return null;
-  const path = bomVersionPath(projectDir, revision);
-  if (!existsSync(path)) return null;
+  const location = locateBomRevision(projectDir, revision, variant);
+  if (location === null) return null;
   try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
+    const parsed: unknown = parseYaml(readFileSync(location.abs, 'utf8'));
     if (!isRecord(parsed) || !Array.isArray(parsed.items)) return null;
     const map = new Map<string, string>();
     for (const item of parsed.items) {
@@ -1779,19 +1917,44 @@ const validateOrders = (projectDir: string, findings: Finding[]): void => {
           next_action: 'Point bom_revision at an existing BOM revision id',
         });
       } else {
-        const bomPath = bomVersionPath(projectDir, bomRevision);
-        if (!existsSync(bomPath)) {
+        const orderVariantRaw = isNonEmptyString(index.variant) ? index.variant.trim() : null;
+        if (index.variant !== undefined && index.variant !== null && !isValidBomVariant(orderVariantRaw)) {
           findings.push({
-            code: 'ORDER_BOM_REVISION_MISSING',
+            code: 'ORDER_INDEX_FIELD',
             severity: 'error',
             ref: rel,
-            message: `Order references missing BOM revision: ${bomRevision}`,
-            expected: `bom/versions/${bomRevision}.yaml`,
-            actual: bomRevision,
-            next_action: 'Point bom_revision at an existing BOM revision or restore the revision file',
+            message: 'Order `variant` must be a simple variant id when present',
+            expected: 'variant id matching circuits/<variant>.yaml',
+            actual: String(index.variant),
+            next_action: 'Set variant to the BOM variant this order was placed against',
           });
         } else {
-          bomItems = readBomItemsByRef(projectDir, bomRevision);
+          const location = locateBomRevision(projectDir, bomRevision, orderVariantRaw);
+          if (location === null) {
+            findings.push({
+              code: 'ORDER_BOM_REVISION_MISSING',
+              severity: 'error',
+              ref: rel,
+              message: `Order references missing BOM revision: ${bomRevision}${orderVariantRaw ? ` (variant ${orderVariantRaw})` : ''}`,
+              expected: orderVariantRaw
+                ? bomVariantVersionRel(orderVariantRaw, bomRevision)
+                : `bom/variants/<variant>/versions/${bomRevision}.yaml`,
+              actual: bomRevision,
+              next_action: 'Point bom_revision/variant at an existing BOM revision or restore the revision file',
+            });
+          } else if (orderVariantRaw !== null && location.variant !== orderVariantRaw) {
+            findings.push({
+              code: 'ORDER_BOM_REVISION_MISSING',
+              severity: 'error',
+              ref: rel,
+              message: `Order variant ${orderVariantRaw} does not contain BOM revision ${bomRevision}`,
+              expected: bomVariantVersionRel(orderVariantRaw, bomRevision),
+              actual: location.rel,
+              next_action: 'Fix order variant/bom_revision or restore the revision file',
+            });
+          } else {
+            bomItems = readBomItemsByRef(projectDir, bomRevision, location.variant);
+          }
         }
       }
     }
@@ -1962,13 +2125,16 @@ const validateOrders = (projectDir: string, findings: Finding[]): void => {
           });
         } else {
           const mappedRev = mapping.bom_revision.trim();
-          if (!isValidBomRevisionId(mappedRev) || !existsSync(bomVersionPath(projectDir, mappedRev))) {
+          const orderVariant = isNonEmptyString(index.variant) && isValidBomVariant(index.variant.trim()) ? index.variant.trim() : null;
+          if (!isValidBomRevisionId(mappedRev) || locateBomRevision(projectDir, mappedRev, orderVariant) === null) {
             findings.push({
               code: 'ORDER_MAPPING_BOM_REVISION_MISSING',
               severity: 'error',
               ref: rel,
               message: `Order mapping references missing BOM revision: ${mappedRev}`,
-              expected: `bom/versions/${mappedRev}.yaml`,
+              expected: orderVariant
+                ? bomVariantVersionRel(orderVariant, mappedRev)
+                : `bom/variants/<variant>/versions/${mappedRev}.yaml`,
               actual: mappedRev,
             });
           }
@@ -1978,8 +2144,12 @@ const validateOrders = (projectDir: string, findings: Finding[]): void => {
   }
 };
 
-export const validateProject = (projectDir: string): { findings: Finding[]; manifest: HwbManifest | null } => {
+export const validateProject = (
+  projectDir: string,
+  options: { strict?: boolean } = {},
+): { findings: Finding[]; manifest: HwbManifest | null } => {
   const findings: Finding[] = [];
+  const strict = options.strict === true;
   const root = resolve(projectDir);
   if (!existsSync(root) || !statSync(root).isDirectory()) {
     findings.push({
@@ -2013,15 +2183,23 @@ export const validateProject = (projectDir: string): { findings: Finding[]; mani
     validateBom(root, findings);
     validateSpec(root, findings);
   }
+  validateModules(root, findings);
   const reportedCircuits = new Set<string>();
   validateCircuitNetlists(root, findings, reportedCircuits);
-  validateLocks(root, findings, reportedCircuits);
+  validateDeskSidecars(root, findings);
+  validateLocks(root, findings, reportedCircuits, strict);
   validateEda(root, manifest, findings);
   validateOrders(root, findings);
   findings.push(...validateDatasheets(root));
   validateLinks(root, findings);
   findings.push(...validateBenchChecklist(root));
 
+  // Strict gate: warnings become errors (documents/benchmark/lock warnings all block).
+  if (strict) {
+    for (const finding of findings) {
+      if (finding.severity === 'warning') finding.severity = 'error';
+    }
+  }
   return { findings, manifest };
 };
 
@@ -2070,13 +2248,22 @@ export const buildContext = (projectDir: string): HwbContext => {
     (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
   );
 
-  const bomCurrent = readYamlObject(join(root, 'bom/current.yaml'));
-  const versionsDir = join(root, 'bom/versions');
-  const versions = existsSync(versionsDir)
-    ? readdirSync(versionsDir)
-        .filter((name) => name.endsWith('.yaml'))
-        .sort()
-    : [];
+  try {
+    migrateLegacyBom(root);
+  } catch {
+    /* validation reports migration conflicts */
+  }
+  const bomVariantIds = listBomVariantIds(root);
+  const bomVariant = bomVariantIds[0] ?? null;
+  const bomCurrent = bomVariant === null ? null : readYamlObject(bomCurrentPath(root, bomVariant));
+  const versionsDir = bomVariant === null ? null : join(root, bomVariantDirRel(bomVariant), 'versions');
+  const versions =
+    versionsDir !== null && existsSync(versionsDir)
+      ? readdirSync(versionsDir)
+          .filter((name) => /\.ya?ml$/i.test(name))
+          .map((name) => name.replace(/\.ya?ml$/i, ''))
+          .sort()
+      : [];
 
   const locksDir = join(root, 'locks');
   const locks = existsSync(locksDir)
@@ -2106,9 +2293,11 @@ export const buildContext = (projectDir: string): HwbContext => {
     bench: readJsonl(join(root, 'events/bench.jsonl')),
     locks,
     bom: {
+      variant: bomVariant,
       revision: typeof bomCurrent?.revision === 'string' ? bomCurrent.revision : null,
       reason: typeof bomCurrent?.reason === 'string' ? bomCurrent.reason : null,
       versions,
+      variants: bomVariantIds,
     },
     edaManifest: readYamlObject(join(root, 'eda/manifest.yaml')),
     findings,
@@ -2128,6 +2317,7 @@ export const formatContextMarkdown = (context: HwbContext): string => {
   if (context.manifest !== null) {
     lines.push(
       `- **Mode:** ${context.manifest.mode}`,
+      `- **Build medium:** ${context.manifest.build_medium ?? '(unset)'}`,
       `- **Adapters:** schematic=\`${context.manifest.adapters.schematic}\`, pcb=\`${context.manifest.adapters.pcb}\``,
       `- **Visualizer:** \`${context.manifest.visualizer.repo}\` (\`${context.manifest.visualizer.circuits_dir}\`)`,
     );
@@ -2148,6 +2338,7 @@ export const formatContextMarkdown = (context: HwbContext): string => {
   lines.push('');
 
   lines.push('## Current BOM', '');
+  lines.push(`- **Variant:** ${context.bom.variant ?? '(none)'}`);
   lines.push(`- **Revision:** ${context.bom.revision ?? '(not initialized)'}`);
   lines.push(`- **Reason:** ${context.bom.reason ?? '—'}`);
   lines.push(
@@ -2249,9 +2440,41 @@ export const formatContextMarkdown = (context: HwbContext): string => {
   return lines.join('\n');
 };
 
+export const PROJECT_ADAPTERS = ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const;
+export type ProjectAdapter = (typeof PROJECT_ADAPTERS)[number];
+export const PROJECT_GIT_POLICIES = ['track', 'ignore', 'manifest_only'] as const;
+export type ProjectGitPolicy = (typeof PROJECT_GIT_POLICIES)[number];
+
 export type CreateProjectOptions = {
   name?: string;
   visualizerRepo?: string;
+  buildMedium?: ProjectBuildMedium;
+  schematicAdapter?: ProjectAdapter;
+  pcbAdapter?: ProjectAdapter;
+  edaGitPolicy?: ProjectGitPolicy;
+  /** Create a starter netlist at `circuits/<variant>.yaml` (workspace scaffold passes the default). */
+  variantName?: string;
+  /**
+   * Verification mode recorded as the initial `verification.mode` decision. When omitted the
+   * scaffold keeps decisions/log.jsonl empty (CLI/tests without workspace defaults).
+   */
+  verificationMode?: VerificationMode;
+  /** Optional human author name attached as `actor` to scaffold events. */
+  authorName?: string;
+};
+
+const assertAdapterChoice = (value: string, label: string): ProjectAdapter => {
+  if (!(PROJECT_ADAPTERS as readonly string[]).includes(value)) {
+    throw new Error(`${label} must be one of: ${PROJECT_ADAPTERS.join(', ')} (got: ${value})`);
+  }
+  return value as ProjectAdapter;
+};
+
+const assertGitPolicyChoice = (value: string): ProjectGitPolicy => {
+  if (!(PROJECT_GIT_POLICIES as readonly string[]).includes(value)) {
+    throw new Error(`edaGitPolicy must be one of: ${PROJECT_GIT_POLICIES.join(', ')} (got: ${value})`);
+  }
+  return value as ProjectGitPolicy;
 };
 
 export const createProject = (targetDir: string, options: CreateProjectOptions = {}): string => {
@@ -2263,11 +2486,37 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
     throw new Error(`Project name must be kebab-case (got: ${slug})`);
   }
+  const schematicAdapter = assertAdapterChoice(options.schematicAdapter ?? 'easyeda-mcp', 'schematicAdapter');
+  const pcbAdapter = assertAdapterChoice(options.pcbAdapter ?? 'easyeda-mcp', 'pcbAdapter');
+  const edaGitPolicy = assertGitPolicyChoice(options.edaGitPolicy ?? 'ignore');
+  const buildMedium = options.buildMedium;
+  if (buildMedium !== undefined && !isProjectBuildMedium(buildMedium)) {
+    throw new Error(
+      `buildMedium must be one of: ${PROJECT_BUILD_MEDIA.join(', ')} (got: ${String(buildMedium)})`,
+    );
+  }
+  const variantName = options.variantName;
+  if (variantName !== undefined && !isValidVariantName(variantName)) {
+    throw new Error(
+      `variantName must be a short variant id (letters, digits, . _ -; got: ${variantName})`,
+    );
+  }
+  const verificationMode = options.verificationMode;
+  if (verificationMode !== undefined && !isVerificationMode(verificationMode)) {
+    throw new Error(`verificationMode must be one of: full-bench, desk-analysis (got: ${String(verificationMode)})`);
+  }
+  const authorName = typeof options.authorName === 'string' ? options.authorName.trim() : '';
+  if (authorName.length > 80 || /[\r\n\0]/.test(authorName)) {
+    throw new Error('authorName must be a single-line string of at most 80 characters');
+  }
   mkdirSync(dirname(target), { recursive: true });
   cpSync(PROJECT_TEMPLATE_DIR, target, { recursive: true });
 
+  // New projects start with an empty decisions stream (no copied example decisions).
+  mkdirSync(join(target, 'decisions'), { recursive: true });
   const exampleLog = join(target, 'decisions/log.example.jsonl');
-  if (existsSync(exampleLog)) renameSync(exampleLog, join(target, 'decisions/log.jsonl'));
+  if (existsSync(exampleLog)) rmSync(exampleLog, { force: true });
+  writeFileSync(join(target, 'decisions/log.jsonl'), '', 'utf8');
 
   for (const dir of FULL_PROJECT_DIRS) {
     const abs = join(target, dir);
@@ -2282,11 +2531,78 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
     ['/absolute/path/to/hardware-workbench', visualizerRepo],
     ['eda/PROJECT', `eda/${slug}`],
   ];
-  for (const rel of ['hwb.yaml', 'AGENTS.md', 'eda/manifest.yaml', 'bom/current.yaml']) {
+  const replacementFiles = [
+    'hwb.yaml',
+    'AGENTS.md',
+    'eda/manifest.yaml',
+    'spec/benchmark.md',
+    'spec/goals.md',
+    'spec/signal-chain.md',
+    'spec/power.md',
+    'spec/open-questions.md',
+  ];
+  for (const rel of replacementFiles) {
     const path = join(target, rel);
     let text = readFileSync(path, 'utf8');
     for (const [from, to] of replacements) text = text.replaceAll(from, to);
+    if (rel === 'hwb.yaml') {
+      text = text
+        .replace(/^(\s*schematic:\s*)\S+/m, `$1${schematicAdapter}`)
+        .replace(/^(\s*pcb:\s*)\S+/m, `$1${pcbAdapter}`)
+        .replace(/^(\s*git_policy:\s*)\S+/m, `$1${edaGitPolicy}`);
+      text = text.replace(/^#\s*build_medium:.*\n/m, '');
+      if (buildMedium !== undefined) {
+        if (/^build_medium:/m.test(text)) {
+          text = text.replace(/^build_medium:\s*\S+.*$/m, `build_medium: ${buildMedium}`);
+        } else {
+          text = text.replace(/^(mode:.*)$/m, `$1\nbuild_medium: ${buildMedium}`);
+        }
+      }
+    }
+    if (rel === 'eda/manifest.yaml') {
+      text = text
+        .replace(/^adapter:\s*\S+/m, `adapter: ${schematicAdapter}`)
+        .replace(/^git_policy:\s*\S+/m, `git_policy: ${edaGitPolicy}`);
+    }
     writeFileSync(path, text, 'utf8');
+  }
+
+  // Starter netlist variant so a workspace project opens with a named circuit instead of an empty list.
+  if (variantName !== undefined) {
+    const starterPath = join(target, 'circuits', `${variantName}.yaml`);
+    if (!existsSync(starterPath)) {
+      writeFileSync(
+        starterPath,
+        [
+          `# Starter netlist for ${slug} — add parts and nets (agents) or wire on the desk.`,
+          `name: ${slug} — ${variantName}`,
+          'parts: {}',
+          'nets: {}',
+          'unconnected: []',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+    }
+    const variantBomDir = join(target, 'bom/variants', variantName);
+    mkdirSync(join(variantBomDir, 'versions'), { recursive: true });
+    writeFileSync(
+      join(variantBomDir, 'current.yaml'),
+      `variant: ${variantName}\nrevision: null\nreason: "not initialized"\nsince: null\n`,
+      'utf8',
+    );
+  }
+
+  if (verificationMode !== undefined) {
+    const mode = verificationModeOption(verificationMode);
+    appendDecisionEvent(target, {
+      scene: 1,
+      by: 'human',
+      ...(authorName ? { actor: authorName } : {}),
+      topic: 'verification.mode',
+      decision: mode.decision,
+      refs: ['docs/conventions/verification-policy.md'],
+    });
   }
   return target;
 };

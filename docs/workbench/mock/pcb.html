@@ -14,11 +14,11 @@
       <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
     <a class="project-card" href="projects.html" data-annotatable title="Switch project">
-      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="pc-head"><span class="ps-name">demo-pedal</span></span>
       <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
       <span class="pc-grid">
         <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
-        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/hardware-projects/demo-pedal</b></span>
         <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
       </span>
       <span class="pc-more">Switch project ▾</span>
@@ -38,9 +38,9 @@
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>PCB &amp; fab</strong></nav>
-      <label class="variant-picker" title="Global variant scope — changes every page">Variant
-        <select data-variant-select aria-label="Global variant scope">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">demo-pedal</a><span class="sep">/</span><strong>PCB &amp; fab</strong></nav>
+      <label class="variant-picker" title="Global variant — applies to every project page"><span class="variant-label">Global variant</span>
+        <select data-variant-select aria-label="Global variant scope (applies to every project page)">
           <option value="prototype-v1">prototype-v1</option>
           <option value="pcb-v1">pcb-v1</option>
         </select>
@@ -52,14 +52,14 @@
     </header>
     <main class="content">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">WORKFLOW · PCB &amp; FAB</div><h1>PCB &amp; fabrication</h1><p class="lead">PCB artifacts are versioned in the project tree via the chosen adapter; fabrication exports and orders attach back to an explicit BOM revision.</p></div>
-        <div class="actions"><button type="button" class="btn" data-copy="hwb eda manifest tape-echo">Copy manifest command</button></div>
+        <div class="grow"><div class="eyebrow">PROJECT</div><h1>PCB &amp; fab</h1><p class="lead">PCB artifacts, fabrication exports and manifest, versioned in the project.</p></div>
+        <div class="actions"><button type="button" class="btn" data-copy="hwb eda manifest demo-pedal">Copy manifest command</button></div>
       </header>
       
 <div class="cols-2">
   <div class="stack">
     <section class="card" data-annotatable>
-      <div class="card-h"><div class="row wrap"><h2>Revision path — pcb-v1</h2><span class="stage-token st-pcb"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span>PCB &amp; Fab</span><span class="badge outline">EasyEDA Pro MCP</span><span class="badge">draft</span></div><span class="mut small">adapter-native tree</span></div>
+      <div class="card-h"><div class="row wrap"><h2>Revision path — pcb-v1</h2><span class="mut small">EasyEDA Pro MCP</span><span class="status-chip warn">draft</span></div></div>
       <div class="card-b">
         <div class="schematic-canvas" style="min-height:190px">
           <div style="text-align:center">
@@ -75,7 +75,7 @@
     <section class="card" data-annotatable>
       <div class="card-h"><h2>Fabrication checklist</h2><span class="mut small">pcb-v1</span></div>
       <div class="list">
-        <div class="list-row"><span class="ev-ico tool">1</span><span class="grow"><span class="title">Schematic emit + explain</span><span class="sub">`eda/tape-echo/tape-echo.eprj3` + manifest link to BOM rev D</span></span><span class="badge warn">pending</span></div>
+        <div class="list-row"><span class="ev-ico tool">1</span><span class="grow"><span class="title">Schematic emit + explain</span><span class="sub">`eda/demo-pedal/demo-pedal.eprj3` + manifest link to BOM rev D</span></span><span class="badge warn">pending</span></div>
         <div class="list-row"><span class="ev-ico tool">2</span><span class="grow"><span class="title">PCB layout in EasyEDA (human placement)</span><span class="sub">out-of-band GUI session, exports captured by tool log</span></span><span class="badge">not started</span></div>
         <div class="list-row"><span class="ev-ico tool">3</span><span class="grow"><span class="title">DRC / netlist diff</span><span class="sub">adapter DRC + `hwb eda diff` gate before order</span></span><span class="badge">not started</span></div>
         <div class="list-row"><span class="ev-ico tool">4</span><span class="grow"><span class="title">JLC PCB fab-only CSV</span><span class="sub">immutable export for BOM rev 2026-12-18-b seeded</span></span><span class="badge ok">seeded</span></div>
@@ -88,7 +88,7 @@
       <div class="section-title"><h2>PCB artifacts</h2><span class="badge warn">0 versions</span></div>
       <div class="kv">
         <div class="r"><span class="k">Adapter</span><span>easyeda-mcp</span></div>
-        <div class="r"><span class="k">Project</span><span class="mono">eda/tape-echo/tape-echo.eprj3</span></div>
+        <div class="r"><span class="k">Project</span><span class="mono">eda/demo-pedal/demo-pedal.eprj3</span></div>
         <div class="r"><span class="k">Git policy</span><span class="mono">ignore + manifest</span></div>
         <div class="r"><span class="k">PCB versions</span><span>pcb/versions/ (empty)</span></div>
       </div>

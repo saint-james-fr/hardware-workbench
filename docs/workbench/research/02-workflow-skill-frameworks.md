@@ -566,7 +566,7 @@ The 2026-03-04 audit (`engdocs/staged-for-removal/audit-sync-mode-complexity.md`
 
 ## 4. Implications for the Hardware Workbench
 
-This section is a proposal, not a design. It reuses what bredbord-compile already has: the YAML netlist → layout → LVS compiler, `npm run lvs`/`compile`, the MCP server in `scripts/bredbord-mcp.ts`, and the skill in `.cursor/skills/bredbord-visualization/`.
+This section is a proposal, not a design. It reuses what hardware-workbench already has: the YAML netlist → layout → LVS compiler, `npm run lvs`/`compile`, the MCP server in `scripts/hwb-mcp.ts`, and the skill in `.cursor/skills/bredbord-visualization/`.
 
 ### 4.1 Packaging shape
 

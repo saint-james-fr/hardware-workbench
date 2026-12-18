@@ -14,7 +14,7 @@ export const ADAPTER_INFO: readonly AdapterInfo[] = [
     role: 'proof',
     editable: true,
     pcb: true,
-    notes: 'tape-echo PROOF adapter (ADR-0001): EasyEDA Pro folder project + CLI/MCP + netlist/DRC/Gerber exports.',
+    notes: 'EasyEDA Pro folder project + CLI/MCP + netlist/DRC/Gerber exports.',
   },
   {
     id: 'kicad',
@@ -49,7 +49,7 @@ export const formatAdaptersMarkdown = (): string => {
   }
   lines.push(
     '',
-    'One schematic+PCB adapter pair per project in `hwb.yaml`; never force one EDA across projects. tape-echo PROOF remains `easyeda-mcp` (ADR-0001); KiCad/SKiDL are PRODUCT paths.',
+    'One schematic+PCB adapter pair per project in `hwb.yaml`; never force one EDA across projects. The PROOF adapter is `easyeda-mcp`; KiCad/SKiDL are PRODUCT paths.',
     '',
   );
   return lines.join('\n');

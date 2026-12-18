@@ -8,8 +8,11 @@ status: active
 
 Physical bench measurement is **not mandatory for every project**. The PO may choose between two
 verification modes and records the choice in `decisions/log.jsonl` (`topic: verification.mode`).
+Workspace **Settings → Verification mode** picks the default for new projects; the workspace scaffold
+writes the initial `verification.mode` decision (overridable per project on the New project form), and
+`hwb project new --verification-mode full-bench|desk-analysis` can record it for CLI scaffolds.
 
-## Mode A — full bench (tape-echo default)
+## Mode A — full bench (demo-pedal default)
 
 - Datasheet/analysis review + human pin locks (G2) **and** physical bench checklist measurements
   (G5) + human first power-up (G6).

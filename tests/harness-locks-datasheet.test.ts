@@ -35,10 +35,7 @@ afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const TAPE_ECHO_PDF = join(
-  process.env.HOME ?? '',
-  'code/hw/tape-echo/datasheets/PT2399.pdf',
-);
+const REAL_PT2399_PDF = process.env.HWB_TEST_PT2399_PDF ?? '';
 const hasPdftotext = (): boolean => {
   try {
     execFileSync('pdftotext', ['-v'], { stdio: 'ignore' });
@@ -47,7 +44,7 @@ const hasPdftotext = (): boolean => {
     return false;
   }
 };
-const canUseRealPt2399 = (): boolean => hasPdftotext() && existsSync(TAPE_ECHO_PDF);
+const canUseRealPt2399 = (): boolean => hasPdftotext() && REAL_PT2399_PDF !== '' && existsSync(REAL_PT2399_PDF);
 
 const seedDatasheet = (project: string, mpn = 'PT2399'): string => {
   const pdf = Buffer.from('%PDF-1.4\n% lock/datasheet tests\n');
@@ -383,7 +380,7 @@ describe('evidence quote and page-text hash validation', () => {
     if (!canUseRealPt2399()) return;
     const project = track(makeTempProject({ name: 'quote-real' }));
     mkdirSync(join(project, 'datasheets'), { recursive: true });
-    const imported = importDatasheetFile(project, 'PT2399', TAPE_ECHO_PDF, {
+    const imported = importDatasheetFile(project, 'PT2399', REAL_PT2399_PDF, {
       source: 'https://example.test/PT2399.pdf',
     });
     const pageText = readPdfPageText(join(project, 'datasheets/PT2399.pdf'), 3);
@@ -506,7 +503,7 @@ describe('datasheet pin-table extraction', () => {
     if (!canUseRealPt2399()) return;
     const project = track(makeTempProject({ name: 'extract-real' }));
     mkdirSync(join(project, 'datasheets'), { recursive: true });
-    const imported = importDatasheetFile(project, 'PT2399', TAPE_ECHO_PDF, {
+    const imported = importDatasheetFile(project, 'PT2399', REAL_PT2399_PDF, {
       source: 'https://example.test/PT2399.pdf',
     });
 

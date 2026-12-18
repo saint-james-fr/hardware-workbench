@@ -158,8 +158,10 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       id: v.id,
       name: v.name,
     }));
-  const projectBomRevision = (): string | null =>
-    state.overview?.bom?.revision ?? state.project?.bomRevision ?? state.overview?.project.bomRevision ?? null;
+  const projectBomRevision = (): string | null => {
+    if (state.overview) return state.overview.bom?.revision ?? null;
+    return state.project?.bomRevision ?? null;
+  };
   const projectNeedsYou = (): Array<{ id: string; kind: string; title: string; detail: string; target?: string }> =>
     state.overview?.needsYou ?? state.project?.needsYou ?? state.overview?.project.needsYou ?? [];
   const projectLocks = () => state.project?.locks ?? state.overview?.project.locks ?? [];
@@ -339,6 +341,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         nav.appendChild(link);
       }
       sidebar.appendChild(nav);
+      sidebar.appendChild(workspaceNav());
     } else {
       const projectsNav = el('nav', { class: 'snav', 'aria-label': 'Projects' });
       projectsNav.appendChild(el('div', { class: 'snav-label' }, 'Projects'));
@@ -375,27 +378,164 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         }
       }
       sidebar.appendChild(projectsNav);
-
-      const nav = el('nav', { class: 'snav', 'aria-label': 'Workspace pages' });
-      nav.appendChild(el('div', { class: 'snav-label' }, 'Workspace'));
-      const items: Array<{ page: PageId; label: string; icon: string }> = [
-        { page: 'projects', label: 'All projects', icon: 'projects' },
-        { page: 'kickoff', label: 'New project', icon: 'kickoff' },
-        { page: 'settings', label: 'Settings', icon: 'settings' },
-      ];
-      for (const item of items) {
-        const active = state.route.page === item.page;
-        const link = el('a', {
-          class: `nav-item${active ? ' on' : ''}`,
-          href: hrefFor(item.page),
-          ...(active ? { 'aria-current': 'page' } : {}),
-          dataset: { nav: item.page },
-        });
-        link.append(navIcon(item.icon), el('span', {}, item.label));
-        nav.appendChild(link);
-      }
-      sidebar.appendChild(nav);
+      sidebar.appendChild(workspaceNav());
     }
+  }
+
+  /** Global workspace pages (all projects, new project, settings), available on every route. */
+  function workspaceNav(): HTMLElement {
+    const nav = el('nav', { class: 'snav snav--workspace', 'aria-label': 'Workspace pages' });
+    nav.appendChild(el('div', { class: 'snav-label' }, 'Workspace'));
+    const items: Array<{ page: PageId; label: string; icon: string }> = [
+      { page: 'projects', label: 'All projects', icon: 'projects' },
+      { page: 'kickoff', label: 'New project', icon: 'kickoff' },
+      { page: 'settings', label: 'Settings', icon: 'settings' },
+    ];
+    for (const item of items) {
+      const active = state.route.page === item.page;
+      const link = el('a', {
+        class: `nav-item${active ? ' on' : ''}`,
+        href: hrefFor(item.page),
+        ...(active ? { 'aria-current': 'page' } : {}),
+        dataset: { nav: item.page },
+      });
+      link.append(navIcon(item.icon), el('span', {}, item.label));
+      nav.appendChild(link);
+    }
+    return nav;
+  }
+
+  function openNewVariantDialog(projectId: string): void {
+    const variants = projectVariants();
+    const backdrop = el('div', { class: 'ws-modal-backdrop', role: 'presentation' });
+    const modal = el('div', {
+      class: 'ws-modal',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'variant-new-dialog-title',
+    });
+    const headEl = el('div', { class: 'ws-modal-head' });
+    const closeBtn = el(
+      'button',
+      { type: 'button', class: 'btn sm', 'aria-label': 'Close new variant dialog' },
+      'Close',
+    ) as HTMLButtonElement;
+    closeBtn.addEventListener('click', () => close());
+    headEl.append(el('h2', { id: 'variant-new-dialog-title' }, 'New circuit variant'), closeBtn);
+    const body = el('div', { class: 'ws-modal-body' });
+    const form = el('form', { class: 'stack', novalidate: 'true' }) as HTMLFormElement;
+
+    const idField = el('div', { class: 'field' });
+    idField.appendChild(el('label', { for: 'variant-new-id' }, 'Variant id'));
+    const idInput = el('input', {
+      id: 'variant-new-id',
+      type: 'text',
+      placeholder: 'rev-2',
+      required: 'required',
+      pattern: '[A-Za-z0-9][A-Za-z0-9._-]*',
+      'data-testid': 'variant-new-id',
+    }) as HTMLInputElement;
+    idField.appendChild(idInput);
+    idField.appendChild(
+      el('p', { class: 'meta-line' }, 'Creates circuits/<id>.yaml and its own BOM revisions under bom/variants/<id>/.'),
+    );
+    form.appendChild(idField);
+
+    const nameField = el('div', { class: 'field' });
+    nameField.appendChild(el('label', { for: 'variant-new-name' }, 'Display name (optional)'));
+    const nameInput = el('input', { id: 'variant-new-name', type: 'text' }) as HTMLInputElement;
+    nameField.appendChild(nameInput);
+    form.appendChild(nameField);
+
+    const fromField = el('div', { class: 'field' });
+    fromField.appendChild(el('label', { for: 'variant-new-from' }, 'Start from'));
+    const fromSelect = el('select', { id: 'variant-new-from' }) as HTMLSelectElement;
+    fromSelect.appendChild(el('option', { value: '' }, 'Blank variant'));
+    for (const variant of variants) {
+      fromSelect.appendChild(el('option', { value: variant.id }, `Copy ${variant.id}`));
+    }
+    fromField.appendChild(fromSelect);
+    form.appendChild(fromField);
+
+    const copyLayoutField = el('div', { class: 'field' });
+    const copyLayoutLabel = el('label', { class: 'row' });
+    const copyLayoutInput = el('input', { type: 'checkbox', id: 'variant-new-copy-layout' }) as HTMLInputElement;
+    copyLayoutInput.disabled = true;
+    copyLayoutLabel.append(copyLayoutInput, el('span', {}, ' Also copy desk layout (placement/wires)'));
+    copyLayoutField.appendChild(copyLayoutLabel);
+    fromField.appendChild(copyLayoutField);
+    fromSelect.addEventListener('change', () => {
+      copyLayoutInput.disabled = fromSelect.value === '';
+      if (fromSelect.value === '') copyLayoutInput.checked = false;
+    });
+
+    const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
+    form.appendChild(errorEl);
+    const submitBtn = el(
+      'button',
+      { type: 'submit', class: 'btn primary', 'data-testid': 'variant-new-submit' },
+      'Create variant',
+    ) as HTMLButtonElement;
+    const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel') as HTMLButtonElement;
+    form.appendChild(el('div', { class: 'ws-modal-actions' }, cancelBtn, submitBtn));
+
+    const showError = (message: string): void => {
+      errorEl.textContent = message;
+      errorEl.hidden = !message;
+    };
+    cancelBtn.addEventListener('click', () => close());
+    backdrop.addEventListener('click', (event) => {
+      if (event.target === backdrop) close();
+    });
+
+    let submitting = false;
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (submitting) return;
+      const id = idInput.value.trim();
+      if (!id) {
+        showError('Enter a variant id.');
+        idInput.focus();
+        return;
+      }
+      showError('');
+      submitting = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating…';
+      const from = fromSelect.value.trim();
+      void api
+        .createVariant(projectId, {
+          id,
+          ...(nameInput.value.trim() ? { name: nameInput.value.trim() } : {}),
+          ...(from ? { from, copyLayout: copyLayoutInput.checked } : {}),
+        })
+        .then(async (result) => {
+          close();
+          toast(`Created variant ${result.id}`, 'ok');
+          await refreshShell();
+          setVariant(result.id);
+        })
+        .catch((error: unknown) => {
+          submitting = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Create variant';
+          showError(errorMessage(error));
+        });
+    });
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKey);
+    function close(): void {
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+    }
+    body.appendChild(form);
+    modal.append(headEl, body);
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+    idInput.focus();
   }
 
   function renderTopbar(): void {
@@ -426,13 +566,14 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     topbar.appendChild(crumbs);
 
     if (projectId) {
+      const picker = el('div', { class: 'variant-picker-group' });
       const label = el('label', {
         class: 'variant-picker',
-        title: 'Global variant — applies to every project page',
+        title: 'Active variant — scopes BOM, schematic, desk and bench',
       });
-      label.append(el('span', { class: 'variant-label' }, 'Global variant'));
+      label.append(el('span', { class: 'variant-label' }, 'Active variant'));
       const select = el('select', {
-        'aria-label': 'Global variant scope (applies to every project page)',
+        'aria-label': 'Active circuit variant (scopes BOM, schematic, desk and bench)',
         'data-testid': 'variant-select',
       }) as HTMLSelectElement;
       const variants = projectVariants();
@@ -450,11 +591,35 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       }
       select.addEventListener('change', () => setVariant(select.value || null));
       label.appendChild(select);
-      topbar.appendChild(label);
+      picker.appendChild(label);
+      const addBtn = el(
+        'button',
+        {
+          type: 'button',
+          class: 'btn sm variant-new-btn',
+          title: 'Create a new circuit variant with its own BOM revisions',
+          'aria-label': 'New variant',
+          'data-testid': 'variant-new',
+        },
+        '+ New variant',
+      ) as HTMLButtonElement;
+      addBtn.addEventListener('click', () => openNewVariantDialog(projectId));
+      picker.appendChild(addBtn);
+      topbar.appendChild(picker);
     }
 
     const actions = el('div', { class: 'top-actions' });
     if (projectId) {
+      const count = projectNeedsYou().length;
+      const pill = el('a', {
+        class: 'needs-pill',
+        href: `${hrefFor('home')}#needs`,
+        'data-testid': 'needs-you-link',
+        'aria-label': `Needs you: ${count}`,
+      });
+      if (count > 0) pill.appendChild(el('span', { class: 'needs-dot', 'aria-hidden': 'true' }));
+      pill.append(el('span', {}, 'Needs you '), el('strong', {}, String(count)));
+      actions.appendChild(pill);
       const notesBtn = el(
         'button',
         {
@@ -471,16 +636,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       ) as HTMLButtonElement;
       notesBtn.addEventListener('click', () => notesPanel.toggle());
       actions.appendChild(notesBtn);
-      const count = projectNeedsYou().length;
-      const pill = el('a', {
-        class: 'needs-pill',
-        href: `${hrefFor('home')}#needs`,
-        'data-testid': 'needs-you-link',
-        'aria-label': `Needs you: ${count}`,
-      });
-      if (count > 0) pill.appendChild(el('span', { class: 'needs-dot', 'aria-hidden': 'true' }));
-      pill.append(el('span', {}, 'Needs you '), el('strong', {}, String(count)));
-      actions.appendChild(pill);
     }
     if (state.route.page !== 'projects') {
       const button = el(
@@ -522,7 +677,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         { page: 'home', label: 'Project home', sub: 'status · needs you · activity' },
         { page: 'spec', label: 'Spec & decisions', sub: 'spec files · decisions · comments' },
         { page: 'bom', label: 'BOM & orders', sub: 'revisions · exports · orders' },
-        { page: 'schematic', label: 'Schematic / EDA', sub: 'EDA handoff · data sources' },
+        { page: 'schematic', label: 'Schematic / EDA', sub: 'schematic · PDF · EDA handoff' },
         { page: 'bredbord', label: 'Bredbord', sub: 'live 3D desk' },
         { page: 'bench', label: 'Bench', sub: 'debug scenario · probe steps' },
         { page: 'pcb', label: 'PCB & fab', sub: 'revision · exports · manifest' },
@@ -633,7 +788,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
   async function loadOverviewForShell(seq: number, projectId: string): Promise<void> {
     try {
-      const overview = await api.overview(projectId);
+      const overview = await api.overview(projectId, state.resolvedVariant ?? state.route.variant);
       if (seq !== navSeq || state.route.project !== projectId) return;
       state.overview = overview;
       updateChrome();
@@ -687,7 +842,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       );
       tasks.push(
         api
-          .overview(projectId)
+          .overview(projectId, state.resolvedVariant ?? state.route.variant)
           .then((overview) => {
             if (seq !== navSeq) return;
             state.overview = overview;

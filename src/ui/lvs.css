@@ -1,0 +1,219 @@
+/* Compile / LVS status pill + findings modal (src/ui/lvs-ui.ts).
+   Shared by the standalone desk (#lvs-status in bar1) and workspace desk controls (.desk-ctl.lvs-ctl). */
+
+.lvs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2, rgba(31, 29, 26, 0.2));
+  background: var(--card, #fff);
+  color: var(--ink, #1f1d1a);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lvs-chip:hover {
+  filter: brightness(0.97);
+}
+.lvs-icon {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.lvs-label {
+  line-height: 1;
+}
+
+/* Ok: green check. Errors: red badge. Warnings only: amber. */
+.lvs-chip[data-tone='ok'],
+.desk-ctl.lvs-ctl[data-tone='ok'] {
+  color: var(--ok, #1d7a4b);
+  background: var(--ok-bg, #e4f3ea);
+  border-color: color-mix(in srgb, var(--ok, #1d7a4b) 45%, transparent);
+}
+.lvs-chip[data-tone='error'],
+.desk-ctl.lvs-ctl[data-tone='error'] {
+  color: #fff;
+  background: var(--bad, #b02a20);
+  border-color: var(--bad, #b02a20);
+}
+.lvs-chip[data-tone='warning'],
+.desk-ctl.lvs-ctl[data-tone='warning'] {
+  color: var(--warn, #9a5b00);
+  background: var(--warn-bg, #fbf0dc);
+  border-color: color-mix(in srgb, var(--warn, #9a5b00) 45%, transparent);
+}
+.desk-ctl.lvs-ctl[data-tone='error']:hover,
+.desk-ctl.lvs-ctl[data-tone='ok']:hover,
+.desk-ctl.lvs-ctl[data-tone='warning']:hover {
+  filter: brightness(0.97);
+}
+
+/* ---------- Findings modal ---------- */
+
+.lvs-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(31, 29, 26, 0.28);
+}
+.lvs-dialog {
+  width: min(560px, 100%);
+  max-height: min(72vh, 640px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card, #fff);
+  color: var(--ink, #1f1d1a);
+  border: 1px solid var(--line-2, rgba(31, 29, 26, 0.2));
+  border-radius: var(--r-card, 10px);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.06),
+    0 16px 40px rgba(0, 0, 0, 0.18);
+  font: 13px/1.45 var(--font, system-ui, sans-serif);
+}
+.lvs-head {
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line, rgba(31, 29, 26, 0.1));
+}
+.lvs-head h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.lvs-lead {
+  margin: 0;
+  color: var(--ink-2, #57524a);
+  font-size: 12px;
+}
+.lvs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.lvs-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line, rgba(31, 29, 26, 0.1));
+}
+.lvs-item:last-child {
+  border-bottom: 0;
+}
+.lvs-tag {
+  align-self: start;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lvs-item[data-severity='error'] .lvs-tag {
+  background: var(--bad-bg, #f9e4e1);
+  color: var(--bad, #b02a20);
+}
+.lvs-item[data-severity='warning'] .lvs-tag {
+  background: var(--warn-bg, #fbf0dc);
+  color: var(--warn, #9a5b00);
+}
+.lvs-main {
+  min-width: 0;
+}
+.lvs-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 12px;
+}
+.lvs-code {
+  font-family: var(--mono, ui-monospace, monospace);
+  color: var(--ink-2, #57524a);
+  font-size: 11px;
+}
+.lvs-ref {
+  font-weight: 600;
+}
+.lvs-msg {
+  margin-top: 2px;
+  color: var(--ink, #1f1d1a);
+  overflow-wrap: anywhere;
+}
+.lvs-ok {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px;
+  color: var(--ok, #1d7a4b);
+  background: var(--ok-bg, #e4f3ea);
+  margin: 16px 20px 4px;
+  border-radius: var(--r, 6px);
+}
+.lvs-ok-mark {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.lvs-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line, rgba(31, 29, 26, 0.1));
+}
+.lvs-foot-note {
+  color: var(--ink-3, #7b756b);
+  font-size: 12px;
+}
+.lvs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lvs-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2, rgba(31, 29, 26, 0.2));
+  border-radius: var(--r, 6px);
+  background: var(--card, #fff);
+  color: var(--ink, #1f1d1a);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lvs-btn:hover {
+  background: var(--raised, #f0eee9);
+}
+.lvs-btn--primary {
+  background: var(--ink, #1f1d1a);
+  border-color: var(--ink, #1f1d1a);
+  color: var(--card, #fff);
+}
+.lvs-btn--primary:hover {
+  filter: brightness(1.15);
+  background: var(--ink, #1f1d1a);
+}
+.lvs-btn[data-copied='true'] {
+  background: var(--ok, #1d7a4b);
+  border-color: var(--ok, #1d7a4b);
+  color: #fff;
+}
+.lvs-btn[data-copied='false'] {
+  background: var(--bad, #b02a20);
+  border-color: var(--bad, #b02a20);
+  color: #fff;
+}

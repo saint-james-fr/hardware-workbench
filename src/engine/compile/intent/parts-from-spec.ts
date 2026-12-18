@@ -1,24 +1,36 @@
 import {
+  BARGRAPH_10,
   B0505S_1WR3,
+  BUTTON_6MM,
   CAP_ELECTROLYTIC,
   CERAMIC_DISC,
   DIODE_AXIAL,
+  DIP_SWITCH_4,
+  DIP_SWITCH_8,
+  DISPLAY_7SEG,
   dip,
+  LCD_1602,
   LED_5MM,
   LM78L05,
+  NANO,
   NMOS_2N7000,
   OPA2134PA,
   PICO_H,
   POT_10K,
+  POWER_MODULE,
   PT2399,
+  PUSH_SWITCH_DPDT,
   RESISTOR_QUARTER_WATT,
+  SLIDE_SWITCH,
   SN74AHCT125N,
   SN74HC04N,
   TL072CP,
   TLP_OPTO_MODULE,
+  wideDip,
 } from '../layout/parts-catalog.js';
 import type { FlexiblePart, RigidPart } from '../layout/parts-types.js';
 import type { OffBoardPart, Render } from '../layout/types.js';
+import { PARTS, type DipDef } from '../../parts.js';
 import { NetlistError } from './errors.js';
 import { parseOhms } from './values.js';
 
@@ -36,7 +48,7 @@ const fail: (message: string) => never = (message) => {
   throw new NetlistError(message);
 };
 
-const KNOWN_DIPS: Readonly<Record<string, RigidPart>> = {
+export const KNOWN_DIPS: Readonly<Record<string, RigidPart>> = {
   SN74AHCT125N,
   SN74HC04N,
   PT2399,
@@ -60,19 +72,53 @@ export const RIGID_TYPES = new Set([
   'potentiometer',
   'nmos-2n7000',
   'lm78l05',
+  // Desk palette parts that were previously missing from the YAML compiler.
+  // Each maps 1:1 to its bredbord PartDef id in src/engine/parts.ts (see registry.ts):
+  //   lcd-1602 -> lcd-1602, 7seg-cc/7seg-ca (+ optional `color`) -> 7seg-cc/7seg-ca[-color],
+  //   bargraph -> bargraph, button -> button, slide-switch -> slide-switch,
+  //   push-switch -> push-switch, dip-switch-4 -> dip-switch-4, dip-switch-8 -> dip-switch-8,
+  //   nano -> nano, power -> power.
+  'lcd-1602',
+  '7seg-cc',
+  '7seg-ca',
+  'bargraph',
+  'button',
+  'slide-switch',
+  'push-switch',
+  'dip-switch-4',
+  'dip-switch-8',
+  'nano',
+  'power',
 ]);
 
 export const FLEXIBLE_TYPES = new Set(['resistor', 'cap-ceramic', 'cap-electrolytic', 'led-5mm', 'diode']);
 
 export const OFFBOARD_TYPES = new Set(['jack-3.5mm', 'jack-6.35mm', 'din5']);
 
+const pinNamesByNumber = (names: readonly string[]): Readonly<Record<number, string>> =>
+  Object.fromEntries(names.map((name, index) => [index + 1, name]));
+
+/** Build the compile footprint for a desk DIP definition (same pins/names/width). */
+const deskDipRigid = (def: DipDef): RigidPart => {
+  const names = pinNamesByNumber(def.pinNames);
+  return def.wide ? wideDip(def.pins, names, def.label) : dip(def.pins, names, def.label);
+};
+
 export const rigidDef = (ref: string, spec: PartSpec): RigidPart => {
   switch (spec.type) {
     case 'pico-h':
       return PICO_H;
     case 'dip': {
-      if (spec.part !== undefined && KNOWN_DIPS[spec.part] !== undefined) {
-        return KNOWN_DIPS[spec.part]!;
+      if (spec.part !== undefined) {
+        const known = KNOWN_DIPS[spec.part];
+        if (known !== undefined) return known;
+        const desk = PARTS[spec.part];
+        if (desk?.kind === 'dip') {
+          if (spec.pins !== undefined && spec.pins !== desk.pins) {
+            fail(`${ref} : ${spec.part} a ${desk.pins} pattes (pins: ${spec.pins})`);
+          }
+          return deskDipRigid(desk);
+        }
       }
       const pins = spec.pins ?? fail(`${ref} : un DIP générique demande « pins: »`);
       return dip(pins as number, {}, spec.part ?? `DIP-${pins}`);
@@ -89,6 +135,29 @@ export const rigidDef = (ref: string, spec: PartSpec): RigidPart => {
       return NMOS_2N7000;
     case 'lm78l05':
       return LM78L05;
+    case 'lcd-1602':
+      return LCD_1602;
+    case '7seg-cc':
+    case '7seg-ca':
+      // Common anode/cathode and colour only change the desk def id (see registry.ts),
+      // not the 10-pin wide-DIP footprint.
+      return DISPLAY_7SEG;
+    case 'bargraph':
+      return BARGRAPH_10;
+    case 'button':
+      return BUTTON_6MM;
+    case 'slide-switch':
+      return SLIDE_SWITCH;
+    case 'push-switch':
+      return PUSH_SWITCH_DPDT;
+    case 'dip-switch-4':
+      return DIP_SWITCH_4;
+    case 'dip-switch-8':
+      return DIP_SWITCH_8;
+    case 'nano':
+      return NANO;
+    case 'power':
+      return POWER_MODULE;
     default:
       return fail(`${ref} : type de boîtier rigide inconnu « ${spec.type} »`);
   }
@@ -134,4 +203,24 @@ export const offBoardFromSpec = (ref: string, spec: PartSpec): OffBoardPart => (
   type: spec.type,
   at: spec.offBoard ?? fail(`${ref} : une pièce hors planche demande « offBoard: »`),
   terminals: spec.terminals ?? fail(`${ref} : une pièce hors planche demande « terminals: »`),
+});
+
+/**
+ * Catalog metadata for CLI/MCP tooling: YAML part types accepted by the compiler plus
+ * the DIP ids known to the compile catalog and the desk palette.
+ */
+export const listYamlPartTypes = (): {
+  rigid: string[];
+  flexible: string[];
+  offBoard: string[];
+  knownDips: string[];
+  deskDips: string[];
+} => ({
+  rigid: [...RIGID_TYPES],
+  flexible: [...FLEXIBLE_TYPES],
+  offBoard: [...OFFBOARD_TYPES],
+  knownDips: Object.keys(KNOWN_DIPS),
+  deskDips: Object.values(PARTS)
+    .filter((p): p is DipDef => p.kind === 'dip')
+    .map((p) => p.id),
 });

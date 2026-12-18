@@ -1,6 +1,8 @@
 // Desk <-> workspace bridge protocol. Shared by the embedded 3D app and /workspace pages.
 // Same-origin iframe postMessage + window.hwbDesk expose the same message shapes.
 
+import { isLvsStatus, type LvsStatus } from './lvs';
+
 export type DeskProbePoint =
   | { ref: string; pin?: string | number; hole?: string }
   | { ref?: string; hole: string }
@@ -73,6 +75,7 @@ export type WorkspaceToDeskMessage =
   | { type: 'hwb:clear' }
   | { type: 'hwb:frame'; ref?: string }
   | { type: 'hwb:frame-instrument' }
+  | { type: 'hwb:controls'; right: number; top: number }
   | { type: 'hwb:ping' };
 
 export type DeskToWorkspaceMessage =
@@ -94,6 +97,7 @@ export type DeskToWorkspaceMessage =
       note?: string | null;
     }
   | { type: 'hwb:meter-reading'; reading: DeskMeterReading }
+  | { type: 'hwb:lvs'; status: LvsStatus | null }
   | { type: 'hwb:error'; message: string };
 
 export const HWB_BRIDGE_SOURCE = 'hwb-desk-bridge' as const;
@@ -176,6 +180,14 @@ export const isWorkspaceToDeskMessage = (value: unknown): value is WorkspaceToDe
   if (m.type === 'hwb:focus') return isDeskFocus(m.focus);
   if (m.type === 'hwb:clear' || m.type === 'hwb:ping' || m.type === 'hwb:frame-instrument') return true;
   if (m.type === 'hwb:frame') return m.ref === undefined || typeof m.ref === 'string';
+  if (m.type === 'hwb:controls') {
+    return (
+      typeof m.right === 'number' &&
+      Number.isFinite(m.right) &&
+      typeof m.top === 'number' &&
+      Number.isFinite(m.top)
+    );
+  }
   return false;
 };
 
@@ -224,6 +236,7 @@ export const isDeskToWorkspaceMessage = (value: unknown): value is DeskToWorkspa
     return true;
   }
   if (m.type === 'hwb:meter-reading') return isDeskMeterReading(m.reading);
+  if (m.type === 'hwb:lvs') return m.status === null || isLvsStatus(m.status);
   if (m.type === 'hwb:error') return typeof m.message === 'string';
   return false;
 };

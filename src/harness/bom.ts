@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { isValidVariantName } from '../shared/workspace-settings.js';
+import { readBuildMedium, validateBomItemExtras } from './bom-extras.js';
 import type { Finding } from './project';
 
 export type BomItem = Record<string, unknown> & { ref: string };
 export type BomVersion = Record<string, unknown> & { revision: string; items: BomItem[] };
 
 export type BomRevisionOptions = {
+  variant?: string;
   reason: string;
   from?: string;
   revision?: string;
@@ -15,16 +18,25 @@ export type BomRevisionOptions = {
 };
 
 export type BomRevisionResult = {
+  variant: string;
   revision: string;
-  from: string;
+  from: string | null;
   versionPath: string;
   currentPath: string;
+};
+
+export type BomMigrationResult = {
+  migrated: boolean;
+  variant: string | null;
+  revisions: string[];
+  movedFiles: string[];
 };
 
 export type BomExportVendor = 'digikey' | 'jlcpcb';
 
 export type BomExportOptions = {
   vendor: string;
+  variant?: string;
   revision?: string;
   smtAssembly?: boolean;
   now?: string;
@@ -39,6 +51,7 @@ export type BomExportOptions = {
 
 export type BomExportResult = {
   vendor: BomExportVendor;
+  variant: string;
   revision: string;
   artifact: string;
   sha256: string;
@@ -55,6 +68,7 @@ export type BomImportWarning = {
 };
 
 export type BomImportOptions = {
+  variant?: string;
   file: string;
   reason: string;
   revision?: string;
@@ -63,6 +77,7 @@ export type BomImportOptions = {
 };
 
 export type BomImportResult = {
+  variant: string | null;
   revision: string | null;
   versionPath: string | null;
   currentPath: string | null;
@@ -113,6 +128,109 @@ const ensureProjectRoot = (projectDir: string): string => {
   return root;
 };
 
+export const isValidBomVariant = (value: unknown): value is string =>
+  typeof value === 'string' && isValidVariantName(value);
+
+export const assertValidBomVariant = (variant: unknown): string => {
+  if (!isValidBomVariant(variant)) {
+    throw new Error(`BOM variant id must be a simple slug (got: ${String(variant)})`);
+  }
+  return variant;
+};
+
+// Scan project circuit variant ids (circuits YAML files minus library.yaml).
+export const listProjectVariantIds = (projectDir: string): string[] => {
+  const root = resolve(projectDir);
+  const circuitsDir = join(root, 'circuits');
+  if (!existsSync(circuitsDir)) return [];
+  const ids: string[] = [];
+  const walk = (dir: string, rel: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(abs, relPath);
+        continue;
+      }
+      if (!/\.ya?ml$/i.test(entry.name) || /^library\.ya?ml$/i.test(entry.name)) continue;
+      ids.push(relPath.replace(/\.ya?ml$/i, ''));
+    }
+  };
+  walk(circuitsDir, '');
+  return ids.sort();
+};
+
+/** Variant folders that currently hold a BOM store. */
+export const listBomVariantIds = (projectDir: string): string[] => {
+  const dir = join(resolve(projectDir), 'bom/variants');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && isValidBomVariant(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+};
+
+/** Resolve the BOM variant for an operation (explicit -> first project variant -> prototype-v1). */
+export const resolveBomVariant = (projectDir: string, requested?: string | null): string => {
+  if (typeof requested === 'string' && requested.trim()) return assertValidBomVariant(requested.trim());
+  const existing = listProjectVariantIds(projectDir).filter(isValidBomVariant);
+  if (existing.length > 0) return existing[0]!;
+  return 'prototype-v1';
+};
+
+const projectSlug = (root: string): string => {
+  try {
+    const parsed: unknown = parseYaml(readFileSync(join(root, 'hwb.yaml'), 'utf8'));
+    if (isRecord(parsed) && isNonEmptyString(parsed.name)) return parsed.name.trim();
+  } catch {
+    /* fall back to dir name */
+  }
+  return basename(root);
+};
+
+/** Make sure a circuit variant file exists for a BOM variant (first BOM on a fresh project). */
+const ensureVariantCircuit = (root: string, variant: string): void => {
+  if (!isValidBomVariant(variant)) return;
+  const path = join(root, 'circuits', `${variant}.yaml`);
+  if (existsSync(path) || existsSync(join(root, 'circuits', `${variant}.yml`))) return;
+  mkdirSync(join(root, 'circuits'), { recursive: true });
+  writeFileSync(
+    path,
+    [
+      `# Starter netlist for ${projectSlug(root)} — add parts and nets (agents) or wire on the desk.`,
+      `name: ${projectSlug(root)} — ${variant}`,
+      'parts: {}',
+      'nets: {}',
+      'unconnected: []',
+      '',
+    ].join('\n'),
+    'utf8',
+  );
+};
+
+export const bomVariantDirRel = (variant: string): string => `bom/variants/${assertValidBomVariant(variant)}`;
+export const bomVariantCurrentRel = (variant: string): string => `${bomVariantDirRel(variant)}/current.yaml`;
+export const bomVariantVersionRel = (variant: string, revision: string): string =>
+  `${bomVariantDirRel(variant)}/versions/${assertValidBomRevisionId(revision)}.yaml`;
+export const bomVariantExportsRel = (variant: string): string => `${bomVariantDirRel(variant)}/exports`;
+
+/** Safe path for a BOM revision file: rejects malformed ids and path escapes. */
+export const bomVersionPath = (projectDir: string, variant: string, revision: string): string => {
+  const validVariant = assertValidBomVariant(variant);
+  const id = assertValidBomRevisionId(revision);
+  const dir = resolve(projectDir, 'bom/variants', validVariant, 'versions');
+  const path = resolve(dir, `${id}.yaml`);
+  if (!path.startsWith(`${dir}${sep}`)) {
+    throw new Error(`BOM revision path escapes bom variants: ${String(revision)}`);
+  }
+  return path;
+};
+
+export const bomCurrentPath = (projectDir: string, variant: string): string => {
+  const validVariant = assertValidBomVariant(variant);
+  return join(resolve(projectDir), 'bom/variants', validVariant, 'current.yaml');
+};
+
 const parseVersionFile = (path: string, ref: string): BomVersion => {
   let parsed: unknown;
   try {
@@ -131,29 +249,267 @@ const parseVersionFile = (path: string, ref: string): BomVersion => {
   return { ...parsed, revision: parsed.revision, items };
 };
 
-/** Safe path for a BOM revision file: rejects malformed ids and path escapes. */
-export const bomVersionPath = (projectDir: string, revision: string): string => {
+type BomRevisionLocation = { variant: string; abs: string; rel: string };
+
+/** Locate a revision across variants (explicit variant first, then unique search). */
+export const locateBomRevision = (
+  projectDir: string,
+  revision: string,
+  variant?: string | null,
+): BomRevisionLocation | null => {
+  const root = resolve(projectDir);
   const id = assertValidBomRevisionId(revision);
-  const dir = resolve(projectDir, 'bom/versions');
-  const path = resolve(dir, `${id}.yaml`);
-  if (!path.startsWith(`${dir}${sep}`)) {
-    throw new Error(`BOM revision path escapes bom/versions: ${String(revision)}`);
+  if (typeof variant === 'string' && variant.trim()) {
+    const valid = assertValidBomVariant(variant.trim());
+    const abs = join(root, bomVariantVersionRel(valid, id));
+    return existsSync(abs) ? { variant: valid, abs, rel: bomVariantVersionRel(valid, id) } : null;
   }
-  return path;
+  for (const candidate of listBomVariantIds(root)) {
+    const abs = join(root, bomVariantVersionRel(candidate, id));
+    if (existsSync(abs)) return { variant: candidate, abs, rel: bomVariantVersionRel(candidate, id) };
+  }
+  return null;
 };
 
-const versionOf = (projectDir: string, revision: string): string => bomVersionPath(projectDir, revision);
+const readLegacyYaml = (path: string): Record<string, unknown> | null => {
+  if (!existsSync(path)) return null;
+  try {
+    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
 
-export const readBomVersion = (projectDir: string, revision: string): BomVersion => {
+/** Metadata variant declared in a legacy BOM pointer/version, if any. */
+const legacyDeclaredVariant = (root: string): string | null => {
+  const current = readLegacyYaml(join(root, 'bom/current.yaml'));
+  if (current && isNonEmptyString(current.variant) && isValidBomVariant(current.variant.trim())) {
+    return current.variant.trim();
+  }
+  const dir = join(root, 'bom/versions');
+  if (!existsSync(dir)) return null;
+  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/i.test(name)).sort()) {
+    const raw = readLegacyYaml(join(dir, file));
+    if (raw && isNonEmptyString(raw.variant) && isValidBomVariant(raw.variant.trim())) {
+      return raw.variant.trim();
+    }
+  }
+  return null;
+};
+
+const writeVariantVersionFile = (dest: string, variant: string, raw: Record<string, unknown>, header?: string): void => {
+  const final: Record<string, unknown> = {};
+  if (raw.revision !== undefined) final.revision = raw.revision;
+  final.variant = isNonEmptyString(raw.variant) ? raw.variant.trim() : variant;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === 'revision' || key === 'variant') continue;
+    final[key] = value;
+  }
+  writeFileSync(dest, `${header ?? ''}${stringifyYaml(final)}`, 'utf8');
+};
+
+/**
+ * Move a legacy project-level BOM store (`bom/current.yaml`, `bom/versions/*`, `bom/exports/*`)
+ * into the variant-scoped store `bom/variants/<variant>/`. Idempotent and non-destructive on
+ * conflicts (throws before overwriting).
+ */
+export const migrateLegacyBom = (
+  projectDir: string,
+  options: { variant?: string } = {},
+): BomMigrationResult => {
+  const root = ensureProjectRoot(projectDir);
+  const legacyCurrentPath = join(root, 'bom/current.yaml');
+  const legacyVersionsDir = join(root, 'bom/versions');
+  const legacyExportsDir = join(root, 'bom/exports');
+  const legacyCurrentExists = existsSync(legacyCurrentPath);
+  const legacyVersionFiles = existsSync(legacyVersionsDir)
+    ? readdirSync(legacyVersionsDir).filter((name) => /^[^._].*\.ya?ml$/i.test(name)).sort()
+    : [];
+  const legacyExportFiles = existsSync(legacyExportsDir)
+    ? readdirSync(legacyExportsDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && !entry.name.startsWith('.'))
+        .map((entry) => entry.name)
+        .sort()
+    : [];
+  if (!legacyCurrentExists && legacyVersionFiles.length === 0 && legacyExportFiles.length === 0) {
+    const cleaned: string[] = [];
+    for (const legacyDir of [legacyVersionsDir, legacyExportsDir]) {
+      if (!existsSync(legacyDir)) continue;
+      try {
+        const remaining = readdirSync(legacyDir);
+        if (remaining.every((name) => name === '.gitkeep')) {
+          for (const name of remaining) rmSync(join(legacyDir, name), { force: true });
+          rmdirSync(legacyDir);
+          cleaned.push(legacyDir.endsWith('exports') ? 'bom/exports' : 'bom/versions');
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    return { migrated: cleaned.length > 0, variant: null, revisions: [], movedFiles: cleaned };
+  }
+
+  const legacyCurrent = readLegacyYaml(legacyCurrentPath);
+  const hasRealData =
+    (legacyCurrent !== null && isNonEmptyString(legacyCurrent.revision)) ||
+    legacyVersionFiles.length > 0 ||
+    legacyExportFiles.length > 0;
+  if (!hasRealData) {
+    // Template placeholder pointer (`revision: null`): drop it without creating a variant store.
+    rmSync(legacyCurrentPath, { force: true });
+    for (const legacyDir of [legacyVersionsDir, legacyExportsDir]) {
+      if (!existsSync(legacyDir)) continue;
+      try {
+        const remaining = readdirSync(legacyDir);
+        if (remaining.every((name) => name === '.gitkeep')) {
+          for (const name of remaining) rmSync(join(legacyDir, name), { force: true });
+          rmdirSync(legacyDir);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    return { migrated: true, variant: null, revisions: [], movedFiles: ['bom/current.yaml'] };
+  }
+
+  const variant =
+    options.variant !== undefined
+      ? assertValidBomVariant(options.variant)
+      : legacyDeclaredVariant(root) ?? resolveBomVariant(root);
+  assertValidBomVariant(variant);
+  if (listProjectVariantIds(root).length === 0) ensureVariantCircuit(root, variant);
+  const variantDirAbs = join(root, 'bom/variants', variant);
+  const versionsDirAbs = join(variantDirAbs, 'versions');
+  const exportsDirAbs = join(variantDirAbs, 'exports');
+  mkdirSync(versionsDirAbs, { recursive: true });
+
+  const revisions: string[] = [];
+  const movedFiles: string[] = [];
+  // Preflight conflicts before moving anything.
+  for (const file of legacyVersionFiles) {
+    const id = file.replace(/\.ya?ml$/i, '');
+    if (existsSync(join(versionsDirAbs, `${id}.yaml`))) {
+      throw new Error(`BOM migration conflict: destination already exists: bom/variants/${variant}/versions/${id}.yaml`);
+    }
+  }
+  for (const file of legacyExportFiles) {
+    if (existsSync(join(exportsDirAbs, file))) {
+      throw new Error(`BOM migration conflict: destination already exists: bom/variants/${variant}/exports/${file}`);
+    }
+  }
+
+  for (const file of legacyVersionFiles) {
+    const source = join(legacyVersionsDir, file);
+    const id = file.replace(/\.ya?ml$/i, '');
+    const dest = join(versionsDirAbs, `${id}.yaml`);
+    const raw = readLegacyYaml(source);
+    if (raw === null) {
+      renameSync(source, dest);
+    } else {
+      writeVariantVersionFile(dest, variant, raw, '# Migrated from legacy bom/versions\n');
+      rmSync(source, { force: true });
+    }
+    revisions.push(id);
+    movedFiles.push(`bom/versions/${file}`);
+  }
+  if (legacyCurrentExists) {
+    const destCurrent = join(variantDirAbs, 'current.yaml');
+    const base: Record<string, unknown> = legacyCurrent ? { ...legacyCurrent } : {};
+    delete base.variant;
+    const current: Record<string, unknown> = {
+      variant,
+      revision: base.revision ?? null,
+      reason: base.reason ?? 'not initialized',
+      since: base.since ?? null,
+      ...base,
+    };
+    delete current.variant;
+    const ordered: Record<string, unknown> = {
+      variant,
+      revision: current.revision,
+      reason: current.reason,
+      since: current.since,
+      ...Object.fromEntries(Object.entries(current).filter(([key]) => !['revision', 'reason', 'since'].includes(key))),
+    };
+    writeFileSync(destCurrent, stringifyYaml(ordered), 'utf8');
+    rmSync(legacyCurrentPath, { force: true });
+    movedFiles.push('bom/current.yaml');
+  }
+  if (legacyExportFiles.length > 0) {
+    mkdirSync(exportsDirAbs, { recursive: true });
+    for (const file of legacyExportFiles) {
+      const source = join(legacyExportsDir, file);
+      const dest = join(exportsDirAbs, file);
+      renameSync(source, dest);
+      movedFiles.push(`bom/exports/${file}`);
+    }
+  }
+  // Remove emptied legacy directories (including leftover .gitkeep placeholders).
+  for (const legacyDir of [legacyVersionsDir, legacyExportsDir]) {
+    if (!existsSync(legacyDir)) continue;
+    try {
+      const remaining = readdirSync(legacyDir);
+      if (remaining.every((name) => name === '.gitkeep')) {
+        for (const name of remaining) rmSync(join(legacyDir, name), { force: true });
+      }
+      rmdirSync(legacyDir);
+    } catch {
+      /* not empty or cannot remove */
+    }
+  }
+
+  // Stamp migrated orders with their variant (legacy order indexes have none).
+  const ordersDir = join(root, 'orders');
+  if (existsSync(ordersDir)) {
+    for (const entry of readdirSync(ordersDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const indexPath = join(ordersDir, entry.name, 'index.yaml');
+      const index = readLegacyYaml(indexPath);
+      if (index === null || isNonEmptyString(index.variant)) continue;
+      const revision = isNonEmptyString(index.bom_revision) ? index.bom_revision.trim() : '';
+      if (!revision || !existsSync(join(versionsDirAbs, `${revision}.yaml`))) continue;
+      const ordered: Record<string, unknown> = {};
+      let inserted = false;
+      for (const [key, value] of Object.entries(index)) {
+        ordered[key] = value;
+        if (key === 'bom_revision' && !inserted) {
+          ordered.variant = variant;
+          inserted = true;
+        }
+      }
+      if (!inserted) ordered.variant = variant;
+      writeFileSync(indexPath, stringifyYaml(ordered), 'utf8');
+      movedFiles.push(`orders/${entry.name}/index.yaml`);
+    }
+  }
+  return { migrated: true, variant, revisions, movedFiles };
+};
+
+export const ensureBomMigrated = (projectDir: string, options: { variant?: string } = {}): BomMigrationResult =>
+  migrateLegacyBom(projectDir, options);
+
+export const readBomVersion = (projectDir: string, revision: string, variant?: string | null): BomVersion => {
+  const root = ensureProjectRoot(projectDir);
+  migrateLegacyBom(root, variant ? { variant } : {});
   const id = assertValidBomRevisionId(revision);
-  const path = versionOf(projectDir, id);
-  if (!existsSync(path)) throw new Error(`BOM revision file not found: bom/versions/${id}.yaml`);
-  return parseVersionFile(path, `bom/versions/${id}.yaml`);
+  const location = locateBomRevision(root, id, variant);
+  if (location === null) {
+    const target = variant ? `${assertValidBomVariant(variant)}` : 'any variant';
+    throw new Error(`BOM revision file not found: ${id}.yaml (${target})`);
+  }
+  const version = parseVersionFile(location.abs, location.rel);
+  return { ...version, variant: isNonEmptyString(version.variant) ? version.variant.trim() : location.variant };
 };
 
-const nextRevisionId = (projectDir: string): string => {
+const readVariantCurrent = (root: string, variant: string): Record<string, unknown> | null => {
+  const current = readLegacyYaml(bomCurrentPath(root, variant));
+  return current;
+};
+
+const nextRevisionId = (root: string, variant: string): string => {
   const date = new Date().toISOString().slice(0, 10);
-  const dir = join(projectDir, 'bom/versions');
+  const dir = join(root, 'bom/variants', variant, 'versions');
   const existing = existsSync(dir)
     ? new Set(
         readdirSync(dir)
@@ -168,48 +524,65 @@ const nextRevisionId = (projectDir: string): string => {
   throw new Error(`No free BOM suffix for ${date}; pass --id <revision>`);
 };
 
-/** Create a new BOM revision copied from current/--from, update bom/current.yaml, never overwrite source. */
+/** Create a new BOM revision (variant-scoped) copied from current/--from, update the variant current pointer, never overwrite source. */
 export const createBomRevision = (projectDir: string, options: BomRevisionOptions): BomRevisionResult => {
   const root = ensureProjectRoot(projectDir);
   if (!isNonEmptyString(options.reason)) throw new Error('A non-empty --reason is required for a BOM revision');
-  const currentPath = join(root, 'bom/current.yaml');
-  let fromId = options.from;
-  if (fromId === undefined) {
-    if (!existsSync(currentPath)) throw new Error('bom/current.yaml is missing; pass --from <revision>');
-    const currentRaw: unknown = parseYaml(readFileSync(currentPath, 'utf8'));
-    if (!isRecord(currentRaw) || !isNonEmptyString(currentRaw.revision)) {
-      throw new Error('bom/current.yaml has no current revision; pass --from <revision>');
-    }
-    fromId = currentRaw.revision;
+  migrateLegacyBom(root, options.variant ? { variant: options.variant } : {});
+  const variant = resolveBomVariant(root, options.variant);
+  if (listProjectVariantIds(root).length === 0) ensureVariantCircuit(root, variant);
+  else if (
+    options.variant !== undefined &&
+    !listProjectVariantIds(root).includes(variant)
+  ) {
+    throw new Error(`Variant not found: circuits/${variant}.yaml`);
   }
-  const source = readBomVersion(root, fromId);
-  const revision = options.revision ?? nextRevisionId(root);
+  const currentPath = bomCurrentPath(root, variant);
+  let fromId: string | null = options.from ?? null;
+  if (fromId === null && existsSync(currentPath)) {
+    const currentRaw = readVariantCurrent(root, variant);
+    if (currentRaw && isNonEmptyString(currentRaw.revision)) fromId = currentRaw.revision;
+  }
+  const source: Record<string, unknown> & { items: BomItem[] } =
+    fromId !== null ? readBomVersion(root, fromId, variant) : { items: [] };
+  const revision = options.revision ?? nextRevisionId(root, variant);
   assertValidBomRevisionId(revision);
-  const versionPath = versionOf(root, revision);
-  if (existsSync(versionPath)) throw new Error(`BOM revision already exists: bom/versions/${revision}.yaml`);
-  if (revision === fromId) throw new Error('New BOM revision id must differ from its source revision');
+  const versionPath = bomVersionPath(root, variant, revision);
+  if (existsSync(versionPath)) {
+    throw new Error(`BOM revision already exists: bom/variants/${variant}/versions/${revision}.yaml`);
+  }
+  if (fromId !== null && revision === fromId) {
+    throw new Error('New BOM revision id must differ from its source revision');
+  }
 
   const since = options.since ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   const ordered: Record<string, unknown> = {
     revision,
+    variant,
     reason: options.reason,
     since,
     ...(source.source !== undefined ? { source: source.source } : {}),
-    previous_revision: fromId,
+    ...(fromId !== null ? { previous_revision: fromId } : {}),
     ...(source.status !== undefined ? { status: source.status } : {}),
     ...(source.links !== undefined ? { links: source.links } : {}),
     items: source.items,
   };
   for (const [key, value] of Object.entries(source)) {
-    if (!(key in ordered)) ordered[key] = value;
+    if (!(key in ordered) && key !== 'variant') ordered[key] = value;
   }
-  writeFileSync(versionPath, `# Created by hwb bom new-revision from ${fromId}\n${stringifyYaml(ordered)}`, 'utf8');
-  writeFileSync(currentPath, stringifyYaml({ revision, reason: options.reason, since }), 'utf8');
+  mkdirSync(join(root, 'bom/variants', variant, 'versions'), { recursive: true });
+  writeFileSync(
+    versionPath,
+    `# Created by hwb bom new-revision${fromId !== null ? ` from ${fromId}` : ' (initial revision)'}\n${stringifyYaml(ordered)}`,
+    'utf8',
+  );
+  writeFileSync(currentPath, stringifyYaml({ variant, revision, reason: options.reason, since }), 'utf8');
   return {
+    variant,
     revision,
     from: fromId,
-    versionPath: `bom/versions/${revision}.yaml`,
-    currentPath: 'bom/current.yaml',
+    versionPath: bomVariantVersionRel(variant, revision),
+    currentPath: bomVariantCurrentRel(variant),
   };
 };
 
@@ -230,12 +603,12 @@ export const diffBomRevisions = (projectDir: string, from: string, to: string): 
   const b = readBomVersion(root, to);
   const aByRef = new Map<string, BomItem>();
   for (const item of a.items) {
-    if (aByRef.has(item.ref)) throw new Error(`Duplicate ref ${item.ref} in bom/versions/${from}.yaml`);
+    if (aByRef.has(item.ref)) throw new Error(`Duplicate ref ${item.ref} in BOM revision ${from}`);
     aByRef.set(item.ref, item);
   }
   const bByRef = new Map<string, BomItem>();
   for (const item of b.items) {
-    if (bByRef.has(item.ref)) throw new Error(`Duplicate ref ${item.ref} in bom/versions/${to}.yaml`);
+    if (bByRef.has(item.ref)) throw new Error(`Duplicate ref ${item.ref} in BOM revision ${to}`);
     bByRef.set(item.ref, item);
   }
   const refs = [...new Set([...aByRef.keys(), ...bByRef.keys()])].sort((x, y) => x.localeCompare(y));
@@ -296,18 +669,55 @@ export const formatBomDiff = (diff: BomDiff): string => {
   return lines.join('\n');
 };
 
-/** Deeper checks across all bom/versions/*.yaml files. */
-export const validateBomRevisions = (projectDir: string): Finding[] => {
+/** Deeper checks across all BOM revision files (variant-scoped + any legacy leftovers). */
+export const validateBomRevisions = (
+  projectDir: string,
+  options: { buildMedium?: string | null } = {},
+): Finding[] => {
   const findings: Finding[] = [];
   const root = resolve(projectDir);
-  const dir = join(root, 'bom/versions');
-  if (!existsSync(dir)) return findings;
-  const files = readdirSync(dir)
-    .filter((name) => name.endsWith('.yaml') && !name.startsWith('_'))
-    .sort();
-  for (const file of files) {
-    const ref = `bom/versions/${file}`;
-    const expectedId = file.slice(0, -5);
+  const buildMedium = options.buildMedium !== undefined ? options.buildMedium : readBuildMedium(root);
+  const targets: Array<{ abs: string; rel: string; variant: string | null; expectedId: string }> = [];
+  const legacyDir = join(root, 'bom/versions');
+  if (existsSync(legacyDir)) {
+    for (const file of readdirSync(legacyDir).filter((name) => name.endsWith('.yaml') && !name.startsWith('_')).sort()) {
+      targets.push({
+        abs: join(legacyDir, file),
+        rel: `bom/versions/${file}`,
+        variant: null,
+        expectedId: file.slice(0, -5),
+      });
+    }
+  }
+  const variantsDir = join(root, 'bom/variants');
+  if (existsSync(variantsDir)) {
+    for (const entry of readdirSync(variantsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!isValidBomVariant(entry.name)) {
+        findings.push({
+          code: 'BOM_VARIANT_ID',
+          severity: 'error',
+          ref: `bom/variants/${entry.name}`,
+          message: 'BOM variant folder must be a simple variant id (letters, digits, . _ -)',
+          expected: 'variant id matching circuits/<variant>.yaml',
+          actual: entry.name,
+          next_action: 'Rename the folder to match its circuit variant id',
+        });
+        continue;
+      }
+      const versionsDir = join(variantsDir, entry.name, 'versions');
+      if (!existsSync(versionsDir)) continue;
+      for (const file of readdirSync(versionsDir).filter((name) => name.endsWith('.yaml') && !name.startsWith('_')).sort()) {
+        targets.push({
+          abs: join(versionsDir, file),
+          rel: `bom/variants/${entry.name}/versions/${file}`,
+          variant: entry.name,
+          expectedId: file.slice(0, -5),
+        });
+      }
+    }
+  }
+  for (const target of targets) {
+    const { rel: ref, expectedId, abs, variant } = target;
     if (!isValidBomRevisionId(expectedId)) {
       findings.push({
         code: 'BOM_REVISION_ID',
@@ -321,7 +731,7 @@ export const validateBomRevisions = (projectDir: string): Finding[] => {
     }
     let raw: unknown;
     try {
-      raw = parseYaml(readFileSync(join(dir, file), 'utf8'));
+      raw = parseYaml(readFileSync(abs, 'utf8'));
     } catch (error) {
       findings.push({
         code: 'BOM_VERSION_PARSE',
@@ -355,6 +765,17 @@ export const validateBomRevisions = (projectDir: string): Finding[] => {
         message: 'revision field must match the file name',
         expected: expectedId,
         actual: raw.revision,
+      });
+    }
+    if (variant !== null && raw.variant !== undefined && raw.variant !== variant) {
+      findings.push({
+        code: 'BOM_VARIANT_MISMATCH',
+        severity: 'error',
+        ref,
+        message: 'variant field must match the variant folder',
+        expected: variant,
+        actual: String(raw.variant),
+        next_action: 'Fix the variant field or move the revision under the right bom/variants/<variant>/ folder',
       });
     }
     if (!isNonEmptyString(raw.reason)) {
@@ -420,6 +841,7 @@ export const validateBomRevisions = (projectDir: string): Finding[] => {
           actual: String(item.qty),
         });
       }
+      validateBomItemExtras(item, itemRef, findings, { buildMedium });
     });
   }
   return findings;
@@ -449,15 +871,9 @@ const readProjectName = (root: string): string => {
   return basename(root);
 };
 
-const currentRevisionOf = (root: string): string | null => {
-  const currentPath = join(root, 'bom/current.yaml');
-  if (!existsSync(currentPath)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(currentPath, 'utf8'));
-    return isRecord(parsed) && isNonEmptyString(parsed.revision) ? parsed.revision : null;
-  } catch {
-    return null;
-  }
+const currentRevisionOf = (root: string, variant: string): string | null => {
+  const parsed = readVariantCurrent(root, variant);
+  return parsed && isNonEmptyString(parsed.revision) ? parsed.revision.trim() : null;
 };
 
 const assertPositiveInteger = (field: string, value: unknown): number => {
@@ -481,24 +897,34 @@ export const exportBom = (projectDir: string, options: BomExportOptions): BomExp
   if (vendor !== 'digikey' && vendor !== 'jlcpcb') {
     throw new Error(`Unsupported BOM export vendor: ${options.vendor} (use digikey or jlcpcb)`);
   }
-  const revision = options.revision ?? currentRevisionOf(root);
-  if (!isNonEmptyString(revision)) {
-    throw new Error('No BOM revision selected; pass --revision <rev> or initialize bom/current.yaml');
+  migrateLegacyBom(root, options.variant ? { variant: options.variant } : {});
+  let variant = resolveBomVariant(root, options.variant);
+  if (!options.variant && options.revision && isNonEmptyString(options.revision)) {
+    const loc = locateBomRevision(root, options.revision.trim(), null);
+    if (loc !== null) variant = loc.variant;
   }
+  const revision = options.revision ?? currentRevisionOf(root, variant);
+  if (!isNonEmptyString(revision)) {
+    throw new Error(
+      `No BOM revision selected for variant ${variant}; pass --revision <rev> or create one with hwb bom new-revision`,
+    );
+  }
+  assertValidBomRevisionId(revision);
   if (vendor === 'jlcpcb') {
     assertPositiveInteger('quantity', options.quantity ?? 1);
     assertPositiveInteger('layers', options.layers ?? 2);
     assertPositiveNumber('thicknessMm', options.thicknessMm ?? 1.6);
     assertPositiveNumber('copperOz', options.copperOz ?? 1);
   }
-  const version = readBomVersion(root, revision);
+  const version = readBomVersion(root, revision, variant);
   const now = normalizeIso(options.now);
   const stamp = fileStampOf(now);
+  const exportsRel = bomVariantExportsRel(variant);
   let relPath: string;
   let content: string;
   let rows: number;
   if (vendor === 'digikey') {
-    relPath = `bom/exports/digikey-${revision}-${stamp}.csv`;
+    relPath = `${exportsRel}/digikey-${revision}-${stamp}.csv`;
     const lines = ['ref,mpn,quantity,description,package'];
     for (const item of version.items) {
       lines.push(
@@ -514,7 +940,7 @@ export const exportBom = (projectDir: string, options: BomExportOptions): BomExp
     rows = version.items.length;
     content = `${lines.join('\n')}\n`;
   } else {
-    relPath = `bom/exports/jlcpcb-pcb-fab-only-${revision}-${stamp}.csv`;
+    relPath = `${exportsRel}/jlcpcb-pcb-fab-only-${revision}-${stamp}.csv`;
     const board = options.board ?? readProjectName(root);
     const header = 'board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly';
     const row = [
@@ -535,10 +961,11 @@ export const exportBom = (projectDir: string, options: BomExportOptions): BomExp
   if (existsSync(abs)) {
     throw new Error(`BOM export already exists (immutable): ${relPath}`);
   }
-  mkdirSync(join(root, 'bom/exports'), { recursive: true });
+  mkdirSync(join(root, exportsRel), { recursive: true });
   writeFileSync(abs, content, 'utf8');
   return {
     vendor,
+    variant,
     revision,
     artifact: relPath,
     sha256: sha256Hex(content),
@@ -608,10 +1035,25 @@ const pickField = (record: Record<string, unknown>, aliases: string[]): unknown 
 const asTrimmedString = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
 
-const collectCircuitRefs = (root: string): Set<string> | null => {
+/** Refs from one variant netlist (`circuits/<variant>.yaml`), or null when absent/unparseable. */
+const collectCircuitRefs = (root: string, variant?: string | null): Set<string> | null => {
+  const refs = new Set<string>();
+  if (typeof variant === 'string' && variant.trim()) {
+    const rel = variant.trim();
+    const candidates = [join(root, 'circuits', `${rel}.yaml`), join(root, 'circuits', `${rel}.yml`)];
+    const file = candidates.find((candidate) => existsSync(candidate));
+    if (file === undefined) return null;
+    try {
+      const parsed: unknown = parseYaml(readFileSync(file, 'utf8'));
+      if (!isRecord(parsed) || !isRecord(parsed.parts)) return null;
+      for (const ref of Object.keys(parsed.parts)) refs.add(ref);
+      return refs;
+    } catch {
+      return null;
+    }
+  }
   const circuitsDir = join(root, 'circuits');
   if (!existsSync(circuitsDir)) return null;
-  const refs = new Set<string>();
   let sawParts = false;
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -620,7 +1062,7 @@ const collectCircuitRefs = (root: string): Set<string> | null => {
         walk(abs);
         continue;
       }
-      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
+      if (!/\.ya?ml$/i.test(entry.name) || /^library\.ya?ml$/i.test(entry.name)) continue;
       try {
         const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
         if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
@@ -708,6 +1150,12 @@ const readSupplierRows = (filePath: string): { rawRows: SupplierRow[]; warnings:
 export const importBom = (projectDir: string, options: BomImportOptions): BomImportResult => {
   const root = ensureProjectRoot(projectDir);
   if (!isNonEmptyString(options.reason)) throw new Error('A non-empty --reason is required for BOM import');
+  migrateLegacyBom(root, options.variant ? { variant: options.variant } : {});
+  const variant = resolveBomVariant(root, options.variant);
+  if (listProjectVariantIds(root).length === 0) ensureVariantCircuit(root, variant);
+  else if (options.variant !== undefined && !listProjectVariantIds(root).includes(variant)) {
+    throw new Error(`Variant not found: circuits/${variant}.yaml`);
+  }
   const sourcePath = resolve(options.file);
   if (!existsSync(sourcePath)) throw new Error(`SBOM file not found: ${options.file}`);
   const sourceBytes = readFileSync(sourcePath);
@@ -771,7 +1219,7 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
     });
   });
   if (items.length === 0) throw new Error('BOM import produced no valid items');
-  const circuitRefs = collectCircuitRefs(root);
+  const circuitRefs = collectCircuitRefs(root, variant);
   if (circuitRefs !== null) {
     for (const item of items) {
       if (!circuitRefs.has(item.ref)) {
@@ -779,7 +1227,7 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
           code: 'BOM_IMPORT_UNKNOWN_REF',
           severity: 'warning',
           ref: item.ref,
-          message: `Imported ref ${item.ref} is not present in circuits/**/*.yaml parts`,
+          message: `Imported ref ${item.ref} is not present in circuits/${variant}.yaml parts`,
         });
       }
     }
@@ -789,7 +1237,7 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
           code: 'BOM_IMPORT_CIRCUIT_REF_MISSING',
           severity: 'warning',
           ref,
-          message: `Circuit ref ${ref} is missing from the imported BOM`,
+          message: `Circuit ref ${ref} from ${variant} is missing from the imported BOM`,
         });
       }
     }
@@ -798,6 +1246,7 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
   const source = `file://${sourcePath}`;
   if (options.dryRun) {
     return {
+      variant,
       revision: null,
       versionPath: null,
       currentPath: null,
@@ -808,14 +1257,17 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
       dryRun: true,
     };
   }
-  const revision = options.revision ?? nextRevisionId(root);
+  const revision = options.revision ?? nextRevisionId(root, variant);
   assertValidBomRevisionId(revision);
-  const versionPath = versionOf(root, revision);
-  if (existsSync(versionPath)) throw new Error(`BOM revision already exists: bom/versions/${revision}.yaml`);
+  const versionPath = bomVersionPath(root, variant, revision);
+  if (existsSync(versionPath)) {
+    throw new Error(`BOM revision already exists: bom/variants/${variant}/versions/${revision}.yaml`);
+  }
   const since = options.since ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const previous = currentRevisionOf(root);
+  const previous = currentRevisionOf(root, variant);
   const ordered: Record<string, unknown> = {
     revision,
+    variant,
     reason: options.reason,
     since,
     source: 'import',
@@ -827,18 +1279,19 @@ export const importBom = (projectDir: string, options: BomImportOptions): BomImp
     },
     items,
   };
-  mkdirSync(join(root, 'bom/versions'), { recursive: true });
+  mkdirSync(join(root, 'bom/variants', variant, 'versions'), { recursive: true });
   writeFileSync(
     versionPath,
     `# Created by hwb bom import from ${basename(sourcePath)}\n${stringifyYaml(ordered)}`,
     'utf8',
   );
-  const currentPath = join(root, 'bom/current.yaml');
-  writeFileSync(currentPath, stringifyYaml({ revision, reason: options.reason, since }), 'utf8');
+  const currentPath = bomCurrentPath(root, variant);
+  writeFileSync(currentPath, stringifyYaml({ variant, revision, reason: options.reason, since }), 'utf8');
   return {
+    variant,
     revision,
-    versionPath: `bom/versions/${revision}.yaml`,
-    currentPath: 'bom/current.yaml',
+    versionPath: bomVariantVersionRel(variant, revision),
+    currentPath: bomVariantCurrentRel(variant),
     items,
     warnings,
     source,

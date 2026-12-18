@@ -9,7 +9,11 @@ import type {
   BomExportResultView,
   BomImportUploadRequest,
   BomImportUploadResult,
+  BomRevisionCreateRequest,
+  BomRevisionCreateResult,
   BomWorkspaceView,
+  VariantCreateRequest,
+  VariantCreateResult,
   CommentRequest,
   DocComment,
   DecisionEntry,
@@ -19,6 +23,8 @@ import type {
   DocLockRequest,
   ScaffoldRequest,
   ScaffoldResult,
+  SchematicEmitRequest,
+  SchematicEmitResult,
   SpecDocView,
   SpecWorkspaceView,
   WorkspaceAsset,
@@ -30,7 +36,8 @@ import type {
   ProjectNotes,
   NotesEditRequest,
   WorkspaceSettings,
-  WorkspaceSettingsResponse,
+  WorkspaceSettingsApiResponse,
+  DirectoryListing,
 } from '../shared/workspace-types';
 
 export type { PageId };
@@ -38,12 +45,15 @@ export type { PageId };
 export type WorkspaceApi = {
   listProjects(): Promise<{ items: ProjectSummary[]; roots: string[] }>;
   fetchProject(id: string): Promise<ProjectDetail>;
-  overview(projectId: string): Promise<WorkspaceOverview>;
+  overview(projectId: string, variant?: string | null): Promise<WorkspaceOverview>;
   spec(projectId: string): Promise<SpecWorkspaceView>;
   bench(projectId: string): Promise<BenchWorkspaceView>;
-  bom(projectId: string, revision?: string | null): Promise<BomWorkspaceView>;
+  bom(projectId: string, revision?: string | null, variant?: string | null): Promise<BomWorkspaceView>;
+  newBomRevision(projectId: string, input: BomRevisionCreateRequest): Promise<BomRevisionCreateResult>;
+  createVariant(projectId: string, input: VariantCreateRequest): Promise<VariantCreateResult>;
   exportBom(projectId: string, input: BomExportRequest): Promise<BomExportResultView>;
   importBom(projectId: string, input: BomImportUploadRequest): Promise<BomImportUploadResult>;
+  emitSchematic(projectId: string, input: SchematicEmitRequest): Promise<SchematicEmitResult>;
   attachOrder(projectId: string, input: OrderAttachUploadRequest): Promise<OrderAttachUploadResult>;
   saveSpec(projectId: string, input: DocEditRequest): Promise<{ doc: SpecDocView }>;
   addComment(projectId: string, input: CommentRequest): Promise<{ comment: DocComment }>;
@@ -58,8 +68,9 @@ export type WorkspaceApi = {
   saveNotes(projectId: string, input: NotesEditRequest): Promise<ProjectNotes>;
   uploadAsset(projectId: string, input: WorkspaceAssetUploadRequest): Promise<WorkspaceAsset>;
   scaffoldProject(input: ScaffoldRequest): Promise<ScaffoldResult>;
-  getSettings(): Promise<WorkspaceSettingsResponse>;
-  saveSettings(input: WorkspaceSettings): Promise<{ settings: WorkspaceSettings }>;
+  listDirs(path?: string | null): Promise<DirectoryListing>;
+  getSettings(): Promise<WorkspaceSettingsApiResponse>;
+  saveSettings(input: WorkspaceSettings): Promise<WorkspaceSettingsApiResponse & { settings: WorkspaceSettings }>;
   fetchText(projectId: string, path: string): Promise<string>;
   contentUrl(projectId: string, path: string): string;
   revealPath(projectId: string, path: string): Promise<{ ok: boolean; path: string }>;

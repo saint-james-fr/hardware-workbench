@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { appendJsonlRecord } from './jsonl';
 
 /**
  * Append-only JSONL event writers for `events/tool.jsonl`, `decisions/log.jsonl`,
@@ -22,6 +23,8 @@ export type ToolEventInput = {
   kind?: string;
   scene?: number;
   by?: EventBy;
+  /** Human author name when `by: human` and a workspace author identity is configured. */
+  actor?: string;
   tool: string;
   inputs?: Record<string, unknown>;
   outputs?: Record<string, unknown>;
@@ -36,6 +39,7 @@ export type ToolEventRecord = {
   kind: string;
   scene?: number;
   by?: EventBy;
+  actor?: string;
   tool: string;
   inputs?: Record<string, unknown>;
   outputs?: Record<string, unknown>;
@@ -50,6 +54,7 @@ export type DecisionEventInput = {
   kind?: string;
   scene?: number;
   by?: EventBy;
+  actor?: string;
   topic: string;
   decision: string;
   rejected?: string[];
@@ -62,6 +67,7 @@ export type DecisionEventRecord = {
   kind: string;
   scene?: number;
   by?: EventBy;
+  actor?: string;
   topic: string;
   decision: string;
   rejected?: string[];
@@ -75,6 +81,7 @@ export type SessionEventInput = {
   body: string;
   scene?: number;
   by?: EventBy;
+  actor?: string;
   needs_you?: boolean;
   resolved?: boolean;
   seeded?: boolean;
@@ -128,7 +135,10 @@ const ensureTimestamp = (value: unknown, label: string): string => {
   return value;
 };
 
-const ensureOptionalCommon = (record: { scene?: unknown; by?: unknown; seeded?: unknown }, label: string): void => {
+const ensureOptionalCommon = (
+  record: { scene?: unknown; by?: unknown; actor?: unknown; seeded?: unknown },
+  label: string,
+): void => {
   if (record.scene !== undefined) {
     if (typeof record.scene !== 'number' || !Number.isInteger(record.scene)) {
       throw new Error(`${label}: \`scene\` must be an integer 1..7`);
@@ -139,6 +149,11 @@ const ensureOptionalCommon = (record: { scene?: unknown; by?: unknown; seeded?: 
   }
   if (record.by !== undefined && (typeof record.by !== 'string' || !BY_VALUES.has(record.by as EventBy))) {
     throw new Error(`${label}: \`by\` must be one of: human, agent, tool`);
+  }
+  if (record.actor !== undefined) {
+    if (!isNonEmptyString(record.actor) || record.actor.trim().length > 80) {
+      throw new Error(`${label}: \`actor\` must be a single-line string of at most 80 characters`);
+    }
   }
   if (record.seeded !== undefined && typeof record.seeded !== 'boolean') {
     throw new Error(`${label}: \`seeded\` must be a boolean`);
@@ -163,27 +178,9 @@ const ensureOptionalObject = (value: unknown, field: string, label: string): voi
   if (!isPlainRecord(value)) throw new Error(`${label}: \`${field}\` must be a JSON object`);
 };
 
-const hasTrailingNewline = (target: string): boolean => {
-  if (!existsSync(target)) return true;
-  const size = statSync(target).size;
-  if (size === 0) return true;
-  const fd = openSync(target, 'r');
-  try {
-    const lastByte = Buffer.alloc(1);
-    readSync(fd, lastByte, 0, 1, size - 1);
-    return lastByte[0] === 0x0a;
-  } finally {
-    closeSync(fd);
-  }
-};
-
 const appendJsonl = (projectDir: string, relativePath: string, record: Record<string, unknown>): void => {
   const root = resolve(projectDir);
-  const target = join(root, relativePath);
-  mkdirSync(dirname(target), { recursive: true });
-  // Template seed files may omit a trailing newline; append-only keeps existing bytes intact.
-  const leadingNewline = hasTrailingNewline(target) ? '' : '\n';
-  appendFileSync(target, `${leadingNewline}${JSON.stringify(record)}\n`, 'utf8');
+  appendJsonlRecord(join(root, relativePath), record);
 };
 
 /** SHA-256 hex digest of an artifact file (used for tool-event output hashes). */
@@ -195,7 +192,7 @@ export const appendToolEvent = (projectDir: string, event: ToolEventInput): Tool
   const ts = event.ts === undefined ? new Date().toISOString() : ensureTimestamp(event.ts, label);
   const kind = event.kind === undefined ? 'tool.run' : ensureNonEmptyString(event.kind, 'kind', label);
   const tool = ensureNonEmptyString(event.tool, 'tool', label);
-  ensureOptionalCommon({ scene: event.scene, by: event.by, seeded: event.seeded }, label);
+  ensureOptionalCommon({ scene: event.scene, by: event.by, actor: event.actor, seeded: event.seeded }, label);
   ensureOptionalObject(event.inputs, 'inputs', label);
   ensureOptionalObject(event.outputs, 'outputs', label);
   if (event.exit !== undefined && (typeof event.exit !== 'number' || !Number.isInteger(event.exit))) {
@@ -216,6 +213,7 @@ export const appendToolEvent = (projectDir: string, event: ToolEventInput): Tool
     kind,
     ...(event.scene !== undefined ? { scene: event.scene } : {}),
     by: event.by ?? 'tool',
+    ...(typeof event.actor === 'string' && event.actor.trim() ? { actor: event.actor.trim() } : {}),
     tool,
     ...(event.inputs !== undefined ? { inputs: event.inputs } : {}),
     ...(event.outputs !== undefined ? { outputs: event.outputs } : {}),
@@ -235,7 +233,7 @@ export const appendDecisionEvent = (projectDir: string, event: DecisionEventInpu
   const kind = event.kind === undefined ? 'decision' : ensureNonEmptyString(event.kind, 'kind', label);
   const topic = ensureNonEmptyString(event.topic, 'topic', label);
   const decision = ensureNonEmptyString(event.decision, 'decision', label);
-  ensureOptionalCommon({ scene: event.scene, by: event.by ?? 'agent', seeded: event.seeded }, label);
+  ensureOptionalCommon({ scene: event.scene, by: event.by ?? 'agent', actor: event.actor, seeded: event.seeded }, label);
   ensureOptionalStringArray(event.rejected, 'rejected', label);
   ensureOptionalStringArray(event.refs, 'refs', label);
 
@@ -244,6 +242,7 @@ export const appendDecisionEvent = (projectDir: string, event: DecisionEventInpu
     kind,
     ...(event.scene !== undefined ? { scene: event.scene } : {}),
     by: event.by ?? 'agent',
+    ...(typeof event.actor === 'string' && event.actor.trim() ? { actor: event.actor.trim() } : {}),
     topic,
     decision,
     ...(event.rejected !== undefined ? { rejected: event.rejected } : {}),
@@ -260,7 +259,7 @@ export const appendSessionEvent = (projectDir: string, event: SessionEventInput)
   const ts = event.ts === undefined ? new Date().toISOString() : ensureTimestamp(event.ts, label);
   const kind = ensureNonEmptyString(event.kind, 'kind', label);
   const body = ensureNonEmptyString(event.body, 'body', label);
-  ensureOptionalCommon({ scene: event.scene, by: event.by ?? 'agent', seeded: event.seeded }, label);
+  ensureOptionalCommon({ scene: event.scene, by: event.by ?? 'agent', actor: event.actor, seeded: event.seeded }, label);
   ensureOptionalBoolean(event.needs_you, 'needs_you', label);
   ensureOptionalBoolean(event.resolved, 'resolved', label);
 
@@ -269,6 +268,7 @@ export const appendSessionEvent = (projectDir: string, event: SessionEventInput)
     kind,
     ...(event.scene !== undefined ? { scene: event.scene } : {}),
     by: event.by ?? 'agent',
+    ...(typeof event.actor === 'string' && event.actor.trim() ? { actor: event.actor.trim() } : {}),
     body,
     ...(event.needs_you !== undefined ? { needs_you: event.needs_you } : {}),
     ...(event.resolved !== undefined ? { resolved: event.resolved } : {}),

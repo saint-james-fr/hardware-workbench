@@ -13,7 +13,7 @@ validates: roleplay-delay-pedal-session.md
 
 | Tag | Meaning |
 | --- | --- |
-| **PROOF** | Must be demonstrable on the **tape-echo** walkthrough to call validation done |
+| **PROOF** | Must be demonstrable on the **demo-pedal** walkthrough to call validation done |
 | **PRODUCT** | In v1 product definition; **PROOF** may use manual/agent convention first |
 | **LATER** | Agreed capability; explicitly after first validation |
 | **OUT** | Not pursuing for v1 (desk experiment may still exist) |
@@ -26,7 +26,7 @@ validates: roleplay-delay-pedal-session.md
 
 | Capability | Tag | PROOF notes |
 | --- | --- | --- |
-| Full project kickoff (repo + `hwb.yaml` + dirs) | PROOF | `tape-echo` tree exists in git |
+| Full project kickoff (repo + `hwb.yaml` + dirs) | PROOF | `demo-pedal` tree exists in git |
 | Desk-only experiment (YAML in visualizer only) | PRODUCT | Superseded by PO design feedback (2026-12-18): project is the only spine; no desk-experiment path in the visualizer shell (legacy mode only), not part of PROOF |
 | `decisions/log.jsonl` | PROOF | Every major scene 1–7 choice |
 | `events/tool.jsonl` | PROOF | Every `hwb *` / MCP compile |
@@ -91,7 +91,7 @@ validates: roleplay-delay-pedal-session.md
 | `netlist_lvs` + `netlist_compile` (MCP) | PROOF | **Have today** |
 | 3D gap → suggestion event | PRODUCT | PROOF: one line in session.jsonl |
 | Custom mesh pipeline in app | OUT | Agent-suggested only |
-| Project `circuits/` + desk URL | PROOF | `?circuit=tape-echo/...` |
+| Project `circuits/` + desk URL | PROOF | `?circuit=demo-pedal/...` |
 
 ---
 
@@ -115,7 +115,7 @@ validates: roleplay-delay-pedal-session.md
 | `eda diff` netlist vs PCB | PRODUCT | PROOF: adapter DRC + decision log OK (KiCad or EasyEDA) |
 | JLC PCB fab CSV export | PROOF | One export file |
 | `order attach` (PCB fab) | PRODUCT | Optional in PROOF |
-| EasyEDA Pro MCP (`easyeda-pro --mcp`) → schematic + PCB | **PROOF** (PO 2026-12-18) | **tape-echo** golden path; see [eda-adapter-landscape.md](./eda-adapter-landscape.md) |
+| EasyEDA Pro MCP (`easyeda-pro --mcp`) → schematic + PCB | **PROOF** (PO 2026-12-18) | **demo-pedal** golden path; see [eda-adapter-landscape.md](./eda-adapter-landscape.md) |
 | Flux MCP integration in HWB | **OUT** | Competitor analysis only — [research/06-flux-product-analysis.md](./research/06-flux-product-analysis.md) |
 | Flux product analysis (docs) | **PRODUCT** | UX/positioning reference, not wiring their MCP |
 
@@ -136,30 +136,30 @@ validates: roleplay-delay-pedal-session.md
 | Layer | PROOF must include |
 | --- | --- |
 | **Harness** (`hwb`, skills, project tree, BOM, validate, logs) | Scenes 1–3, 2, 4 validate, 5–7 logs |
-| **Visualizer** (bredbord-compile) | LVS, compile, desk, selection for bench (minimal) |
+| **Visualizer** (hardware-workbench) | LVS, compile, desk, selection for bench (minimal) |
 
 ---
 
 ## Sign-off checklist (PO)
 
 - [x] Tags reflect intent (defaults above; UI deltas in `review/comments.json` if saved)
-- [x] **PROOF** set achievable — one EDA adapter end-to-end on **tape-echo** (EasyEDA); harness stubs OK where catalog says PRODUCT
+- [x] **PROOF** set achievable — one EDA adapter end-to-end on **demo-pedal** (EasyEDA); harness stubs OK where catalog says PRODUCT
 - [x] **OUT** cuts accepted (in-app mesh pipeline, Flux MCP, firmware build in HWB)
 - [x] Frozen for **implementation shaping** when PO requests (convention pack → PROOF ledger → thin verticals)
 
-**PROOF adapter rule (2026-12-19):** `tape-echo` uses **`hwb.yaml` `adapters.schematic` + `adapters.pcb` = easyeda-mcp** for validation. SKiDL/KiCad remain **PRODUCT** paths (Clocker, alternates). Bredbord/LVS stays YAML-first regardless of EDA editor.
+**PROOF adapter rule (2026-12-19):** `demo-pedal` uses **`hwb.yaml` `adapters.schematic` + `adapters.pcb` = easyeda-mcp** for validation. SKiDL/KiCad remain **PRODUCT** paths (Clocker, alternates). Bredbord/LVS stays YAML-first regardless of EDA editor.
 
 ---
 
 ## After sign-off — guided next phase
 
-1. **Convention pack** — JSONL schemas, `hwb.yaml` template, folder layout for `tape-echo` (no full CLI). **Done v0** (`docs/conventions/`).
-2. **PROOF ledger** — one markdown table: capability → demo evidence path. **Seeded** in [proof-ledger.md](./proof-ledger.md) (historical); as of W1.3–W1.7 close-out (2026-12-18) tape-echo PROOF is **validated** — every row live or PO-waived.
+1. **Convention pack** — JSONL schemas, `hwb.yaml` template, folder layout for `demo-pedal` (no full CLI). **Done v0** (`docs/conventions/`).
+2. **PROOF ledger** — one markdown table: capability → demo evidence path. **Seeded** in the historical proof ledger (removed with the internal example project); as of W1.3–W1.7 close-out (2026-12-18) demo-pedal PROOF is **validated** — every row live or PO-waived.
 3. **Implementation shaping** — **now sequenced** in the
    [PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md) (requested
-   2026-12-18): **close tape-echo PROOF before PRODUCT breadth**; this catalog remains the tag
+   2026-12-18): **close demo-pedal PROOF before PRODUCT breadth**; this catalog remains the tag
    source of truth, not the order. **Started**: `hwb project new --full`, `hwb validate`,
-   `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`/`diff`; at the time tape-echo
+   `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`/`diff`; at the time demo-pedal
    PROOF was still mostly seeded/partial (historical). **Current:** PROOF validated 2026-12-18;
    Phase 2 P2.1–P2.3/P2.5/P2.6 landed; P2.4 direction A-refined validated in mocks, shell
    implementation pending; P2.7 not started.

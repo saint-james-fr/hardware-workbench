@@ -1,12 +1,22 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { stringify as stringifyYaml } from 'yaml';
-import { assertValidBomRevisionId, parseCsvRows, readBomVersion, type BomItem, type BomVersion } from './bom';
+import {
+  assertValidBomRevisionId,
+  locateBomRevision,
+  migrateLegacyBom,
+  parseCsvRows,
+  readBomVersion,
+  resolveBomVariant,
+  type BomItem,
+  type BomVersion,
+} from './bom';
 
 export type OrderAttachOptions = {
   files: string[];
   vendor: string;
   bomRevision: string;
+  variant?: string;
   kind?: string;
   orderId?: string;
   placed?: string;
@@ -35,6 +45,7 @@ export type OrderUnresolvedLine = {
 };
 
 export type OrderAttachResult = {
+  variant: string;
   orderId: string;
   orderDir: string;
   indexPath: string;
@@ -238,7 +249,13 @@ export const attachOrder = (projectDir: string, options: OrderAttachOptions): Or
     throw new Error('A non-empty --bom-revision is required for order attach');
   }
   assertValidBomRevisionId(options.bomRevision);
-  const bomVersion = readBomVersion(root, options.bomRevision);
+  migrateLegacyBom(root, options.variant ? { variant: options.variant } : {});
+  const resolvedLocation = locateBomRevision(root, options.bomRevision, options.variant ?? null);
+  const variant =
+    options.variant !== undefined && options.variant.trim()
+      ? options.variant.trim()
+      : resolvedLocation?.variant ?? resolveBomVariant(root);
+  const bomVersion = readBomVersion(root, options.bomRevision, variant);
   if (options.files.length === 0) throw new Error('At least one order file is required');
   const kind = options.kind ?? 'parts';
   if (!isNonEmptyString(kind) || !ORDER_KINDS.has(kind.trim())) {
@@ -337,6 +354,7 @@ export const attachOrder = (projectDir: string, options: OrderAttachOptions): Or
   const index: Record<string, unknown> = {
     order_id: orderId,
     vendor: options.vendor,
+    variant,
     kind: normalizedKind,
     placed,
     bom_revision: options.bomRevision,
@@ -365,6 +383,7 @@ export const attachOrder = (projectDir: string, options: OrderAttachOptions): Or
   }
 
   return {
+    variant,
     orderId,
     orderDir: orderDirRel,
     indexPath: indexRel,

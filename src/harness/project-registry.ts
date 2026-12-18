@@ -3,14 +3,15 @@
 // variants (circuits/*.yaml), docs entries, locks and a ranked "Needs you" queue.
 
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync } from 'node:fs';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isContainedPath, parseStrictIsoTimestamp } from './datasheet.js';
+import { appendJsonlRecord } from './jsonl.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { buildContext, type HwbContext } from './project.js';
+import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds, migrateLegacyBom } from './bom.js';
 
 export type ProjectVariant = {
   id: string;
@@ -142,7 +143,7 @@ const readJsonl = (file: string): Record<string, unknown>[] => {
   return out;
 };
 
-/** Project roots from env (`HWB_PROJECT_ROOTS`, colon separated), else `~/code/hw` + `~/code/micro`. */
+/** Project roots from env (`HWB_PROJECT_ROOTS`, path-delimiter separated), else `~/hardware-projects`. */
 export const projectRoots = (env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string[] => {
   const raw = env.HWB_PROJECT_ROOTS ?? env.HWB_PROJECTS;
   if (raw && raw.trim()) {
@@ -152,7 +153,7 @@ export const projectRoots = (env: NodeJS.ProcessEnv = process.env, home: string 
       .filter(Boolean)
       .map((p) => path.resolve(p));
   }
-  return [path.resolve(home, 'code', 'hw'), path.resolve(home, 'code', 'micro')];
+  return [path.resolve(home, 'hardware-projects')];
 };
 
 const projectIdFromManifest = (dir: string, manifest: Record<string, unknown> | null): string => {
@@ -493,7 +494,30 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
       : 'circuits';
   const variants = scanVariants(dir, id, repoRoot, circuitsDir);
   const locks = readProjectLocks(dir);
-  const bomCurrent = readYamlObject(path.join(dir, 'bom/current.yaml'));
+  try {
+    migrateLegacyBom(dir);
+  } catch {
+    /* validation reports migration conflicts; discovery stays best-effort */
+  }
+  const bomRevisions: Record<string, string | null> = {};
+  for (const variant of variants) {
+    if (!/^[\w.-]+$/.test(variant.id)) continue;
+    const current = readYamlObject(bomCurrentPath(dir, variant.id));
+    bomRevisions[variant.id] =
+      current && typeof current.revision === 'string' && current.revision.trim() ? current.revision.trim() : null;
+  }
+  if (variants.length === 0) {
+    for (const bomVariant of listBomVariantIds(dir)) {
+      const current = readYamlObject(bomCurrentPath(dir, bomVariant));
+      if (current && typeof current.revision === 'string' && current.revision.trim()) {
+        bomRevisions[bomVariant] = current.revision.trim();
+      }
+    }
+  }
+  const focusVariant =
+    variants.find((variant) => bomRevisions[variant.id] !== null) ?? variants[0] ?? null;
+  const bomRevision = focusVariant ? bomRevisions[focusVariant.id] ?? null : null;
+  void bomVariantCurrentRel;
   return {
     id,
     name: id,
@@ -505,7 +529,7 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
     },
     circuitsDir,
     variants,
-    bomRevision: typeof bomCurrent?.revision === 'string' ? bomCurrent.revision : null,
+    bomRevision,
     locks,
     needsYou: collectNeedsYou(dir, locks),
   };
@@ -554,11 +578,14 @@ export const projectDetail = (summary: ProjectSummary): ProjectDetail => {
 };
 
 export type BenchEventInput = {
+  scenario?: string;
   step: number | string;
   result: 'pass' | 'fail' | 'skip';
   measurement?: Record<string, unknown>;
   note?: string;
   selection?: string[];
+  /** Configured human author name attached as `actor`. */
+  actor?: string;
 };
 
 /** Append a human bench step result to `events/bench.jsonl` (append-only event trace). */
@@ -575,9 +602,13 @@ export const appendBenchEvent = (projectDir: string, input: BenchEventInput): Re
     kind: 'bench.step',
     scene: 5,
     by: 'human',
+    ...(typeof input.actor === 'string' && input.actor.trim() ? { actor: input.actor.trim().slice(0, 80) } : {}),
     step,
     result,
   };
+  if (typeof input.scenario === 'string' && input.scenario.trim()) {
+    record.scenario = input.scenario.trim();
+  }
   if (input.measurement && typeof input.measurement === 'object' && !Array.isArray(input.measurement)) {
     record.measurement = input.measurement;
   }
@@ -585,15 +616,7 @@ export const appendBenchEvent = (projectDir: string, input: BenchEventInput): Re
   if (Array.isArray(input.selection) && input.selection.length) {
     record.selection = input.selection.filter((x): x is string => typeof x === 'string');
   }
-  const dir = path.join(projectDir, 'events');
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'bench.jsonl');
-  let prefix = '';
-  if (existsSync(file)) {
-    const existing = readFileSync(file, 'utf8');
-    if (existing.length && !existing.endsWith('\n')) prefix = '\n';
-  }
-  appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
+  appendJsonlRecord(path.join(projectDir, 'events', 'bench.jsonl'), record);
   return record;
 };
 
@@ -649,6 +672,8 @@ export type LockEventInput = {
   reason?: string;
   note?: string;
   ts?: string;
+  /** Configured human author name attached as `actor`. */
+  actor?: string;
 };
 
 /** Append one lock/unlock event to `events/locks.jsonl` (append-only provenance trace). */
@@ -660,20 +685,13 @@ export const appendLockEvent = (projectDir: string, input: LockEventInput): Reco
     mpn: input.mpn,
     locked: input.locked,
     by: 'human',
+    ...(typeof input.actor === 'string' && input.actor.trim() ? { actor: input.actor.trim().slice(0, 80) } : {}),
   };
   if (input.pinout_sha256) record.pinout_sha256 = input.pinout_sha256;
   if (input.evidence_sha256) record.evidence_sha256 = input.evidence_sha256;
   if (typeof input.reason === 'string' && input.reason.trim()) record.reason = input.reason.trim();
   if (typeof input.note === 'string' && input.note.trim()) record.note = input.note.trim();
-  const dir = path.join(projectDir, 'events');
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'locks.jsonl');
-  let prefix = '';
-  if (existsSync(file)) {
-    const existing = readFileSync(file, 'utf8');
-    if (existing.length && !existing.endsWith('\n')) prefix = '\n';
-  }
-  appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
+  appendJsonlRecord(path.join(projectDir, 'events', 'locks.jsonl'), record);
   return record;
 };
 
@@ -687,7 +705,7 @@ export const appendLockEvent = (projectDir: string, input: LockEventInput): Reco
 export const setProjectLock = (
   projectDir: string,
   rel: string,
-  input: { locked: boolean; actor: string; now?: string; reason?: string; note?: string },
+  input: { locked: boolean; actor: string; now?: string; reason?: string; note?: string; authorName?: string },
 ): ProjectLock => {
   if (input.actor !== 'human') throw new Error('Only a human can lock or unlock physical facts');
   const abs = resolveProjectPath(projectDir, rel, 'lock');
@@ -721,6 +739,9 @@ export const setProjectLock = (
     ref: typeof raw.ref === 'string' ? raw.ref : '',
     mpn: typeof raw.mpn === 'string' ? raw.mpn : '',
     locked: input.locked,
+    ...(typeof input.authorName === 'string' && input.authorName.trim()
+      ? { actor: input.authorName.trim().slice(0, 80) }
+      : {}),
     ...(input.locked
       ? { pinout_sha256: nextPinoutSha, evidence_sha256: nextEvidenceSha }
       : { pinout_sha256: previousPinoutSha, evidence_sha256: previousEvidenceSha }),

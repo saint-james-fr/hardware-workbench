@@ -1,30 +1,17 @@
 // Embed mode detection + chrome cleanup for the workspace iframe (`/app/?embed=breadboard|bench`).
 // Kept free of Three.js/UI imports so it can be called before the app boots and tested in node.
 
-export type EmbedKind = 'breadboard' | 'bench' | 'generic';
+import {
+  embedClasses,
+  embedModeOf,
+  removeUrlParams,
+  searchParamsOf,
+  type EmbedKind,
+  type EmbedMode,
+} from '../shared/urls';
 
-export type EmbedMode = {
-  active: boolean;
-  kind: EmbedKind;
-  value: string | null;
-};
-
-/** Reads `embed` from a query string. Any non-empty value enables embed mode; breadboard/bench get a sub-class. */
-export function embedModeOf(search: string): EmbedMode {
-  const value = (new URLSearchParams(search).get('embed') ?? '').trim();
-  if (!value) return { active: false, kind: 'generic', value: null };
-  const kind: EmbedKind = value === 'breadboard' ? 'breadboard' : value === 'bench' ? 'bench' : 'generic';
-  return { active: true, kind, value };
-}
-
-/** Classes added to `<html>` before first paint. */
-export function embedClasses(mode: EmbedMode): string[] {
-  if (!mode.active) return [];
-  const classes = ['embed'];
-  if (mode.kind === 'breadboard') classes.push('embed-breadboard');
-  if (mode.kind === 'bench') classes.push('embed-bench');
-  return classes;
-}
+export { embedClasses, embedModeOf };
+export type { EmbedKind, EmbedMode };
 
 /** Applies the embed classes to the current document (idempotent; inline script already does this early). */
 export function applyEmbedClasses(doc: Document = document, search: string = location.search): EmbedMode {
@@ -82,6 +69,17 @@ export function cleanupEmbedChrome(doc: Document = document): void {
     el.hidden = true;
     el.setAttribute('aria-hidden', 'true');
   }
+  // The LVS pill stays visible when an embed URL is opened in its own tab (no parent workspace
+  // to render the status near fullscreen); hide the in-desk one only when actually framed.
+  const win = doc.defaultView;
+  if (win && win.parent !== win) {
+    doc.documentElement.classList.add('embed-framed');
+    for (const el of doc.querySelectorAll<HTMLElement>('#lvs-status')) {
+      el.hidden = true;
+      el.setAttribute('aria-hidden', 'true');
+      if (el instanceof HTMLButtonElement) el.disabled = true;
+    }
+  }
 }
 
 /**
@@ -94,10 +92,8 @@ export function sanitizeEmbedUrl(
 ): void {
   const mode = embedModeOf(loc.search);
   if (!mode.active) return;
-  const url = new URL(loc.href);
-  if (url.searchParams.get('panel') !== 'docs') return;
-  url.searchParams.delete('panel');
-  hist.replaceState(null, '', url);
+  if (searchParamsOf(loc.href).get('panel') !== 'docs') return;
+  hist.replaceState(null, '', removeUrlParams(loc.href, ['panel']));
 }
 
 /** Blocks Ctrl/Cmd+S and Ctrl/Cmd+O (save/open file shortcuts) in embed mode; workspace owns saving. */

@@ -27,6 +27,13 @@ afterEach(() => {
 });
 
 describe('project registry', () => {
+  it('defaults project roots to a generic per-user folder', () => {
+    const env = { ...process.env };
+    delete env.HWB_PROJECT_ROOTS;
+    delete env.HWB_PROJECTS;
+    expect(projectRoots(env, '/home/someone')).toEqual(['/home/someone/hardware-projects']);
+  });
+
   it('discovers hwb.yaml projects under configured roots and lists circuit variants', () => {
     const dir = tempProject();
     mkdirSync(join(dir, 'circuits'), { recursive: true });
@@ -236,7 +243,13 @@ describe('project registry', () => {
     const summary = discoverProjects([join(dir, '..')], null)[0]!;
     const detail = projectDetail(summary);
     expect(detail.context).not.toBeNull();
-    expect(detail.context?.specFiles).toEqual(['spec/benchmark.md', 'spec/goals.md']);
+    expect(detail.context?.specFiles).toEqual([
+      'spec/benchmark.md',
+      'spec/goals.md',
+      'spec/open-questions.md',
+      'spec/power.md',
+      'spec/signal-chain.md',
+    ]);
   });
 
   it('readProjectDocs includes all convention directories without throwing', () => {

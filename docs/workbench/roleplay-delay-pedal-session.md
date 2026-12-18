@@ -9,7 +9,7 @@ parent: product-definition.md
 
 Interactive mock for product validation. **Not implementation.** Gaps feed feature catalog review later.
 
-Project mock name: **`tape-echo`** · repo: `~/code/hw/tape-echo` (branch `main`).
+Project mock name: **`demo-pedal`** · repo: `~/hardware-projects/demo-pedal` (branch `main`).
 
 ---
 
@@ -20,7 +20,7 @@ Project mock name: **`tape-echo`** · repo: `~/code/hw/tape-echo` (branch `main`
 **Framework:**
 
 ```text
-hwb project new tape-echo --full
+hwb project new demo-pedal --full
 hwb prime
 events/session.jsonl + decisions/log.jsonl opened
 ```
@@ -82,7 +82,7 @@ hwb bom export --vendor digikey --revision 2026-03-12-a
 
 ### 2b — Revise (BOM rev `2026-03-18-b`)
 
-**You:** Swap TL072 for lower-noise part; add tape-style filtering network from brainstorm.
+**You:** Swap TL072 for lower-noise part; add analog-style filtering network from brainstorm.
 
 **Agent:** diff spec → new revision.
 
@@ -117,7 +117,7 @@ NEEDS YOU: 1 if CSV refs don’t match schematic refs yet (mapping table)
 
 ## Scene 3 — Schematic emit & explain
 
-**Adapter (catalog PROOF):** `tape-echo` targets **EasyEDA Pro MCP** (`hwb.yaml` → `easyeda-mcp`). Mock below still shows **SKiDL** as an alternate **PRODUCT** path (Clocker-style).
+**Adapter (catalog PROOF):** `demo-pedal` targets **EasyEDA Pro MCP** (`hwb.yaml` → `easyeda-mcp`). Mock below still shows **SKiDL** as an alternate **PRODUCT** path (Clocker-style).
 
 ### 3a — Plan → emit
 
@@ -129,7 +129,7 @@ hwb schematic plan → human-readable block diagram in spec/
 
 # PROOF path (EasyEDA):
 hwb schematic emit --adapter easyeda-mcp --bom-revision 2026-03-18-b
-  → eda/tape-echo.eprj3/ (two-way sync) + schematic revision manifest
+  → eda/demo-pedal.eprj3/ (two-way sync) + schematic revision manifest
 events/tool.jsonl: EasyEDA-Pro.call / invoke traces + export hashes
 
 # Alternate PRODUCT path (SKiDL → KiCad files):
@@ -165,8 +165,8 @@ decisions/log.jsonl: accepted annotation (no lock yet — scene 4)
 hwb datasheet fetch --bom-revision 2026-03-18-b
   → datasheets/<MPN>.pdf + .sha256.json sidecars
 
-hwb bredbord audit --bom-revision 2026-03-18-b --netlist circuits/tape-echo/prototype-v1.yaml
-  # optional: --eda-export eda/tape-echo.eprj3 (hash compare only)
+hwb bredbord audit --bom-revision 2026-03-18-b --netlist circuits/demo-pedal/prototype-v1.yaml
+  # optional: --eda-export eda/demo-pedal.eprj3 (hash compare only)
   → reports:
      U2 PT2399: catalog def exists? pin map vs datasheet p.N — NEED LOCK
      J1 stereo jack: bredbord jack type — OK
@@ -182,8 +182,8 @@ YOU: lock PT2399 pinout after reading PDF
   → locks/u2-pt2399.yaml
 
 hwb validate → PASS
-netlist_compile → circuits/tape-echo/prototype-v1.yaml
-  → open http://localhost:5173/app/?circuit=tape-echo/prototype-v1
+netlist_compile → circuits/demo-pedal/prototype-v1.yaml
+  → open http://localhost:5173/app/?circuit=demo-pedal/prototype-v1
 ```
 
 **Gaps:** `datasheet fetch`, `bredbord audit`, locks, validate gate, project-local circuits prefix, 3D suggestion event type.
@@ -224,7 +224,7 @@ decisions/log.jsonl: "right channel fix = jack ground"
 
 ```text
 # PROOF path (same EasyEDA project as scene 3):
-hwb eda emit --adapter easyeda-mcp --from-schematic eda/tape-echo.eprj3
+hwb eda emit --adapter easyeda-mcp --from-schematic eda/demo-pedal.eprj3
   → pcb in-repo via .eprj3 sync + pcb/versions manifest
 # human placement in EasyEDA GUI — out of band; tool log captures exports
 

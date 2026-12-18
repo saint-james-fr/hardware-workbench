@@ -1,4 +1,4 @@
-# Hardware Workbench (bredbord-compile) — agent notes
+# Hardware Workbench — agent notes
 
 Fork of [bredbord](https://github.com/qs-1/bredbord) with a **YAML netlist → layout → LVS** pipeline
 under `src/engine/compile/` and a 3D breadboard desk.
@@ -11,13 +11,12 @@ under `src/engine/compile/` and a 3D breadboard desk.
    — **current snapshot + execution order (PROOF first, then PRODUCT), decision gates (DS-1/2/3),
    park guardrails**. Read before choosing work or planning a session; update its §1 snapshot when
    the state changes.
-3. [GLOSSARY.md](GLOSSARY.md) — shared vocabulary (HWB, harness, visualizer, gates, locks, PROOF, tape-echo).
+3. [GLOSSARY.md](GLOSSARY.md) — shared vocabulary (HWB, harness, visualizer, gates, locks, PROOF, demo-pedal).
 4. [ARCHITECTURE.md](ARCHITECTURE.md) — repository layout and dependency rules.
 5. Product canon in `docs/workbench/`:
    - [00-global-architecture.md](docs/workbench/00-global-architecture.md)
    - [product-definition.md](docs/workbench/product-definition.md)
    - [catalog-review-v1.md](docs/workbench/catalog-review-v1.md) (PO-signed tags: PROOF / PRODUCT / LATER / OUT)
-   - [proof-ledger.md](docs/workbench/proof-ledger.md) (evidence truth per PROOF row)
    - [verification-flow-options.md](docs/workbench/verification-flow-options.md)
    - [roleplay-delay-pedal-session.md](docs/workbench/roleplay-delay-pedal-session.md)
    - [bredbord-fork-trim-list.md](docs/workbench/bredbord-fork-trim-list.md)
@@ -39,19 +38,18 @@ under `src/engine/compile/` and a 3D breadboard desk.
   artifacts + JLC fab CSV from BOM rev D; real DigiKey CSV from BOM rev D + normalized SBOM
   (`bom/sbom`, 0 unresolved refs, warnings) + seeded order mapping `matched` + refreshed audit
   (`seeded:false`, BOM rev D) + TL072CP circuit/mirror sync + desk/bench-panel verification;
-  `eda.git_policy: track`, `eda/tape-echo/` committed, tag `hwb/proof/v1`. **PO closed G2 human
+  `eda.git_policy: track`, `eda/demo-pedal/` committed, tag `hwb/proof/v1`. **PO closed G2 human
   lock** (`locks/u2-pt2399.yaml` = `status: locked`, `locked_by: human`, `locked_at:
   2026-12-18T08:56:23Z`; audit `PINOUT_HUMAN_LOCKED`; validate 0/0) — all PROOF rows are live or
   PO-waived and **HWB v1 PROOF is VALIDATED**. Phase 2 progress: **P2.1 CLI parity**, **P2.2 schemas + stale-lock/circuit validation depth**, **P2.3 MCP project workflow tools + skills/docs/template**, **P2.5 generic KiCad/SKiDL import-only adapter**, **P2.6 Clocker reference lane + TLP2355 grounding fixture** landed. **P2.4:** direction A-refined real workspace frontend implemented (`/workspace/`, pure Bredbord + separate Bench debug page, fullscreen, three.js debug bridge, file/API contracts); see `docs/workbench/workspace-frontend.md`. P2.7 LATER/OUT not started.
-  Proof-ledger is the evidence truth (seeds/order/bench labeled PO-waived per DS-2a).
 - **PO decisions recorded (2026-12-18):** DS-1 proof-only `prototype-v1.yaml` topology for
-  tape-echo PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
+  demo-pedal PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
   order/bench waived with real DigiKey export/SBOM work done; DS-2(b) `eda.git_policy: track` for
   tagged PROOF snapshot; DS-2(c) rev-2 tap-tempo confirmed; DS-3 Option B minimal lock↔circuit
-  validation check implemented. Recorded in `~/code/hw/tape-echo/decisions/log.jsonl`;
+  validation check implemented. Recorded in `~/hardware-projects/demo-pedal/decisions/log.jsonl`;
   seeds/waivers stay explicit.
 - **Execution order:** [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)
-  is the live snapshot + order: **tape-echo PROOF validated (G2 closed); Phase 2 landed P2.1/P2.2/P2.3/P2.5/P2.6**.
+  is the live snapshot + order: **demo-pedal PROOF validated (G2 closed); Phase 2 landed P2.1/P2.2/P2.3/P2.5/P2.6**.
   Visualizer direction A-refined is implemented in the real `/workspace/` frontend (P2.4).
 - **Product canon** is `docs/workbench/` (2026-12-18 synthesis + signed catalog review). Older
   brainstorms under `~/code/micro/clocker/docs/brainstorms/` are background; newer canon supersedes
@@ -69,19 +67,26 @@ under `src/engine/compile/` and a 3D breadboard desk.
   textarea, bundled `public/pico/micropython.uf2`, user-loaded `.uf2` (session only), real GPIO,
   ADC, serial, overvoltage checks and per-part `usbPower` (default USB; `false` = external 5 V on
   VBUS). Static option-a `sim.pins` plumbing is gone. TFT/amp/Doom extras were not ported.
-- **Harness + tape-echo delay-pedal example:** PROOF validated (G2 closed); Phase 2 P2.1 CLI parity,
+- **Harness + demo-pedal delay-pedal example:** PROOF validated (G2 closed); Phase 2 P2.1 CLI parity,
   P2.2 schemas + stale-lock/circuit validation depth, P2.3 MCP writable project workflow tools + skills/docs,
   P2.5 generic KiCad/SKiDL import-only adapter, P2.6 Clocker reference lane + TLP2355 fixture landed
   (Clocker commits `ead4958`/`8272272`/`5bfa519`). Post-P2 audit remediation landed: MCP/CLI
   path sandbox, audit immutability + procurement warning, lock evidence digest binding, validation/
   schema/order depth, vendor CSV order mapping, engine sim models + current-flow cache, human-lock
   dev token channel; benchmark follow-ups landed: content-addressed lock hashes + `events/locks.jsonl`,
-  auto tool logging + `hwb log`, typed bench checklist + simulator cross-check, datasheet pin-table
-  extraction + quote evidence, 3D/sim model-gap audit + `hardware-3d-model` skill + tape-echo 1590B
-  GLB asset, fuller audit codes; `hwb/proof/v1` re-pointed to final snapshot `d43b344` (tape-echo).
+  auto tool logging + `hwb log`, bench debug scenarios (`reports/debug-scenarios/*.yaml`, probes/instrument/`expect`) + simulator cross-check (legacy `reports/bench-checklist-*.md` removed), datasheet pin-table
+  extraction + quote evidence, 3D/sim model-gap audit + `hardware-3d-model` skill + demo-pedal 1590B
+  GLB asset, fuller audit codes; `hwb/proof/v1` re-pointed to final snapshot `d43b344` (demo-pedal).
   BOM rev D is procurement-draft
-  (`BOM_PROCUREMENT_UNVERIFIED` audit warning). Do not duplicate or revert another lane's work;
-  proof-ledger is the evidence truth (seeds/waivers labeled per DS-2).
+  (`BOM_PROCUREMENT_UNVERIFIED` audit warning). Do not duplicate or revert another lane's work.
+- **Build medium + extra BOM/module conventions (2026-12-18):** optional `hwb.yaml`
+  `build_medium: breadboard|perfboard|pcb` (`hwb project new --build-medium`, MCP, kickoff Q7,
+  audit `BUILD_MEDIUM`/`BUILD_MEDIUM_UNSET`); labeled BOM extras (`kind` breakout/module/socket/
+  header/board/mechanical/consumable, `needed_qty`, `order_qty`, `pack_size`, `used_by`/`for_ref`,
+  `included_on`, `note`, `BOM_ITEM_*`/`BOM_PACK_QTY_SHORT`/`BOM_BREAKOUT_ON_PCB`, audit
+  `BOM_EXTRA_LABELED`); optional `modules/<id>.yaml` breakout/module records (`MODULE_*`,
+  `docs/conventions/modules.md`). Clocker ref updated: `build_medium: perfboard`, BOM rev
+  `2026-12-18-b`, `modules/bob-13655.yaml`. Tests: `tests/harness-bom-extras.test.ts`.
 - **Future / background:** upstream Pico TFT/amp/Doom extras (not ported), SQLite index (LATER),
   in-app agent pipelines (OUT), custom mesh pipeline (OUT), Flux MCP (OUT).
 
@@ -122,12 +127,16 @@ npm run typecheck
 npm run build
 npm run lvs -- circuits/breadboard-debug.yaml
 npm run compile -- circuits/foo.yaml -o out.json
-npm run hwb -- validate ~/code/hw/tape-echo   # project conventions check
-npm run hwb -- context ~/code/hw/tape-echo    # cold-agent resume pack
-npm run hwb -- status ~/code/hw/tape-echo     # gates / needs-you / next
-npm run hwb -- prime ~/code/hw/tape-echo      # skills + project state primer
-npm run hwb -- project new <dir> --full       # scaffold from template
-npm run hwb -- bom export --vendor digikey --revision <rev> --project <dir>
+npm run hwb -- validate ~/hardware-projects/demo-pedal   # project conventions check
+npm run hwb -- context ~/hardware-projects/demo-pedal    # cold-agent resume pack
+npm run hwb -- status ~/hardware-projects/demo-pedal     # gates / needs-you / next
+npm run hwb -- prime ~/hardware-projects/demo-pedal      # skills + project state primer
+npm run hwb -- project new <dir> --full [--schematic ... --pcb ... --git-policy ...]  # scaffold from template (Scene-1 specs, empty decision log)
+npm run hwb -- parts [--json]                 # supported YAML part types + desk palette + sim-model availability
+npm run hwb -- variant new --id <variant-id> [--from <variant-id>] [--copy-layout] --project <dir>
+npm run hwb -- bom migrate [--variant <id>] --project <dir>
+npm run hwb -- bom new-revision --reason "..." [--variant <id>] --project <dir>
+npm run hwb -- bom export --vendor digikey --revision <rev> [--variant <id>] --project <dir>
 npm run hwb -- bom import --file <csv|json> --reason "..." --project <dir> [--dry-run]
 npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> --project <dir>
 npm run hwb -- bredbord audit --project <dir> [--dry-run] [--json]
@@ -139,13 +148,16 @@ npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir
 npm run hwb -- models gaps [--project <dir>] [--json]
 npm run hwb -- bench verify [--project <dir>] [--json]
 npm run hwb -- log decision|session --project <dir> ...
+npm run hwb -- desk history|commit|restore|label --variant <id> --project <dir> ...  # desk version history
 npm run mcp                                   # stdio MCP for agents
-npm run dev                                   # http://localhost:5173/app/ + /workspace/
+npm run dev                                   # http://localhost:5173/ → /workspace/ (desk at /app/)
 ```
 
 ## Netlist YAML (breadborder syntax)
 
 - Files in `circuits/*.yaml` (`30f`, `top+12`, parts, nets, optional `placement` / `wires`).
+- YAML part types: `pico-h`, `dip` (named desk DIP id, e.g. `NE555`, `74LS161`, or generic `pins: N`), `potentiometer`, `nmos-2n7000`, `lm78l05`, `b0505s`, `tlp-optocoupler`, `lcd-1602`, `7seg-cc`/`7seg-ca` (+ `color`), `bargraph`, `button`, `slide-switch`, `push-switch`, `dip-switch-4/8`, `nano`, `power`, `resistor`, `cap-ceramic`, `cap-electrolytic`, `led-5mm`, `diode`, off-board `jack-*`/`din5`; run `hwb parts` for the live list. Compile rejects YAML parts that map to a missing desk def.
+- `npm run lvs` on netlist-only YAML now auto-places/routes and runs real geometry LVS (not lint-only).
 - Omit `placement` and `wires` to run the automatic solver (`breadboard-debug.netlist.yaml`).
 - Declare `unconnected` explicitly (`PICO.*` wildcards supported).
 - Pico compiles to desk `def: pico` and runs real firmware: MicroPython saved from the inspector
@@ -157,25 +169,43 @@ npm run dev                                   # http://localhost:5173/app/ + /wo
 
 Headless pipeline: `compileFromYaml` / `lvsFromYaml` in `src/engine/compile/pipeline.ts` (no Three.js);
 the desk uses the same path via `UI.importYamlText`.
-MCP tools: circuit tools `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`,
-`netlist_compile` (optional `deskJsonPath` under `circuits/` or `agent-out/`), plus writable
-project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_*`,
-`hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch/extract`,
-`hwb_model_gaps`, `hwb_bench_verify`, `hwb_project_new`, `hwb_log`); human-only locks/gates are not exposed as MCP writes; resources `bredbord://agents`.
+MCP tools (30): circuit tools `circuits_list`, `circuit_read`, `circuit_write` (refuses to drop a
+desk-pinned layout unless `layoutReset`), `netlist_lvs`,
+`netlist_compile` (optional `deskJsonPath` under `circuits/` or `agent-out/`), read/analyze
+`hwb_parts`, `hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`,
+`hwb_schematic_*`, `hwb_adapter_*`, `hwb_model_gaps`, `hwb_bench_verify`, `hwb_desk_history`, plus writable
+project workflow tools (`hwb_variant_new`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`,
+`hwb_datasheet_fetch/extract`, `hwb_project_new`, `hwb_log`, `hwb_desk_commit`); human-only locks/gates are not exposed as MCP writes; resources `bredbord://agents`.
 
+**BOM revisions are variant-scoped (`bom/variants/<variant>/current.yaml` + `versions/`, exports under `bom/variants/<variant>/exports/`):** legacy project-global `bom/current.yaml` + `bom/versions/` migrate lazily on BOM read/write/validate (or `hwb bom migrate`); workspace topbar has `+ New variant`, BOM page has `New revision` + `Import supplier BOM…`; `POST /bom-revision` and `POST /variants` are token-protected; orders carry `variant` + `bom_revision`.
+
+**Desk persistence + version history (implemented, `docs/workbench/desk-persistence.md`):** nothing is
+kept in the browser. A project variant desk autosaves its layout into `circuits/<variant>.yaml`
+(`placement`/`wires`, `meta.layout: desk`; the netlist only changes via **Update netlist from desk**)
+and the whole desk into `circuits/<variant>.desk.json`; every change (desk `human`, `agent`,
+`external` file edit, `restore`) is a version in `.hwb/desk-history/<variant>/` with a History drawer
+(preview / restore / name) and live SSE updates (Ctrl+Z undoes an agent change). Agents editing a
+desk-pinned YAML change `parts`/`nets` only (reconcile places new parts around the human layout) and
+sign with `hwb desk commit` / `hwb_desk_commit`. Non-project desks are scratch circuits (file Save).
+
+**URLs:** all route/page/API URL parsing + building lives in `src/shared/urls.ts` (contract: `docs/workbench/urls.md`); canonical desk params `?project=&variant=&embed=&panel=`, one-shot `?circuit=|open=|example=|netlist=|desk=|new`, legacy `board=` folded to `variant=`.
 **Dev desk:** Menu → **Circuit library** reads `circuits/library.yaml`; deep link
 `http://localhost:5173/app/?circuit=clocker/clocker-breadboard-2x830`.
-**Workspace frontend (implemented):** `/workspace/?page=home&project=tape-echo&variant=prototype-v1` — project shell/pages, pure fullscreen Bredbord (`/app/?...&embed=breadboard`), Bench debug page with agent scenarios + live desk bridge (`embed=bench`), file-backed spec edits/comments/doc-lock/decisions/debug scenarios (`docs/conventions/workspace-files.md`, `docs/workbench/workspace-frontend.md`, `docs/workbench/desk-bridge.md`).
-**Linked hardware projects:** `/api/projects` discovers `hwb.yaml` projects under `HWB_PROJECT_ROOTS`
-(default `~/code/hw` + `~/code/micro`; Clocker is a normal project at `~/code/micro/clocker`); deep link `?project=tape-echo&variant=prototype-v1`. The `project ▸ variant` bar
+**Workspace frontend (implemented):** `/workspace/?page=home&project=demo-pedal&variant=prototype-v1` — project shell/pages, pure fullscreen Bredbord (`/app/?...&embed=breadboard`), Bench debug page with agent scenarios + live desk bridge (`embed=bench`), file-backed spec edits/comments/doc-lock/decisions/debug scenarios (`docs/conventions/workspace-files.md`, `docs/workbench/workspace-frontend.md`, `docs/workbench/desk-bridge.md`). **Schematic page** shows the engine-drawn SVG schematic from the selected variant YAML (sheet tabs, zoom/pan, net highlight), a real local `Emit` (`POST /api/workspace/projects/:id/schematic-emit` → `reports/schematic/<variant>-schematic.pdf`), `Download PDF`, and an agent-owned EDA handoff prompt (browser never drives EasyEDA); details collapsed under Handoff & files.
+**Project notes & images (implemented):** one notebook `notes/notes.md` + pasted/dropped images under `assets/notes/` (`POST /api/workspace/projects/:id/assets`), persistent Notes side panel (docked normal pages, overlay on Bredbord/Bench; topbar Notes or `N`), spec markdown Edit/Preview + paste, comment images, bench step photo attachments (`images` on `events/bench.jsonl`).
+**Workspace settings:** `.hwb/workspace-settings.json` (gitignored) stores project roots (folders scanned for `hwb.yaml` projects), default adapters + EDA git policy, verification mode, default variant name, author name (`actor` on human events; `by` stays `human|agent|tool`), gate strictness (`strict` = validate warnings errors + draft locks blocked), local toolchain paths (`pdftotext`/`easyedaCli`/`kicadCli`/`skidlPython`, with detection status + install help), and desk history retention (defaults 100 versions / 90 days, `0` = unlimited); workspace **Settings** page edits them with autosave (project roots as add/remove rows with a token-protected folder-picker API `/api/workspace/fs`; verification/strictness as selectable cards; toolchain paths pre-filled from detection — SKiDL venvs under project roots + KiCad app bundles — with install help; Reset requires a second confirming click) and **New project** prefills/overrides them with the same folder picker/cards/explanation (UI + API); the sidebar keeps the Workspace nav (All projects / New project / Settings) visible on project pages, scaffold writes the starter `circuits/<variant>.yaml` + `verification.mode` decision.
+**Linked hardware projects:** `/api/projects` discovers `hwb.yaml` projects under project roots from
+`HWB_PROJECT_ROOTS` (env override), else **Settings → Project roots** (`.hwb/workspace-settings.json`), else
+`~/hardware-projects`; deep link `?project=<project-id>&variant=<variant-id>`. The `project ▸ variant` bar
 opens **Docs** (read-only docs drawer, human lock/unlock, stale hash detection) and **Bench**
 (selection context, checklist, human results appended to `events/bench.jsonl`). The Pico card in
 the inspector exposes power source (USB / external 5 V), MicroPython code, serial output and `.uf2`
 loading.
-**Design mocks:** `docs/workbench/mock/index.html` is the lab home (page map, user stories, review
-protocol); `directions.html` compares shell directions A–E; `mock.css` mirrors visualizer tokens.
-Direction A-refined is validated in mock v3 (`DESIGN-BRIEF.md`, `FEEDBACK-SYNTHESIS-2026-12-18.md`);
-real workspace frontend implemented in `/workspace/` (P2.4).
+**Design mocks:** `docs/workbench/mock/` is historical design documentation only (tested static
+files); the dev server redirects mock `.html` URLs to the real `/workspace/` routes so old bookmarks
+never land on stale mocks. Root `/` routes to `/workspace/` — the desk lives at `/app/` and is
+embedded via `?embed=breadboard|bench`.
+**EasyEDA Pro CLI (hard rule):** never launch the EasyEDA binary/CLI from a sandboxed (workspace-write) shell — it must write `~/Documents/EasyEDA-Pro/` and `~/.config/EasyEDA-Pro/`, otherwise Electron pops "File Permission Denied". Always run `node scripts/easyeda-cli.mjs <args...>` with full filesystem access; it preflights user-data writability, refuses before launch, and strips `ELECTRON_RUN_AS_NODE`/`LCEDA_RUN_AS_NODE`. Use absolute forward-slash paths, `open --path <abs> --headless true`, and close sessions after use.
 **Desk tools:** Wire menu → **Current flow** animates Laplacian wire currents above 1 µA; the
 existing physical multimeter handles two-point probing. `?panel=docs` opens the docs drawer after load.
 **Workspace menu:** **Export to workspace…** / **Open workspace** writes `agent-out/<slug>.breadboard.json`
@@ -209,4 +239,5 @@ Do not import Three.js from `src/engine/compile/`.
   (`gh issue …`); see `docs/agents/issue-tracker.md`. Local `.scratch/` is deprecated.
 - Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` — see
   `docs/agents/triage-labels.md`.
+- Bench checklists are `reports/debug-scenarios/<id>.yaml` only (schema: `docs/conventions/workspace-files.md`, semantics/validation: `docs/conventions/bench-checklist.md`); skills `hardware-workbench` and `bredbord-visualization` carry the exact paths and multimeter `instrument.mode` contract.
 - Cursor skill for MCP + dev URLs + schematic/breadboard viz: `.cursor/skills/bredbord-visualization/SKILL.md`.

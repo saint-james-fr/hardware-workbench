@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderMarkdownHtml } from '../src/ui/markdown';
 import { PROJECT_IMAGE_PATH_RE, renderProjectMarkdownHtml } from '../src/workspace/markdown-preview';
+import { canonicalMarkdown } from '../src/workspace/markdown-editor';
 import {
   isSupportedImageFile,
   markdownImageRef,
@@ -47,15 +48,83 @@ describe('markdown image rendering', () => {
     const api = fakeApi();
     const notes = renderProjectMarkdownHtml(
       '![scope](../assets/notes/7c1e9a4b2d10.png)\n\n![nope](../spec/goals.md)',
-      { api, projectId: 'tape-echo', docPath: 'notes/notes.md' },
+      { api, projectId: 'demo-pedal', docPath: 'notes/notes.md' },
     );
     expect(notes).toContain(
-      'src="/api/projects/tape-echo/content?path=assets%2Fnotes%2F7c1e9a4b2d10.png"',
+      'src="/api/projects/demo-pedal/content?path=assets%2Fnotes%2F7c1e9a4b2d10.png"',
     );
     expect(notes).toContain('md-missing');
     expect(PROJECT_IMAGE_PATH_RE.test('assets/notes/a.webp')).toBe(true);
     expect(PROJECT_IMAGE_PATH_RE.test('assets/notes/a.svg')).toBe(false);
     expect(PROJECT_IMAGE_PATH_RE.test('spec/goals.md')).toBe(false);
+  });
+});
+
+describe('rendered markdown editor round-trip', () => {
+  it('keeps markdown structure and project-relative link/image paths', () => {
+    const md = [
+      '# Goals',
+      '',
+      'Keep **rendered** text, *italic*, `code`, [spec](../spec/goals.md) and ![shot](../assets/notes/a.png).',
+      '',
+      '- one',
+      '- two',
+      '',
+      '1. first',
+      '',
+      '> quote',
+      '',
+      '```ts',
+      'const x = 1;',
+      '```',
+      '',
+      '---',
+      '',
+      '## Next',
+    ].join('\n');
+    const out = canonicalMarkdown(md);
+    expect(out).toContain('# Goals');
+    expect(out).toContain('**rendered**');
+    expect(out).toContain('*italic*');
+    expect(out).toContain('`code`');
+    expect(out).toContain('[spec](../spec/goals.md)');
+    expect(out).toContain('![shot](../assets/notes/a.png)');
+    expect(out).toContain('- one');
+    expect(out).toContain('1. first');
+    expect(out).toContain('> quote');
+    expect(out).toContain('```ts\nconst x = 1;\n```');
+    expect(out).toContain('---');
+    expect(out).toContain('## Next');
+    expect(canonicalMarkdown(out)).toBe(out);
+    expect(canonicalMarkdown('')).toBe('');
+  });
+
+  it('preserves YAML frontmatter, tables and task lists across a round-trip', () => {
+    const md = [
+      '---',
+      'date: 2026-12-19',
+      'topic: goals',
+      'status: draft',
+      '---',
+      '',
+      '# Goals & scope',
+      '',
+      '| Block | Notes |',
+      '| --- | --- |',
+      '| Input | jack |',
+      '',
+      '- [ ] todo',
+      '- [x] done',
+    ].join('\n');
+    const out = canonicalMarkdown(md);
+    expect(out.startsWith('---\ndate: 2026-12-19\ntopic: goals\nstatus: draft\n---\n')).toBe(true);
+    expect(out).toContain('# Goals & scope');
+    expect(out).toContain('| Block');
+    expect(out).toContain('| Input');
+    expect(out).toContain('- [ ] todo');
+    expect(out).toContain('- [x] done');
+    expect(out).not.toContain('&amp;');
+    expect(canonicalMarkdown(out)).toBe(out);
   });
 });
 
@@ -123,16 +192,25 @@ describe('workspace notes + attachment wiring', () => {
 
     const panel = src('src/workspace/notes-panel.ts');
     expect(panel).toContain('notes/notes.md');
-    expect(panel).toContain('bindImageMarkdownTextarea');
+    expect(panel).toContain('createMarkdownEditor');
+    expect(panel).toContain('canonicalMarkdown');
     expect(panel).toContain('renderProjectMarkdownHtml');
     expect(panel).toContain('saveNotes(');
+    expect(panel).not.toContain("el('textarea'");
 
     const spec = src('src/workspace/pages/spec.ts');
-    expect(spec).toContain('bindImageMarkdownTextarea');
+    expect(spec).toContain('createMarkdownEditor');
+    expect(spec).toContain('canonicalMarkdown');
     expect(spec).toContain('bindImageAttach');
     expect(spec).toContain("'comment-attach-image'");
-    expect(spec).toContain("'spec-doc-preview'");
-    expect(spec).toContain('renderProjectMarkdownHtml');
+    expect(spec).toContain("'spec-doc-editor'");
+    expect(spec).not.toContain("'spec-doc-textarea'");
+
+    const editor = src('src/workspace/markdown-editor.ts');
+    expect(editor).toContain('createMarkdownEditor');
+    expect(editor).toContain("contentType: 'markdown'");
+    expect(editor).toContain('getMarkdown');
+    expect(editor).toContain('bindImageAttach');
 
     const bench = src('src/workspace/pages/bench.ts');
     expect(bench).toContain('images: state.pendingImages');
@@ -144,6 +222,7 @@ describe('workspace notes + attachment wiring', () => {
     expect(css).toContain('.ws-notes-panel');
     expect(css).toContain('.notes-preview');
     expect(css).toContain('.md img');
+    expect(css).toContain('.md-editor');
     const debugCss = src('src/workspace/debug.css');
     expect(debugCss).toContain('.bench-attach');
     expect(debugCss).toContain('.bench-thumb');

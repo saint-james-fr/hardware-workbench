@@ -6,6 +6,7 @@ import '../debug.css';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
 import { isTrustedDeskEvent } from '../desk-message';
+import { trackDeskControls } from '../desk-layout';
 import { createDeskLvsControl } from '../lvs-status';
 import { buildDeskUrl } from '../../shared/urls';
 import type { WorkspaceToDeskMessage } from '../../shared/desk-bridge';
@@ -91,6 +92,8 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   wrapper.append(heading, surface);
   root.replaceChildren(wrapper);
 
+  const controlsLayout = trackDeskControls(frame, controls);
+
   const sendDesk = (msg: WorkspaceToDeskMessage): void => {
     const win = frame.contentWindow;
     if (!win) return;
@@ -103,7 +106,8 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   const onMessage = (event: MessageEvent): void => {
     if (!isTrustedDeskEvent(event, window.location.origin, frame.contentWindow)) return;
-    if (event.data.type === 'hwb:lvs') lvsControl.setStatus(event.data.status);
+    if (event.data.type === 'hwb:ready') controlsLayout.send();
+    else if (event.data.type === 'hwb:lvs') lvsControl.setStatus(event.data.status);
   };
   window.addEventListener('message', onMessage);
 
@@ -123,6 +127,7 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   cleanup = () => {
     window.removeEventListener('message', onMessage);
+    controlsLayout.stop();
     fullscreen.destroy();
     lvsControl.destroy();
     wrapper.remove();

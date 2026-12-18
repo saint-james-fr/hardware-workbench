@@ -42,14 +42,20 @@ Existing read APIs still serve project summaries/details/content:
 | Method | Path | Auth | Body / query | Response |
 | --- | --- | --- | --- | --- |
 | GET | `/api/workspace/projects/:id/content?path=<rel>` | public | project-relative path (known groups + `assets/`, `pcb/`, `hwb.yaml`, `doc-locks.json`) | raw file bytes + content type |
-| GET | `/api/workspace/projects/:id/overview` | public | — | `WorkspaceOverview` |
+| GET | `/api/workspace/projects/:id/overview?variant=<id>` | public | optional variant | `WorkspaceOverview` (BOM summary scoped to variant; stages/history project-wide) |
 | GET | `/api/workspace/projects/:id/spec` | public | — | `SpecWorkspaceView` |
 | GET | `/api/workspace/projects/:id/bench` | public | — | `BenchWorkspaceView` |
-| GET | `/api/workspace/projects/:id/bom?revision=<id>` | public | optional BOM revision id | `BomWorkspaceView` (revision list, selected revision items/links, diff vs previous revision, exports, orders) |
+| GET | `/api/workspace/projects/:id/bom?variant=<id>&revision=<id>` | public | optional variant + revision | `BomWorkspaceView` (variant-scoped revision list, selected items/links, diff, exports, orders) |
+| POST | `/api/workspace/projects/:id/bom-revision` | token | `{ variant?, reason, from?, revision?, since? }` | creates a BOM revision copied from current/from (`BomRevisionCreateResult`) + `tool.run` event |
+| POST | `/api/workspace/projects/:id/variants` | token | `{ id, name?, from?, copyLayout? }` | creates `circuits/<id>.yaml` + `bom/variants/<id>/current.yaml` (`VariantCreateResult`) + `tool.run` event |
 | POST | `/api/workspace/projects/:id/bom-export` | token | `{ vendor: "digikey"\|"jlcpcb", revision? }` | exports a vendor CSV directly (`BomExportResultView`) + `tool.run` event |
-| POST | `/api/workspace/projects/:id/bom-import` | token | `{ fileName, dataUrl, reason?, revision? }` | imports an uploaded CSV/TSV/JSON BOM as a new revision (`BomImportUploadResult`) + `tool.run` event |
+| POST | `/api/workspace/projects/:id/bom-import` | token | `{ fileName, dataUrl, reason?, revision?, variant? }` | imports an uploaded CSV/TSV/JSON BOM as a new revision in the variant (`BomImportUploadResult`) + `tool.run` event |
+| POST | `/api/workspace/projects/:id/schematic-emit` | token | `{ variantId? }` | compiles the variant YAML netlist, draws the schematic and saves `reports/schematic/<variant>-schematic.pdf` (`SchematicEmitResult`) + `workspace schematic emit` tool event (no EDA app involved) |
 | POST | `/api/workspace/projects/:id/order-attach` | token | `{ files: [{ name, dataUrl }], vendor, bomRevision, kind?, orderId?, note? }` | attaches uploaded order PDF/CSV files (`OrderAttachUploadResult`) + `tool.run` event |
-| POST | `/api/workspace/scaffold` | token | `{ dir, name? }` | `{ id, dir, name }` |
+| GET | `/api/workspace/fs?path=<dir>` | token | optional folder path (`~` expanded; default home) | `{ path, name, parent, home, dirs: [{ name, path }] }` — read-only immediate subfolders for the Settings project-root folder picker (hidden folders skipped; errors `400` `INVALID_PATH`/`NOT_FOUND`/`NOT_A_DIRECTORY`/`UNREADABLE`) |
+| GET | `/api/workspace/settings` | public | — | `{ settings, defaults, toolsStatus, envOverride, effectiveRoots }` (`WorkspaceSettings` + detected local toolchain availability/versions) |
+| PUT | `/api/workspace/settings` | token | partial `WorkspaceSettings` (fields omitted merge from current) | `{ settings, toolsStatus, envOverride, effectiveRoots }` |
+| POST | `/api/workspace/scaffold` | token | `{ dir, name?, adapters?, edaGitPolicy?, verificationMode? }` | `{ id, dir, name }` |
 | PUT | `/api/workspace/projects/:id/spec?path=<spec/...md>` | token | `{ path?, content, summary? }` | `{ doc: SpecDocView }` |
 | GET | `/api/workspace/projects/:id/notes` | public | — | `ProjectNotes` (`path`, `content`, `exists`, `updatedAt`) |
 | PUT | `/api/workspace/projects/:id/notes` | token | `{ content, summary? }` | `ProjectNotes` (atomic `notes/notes.md` + `doc.edit` session event) |
@@ -79,7 +85,7 @@ the netlist only via **Update netlist from desk**), `circuits/<variant>.desk.jso
   `kickoff, spec, bom, eda, bredbord, pcb, release` with `state: done|needs|blank`, `latest`,
   `updated`, `href`), `recent` (last 8), `history` (merged decisions/session/tool/bench/docus
   events/locks, newest first), `artifacts` (`updatedAt` from stat, stage, `url` =
-  `/api/workspace/projects/:id/content?path=...`, `editable` for unlocked spec markdown), `bom` (current
+  `/api/workspace/projects/:id/content?path=...`, `editable` for unlocked spec markdown), `bom` (variant-scoped current
   revision + parsed version items + versions/exports/orders), `schematic` & `pcb` (from
   `eda/manifest.yaml`), `docLocks`, `needsYou`.
 - Parsed `BomItem` fields: `ref, mpn, description, qty, footprint?, note?` plus optional
@@ -93,16 +99,66 @@ the netlist only via **Update netlist from desk**), `circuits/<variant>.desk.jso
   `steps`), `events` (all raw `events/bench.jsonl` records), `defaultScenarioId` (latest event's
   known scenario, else first scenario).
 
+### Workspace settings — `.hwb/workspace-settings.json` (gitignored, machine-local)
+
+Edited in **Workspace → Settings** (token-protected `PUT /api/workspace/settings`); missing/invalid fields
+fall back to template defaults on read while writes reject invalid values with `400` codes.
+`settings` carries:
+
+```json
+{
+  "adapters": { "schematic": "easyeda-mcp", "pcb": "easyeda-mcp" },
+  "edaGitPolicy": "ignore",
+  "projectRoots": ["~/hardware-projects", "~/code/micro"],
+  "verificationMode": "full-bench",
+  "defaultVariantName": "prototype-v1",
+  "authorName": "",
+  "gateStrictness": "standard",
+  "tools": { "pdftotext": "", "easyedaCli": "", "kicadCli": "", "skidlPython": "" },
+  "retention": { "deskHistoryMaxVersions": 100, "deskHistoryMaxAgeDays": 90 }
+}
+```
+
+- **`verificationMode`** (`full-bench` = Mode A | `desk-analysis` = Mode B): applied to new projects as
+  the initial `verification.mode` decision in `decisions/log.jsonl` (topic, scene 1, `by: human`,
+  `actor` when `authorName` is set, ref `docs/conventions/verification-policy.md`). Per-project override
+  on the scaffold request.
+- **`defaultVariantName`**: starter netlist written at `circuits/<defaultVariantName>.yaml` on scaffold with its `bom/variants/<defaultVariantName>/current.yaml`
+  (empty `parts`/`nets`/`unconnected`, valid to compile/validate) and mentioned in the kickoff prompt.
+- **`authorName`**: when non-empty, human workspace writes attach `actor: "<name>"` alongside
+  `by: "human"` on session/decision/tool/bench/lock/comments events, `doc-locks.json` entries and comments.
+  `by` keeps the `human|agent|tool` role for validation/authority; `actor` records who.
+- **`gateStrictness`** (`standard` | `strict`): `strict` makes `hwb validate` treat warnings as errors and
+  flags any `status: draft` lock as `LOCK_NOT_LOCKED`; `standard` keeps warnings advisory. `--strict`
+  overrides the setting for one CLI run.
+- **`tools`** (machine-local paths, empty = auto-detect): `pdftotext` (Poppler — used for PDF page
+  text/quote hashing and `hwb datasheet extract`, sibling `pdfinfo` preferred when configured),
+  `easyedaCli` (EasyEDA Pro executable; `scripts/easyeda-cli.mjs` reads it when `HWB_EASYEDA_CLI` is
+  unset), `kicadCli` (PATH + `/Applications` KiCad app bundles), `skidlPython` (PATH Python, or a
+  `.venv`/`venv` with SKiDL installed discovered under the configured project roots; version read from
+  `dist-info` metadata). `GET/PUT /api/workspace/settings` returns `toolsStatus` (`available`,
+  `resolved`, `version`, `detail`) for the Settings page, which pre-fills empty fields with detected
+  paths. The Settings UI autosaves every change (no Save button); resetting to template defaults
+  requires a second confirming click.
+- **`retention`**: desk history pruning limits (`0` = unlimited) applied when a new version is
+  recorded: oldest unlabeled versions beyond `maxVersions` or older than `maxAgeDays` are dropped and
+  unreferenced objects deleted; newest and named versions are always kept.
+
 ### Scaffold
 
 `POST /api/workspace/scaffold` calls `createProject()` from `src/harness/project.ts`.
 
 - `dir` may be absolute, `~/…`, or relative (resolved under the first configured root).
-- Roots come from `HWB_PROJECT_ROOTS` (`path.delimiter`-separated; default `~/code/hw` + `~/code/micro`; Clocker is discovered at `~/code/micro/clocker`).
+- Roots come from `HWB_PROJECT_ROOTS` (`path.delimiter`-separated), else `projectRoots` in `.hwb/workspace-settings.json` (**Settings → Project roots**), else the default `~/hardware-projects`. Each entry is an absolute or `~/...` folder; a root can be a project folder itself or a folder holding `hwb.yaml` subfolders.
 - Target must resolve **strictly inside** a root and must not exist or be an empty directory.
 - `name` defaults to the target basename; must be kebab-case (`^[a-z0-9][a-z0-9-]*$`).
+- Workspace settings apply as defaults (adapters, git policy, `verificationMode`, `defaultVariantName`,
+  `authorName`); request fields override adapters/git policy/verification mode per project.
+- Scaffold writes the empty `decisions/log.jsonl`, the starter `circuits/<variant>.yaml`, and (workspace
+  path) the initial `verification.mode` decision.
 - Returns `{ id, dir: <absolute>, name }` (`id` = manifest name = `name`).
-- Errors: `400 OUTSIDE_ROOTS` / `INVALID_DIR` / `INVALID_NAME`, `409 TARGET_NOT_EMPTY`.
+- Errors: `400 OUTSIDE_ROOTS` / `INVALID_DIR` / `INVALID_NAME` / `INVALID_VERIFICATION_MODE`,
+  `409 TARGET_NOT_EMPTY`.
 
 ## File contracts
 
@@ -153,7 +209,9 @@ steps:                           # required, non-empty
     instrument:                      # optional; multimeter guidance on the 3D desk
       kind: multimeter               # currently only multimeter
       mode: cont                     # off | dcv | acv | hz | ohm | diode | cont | ma | a
-    expected: beep / < 50 Ω          # optional
+    expected: beep / < 50 Ω          # optional human-readable expected result
+    expect: { max: 1, unit: ohm }    # optional numeric range (validation/cross-check/suggestions)
+    answer: pass-fail                # optional pass-fail | number | text
 ```
 
 `instrument.mode` selects the desk multimeter dial position; the 3D bridge ensures a meter exists
@@ -180,16 +238,15 @@ Probe point shapes (no mixing `net` with `ref`/`pin`/`hole`; no unknown keys):
 - `{ hole: <string> }` (exact hole target)
 - `{ net: <string> }`
 
-**Legacy fallback:** if `reports/debug-scenarios/` has no `.yaml`/`.yml` files, the latest
-`reports/bench-checklist-*.md` is parsed with `parseBenchChecklist()` into a single scenario
-`id: legacy-bench`, `legacy: true` (frontmatter `selection` and first H1 title are picked up;
-refs are inferred from `U#/J#/R#/C#/RV#` mentions and simple `U# pin #`, `J# tip`,
-`J# sleeve` prose becomes red/black probe targets so legacy checklists still drive the 3D desk). A
-project with malformed YAML scenario files does **not** silently fall back.
+Bench checklists live **only** in `reports/debug-scenarios/<id>.yaml` — legacy
+`reports/bench-checklist-*.md` files are no longer read or validated (remove them during
+migration). `expect` is validated against `instrument.mode` (see
+[bench-checklist.md](./bench-checklist.md)).
 
 **Result merge:** `events/bench.jsonl` records with `scenario === scenario.id` merge into that
-scenario's steps (matched by `String(step)`); records **without** `scenario` merge only into the
-legacy fallback. Latest event by `ts` (append order on ties) wins `status`/`lastEvent`.
+scenario's steps (matched by `String(step)`); records **without `scenario`** match no scenario and
+are ignored by the Bench views/validators. Latest event by `ts` (append order on ties) wins
+`status`/`lastEvent`.
 
 ### Doc freeze — `doc-locks.json` (project root)
 
@@ -220,7 +277,8 @@ One persistent project notebook (plain markdown, agent-readable, git-tracked). `
 reads it (missing file reads as `{ content: "", exists: false }`); `PUT .../notes` writes it
 atomically and appends a validate-compatible `doc.edit` event to `events/session.jsonl` (path
 `notes/notes.md`, optional `summary`) unless the content is unchanged. The workspace Notes side
-panel (`src/workspace/notes-panel.ts`) renders a safe markdown preview, edits raw markdown, and
+panel (`src/workspace/notes-panel.ts`) renders a safe markdown preview, edits markdown as rendered
+rich text (and serializes it back to plain markdown), and
 appends dated `## <UTC timestamp> · human` blocks from its composer.
 
 Images embedded in `notes/notes.md` and `spec/*.md` use project-relative markdown image syntax
@@ -251,6 +309,9 @@ Only `spec/**/*.md` paths are editable. Writes the markdown file atomically, the
 ```
 
 `summary` (or `body` fallback `Edited <path>`) is human-readable; `path` is project-relative.
+Human workspace writes include `actor: "<authorName>"` when **Settings → Author name** is set
+(`doc-locks.json` entries, comments, decisions, bench results, notes/spec `doc.edit`, tool events and
+lock events carry the same optional `actor`; `by` stays `human|agent|tool`).
 
 ### Comments — `events/comments.jsonl`
 
@@ -288,14 +349,14 @@ Append-only JSONL, validate-compatible with the existing bench stream (`ts`, `ki
 {"ts":"2026-12-19T07:00:00Z","kind":"bench.step","scene":5,"by":"human","step":"check-net","result":"pass","scenario":"j2","measurement":{"ohms":0.2},"probes":{"red":{"net":"AUDIO_R"},"black":{"ref":"GND"}},"selection":["J2","AUDIO_R"],"note":"continuity restored"}
 ```
 
-Optional fields: `scenario` (non-empty string), `probes` (object/array), `selection` (string[]),
+Optional fields: `scenario` (non-empty string — required for a result to belong to a scenario),
+`probes` (object/array), `selection` (string[]),
 `measurement` (object), `note` (non-empty string), `images` (string[] of existing project image
 paths under `assets/`, raster only, max 12; shown in Bench step history and included in diagnosis
 briefs). `hwb validate` and
 `docs/conventions/jsonl-events.md` tolerate the extra `scenario`/`probes` keys (schemas do not set
-`additionalProperties: false`). **Legacy caveat:** `parseBenchEvents()` in
-`src/shared/bench-checklist.ts` coerces `step` to a number, so the legacy app bench panel only shows
-numeric steps; `/workspace` bench parsing keeps string step IDs intact.
+`additionalProperties: false`). Both the `/workspace` Bench page and the desk Bench panel keep
+string step IDs intact and scope results by `scenario`.
 
 ## Agent edit recipes
 

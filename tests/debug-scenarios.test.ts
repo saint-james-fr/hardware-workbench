@@ -84,6 +84,33 @@ describe('debug scenario parser', () => {
     expect(errors?.errors.some((e) => e.includes('`mode` must be one of'))).toBe(true);
   });
 
+  it('parses typed expect ranges and answer shapes', () => {
+    const step = parseDebugStep(
+      {
+        step: 1,
+        title: 'Check 5 V rail',
+        probes: { red: { ref: 'U9', pin: 4 }, black: { ref: 'U9', pin: 3 } },
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+        expected: '~5 V',
+        expect: { min: 4.5, max: 5.5, unit: 'V' },
+        answer: 'number',
+      },
+      0,
+    );
+    expect(step.expect).toEqual({ min: 4.5, max: 5.5, unit: 'V' });
+    expect(step.answer).toBe('number');
+
+    expect(() => parseDebugStep({ step: 1, title: 'Bad expect', expect: { min: '4.5' } }, 0)).toThrow(
+      /finite number/,
+    );
+    expect(() => parseDebugStep({ step: 1, title: 'Empty expect', expect: {} }, 0)).toThrow(
+      /at least one/,
+    );
+    expect(() => parseDebugStep({ step: 1, title: 'Bad answer', answer: 'beep' }, 0)).toThrow(
+      /answer/,
+    );
+  });
+
   it('accepts probe point shapes and rejects malformed/mixed ones', () => {
     expect(parseProbePoint({ ref: 'J2', pin: 1, hole: 'f30' })).toEqual({
       ref: 'J2',
@@ -146,7 +173,7 @@ unknown_top: true
 });
 
 describe('bench result merge', () => {
-  it('merges events by scenario id + step and keeps legacy events on the fallback scenario', () => {
+  it('merges events by scenario id + step and ignores unscoped events', () => {
     const scenario = parseDebugScenario({
       id: 'j2-right-output',
       title: 'Right output',
@@ -156,36 +183,30 @@ describe('bench result merge', () => {
         { step: 'check-net', title: 'Net check' },
       ],
     });
-    const legacy = {
-      id: 'legacy-bench',
-      title: 'Legacy checklist',
-      createdBy: 'agent',
-      legacy: true,
-      steps: [
-        { step: 1, title: 'Legacy one' },
-        { step: 2, title: 'Legacy two' },
-      ],
-    };
+    const other = parseDebugScenario({
+      id: 'other',
+      title: 'Other scenario',
+      created_by: 'agent',
+      steps: [{ step: 1, title: 'Other step' }],
+    });
     const events = [
-      { ts: '2026-12-19T00:00:00Z', scenario: 'j2-right-output', step: 2, result: 'fail' },
+      { ts: '2026-12-19T00:00:00Z', scenario: 'other', step: 1, result: 'pass' },
+      { ts: '2026-12-19T00:00:30Z', scenario: 'j2-right-output', step: 2, result: 'fail' },
       { ts: '2026-12-19T00:01:00Z', step: 1, result: 'pass' },
-      { ts: '2026-12-19T00:02:00Z', step: 2, result: 'pass', note: 'legacy fixed' },
-      { ts: '2026-12-19T00:03:00Z', scenario: 'j2-right-output', step: 2, result: 'pass' },
-      { ts: '2026-12-19T00:04:00Z', scenario: 'j2-right-output', step: 'check-net', result: 'skip' },
+      { ts: '2026-12-19T00:02:00Z', scenario: 'j2-right-output', step: 2, result: 'pass' },
+      { ts: '2026-12-19T00:03:00Z', scenario: 'j2-right-output', step: 'check-net', result: 'skip' },
+      { ts: '2026-12-19T00:04:00Z', scenario: 'unknown-scenario', step: 1, result: 'fail' },
     ];
-    const merged = mergeBenchScenarioResults([scenario, legacy], events);
+    const merged = mergeBenchScenarioResults([scenario, other], events);
     expect(merged.defaultScenarioId).toBe('j2-right-output');
     expect(merged.scenarios).toHaveLength(2);
     const custom = merged.scenarios[0]!;
     expect(custom.steps[0]!.status).toBe('pass');
     expect(custom.steps[0]!.lastEvent?.result).toBe('pass');
     expect(custom.steps[1]!.status).toBe('skip');
-    expect(custom.lastEvent?.ts).toBe('2026-12-19T00:04:00Z');
-    // Legacy scenario ignores scenario-tagged events and receives untagged events.
-    const legacyView = merged.scenarios[1]!;
-    expect(legacyView.steps[0]!.status).toBe('pass');
-    expect(legacyView.steps[1]!.status).toBe('pass');
-    expect(legacyView.steps[1]!.lastEvent?.note).toBe('legacy fixed');
+    expect(custom.lastEvent?.ts).toBe('2026-12-19T00:03:00Z');
+    const otherView = merged.scenarios[1]!;
+    expect(otherView.steps[0]!.status).toBe('pass');
   });
 
   it('returns null statuses and first scenario id when no matching events exist', () => {
@@ -195,7 +216,7 @@ describe('bench result merge', () => {
       created_by: 'agent',
       steps: [{ step: 1, title: 'one' }],
     });
-    const merged = mergeBenchScenarioResults([scenario], []);
+    const merged = mergeBenchScenarioResults([scenario], [{ ts: '2026-12-19T00:00:00Z', step: 1, result: 'pass' }]);
     expect(merged.defaultScenarioId).toBe('first');
     expect(merged.scenarios[0]!.steps[0]!.status).toBeNull();
     expect(merged.scenarios[0]!.steps[0]!.lastEvent).toBeNull();

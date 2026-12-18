@@ -7,6 +7,7 @@
   "properties": {
     "name": { "type": "string", "minLength": 1 },
     "mode": { "enum": ["full", "desk"] },
+    "build_medium": { "enum": ["breadboard", "perfboard", "pcb"] },
     "adapters": {
       "type": "object",
       "required": ["schematic", "pcb"],

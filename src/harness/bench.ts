@@ -1,9 +1,10 @@
-// Bench checklist validation + advisory simulator cross-check for linked HWB projects.
+// Bench scenario validation + advisory simulator cross-check for linked HWB projects.
 //
-// `validateBenchChecklist(projectDir)` is meant to be called from `validateProject` (lead wires
-// it in `src/harness/project.ts`). It reports typed-checklist schema/range/unit issues, probe
-// references that do not exist in `circuits/**/*.yaml`, and logged `events/bench.jsonl` results
-// that disagree with the expected range as warnings.
+// Bench procedures live in `reports/debug-scenarios/*.yaml` (see docs/conventions/workspace-files.md).
+// `validateBenchChecklist(projectDir)` is called from `validateProject` (src/harness/project.ts).
+// It reports scenario schema/range/unit/duplicate issues, probe references that do not exist in
+// `circuits/**/*.yaml`, and logged `events/bench.jsonl` results that disagree with the expected
+// range as warnings.
 //
 // `simulateExpectedBenchValue` / `crossCheckBenchAgainstSimulator` are deliberately conservative
 // and advisory: they use the headless Simulator when the compiled circuit is powered and the
@@ -18,8 +19,7 @@ import {
   evaluateBenchMeasurement,
   formatTypedExpect,
   parseBenchEvents,
-  parseTypedBenchChecklistDetailed,
-  type BenchChecklistIssue,
+  unitMatchesKind,
   type BenchEvaluation,
   type BenchEvent,
   type BenchStepId,
@@ -27,6 +27,8 @@ import {
   type TypedBenchExpect,
   type TypedBenchStep,
 } from '../shared/bench-checklist.js';
+import { parseDebugScenarioYaml } from '../shared/debug-scenarios.js';
+import type { DebugProbePoint, DebugScenario, DebugStep } from '../shared/workspace-types.js';
 import type { Finding } from './project.js';
 import { compileFromYaml } from '../engine/compile/pipeline.js';
 import { Connectivity } from '../engine/netlist.js';
@@ -60,15 +62,85 @@ export type { BenchEvaluation, BenchVerdict } from '../shared/bench-checklist.js
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const BENCH_CHECKLIST_FILE = /^bench-checklist.*\.md$/i;
+const SCENARIO_FILE = /\.ya?ml$/i;
 
-const listBenchChecklists = (projectDir: string): string[] => {
-  const reports = join(projectDir, 'reports');
-  if (!existsSync(reports)) return [];
-  return readdirSync(reports, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && BENCH_CHECKLIST_FILE.test(entry.name))
+const listBenchScenarios = (projectDir: string): string[] => {
+  const dir = join(projectDir, 'reports/debug-scenarios');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && SCENARIO_FILE.test(entry.name) && !entry.name.startsWith('.'))
     .map((entry) => entry.name)
     .sort();
+};
+
+type LoadedScenario =
+  | { ok: true; file: string; rel: string; scenario: DebugScenario }
+  | { ok: false; file: string; rel: string; errors: string[] };
+
+const loadBenchScenarios = (projectDir: string): LoadedScenario[] =>
+  listBenchScenarios(projectDir).map((file) => {
+    const rel = `reports/debug-scenarios/${file}`;
+    let text: string;
+    try {
+      text = readFileSync(join(projectDir, 'reports/debug-scenarios', file), 'utf8');
+    } catch {
+      return { ok: false as const, file, rel, errors: ['scenario file could not be read'] };
+    }
+    const parsed = parseDebugScenarioYaml(text, { sourcePath: rel });
+    return parsed.ok
+      ? { ok: true as const, file, rel, scenario: parsed.scenario }
+      : { ok: false as const, file, rel, errors: parsed.errors };
+  });
+
+const INSTRUMENT_STEP_KIND: Record<string, BenchStepKind> = {
+  cont: 'cont',
+  ohm: 'ohm',
+  dcv: 'dcv',
+  acv: 'acv',
+  hz: 'freq',
+};
+
+const debugStepKind = (step: DebugStep): BenchStepKind =>
+  step.instrument?.kind === 'multimeter'
+    ? (INSTRUMENT_STEP_KIND[step.instrument.mode] ?? 'observe')
+    : 'observe';
+
+const probePointToProbe = (point: DebugProbePoint | undefined): string | null => {
+  if (!point) return null;
+  if (typeof point.net === 'string' && point.net.trim()) return point.net.trim();
+  if (typeof point.ref === 'string' && point.ref.trim()) {
+    const ref = point.ref.trim();
+    if (point.pin !== undefined && String(point.pin).trim() !== '') {
+      return `${ref}.${String(point.pin).trim()}`;
+    }
+    return ref;
+  }
+  return null;
+};
+
+const isHoleProbe = (point: DebugProbePoint | undefined): boolean =>
+  point !== undefined &&
+  typeof point.hole === 'string' &&
+  point.hole.trim().length > 0 &&
+  point.ref === undefined &&
+  point.net === undefined;
+
+const debugStepToTyped = (step: DebugStep): TypedBenchStep => {
+  const probes: string[] = [];
+  const red = isHoleProbe(step.probes?.red) ? null : probePointToProbe(step.probes?.red);
+  const black = isHoleProbe(step.probes?.black) ? null : probePointToProbe(step.probes?.black);
+  if (red) probes.push(red);
+  if (black) probes.push(black);
+  const detail = step.detail ?? step.explain;
+  return {
+    step: step.step,
+    title: step.title,
+    kind: debugStepKind(step),
+    probes,
+    ...(step.expect !== undefined ? { expect: step.expect } : {}),
+    ...(step.answer !== undefined ? { answer: step.answer } : {}),
+    ...(detail !== undefined ? { detail } : {}),
+  };
 };
 
 // --- circuit facts (parts, pins, nets) --------------------------------------
@@ -273,38 +345,30 @@ const probeFinding = (
       next_action: 'Use an existing circuit part pin (e.g. U4.3) or a declared net name',
     };
   }
-  if (facts.some((f) => f.nets.has(probe))) return null;
+  if (facts.some((f) => f.nets.has(probe)) || facts.some((f) => f.parts.has(probe))) return null;
   return {
     code: BENCH_VALIDATION_CODES.probeUnknown,
     severity: 'error',
     ref,
-    message: `Probe "${probe}" is neither a declared net nor a PART.PIN in circuits/**/*.yaml`,
-    expected: [...new Set(facts.flatMap((f) => [...f.nets]))].sort().join(', ') || '(no declared nets)',
+    message: `Probe "${probe}" is neither a declared net, a part ref, nor a PART.PIN in circuits/**/*.yaml`,
+    expected:
+      [...new Set([...facts.flatMap((f) => [...f.nets]), ...facts.flatMap((f) => [...f.parts])])]
+        .sort()
+        .join(', ') || '(no declared nets or parts)',
     actual: probe,
-    next_action: 'Reference a circuit net name or PART.PIN (e.g. U4.3, GND, AUDIO_R)',
-  };
-};
-
-const issueFinding = (issue: BenchChecklistIssue, checklistRef: string): Finding => {
-  const severity = 'error' as const;
-  const ref = `${checklistRef}${issue.step !== undefined ? `#step=${issue.step}` : ''}`;
-  return {
-    code: issue.code,
-    severity,
-    ref,
-    message: issue.message,
+    next_action: 'Reference a circuit net name, part ref, or PART.PIN (e.g. U4.3, GND, AUDIO_R)',
   };
 };
 
 /**
- * Validate typed bench checklist(s) of a project against their schema, circuit parts/nets and
- * logged bench event measurements. Returns `Finding[]` compatible with `validateProject`.
- * Projects without `reports/bench-checklist*.md` produce no findings.
+ * Validate bench debug scenarios (`reports/debug-scenarios/*.yaml`) against their schema,
+ * circuit parts/nets and logged bench event measurements. Returns `Finding[]` compatible with
+ * `validateProject`. Projects without scenario files produce no findings.
  */
 export const validateBenchChecklist = (projectDir: string): Finding[] => {
   const root = resolve(projectDir);
-  const files = listBenchChecklists(root);
-  if (files.length === 0) return [];
+  const loaded = loadBenchScenarios(root);
+  if (loaded.length === 0) return [];
   const facts = loadCircuitFacts(root);
   const rawEvents = readRawBenchEvents(root);
   const findings: Finding[] = [];
@@ -316,33 +380,75 @@ export const validateBenchChecklist = (projectDir: string): Finding[] => {
     findings.push(finding);
   };
 
-  for (const file of files) {
-    const rel = `reports/${file}`;
-    let text: string;
-    try {
-      text = readFileSync(join(root, 'reports', file), 'utf8');
-    } catch {
+  for (const item of loaded) {
+    const rel = item.rel;
+    if (!item.ok) {
+      for (const message of item.errors) {
+        push({
+          code: BENCH_VALIDATION_CODES.schemaInvalid,
+          severity: 'error',
+          ref: rel,
+          message,
+        });
+      }
       continue;
     }
-    const parsed = parseTypedBenchChecklistDetailed(text);
-    for (const issue of parsed.issues) push(issueFinding(issue, rel));
+    const { scenario } = item;
+    const stepIds = new Set<string>();
+    for (const step of scenario.steps) {
+      const stepRef = `${rel}#step=${step.step}`;
+      const key = String(step.step);
+      if (stepIds.has(key)) {
+        push({
+          code: BENCH_VALIDATION_CODES.stepDuplicate,
+          severity: 'error',
+          ref: stepRef,
+          message: `Duplicate step id "${key}" in ${rel}`,
+        });
+      }
+      stepIds.add(key);
 
-    for (const step of parsed.steps) {
-      for (const probe of step.probes) {
-        const finding = probeFinding(probe, facts, `${rel}#step=${step.step}`);
+      const kind = debugStepKind(step);
+      if (step.expect) {
+        const { min, max, unit } = step.expect;
+        if (min !== undefined && max !== undefined && min > max) {
+          push({
+            code: BENCH_VALIDATION_CODES.expectRange,
+            severity: 'error',
+            ref: stepRef,
+            message: `expect.min (${min}) must be <= expect.max (${max}) for step ${key}`,
+          });
+        }
+        if (unit !== undefined && !unitMatchesKind(kind, unit)) {
+          push({
+            code: BENCH_VALIDATION_CODES.expectUnit,
+            severity: 'error',
+            ref: stepRef,
+            message: `expect.unit "${unit}" does not match step kind "${kind}"`,
+          });
+        }
+      }
+
+      for (const point of [step.probes?.red, step.probes?.black]) {
+        if (!point) continue;
+        if (isHoleProbe(point)) continue; // exact desk hole — resolved against the compiled board
+        const probe = probePointToProbe(point);
+        if (!probe) continue;
+        const finding = probeFinding(probe, facts, stepRef);
         if (finding) push(finding);
       }
     }
 
-    // Compare logged human results with the typed expected range (warning, not an error).
+    // Compare logged human results with the structured expected range (warning, not an error).
     const typedByKey = new Map<string, TypedBenchStep>();
-    for (const step of parsed.steps) {
+    for (const step of scenario.steps) {
       if (!step.expect || (step.expect.min === undefined && step.expect.max === undefined)) continue;
-      typedByKey.set(String(step.step), step);
+      typedByKey.set(String(step.step), debugStepToTyped(step));
     }
     for (const { event, line } of rawEvents) {
       if (event.result === 'skip') continue;
       if (!event.measurement) continue;
+      if (event.scenario !== scenario.id) continue;
       const step = typedByKey.get(String(event.step));
       if (!step) continue;
       const evaluation = evaluateBenchMeasurement(step, event.measurement);
@@ -701,16 +807,11 @@ export const crossCheckBenchAgainstSimulator = (
   const checks: BenchSimCheck[] = [];
   const findings: Finding[] = [];
 
-  for (const file of listBenchChecklists(ctx.root)) {
-    const rel = `reports/${file}`;
-    let text: string;
-    try {
-      text = readFileSync(join(ctx.root, 'reports', file), 'utf8');
-    } catch {
-      continue;
-    }
-    const parsed = parseTypedBenchChecklistDetailed(text);
-    for (const step of parsed.steps) {
+  for (const item of loadBenchScenarios(ctx.root)) {
+    if (!item.ok) continue;
+    const rel = item.rel;
+    for (const rawStep of item.scenario.steps) {
+      const step = debugStepToTyped(rawStep);
       const simulated = simulateWithContext(ctx, step);
       const expected = step.expect;
       const base = {

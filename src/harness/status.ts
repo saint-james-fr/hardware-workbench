@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { buildContext, type Finding, type HwbContext } from './project';
+import { benchmarkState, buildContext, type Finding, type HwbContext } from './project';
 
 export type StatusNeedKind = 'validate' | 'lock' | 'open_question' | 'order_mapping';
 
@@ -142,8 +142,18 @@ export const buildStatus = (projectDir: string): HwbStatus => {
           project_dir: typeof context.edaManifest.project_dir === 'string' ? context.edaManifest.project_dir : null,
           exports: exportCount,
         };
+  const benchmark = benchmarkState(root);
   const gates = [
     { id: 'validate', done: errors.length === 0, detail: `${errors.length} error(s), ${warnings.length} warning(s)` },
+    {
+      id: 'benchmark',
+      done: benchmark.ready,
+      detail: !benchmark.present
+        ? 'no benchmark doc (scene 1)'
+        : benchmark.placeholder
+          ? `${benchmark.path} is still the template placeholder — complete the scene-1 reference benchmark`
+          : benchmark.path ?? 'benchmark ready',
+    },
     { id: 'bom', done: context.bom.revision !== null, detail: context.bom.revision ?? 'no current BOM' },
     {
       id: 'locks',
@@ -184,6 +194,8 @@ export const buildStatus = (projectDir: string): HwbStatus => {
     else if (first.kind === 'lock') next = `${first.title} (human/PO action)`;
     else if (first.kind === 'open_question') next = `Resolve open question: ${first.title}`;
     else next = `${first.title} (update orders mapping before treating as PROOF)`;
+  } else if (!benchmark.ready) {
+    next = 'Complete scene-1 kickoff: fill the circuit/parts reference benchmark (`spec/benchmark.md`, see docs/conventions/benchmark.md), then create the BOM (`hwb bom new-revision --reason ...`)';
   } else if (context.bom.revision === null) {
     next = 'Create a BOM revision (`hwb bom new-revision --reason ...`)';
   }

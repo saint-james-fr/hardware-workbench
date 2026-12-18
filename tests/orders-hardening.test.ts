@@ -18,6 +18,7 @@ afterEach(() => {
 const seedProject = (name: string): string => {
   const project = makeTempProject({ name });
   track(join(project, '..'));
+  mkdirSync(join(project, 'bom/versions'), { recursive: true });
   writeFileSync(
     join(project, 'bom/versions/2026-12-18-a.yaml'),
     [

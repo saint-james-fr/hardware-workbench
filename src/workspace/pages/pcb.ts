@@ -86,7 +86,7 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
       el(
         'p',
         { class: 'small mut' },
-        'No PCB summary recorded yet. Versioned PCB artifacts live in pcb/versions/; schematic + PCB come from the same EDA project, and exports attach back to a BOM revision once generated.',
+        'No PCB summary recorded yet. Versioned PCB artifacts live in pcb/versions/; schematic + PCB come from the same EDA project (project-wide manifest), while BOM revisions and orders follow the active variant; exports attach back to a BOM revision once generated.',
       ),
     );
   }
@@ -101,7 +101,7 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
       summary?.status ? pcbStatusChip(summary.status) : el('span', { class: 'mut' }, 'not started'),
     ),
     metaCell('Adapter', adapter ?? '—'),
-    metaCell('BOM revision', overview.bom?.revision ?? overview.project.bomRevision ?? '—'),
+    metaCell('BOM revision', overview.bom?.revision ?? '—'),
     metaCell('Artifacts', String(summary?.artifacts?.length ?? 0)),
     metaCell('Exports', String(Object.keys(summary?.exports ?? {}).length)),
   );
@@ -245,7 +245,7 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
     kvRow('Status', summary?.status || 'not started'),
     kvRow('Adapter', adapter || '—'),
     kvRow('Project', overview.schematic?.projectPath || '—', { mono: true }),
-    kvRow('BOM revision', overview.bom?.revision ?? overview.project.bomRevision ?? '—', { mono: true }),
+    kvRow('BOM revision', overview.bom?.revision ?? '—', { mono: true }),
   );
   manifestCard.appendChild(kv);
   const manifest = manifestRows(summary?.manifest, 8);
@@ -333,7 +333,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   alive = true;
   root.replaceChildren(head(), loadingBlock('Loading PCB data…'));
   try {
-    const overview = await ctx.api.overview(projectId);
+    const overview = await ctx.api.overview(projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     renderPcb(root, ctx, overview);
   } catch (error) {

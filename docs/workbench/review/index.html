@@ -322,13 +322,13 @@
         <p class="lede">
           Tag each capability (PROOF / PRODUCT / LATER / OUT) and add comments. Saves to
           <code>comments.json</code> for agents. Story arc:
-          <strong>tape-echo</strong> delay pedal.
+          <strong>demo-pedal</strong> delay pedal.
         </p>
 
         <section id="intro">
           <h2>Legend</h2>
           <div class="legend">
-            <div class="tag-PROOF"><b>PROOF</b>Must demo on tape-echo validation</div>
+            <div class="tag-PROOF"><b>PROOF</b>Must demo on demo-pedal validation</div>
             <div class="tag-PRODUCT"><b>PRODUCT</b>In v1 definition; manual OK for proof</div>
             <div class="tag-LATER"><b>LATER</b>After first validation</div>
             <div class="tag-OUT"><b>OUT</b>Not v1</div>
@@ -387,7 +387,7 @@
           section: 'cross',
           capability: 'Full project kickoff (repo + hwb.yaml + dirs)',
           proposed: 'PROOF',
-          proof: 'tape-echo tree exists in git',
+          proof: 'demo-pedal tree exists in git',
         },
         {
           id: 'desk-experiment',
@@ -646,7 +646,7 @@
           section: 'scene4',
           capability: 'Project circuits/ + desk URL',
           proposed: 'PROOF',
-          proof: '?circuit=tape-echo/...',
+          proof: '?circuit=demo-pedal/...',
         },
         {
           id: 'bench-checklist',
@@ -961,7 +961,7 @@
       });
       document.getElementById('btnAgent').addEventListener('click', () => {
         const path =
-          '/Users/maxencerobinet/code/apps/bredbord-compile/docs/workbench/review/comments.json';
+          '/Users/maxencerobinet/code/apps/hardware-workbench/docs/workbench/review/comments.json';
         const text = `Read my HWB catalog review from ${path}. Apply tag changes and address every item comment and global/sign-off notes.`;
         navigator.clipboard.writeText(text).then(() => alert('Agent prompt copied.'));
       });

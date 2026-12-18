@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WORKSPACE_TOKEN_HEADER, workspaceApi } from '../scripts/vite-workspace-api';
 import { makeTempProject, validateProject } from '../src/harness/project';
+import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
 
 const ROOT = join(import.meta.dirname, '..');
 const TOKEN = 'test-workspace-session-token';
@@ -274,7 +275,7 @@ describe('workspaceApi read endpoints', () => {
     });
     expect(exported.status).toBe(200);
     const exportBody = parse<{ artifact: string; rows: number }>(exported.body);
-    expect(exportBody.artifact).toMatch(/^bom\/exports\/digikey-2026-12-19-a-.*\.csv$/);
+    expect(exportBody.artifact).toMatch(/^bom\/variants\/prototype-v1\/exports\/digikey-2026-12-19-a-.*\.csv$/);
     expect(exportBody.rows).toBe(1);
     expect(existsSync(join(project, exportBody.artifact))).toBe(true);
 
@@ -292,7 +293,7 @@ describe('workspaceApi read endpoints', () => {
     });
     expect(imported.status).toBe(200);
     expect(parse<{ revision: string }>(imported.body).revision).toBe('2026-12-19-b');
-    expect(readFileSync(join(project, 'bom/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
+    expect(readFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
 
     const order = await invoke(middleware, {
       method: 'POST',
@@ -310,6 +311,61 @@ describe('workspaceApi read endpoints', () => {
     const orderBody = parse<{ orderId: string; indexPath: string }>(order.body);
     expect(orderBody.orderId).toBe('order-1');
     expect(existsSync(join(project, orderBody.indexPath))).toBe(true);
+  });
+  it('creates variants and BOM revisions through token-protected endpoints and scopes reads by variant', async () => {
+    const { project, middleware } = setupProject();
+    const forgedVariant = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/variants',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ id: 'rev-2' }),
+    });
+    expect(forgedVariant.status).toBe(403);
+
+    const created = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/variants',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ id: 'rev-2', name: 'Rev 2' }),
+    });
+    expect(created.status).toBe(200);
+    expect(parse<{ id: string; path: string }>(created.body)).toMatchObject({
+      id: 'rev-2',
+      path: 'circuits/rev-2.yaml',
+    });
+    expect(existsSync(join(project, 'bom/variants/rev-2/current.yaml'))).toBe(true);
+
+    const revision = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/bom-revision',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ variant: 'rev-2', reason: 'first rev2 BOM', revision: '2026-12-19-a' }),
+    });
+    expect(revision.status).toBe(200);
+    expect(parse<{ variant: string; versionPath: string }>(revision.body)).toMatchObject({
+      variant: 'rev-2',
+      versionPath: 'bom/variants/rev-2/versions/2026-12-19-a.yaml',
+    });
+
+    const proto = await invoke(middleware, {
+      method: 'GET',
+      url: '/api/workspace/projects/ws-api/bom?variant=rev-2',
+    });
+    expect(proto.status).toBe(200);
+    expect(parse<{ variant: string; versions: Array<{ revision: string }> }>(proto.body)).toMatchObject({
+      variant: 'rev-2',
+      versions: [{ revision: '2026-12-19-a' }],
+    });
+
+    const overview = await invoke(middleware, {
+      method: 'GET',
+      url: '/api/workspace/projects/ws-api/overview?variant=rev-2',
+    });
+    expect(overview.status).toBe(200);
+    expect(parse<{ variantId: string; bom: { variant: string; revision: string } }>(overview.body)).toMatchObject({
+      variantId: 'rev-2',
+      bom: { variant: 'rev-2', revision: '2026-12-19-a' },
+    });
   });
 });
 
@@ -711,18 +767,58 @@ describe('workspaceApi scaffold', () => {
   });
 });
 
+describe('workspaceApi folder picker listing', () => {
+  it('lists folders only with the workspace token and guards paths', async () => {
+    const { root, middleware } = setupProject();
+    mkdirSync(join(root, 'projects-a'));
+    mkdirSync(join(root, 'projects-b'));
+    const forbidden = await invoke(middleware, {
+      method: 'GET',
+      url: `/api/workspace/fs?path=${encodeURIComponent(root)}`,
+    });
+    expect(forbidden.status).toBe(403);
+    expect(parse<{ code: string }>(forbidden.body).code).toBe('WORKSPACE_TOKEN_REQUIRED');
+    const listed = await invoke(middleware, {
+      method: 'GET',
+      url: `/api/workspace/fs?path=${encodeURIComponent(root)}`,
+      headers: jsonHeaders(TOKEN),
+    });
+    expect(listed.status).toBe(200);
+    const body = parse<{ path: string; dirs: Array<{ name: string; path: string }> }>(listed.body);
+    expect(body.path).toBe(root);
+    expect(body.dirs.map((dir) => dir.name)).toEqual(['projects-a', 'projects-b', 'ws-api']);
+    const missing = await invoke(middleware, {
+      method: 'GET',
+      url: `/api/workspace/fs?path=${encodeURIComponent(join(root, 'missing'))}`,
+      headers: jsonHeaders(TOKEN),
+    });
+    expect(missing.status).toBe(400);
+    expect(parse<{ code: string }>(missing.body).code).toBe('NOT_FOUND');
+  });
+});
+
 describe('workspaceApi settings + scaffold options', () => {
-  const defaults = {
-    adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
-    edaGitPolicy: 'ignore',
-  };
+  const defaults = defaultWorkspaceSettings();
 
   it('serves settings publicly and protects validated writes with the workspace token', async () => {
     const { middleware, settingsPath } = setupProject();
 
     const initial = await invoke(middleware, { method: 'GET', url: '/api/workspace/settings' });
     expect(initial.status).toBe(200);
-    expect(parse(initial.body)).toEqual({ settings: defaults, defaults });
+    expect(parse(initial.body)).toMatchObject({
+      settings: defaults,
+      defaults,
+      envOverride: true,
+      effectiveRoots: [process.env.HWB_PROJECT_ROOTS],
+    });
+    const initialTools = parse<{ toolsStatus: Array<{ key: string; available: boolean }> }>(initial.body).toolsStatus;
+    expect(initialTools.map((tool) => tool.key)).toEqual([
+      'pdftotext',
+      'easyedaCli',
+      'kicadCli',
+      'skidlPython',
+    ]);
+    expect(initialTools.every((tool) => typeof tool.available === 'boolean')).toBe(true);
 
     const forged = await invoke(middleware, {
       method: 'PUT',
@@ -778,12 +874,27 @@ describe('workspaceApi settings + scaffold options', () => {
       body: JSON.stringify({
         adapters: { schematic: 'kicad', pcb: 'skidl' },
         edaGitPolicy: 'track',
+        projectRoots: ['~/projects/one'],
+        verificationMode: 'desk-analysis',
+        defaultVariantName: 'rev-2',
+        authorName: 'Maxence',
+        gateStrictness: 'strict',
+        tools: { pdftotext: '/opt/homebrew/bin/pdftotext' },
+        retention: { deskHistoryMaxVersions: 40, deskHistoryMaxAgeDays: 14 },
       }),
     });
     expect(saved.status).toBe(200);
     const savedSettings = {
+      ...defaults,
       adapters: { schematic: 'kicad', pcb: 'skidl' },
       edaGitPolicy: 'track',
+      projectRoots: ['~/projects/one'],
+      verificationMode: 'desk-analysis',
+      defaultVariantName: 'rev-2',
+      authorName: 'Maxence',
+      gateStrictness: 'strict',
+      tools: { pdftotext: '/opt/homebrew/bin/pdftotext', easyedaCli: '', kicadCli: '', skidlPython: '' },
+      retention: { deskHistoryMaxVersions: 40, deskHistoryMaxAgeDays: 14 },
     };
     expect(parse<{ settings: unknown }>(saved.body).settings).toEqual(savedSettings);
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual(savedSettings);
@@ -821,6 +932,10 @@ describe('workspaceApi settings + scaffold options', () => {
     expect(defaultsManifest).toMatch(/^\s*schematic:\s*kicad(?:\s+#.*)?$/m);
     expect(defaultsManifest).toMatch(/^\s*pcb:\s*skidl(?:\s+#.*)?$/m);
     expect(defaultsManifest).toMatch(/^\s*git_policy:\s*manifest_only(?:\s+#.*)?$/m);
+    expect(existsSync(join(root, 'settings-pedal', 'circuits', 'prototype-v1.yaml'))).toBe(true);
+    expect(readFileSync(join(root, 'settings-pedal', 'decisions', 'log.jsonl'), 'utf8')).toContain(
+      'verification.mode',
+    );
 
     const overridden = await invoke(middleware, {
       method: 'POST',
@@ -837,6 +952,15 @@ describe('workspaceApi settings + scaffold options', () => {
     expect(overrideManifest).toMatch(/^\s*schematic:\s*easyeda-mcp(?:\s+#.*)?$/m);
     expect(overrideManifest).toMatch(/^\s*pcb:\s*import-only(?:\s+#.*)?$/m);
     expect(overrideManifest).toMatch(/^\s*git_policy:\s*track(?:\s+#.*)?$/m);
+
+    const overriddenMode = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/scaffold',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dir: join(root, 'mode-b-pedal'), verificationMode: 'desk-analysis' }),
+    });
+    expect(overriddenMode.status).toBe(200);
+    expect(readFileSync(join(root, 'mode-b-pedal', 'decisions', 'log.jsonl'), 'utf8')).toContain('Mode B');
 
     const badAdapter = await invoke(middleware, {
       method: 'POST',
@@ -857,6 +981,28 @@ describe('workspaceApi settings + scaffold options', () => {
     expect(badGit.status).toBe(400);
     expect(parse<{ code: string }>(badGit.body).code).toBe('INVALID_GIT_POLICY');
     expect(existsSync(join(root, 'bad-git'))).toBe(false);
+  });
+
+  it('attaches the configured author identity to human workspace writes', async () => {
+    const { project, middleware } = setupProject();
+    const save = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ authorName: 'Maxence' }),
+    });
+    expect(save.status).toBe(200);
+    const decision = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-api/decisions',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ topic: 'spec.goals', decision: 'Keep it simple' }),
+    });
+    expect(decision.status).toBe(200);
+    const body = parse<{ decision: { by: string; actor?: string } }>(decision.body);
+    expect(body.decision.by).toBe('human');
+    expect(body.decision.actor).toBe('Maxence');
+    expect(validateProject(project).findings.some((finding) => finding.severity === 'error')).toBe(false);
   });
 });
 
@@ -993,5 +1139,38 @@ describe('workspaceApi notes + assets + image attachments', () => {
       body: JSON.stringify({ step: 2, result: 'fail', images: ['../escape.png'] }),
     });
     expect(badBench.status).toBe(400);
+  });
+});
+
+describe('workspaceApi schematic emit', () => {
+  it('requires the workspace token and saves the schematic PDF from the variant netlist', async () => {
+    const { project, middleware } = setupProject();
+    mkdirSync(join(project, 'circuits'), { recursive: true });
+    writeFileSync(
+      join(project, 'circuits/proto.yaml'),
+      'name: Proto v1\nmeta: { board: bb830 }\nparts:\n  R1: { type: resistor, value: 1k }\n  R2: { type: resistor, value: 2k }\nnets:\n  A: [R1.1, R2.1]\n  B: [R1.2, R2.2]\n',
+      'utf8',
+    );
+    const url = '/api/workspace/projects/ws-api/schematic-emit';
+    const denied = await invoke(middleware, {
+      method: 'POST',
+      url,
+      headers: jsonHeaders(),
+      body: JSON.stringify({ variantId: 'proto' }),
+    });
+    expect(denied.status).toBe(403);
+
+    const ok = await invoke(middleware, {
+      method: 'POST',
+      url,
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ variantId: 'proto' }),
+    });
+    expect(ok.status).toBe(200);
+    const result = parse<{ artifact: string; variantId: string; sheets: number }>(ok.body);
+    expect(result.variantId).toBe('proto');
+    expect(result.artifact).toBe('reports/schematic/proto-schematic.pdf');
+    expect(result.sheets).toBeGreaterThan(0);
+    expect(readFileSync(join(project, result.artifact)).subarray(0, 5).toString('latin1')).toBe('%PDF-');
   });
 });

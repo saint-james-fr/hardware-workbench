@@ -19,9 +19,9 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | Matt Pocock: `triage`, `to-tickets`, `to-spec`, `wayfinder` | Issues on **this** GitHub repo |
 | `ripwire-*`, `check-compiler-errors`, etc. | TypeScript / repo engineering |
 
-**Not primary here:** full tape-echo BOM/schematic scenes — those live in the hardware project repo.
+**Not primary here:** full demo-pedal BOM/schematic scenes — those live in the hardware project repo.
 
-## B. Hardware project repos (e.g. `tape-echo`)
+## B. Hardware project repos (e.g. `demo-pedal`)
 
 **You are:** spec, BOM, circuits, EDA, observability files — harness conventions, not Three.js.
 
@@ -29,7 +29,7 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | --- | --- |
 | Project `AGENTS.md` (from template) | Points here + conventions |
 | `GLOSSARY.md` in **hardware-workbench** (clone or MCP) | Same vocabulary |
-| `docs/conventions/` in **hardware-workbench** | Folder layout, gitignore vs scan, JSONL |
+| `docs/conventions/` in **hardware-workbench** | Folder layout, gitignore vs scan, JSONL; **bench debug scenarios**: `docs/conventions/workspace-files.md` (`reports/debug-scenarios/<id>.yaml`, `instrument.mode`) + `docs/conventions/bench-checklist.md` |
 
 | Skills (typical) | Purpose |
 | --- | --- |
@@ -37,11 +37,11 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync` | Scenes 2–6 |
 | `bredbord-visualization` | When editing `circuits/*.yaml` + LVS |
 
-GitHub Issues for **tape-echo** track project work; Issues on **hardware-workbench** track the tool.
+GitHub Issues for **demo-pedal** track project work; Issues on **hardware-workbench** track the tool.
 
 ## C. Convention pack location
 
-- **`docs/conventions/`** (in `hardware-workbench`) — normative templates for **any** hardware project tree.
+- **`docs/conventions/`** (in `hardware-workbench`, repo path on this machine: `/Users/maxencerobinet/code/apps/hardware-workbench/docs/conventions/`) — normative templates for **any** hardware project tree. Bench debug scenario contract: `/Users/maxencerobinet/code/apps/hardware-workbench/docs/conventions/workspace-files.md` (`reports/debug-scenarios/<id>.yaml`).
 - **Not** duplicated inside `AGENTS.md` — `AGENTS.md` links to `docs/conventions/` and this file.
 - Per-project repo copies a thin `AGENTS.md` + `hwb.yaml` from `docs/conventions/templates/project/`.
 
@@ -49,11 +49,11 @@ GitHub Issues for **tape-echo** track project work; Issues on **hardware-workben
 
 Project skill files live under `.cursor/skills/`:
 
-- `hardware-workbench` — project repos: scenes/gates, benchmark rule, observability, `hwb validate/context`
+- `hardware-workbench` — project repos: scenes/gates, benchmark rule, observability, bench debug scenarios (`reports/debug-scenarios/<id>.yaml` + multimeter `instrument.mode`), `hwb validate/context`
 - `hardware-datasheet` — primary PDF fetch, sha256 sidecar, pin table, draft lock evidence
 - `hardware-pin-bridge` — three-layer grounding: chip pinout ≠ breakout map ≠ netlist
 - `hardware-bom-order` — BOM revisions, exports, orders, reference benchmark before parts
 - `hardware-eda-sync` — EasyEDA Pro folder `.eprj3` CLI/API workflow + KiCad/SKiDL alternates
-- `bredbord-visualization` — this repo's YAML netlist → desk/LVS loop
+- `bredbord-visualization` — this repo's YAML netlist → desk/LVS loop + workspace/desk Bench debug scenarios + multimeter bridge
 
 Matt Pocock skills are installed in the user’s Cursor skill path; routing above tells agents **when** to prefer hardware-* vs engineering triage.

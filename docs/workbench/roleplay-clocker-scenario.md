@@ -16,7 +16,7 @@ Use this appendix when you want **concrete paths** while role-playing scenes 2�
 | --- | --- |
 | 2 BOM | `hardware/perfboard/bom.md`, `order.csv`, `order-supplement.csv` |
 | 3 Schematic | `hardware/skidl/`, `checks.py`, generated `clocker-perfboard.net` |
-| 4 Bredbord proof | `circuits/clocker/*.yaml` in bredbord-compile; datasheets in `clocker/datasheets/`; TLP/BOB docs in `composants.md`, `opto-bob-3d.html` |
+| 4 Bredbord proof | `circuits/clocker/*.yaml` in hardware-workbench; datasheets in `clocker/datasheets/`; TLP/BOB docs in `composants.md`, `opto-bob-3d.html` |
 
 Earlier “scene 1 = hwb init --from clocker” is **deprecated** for product framing; prefer **project link (B)** or **desk-only (D)** in [roleplay-product-scenes.md](./roleplay-product-scenes.md).
 

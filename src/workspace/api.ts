@@ -26,7 +26,11 @@ import type {
   BomExportResultView,
   BomImportUploadRequest,
   BomImportUploadResult,
+  BomRevisionCreateRequest,
+  BomRevisionCreateResult,
   BomWorkspaceView,
+  VariantCreateRequest,
+  VariantCreateResult,
   CommentRequest,
   DecisionEntry,
   DecisionRequest,
@@ -36,6 +40,8 @@ import type {
   DocLockRequest,
   ScaffoldRequest,
   ScaffoldResult,
+  SchematicEmitRequest,
+  SchematicEmitResult,
   SpecDocView,
   SpecWorkspaceView,
   WorkspaceAsset,
@@ -47,7 +53,8 @@ import type {
   ProjectNotes,
   NotesEditRequest,
   WorkspaceSettings,
-  WorkspaceSettingsResponse,
+  WorkspaceSettingsApiResponse,
+  DirectoryListing,
 } from '../shared/workspace-types';
 
 export const WORKSPACE_TOKEN_HEADER = 'X-HWB-Workspace-Token';
@@ -63,8 +70,11 @@ export const workspaceUrls = {
   spec: apiUrls.workspaceSpec,
   bench: apiUrls.workspaceBench,
   bom: apiUrls.workspaceBom,
+  bomRevision: apiUrls.workspaceBomRevision,
   bomExport: apiUrls.workspaceBomExport,
   bomImport: apiUrls.workspaceBomImport,
+  variants: apiUrls.workspaceVariants,
+  schematicEmit: apiUrls.workspaceSchematicEmit,
   orderAttach: apiUrls.workspaceOrderAttach,
   saveSpec: apiUrls.workspaceSaveSpec,
   comments: apiUrls.workspaceComments,
@@ -76,6 +86,7 @@ export const workspaceUrls = {
   reveal: apiUrls.workspaceReveal,
   scaffold: apiUrls.workspaceScaffold,
   settings: apiUrls.workspaceSettings,
+  fs: apiUrls.workspaceFs,
 } as const;
 
 /** Read the injected per-session workspace token (first non-empty matching meta tag). */
@@ -208,9 +219,9 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       return requestJson<ProjectDetail>(workspaceUrls.project(id), undefined, `Could not load project ${id}`);
     },
 
-    async overview(projectId: string): Promise<WorkspaceOverview> {
+    async overview(projectId: string, variant?: string | null): Promise<WorkspaceOverview> {
       return requestJson<WorkspaceOverview>(
-        workspaceUrls.overview(projectId),
+        workspaceUrls.overview(projectId, variant),
         undefined,
         'Could not load project overview',
       );
@@ -246,11 +257,34 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
-    async bom(projectId: string, revision?: string | null): Promise<BomWorkspaceView> {
+    async bom(
+      projectId: string,
+      revision?: string | null,
+      variant?: string | null,
+    ): Promise<BomWorkspaceView> {
       return requestJson<BomWorkspaceView>(
-        workspaceUrls.bom(projectId, revision),
+        workspaceUrls.bom(projectId, revision, variant),
         undefined,
         'Could not load BOM data',
+      );
+    },
+
+    async newBomRevision(
+      projectId: string,
+      input: BomRevisionCreateRequest,
+    ): Promise<BomRevisionCreateResult> {
+      return requestJson<BomRevisionCreateResult>(
+        workspaceUrls.bomRevision(projectId),
+        mutation('POST', input),
+        'Could not create BOM revision',
+      );
+    },
+
+    async createVariant(projectId: string, input: VariantCreateRequest): Promise<VariantCreateResult> {
+      return requestJson<VariantCreateResult>(
+        workspaceUrls.variants(projectId),
+        mutation('POST', input),
+        'Could not create variant',
       );
     },
 
@@ -275,6 +309,14 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
         workspaceUrls.orderAttach(projectId),
         mutation('POST', input),
         'Could not attach order',
+      );
+    },
+
+    async emitSchematic(projectId: string, input: SchematicEmitRequest): Promise<SchematicEmitResult> {
+      return requestJson<SchematicEmitResult>(
+        workspaceUrls.schematicEmit(projectId),
+        mutation('POST', input),
+        'Could not emit schematic PDF',
       );
     },
 
@@ -348,16 +390,25 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       return requestJson<ScaffoldResult>(workspaceUrls.scaffold(), mutation('POST', input), 'Could not create project');
     },
 
-    async getSettings(): Promise<WorkspaceSettingsResponse> {
-      return requestJson<WorkspaceSettingsResponse>(
+    async listDirs(dirPath?: string | null): Promise<DirectoryListing> {
+      const tok = token();
+      return requestJson<DirectoryListing>(
+        workspaceUrls.fs(dirPath),
+        { headers: tok ? { [WORKSPACE_TOKEN_HEADER]: tok } : {} },
+        'Could not list folders',
+      );
+    },
+
+    async getSettings(): Promise<WorkspaceSettingsApiResponse> {
+      return requestJson<WorkspaceSettingsApiResponse>(
         workspaceUrls.settings(),
         undefined,
         'Could not load workspace settings',
       );
     },
 
-    async saveSettings(input: WorkspaceSettings): Promise<{ settings: WorkspaceSettings }> {
-      return requestJson<{ settings: WorkspaceSettings }>(
+    async saveSettings(input: WorkspaceSettings): Promise<WorkspaceSettingsApiResponse> {
+      return requestJson<WorkspaceSettingsApiResponse>(
         workspaceUrls.settings(),
         mutation('PUT', input),
         'Could not save workspace settings',

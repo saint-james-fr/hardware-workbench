@@ -1,52 +1,63 @@
-# BOM revisions
+# BOM revisions (variant-scoped)
 
-**Format:** YAML only in v0 (`bom/versions/<revision-id>.yaml`).
+**Format:** YAML only in v0. Each circuit variant owns its own BOM revision chain:
 
-## `bom/current.yaml` (pointer, in git)
-
-```yaml
-revision: 2026-03-18-b
-reason: "pedal-friendly passives after breadboard order"
-since: "2026-03-18T14:00:00Z"
+```text
+bom/
+  variants/
+    <variant>/
+      current.yaml                 # pointer { variant, revision, reason, since } (git)
+      versions/<revision-id>.yaml  # immutable revision snapshot (git)
+      exports/<vendor>-<revision>-<timestamp>.csv
 ```
 
-Agents create a **new file** under `versions/` and update `current.yaml` — never silently overwrite a revision file.
+The variant id matches `circuits/<variant>.yaml` (letters, digits, `. _ -`, max 64). A revision
+stores `revision`, `variant`, `reason`, `since`, optional `previous_revision`, `links`, `source`,
+`status`, and `items`. Revision ids are `YYYY-MM-DD-<suffix>` (e.g. `2026-03-18-b`). The harness
+validates the shape on every path operation and rejects separators/`..`.
 
-## Harness commands (v0 thin slice)
+## Legacy migration (automatic)
+
+Older projects used project-global `bom/current.yaml` + `bom/versions/*.yaml` + `bom/exports/*`.
+`hwb bom migrate [--variant <id>]` moves them into `bom/variants/<variant>/` (variant from the file,
+else the project's first circuit variant, else `prototype-v1`), stamps `variant` on revisions/current
+pointer, updates order indexes with `variant`, and removes the legacy files. Migration is idempotent;
+BOM reads/writes, `hwb validate`, context/status and workspace reads also run it lazily, and conflicts
+refuse before overwriting anything. If the project has no circuit variant yet, a starter
+`circuits/<variant>.yaml` is created.
+
+`bom/variants/<variant>/exports/` is variant-scoped. New orders store `variant` alongside
+`bom_revision`; legacy order indexes without `variant` resolve by revision.
+
+## Harness commands
 
 ```bash
-npm run hwb -- bom new-revision --reason "lower-noise op-amps" --project ~/code/hw/my-project
-npm run hwb -- bom new-revision --reason "..." --from 2026-12-18-d --id 2026-12-18-e --project ~/code/hw/my-project
-npm run hwb -- bom diff 2026-12-18-d 2026-12-18-e --project ~/code/hw/my-project
+npm run hwb -- variant new --id <variant-id> [--name <label>] [--from <variant-id>] [--copy-layout] [--project <dir>]
+npm run hwb -- bom migrate [--variant <id>] [--project <dir>]
+npm run hwb -- bom new-revision --reason "..." [--variant <id>] [--from <rev>] [--id <rev>] [--project <dir>]
+npm run hwb -- bom diff <from-rev> <to-rev> [--variant <id>] [--project <dir>]
+npm run hwb -- bom export --vendor digikey|jlcpcb --revision <rev> [--variant <id>] [--project <dir>]
+npm run hwb -- bom import --file <supplier.csv|json> --reason "..." [--variant <id>] [--dry-run] [--project <dir>]
+npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--variant <id>] [--project <dir>]
 ```
 
-`new-revision` copies the current (or `--from`) revision's items/links into a new date-prefixed file, sets `previous_revision`, and updates `bom/current.yaml`; it refuses to overwrite an existing revision. `diff` prints per-ref added/removed/changed fields.
+`new-revision` creates a new revision in the variant’s `versions/` (or an empty first one), copies current/`--from`, sets `previous_revision`, and updates that variant’s `current.yaml`; it refuses to overwrite. `--variant` selects the variant explicitly; otherwise the project’s first variant is used (and creating the first BOM on a fresh project also creates the starter circuit).
+
+## Workspace UI actions
+
+- **Variant picker + `+ New variant`** in the topbar; `Active variant` scopes BOM, Schematic, Desk and Bench. `POST /api/workspace/projects/:id/variants` creates a blank or copied variant (optionally copying desk layout) plus its `bom/variants/<id>/current.yaml`.
+- **BOM page**: `New revision` modal (reason + copy-from) and `Import supplier BOM…` (separate action) both create a new revision in the active variant; list/diff/export/order attach are scoped to that variant. `POST /api/workspace/projects/:id/bom-revision`.
 
 ## Validation (`hwb validate`)
 
-- `bom/current.yaml` must point to an existing `bom/versions/<id>.yaml` (if present, its `revision` must have the revision-id shape).
-- Every `bom/versions/*.yaml` file is validated even when `current.yaml` is missing or points at `revision: null` (the validator still walks all version files).
-- Each revision file: filename and `revision` match `YYYY-MM-DD-<suffix>`, YAML parses to an object, `revision` matches its filename, non-empty `reason`, `items` is a list; each item has non-empty `ref` and `mpn`, positive numeric `qty` when present, and refs are unique.
+- Every variant current pointer (`bom/variants/<variant>/current.yaml`) must point to an existing revision file; `variant` fields must match their folder.
+- Every `bom/variants/*/versions/*.yaml` and any legacy `bom/versions/*.yaml` are validated for filename/id shape, `revision` match, variant match, non-empty `reason`, `items` list, unique refs, non-empty MPN, positive numeric qty, optional BOM item extras (`kind`, `needed_qty`, `order_qty`, `pack_size`, `used_by`/`for_ref`, `included_on`, `note`).
+- Current pointer with `revision: null` is a warning (`BOM_NOT_INITIALIZED`), not an error; fresh projects with no BOM files stay clean.
 
-## Revision id
+## Exports / imports / orders
 
-`YYYY-MM-DD-<suffix>` (e.g. `2026-03-12-a`, `2026-03-18-b`, lowercase letters/digits/hyphens after the date). The harness enforces that shape on every revision path operation (`new-revision`, `diff`, `export`, `import`, `order attach`, validation file names) and rejects separators/`..`; no unvalidated revision string is joined into a filesystem path.
+Exports are immutable under `bom/variants/<variant>/exports/`; re-running the same path is refused. DigiKey is `ref,mpn,quantity,description,package`; JLCPCB is fab-only (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`). `bom import` normalizes CSV/JSON (aliases; duplicate/unknown/quantity warnings against the selected variant’s circuit refs) into `source: import` revision. `order attach` copies files under `orders/<id>/` and writes `variant`, `bom_revision`, mapped `lines` and `mapping`; vendor CSV matching is heuristic.
 
-## Exports / imports / orders (CLI)
+## Supplier BOM / SBOM artifact
 
-```bash
-npm run hwb -- bom export --vendor digikey --revision <rev> [--project <dir>]
-npm run hwb -- bom export --vendor jlcpcb --revision <rev> [--smt-assembly off] [--project <dir>]
-npm run hwb -- bom import --file <supplier.csv|json> --reason <text> [--id <rev>] [--dry-run] [--project <dir>]
-npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--kind parts|pcb-fab] [--project <dir>]
-```
-
-`bom export` writes `bom/exports/<vendor>-<revision>-<timestamp>.csv` — treat as **immutable** once written (existing path is refused); reference from `events/tool.jsonl`. DigiKey export is `ref,mpn,quantity,description,package`; JLCPCB is the fab-only profile (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`), and validates `quantity`/`layers` as positive integers and `thicknessMm`/`copperOz` as positive finite numbers before writing. `bom import` accepts CSV (ref/designator, mpn/manufacturer part, quantity/qty, description, package/footprint columns, common aliases) or JSON (array or `{items:[...]}`), emits duplicate/unknown-ref/missing-circuit-ref/quantity warnings (JSON rows are numbered from 1 and non-object JSON entries emit `BOM_IMPORT_ROW_INVALID`), and creates a new revision with `source: import` (updates `bom/current.yaml`; `--dry-run` does not write).
-
-`order attach` accepts `--kind parts|pcb-fab` (default `parts`). It validates the BOM revision id/path and preflights all files (existing regular files, unique basenames) before creating `orders/<id>/`; copy failures clean up partial files. Attached files record `in_git: false` for gitignored blob types (`.pdf`, `.csv`) and `in_git: true` otherwise. If an attached vendor CSV has a recognizable header (`ref`/`designator`/`reference`/`customer reference`, `mpn`/`manufacturer part`/`part number`, `quantity`/`qty`/`count`), rows are parsed and matched to the given BOM revision by ref/MPN/quantity; `index.yaml` `lines` contains `{order_line, bom_ref, mpn, qty}` and `mapping.status` becomes `matched` only when every line resolves. Otherwise `mapping.status` stays `needs-human-check` with `mapping.unresolved` mismatch details (or the generic human-mapping note when no vendor CSV line list is recognized); matching is heuristic, so review ambiguous vendor formats.
-
-## Supplier BOM / SBOM artifact + import
-
-Normalized supplier BOM/SBOM artifact: `bom/sbom/<project>-sbom-<bomRev>.json` — schema `hwb.sbom.v0` with `sources` (BOM + vendor export + circuit/schematic hashes), normalized `items` (ref/mpn/qty/description/package + circuit/schematic mapping + supplier SKU/verification state), `warnings` (procurement draft, BOM-only refs, placeholder equivalents, order/bench waiver), and `order_mapping_resolution`. Resolve every BOM ref to circuit/schematic or explicitly mark `bom-only`; list unresolved refs explicitly (target 0 in PROOF).
-
-`hwb bom import` CLI (supplier CSV/JSON → new `bom/versions/<rev>.yaml` with `source: import` in metadata header comment, column normalization, duplicate/unknown/ambiguous-ref warnings) is implemented in P2.1; PROOF used the normalized artifact above when no external supplier SBOM existed in the DS-2a waived physical-order path.
+Normalized supplier BOM/SBOM artifact remains `bom/sbom/<project>-sbom-<bomRev>.json` (schema `hwb.sbom.v0`); list unresolved refs explicitly and mark BOM-only refs.

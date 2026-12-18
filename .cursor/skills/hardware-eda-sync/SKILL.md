@@ -8,18 +8,24 @@ description: >-
 
 # EDA sync & PROOF adapter
 
-`hwb.yaml` names the adapters (`adapters.schematic`, `adapters.pcb`). For **tape-echo PROOF** the adapter is **`easyeda-mcp`**; KiCad/SKiDL are PRODUCT alternates. Bredbord/LVS stays YAML-first regardless of EDA editor.
+`hwb.yaml` names the adapters (`adapters.schematic`, `adapters.pcb`). For **my-project PROOF** the adapter is **`easyeda-mcp`**; KiCad/SKiDL are PRODUCT alternates. Bredbord/LVS stays YAML-first regardless of EDA editor.
 
 ## EasyEDA Pro CLI/MCP (this Mac)
 
+**HARD RULE — never launch EasyEDA from a sandboxed shell.** EasyEDA Pro must write its own user data (`~/Documents/EasyEDA-Pro/` — logs, database, libraries, projects — and `~/.config/EasyEDA-Pro/`). Running its CLI from a workspace-write / file-sandboxed shell makes Electron pop the **"File Permission Denied"** dialog inside EasyEDA. That is always our fault, never the user's.
+
+- **Use the wrapper:** `node scripts/easyeda-cli.mjs <easyeda-pro args...>` run with **full filesystem access** (e.g. DSH `sandbox_permissions: "danger-full-access"`). It preflights write access to the two user-data dirs, refuses with instructions *before* starting EasyEDA if access is missing, and strips `ELECTRON_RUN_AS_NODE`/`LCEDA_RUN_AS_NODE`. Never run the raw binary in a sandbox to "test if it works".
+- If calling the binary directly, it must be outside a sandbox, with both env vars unset:
+  `env -u ELECTRON_RUN_AS_NODE -u LCEDA_RUN_AS_NODE /Applications/EasyEDA-Pro.app/Contents/MacOS/EasyEDA-Pro <cmd>`.
 - Binary: `/Applications/EasyEDA-Pro.app/Contents/MacOS/EasyEDA-Pro` (v4.1.128.eafc08c8 tested).
-- If the shell sets `ELECTRON_RUN_AS_NODE=1` (some agent harnesses do), **unset it** for EasyEDA CLI calls: `env -u ELECTRON_RUN_AS_NODE "$CLI" doctor`.
+- If `ELECTRON_RUN_AS_NODE=1` is inherited, Electron runs as plain `node` and treats `doctor` as a JS file (`MODULE_NOT_FOUND` / node help) — the wrapper removes it.
 - Check bridge first: `doctor` → `{"ok":true,"value":{"connected":true,"bridgeVersion":...}}`.
+- Correct flags for the common commands: `open --path <ABSOLUTE path to .eprj3> --headless true`, `invoke --session <id> --code-file <file>`, `format validate --file <absolute project file>`, `session close --session <id>`. Use absolute forward-slash paths (relative `open --path` has returned `notLoaded` before).
 - Discover commands/API from the installed client, don't assume:
   `--help`, `open --help`, `doc api --class-name DMT_Project ...`, `doc format`.
 - **Folder project layout:** project root `eda/<name>/` containing index `<name>.eprj3` + `sch/` + `pcb/` (and optional `panel/`).
-  - Open: `--path eda/tape-echo/tape-echo.eprj3` with `--headless true` for CLI work.
-  - `hwb.yaml` / `eda/manifest.yaml` use `project_dir: eda/tape-echo`; `.gitignore` ignores `eda/*/` under `git_policy: ignore` while manifest stays tracked.
+  - Open: `--path eda/my-project/my-project.eprj3` with `--headless true` for CLI work.
+  - `hwb.yaml` / `eda/manifest.yaml` use `project_dir: eda/my-project`; `.gitignore` ignores `eda/*/` under `git_policy: ignore` while manifest stays tracked.
 - Use documented editor APIs via `invoke --session <id> --code-file <file>` (e.g. `eda.dmt_Project.createProject`, `createBoard`, `modifyBoardName`, `dmt_Schematic`, `dmt_Pcb`, `dmt_Panel`).
 - **Close the headless sessions you opened** (`session close --session <id>`), leave the user's GUI session untouched.
 - Validate generated source files: `EasyEDA-Pro format validate --file eda/.../P1.esch2` and `.epcb2`; warnings like missing CANVAS are expected for minimal generated docs, errors are not.
@@ -29,7 +35,7 @@ description: >-
 - Log every meaningful command/response (`doctor`, create/open, format validate, exports) in `events/tool.jsonl` and update `eda/manifest.yaml` (`last_opened_session`, `bridge_version`, exports hashes).
 - Do not edit `.eprj3` files on disk while the editor has the project open unless using its sync-aware API/CLI.
 
-## Schematic/PCB evidence status (tape-echo)
+## Schematic/PCB evidence status (my-project)
 
 - Done: EasyEDA folder scaffold + **proof-only schematic P1 populated** from `circuits/prototype-v1.yaml` (28 library symbols + 83 net labels across 25 nets, format validate 0 errors, net-label names/counts exactly match prototype netlist, reopened/readback verified; manifest links schematic↔BOM rev D). **DS-1 accepted proof-only topology for v1 PROOF** (production deferred to PRODUCT/rev-2).
 - W1.4 done: EasyEDA JLCEDA netlist export corroborates exact 25-net/83-pin parity (requires `Convert to PCB` on placed parts — otherwise components export empty), schematic DRC 0 errors/1 expected warning (single-pin LPF1_OUT), live `CLK_O` explain with PT2399 p.3 citation, artifacts + sha256 in `eda/manifest.yaml`/`events/tool.jsonl`.

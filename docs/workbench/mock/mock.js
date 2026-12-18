@@ -92,7 +92,7 @@
   // ---- command palette ----
   const commands = [
     { label: 'Projects', sub: 'all hardware projects', href: 'projects.html', group: 'Navigate' },
-    { label: 'Project home', sub: 'tape-echo', href: 'project-home.html', group: 'Project' },
+    { label: 'Project home', sub: 'demo-pedal', href: 'project-home.html', group: 'Project' },
     { label: 'Spec & decisions', sub: 'specs · decisions · comments', href: 'spec.html', group: 'Project' },
     { label: 'BOM & orders', sub: 'rev D', href: 'bom.html', group: 'Project' },
     { label: 'Schematic / EDA', sub: 'EasyEDA Pro MCP handoff', href: 'schematic.html', group: 'Project' },
@@ -171,14 +171,14 @@
       if (!body || !wrap) return;
       const nowLocked = body.getAttribute('contenteditable') !== 'false';
       body.setAttribute('contenteditable', nowLocked ? 'false' : 'true');
-      lock.textContent = nowLocked ? 'Unlock to edit' : 'Lock document';
+      lock.textContent = nowLocked ? 'Unfreeze to edit' : 'Freeze for agents';
       lock.setAttribute('aria-pressed', String(nowLocked));
       wrap.classList.toggle('is-locked', nowLocked);
       if (state) {
-        state.className = `status-chip ${nowLocked ? 'locked' : 'edited'}`;
-        state.textContent = nowLocked ? 'Locked' : 'Edited';
+        state.className = `doc-state ${nowLocked ? 'frozen' : 'edited'}`;
+        state.textContent = nowLocked ? 'Frozen' : 'Edited';
       }
-      toast(nowLocked ? 'Document locked — agents read it as frozen until unlocked' : 'Document unlocked — edits mark it Edited');
+      toast(nowLocked ? 'Document frozen — agents read it as frozen until unfrozen' : 'Document unfrozen — edits mark it Edited');
     }
     const add = e.target.closest('[data-comment-add]');
     if (add) {
@@ -190,7 +190,7 @@
       if (!text) return;
       const item = document.createElement('div');
       item.className = 'comment';
-      item.innerHTML = '<span class="c-avatar">H</span><div><div class="c-head"><strong>Human</strong><span>just now</span><span class="actor-chip">edited</span></div><div class="c-body"></div></div>';
+      item.innerHTML = '<span class="c-avatar">H</span><div><div class="c-head"><strong>Human</strong><span>just now</span><span class="mut small">edited</span></div><div class="c-body"></div></div>';
       item.querySelector('.c-body').textContent = text;
       list.appendChild(item);
       input.value = '';
@@ -292,12 +292,12 @@
     };
 
     const COMPONENTS = {
-      U2: { title: 'U2 · PT2399', chip: 'PT2399', model: 'dip', modelName: 'PT2399 · DIP-16', state: 'draft lock', stateClass: 'needs', role: 'Echo processor that creates the repeat. Its clock sets the delay time; its output is mixed back with the dry signal.', place: 'Center · DIP-16 socket', nets: 'VCO, CLK_O, DELAY_RAW, PWR_5V', dsHref: '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf', dsText: 'PT2399 p.3 · pinout ↗' },
+      U2: { title: 'U2 · PT2399', chip: 'PT2399', model: 'dip', modelName: 'PT2399 · DIP-16', state: 'draft lock', stateClass: 'needs', role: 'Echo processor that creates the repeat. Its clock sets the delay time; its output is mixed back with the dry signal.', place: 'Center · DIP-16 socket', nets: 'VCO, CLK_O, DELAY_RAW, PWR_5V', dsHref: '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf', dsText: 'PT2399 p.3 · pinout ↗' },
       U1: { title: 'U1 · TL072CP', chip: 'TL072CP', model: 'dip', modelName: 'TL072CP · DIP-8', state: 'locked', stateClass: 'locked', role: 'Input buffer: a high-impedance op-amp stage that keeps the guitar signal strong and clean before the delay.', place: 'Left · DIP-8 socket', nets: 'IN_PLUS, BUFFER_OUT, PWR_9V, GND', dsHref: 'https://www.ti.com/lit/ds/symlink/tl072.pdf', dsText: 'TL072CP datasheet ↗' },
       U4: { title: 'U4 · TL072CP', chip: 'TL072CP', model: 'dip', modelName: 'TL072CP · DIP-8', state: 'locked', stateClass: 'locked', role: 'Right output buffer: drives the right output jack J2 from the mixed delay signal.', place: 'Right-center · DIP-8 socket', nets: 'MIX_OUT, AUDIO_R, PWR_9V, GND', dsHref: 'https://www.ti.com/lit/ds/symlink/tl072.pdf', dsText: 'TL072CP datasheet ↗' },
       U5: { title: 'U5 · LM78L05', chip: 'LM78L05', model: 'dip', modelName: 'LM78L05 · TO-92', state: 'locked', stateClass: 'locked', role: '5 V regulator: drops the 9 V supply to the 5 V the PT2399 expects, keeping the delay stable.', place: 'Left-bottom · TO-92', nets: 'PWR_9V, PWR_5V, GND', dsHref: 'https://www.ti.com/lit/ds/symlink/lm78l05.pdf', dsText: 'LM78L05 datasheet ↗' },
-      RV1: { title: 'RV1 · Delay pot', chip: '50 kB', model: 'pot', modelName: '50 kB potentiometer', state: 'panel control', stateClass: '', role: 'Delay time control: changes the PT2399 clock current so repeats arrive sooner or later.', place: 'Panel · delay knob', nets: 'VCO, GND', dsHref: '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf', dsText: 'PT2399 VCO notes ↗' },
-      RV2: { title: 'RV2 · Feedback pot', chip: '50 kB', model: 'pot', modelName: '50 kB potentiometer', state: 'panel control', stateClass: '', role: 'Feedback control: sets how much of the delayed signal returns to the input, creating more repeats.', place: 'Panel · repeats knob', nets: 'FEEDBACK, DELAY_WET', dsHref: '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf', dsText: 'PT2399 application ↗' },
+      RV1: { title: 'RV1 · Delay pot', chip: '50 kB', model: 'pot', modelName: '50 kB potentiometer', state: 'panel control', stateClass: '', role: 'Delay time control: changes the PT2399 clock current so repeats arrive sooner or later.', place: 'Panel · delay knob', nets: 'VCO, GND', dsHref: '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf', dsText: 'PT2399 VCO notes ↗' },
+      RV2: { title: 'RV2 · Feedback pot', chip: '50 kB', model: 'pot', modelName: '50 kB potentiometer', state: 'panel control', stateClass: '', role: 'Feedback control: sets how much of the delayed signal returns to the input, creating more repeats.', place: 'Panel · repeats knob', nets: 'FEEDBACK, DELAY_WET', dsHref: '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf', dsText: 'PT2399 application ↗' },
       J1: { title: 'J1 · Input jack', chip: 'JACK', model: 'jack', modelName: '1/4 in TRS jack', state: 'panel', stateClass: '', role: 'Guitar input: brings the instrument signal into the input buffer stage.', place: 'Panel · input', nets: 'AUDIO_IN, GND', dsHref: 'https://www.switchcraft.com/112bx/', dsText: 'Switchcraft 112BX ↗' },
       J2: { title: 'J2 · Right output jack', chip: 'JACK', model: 'jack', modelName: '1/4 in TS jack', state: 'panel', stateClass: '', role: 'Right channel output: carries the mixed delay signal from U4 pin 3 to the next device.', place: 'Panel · right output', nets: 'AUDIO_R, GND', dsHref: 'https://www.switchcraft.com/112bx/', dsText: 'Switchcraft 112BX ↗' },
       J3: { title: 'J3 · Left output jack', chip: 'JACK', model: 'jack', modelName: '1/4 in TS jack', state: 'panel', stateClass: '', role: 'Left channel output: carries the mixed delay signal from U3 pin 3 to the next device.', place: 'Panel · left output', nets: 'AUDIO_L, GND', dsHref: 'https://www.switchcraft.com/112bx/', dsText: 'Switchcraft 112BX ↗' },
@@ -310,7 +310,7 @@
       5: { num: 'Step 5 of 5', statusText: '○ not run', statusClass: 'sm', when: 'After all continuity checks pass', title: 'Listen for left + right repeats', why: 'Final functional check: plug in, power up, and confirm both outputs produce clean repeats without crackle.', red: 'Audio source', black: '—', expect: 'Both outputs echo clearly', last: 'No listening test yet', input: '', spots: [{ key: 'J2', cls: 'solo', label: 'J2 right out', hud: 'Step 5 · listen at J2 and J3' }, { key: 'J3', cls: 'solo', label: 'J3 left out' }] },
     };
     const TAB_CONFIG = {
-      explore: { title: 'Explore · tape-echo prototype-v1', state: 'guided tour', stateClass: '', sub: 'Pick a part; the desk and component-only 3D follow your choice.', spots: () => [{ key: currentComponent }] },
+      explore: { title: 'Explore · demo-pedal prototype-v1', state: 'guided tour', stateClass: '', sub: 'Pick a part; the desk and component-only 3D follow your choice.', spots: () => [{ key: currentComponent }] },
       debug: { title: 'Debug scenario · right output missing', state: '! step 2 open', stateClass: 'needs', sub: 'Agent-prepared from bench logs · follow one step at a time; the desk highlights where to look.', spots: () => DEBUG_STEPS[currentStep].spots },
       validate: { title: 'Validate · U2 PT2399 pinout', state: '! needs you', stateClass: 'needs', sub: 'Guided human check before power or bench work; confirm the pinout against the datasheet.', spots: () => [{ key: 'U2', label: 'U2 · PT2399' }] },
     };

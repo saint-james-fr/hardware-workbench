@@ -96,7 +96,7 @@ Older `EasyEDA-Pro --help` hung or was unusable from automation. **4.1.128** ret
 
 ## Open follow-ups
 
-- Golden path: `open --path <tape-echo.eprj3>` + minimal `invoke` script checked into a HWB proof repo.
+- Golden path: `open --path <demo-pedal.eprj3>` + minimal `invoke` script checked into a HWB proof repo.
 - HTTP MCP + token for non-stdio agents.
 - Map one harness export (netlist/BOM/Gerber) through `call` and commit under `artifacts/eda/`.
 

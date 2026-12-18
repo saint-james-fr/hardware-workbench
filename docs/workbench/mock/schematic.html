@@ -3,8 +3,14 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Schematic & EDA — Hardware Workbench mock v3</title>
+<title>Schematic — Hardware Workbench mock v3</title>
 <link rel="stylesheet" href="./mock.css" />
+<style>
+  .schem-view { position: relative; padding: 14px; background: var(--desk, #e9e7e1); border-radius: 0 0 10px 10px; }
+  .schem-view img { display: block; width: 100%; height: auto; border-radius: 10px; background: #fbfaf7; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.07); }
+  .schem-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--line, rgba(31,29,26,.1)); font-size: 12px; color: var(--ink-2); }
+  .schem-prompt { margin: 6px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--bar, #fbfaf7); box-shadow: inset 0 0 0 1px var(--line, rgba(31,29,26,.1)); white-space: pre-wrap; font: 400 11.5px/1.5 var(--mono); color: var(--ink-2); max-height: 220px; overflow: auto; }
+</style>
 </head>
 <body>
 <div class="shell">
@@ -14,11 +20,11 @@
       <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
     <a class="project-card" href="projects.html" data-annotatable title="Switch project">
-      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="pc-head"><span class="ps-name">demo-pedal</span></span>
       <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
       <span class="pc-grid">
         <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
-        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/hardware-projects/demo-pedal</b></span>
         <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
       </span>
       <span class="pc-more">Switch project ▾</span>
@@ -38,9 +44,9 @@
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>Schematic / EDA</strong></nav>
-      <label class="variant-picker" title="Global variant scope — changes every page">Variant
-        <select data-variant-select aria-label="Global variant scope">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">demo-pedal</a><span class="sep">/</span><strong>Schematic</strong></nav>
+      <label class="variant-picker" title="Global variant — applies to every project page"><span class="variant-label">Global variant</span>
+        <select data-variant-select aria-label="Global variant scope (applies to every project page)">
           <option value="prototype-v1">prototype-v1</option>
           <option value="pcb-v1">pcb-v1</option>
         </select>
@@ -52,82 +58,74 @@
     </header>
     <main class="content">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">WORKFLOW · SCHEMATIC / EDA</div><h1>Schematic &amp; EDA</h1><p class="lead">The schematic and netlist artifacts are emitted and parity-checked here; editing and final schematic work happen in EasyEDA. The 3D desk lives on Bredbord.</p></div>
-        <div class="actions"><a class="btn primary" href="https://easyeda.com" target="_blank" rel="noopener">Open in EasyEDA ↗</a><button type="button" class="btn" data-copy="hwb schematic emit tape-echo --adapter easyeda-mcp --check-parity">Copy emit command</button></div>
-      </header>
-      <div class="cols-2">
-        <div class="stack">
-          <section class="card" data-annotatable>
-            <div class="card-h">
-              <div class="row wrap"><h2>Schematic / netlist handoff</h2><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic / EDA</span><span class="badge outline">EasyEDA Pro MCP</span><span class="status-chip done">✓ parity exact</span><span class="status-chip done">✓ DRC clean</span></div>
-              <span class="mut small">emitted 2026-12-18 13:19:37</span>
-            </div>
-            <div class="card-b stack">
-              <div class="meta-grid">
-                <div class="meta-cell"><span class="k">Project artifact</span><span class="mono">eda/tape-echo/tape-echo.eprj3</span></div>
-                <div class="meta-cell"><span class="k">Netlist</span><span>28 symbols · 83 net labels · 25 nets</span></div>
-                <div class="meta-cell"><span class="k">Parity</span><span><span class="status-chip done">✓ exact</span> <span class="mut small">vs prototype-v1.yaml</span></span></div>
-                <div class="meta-cell"><span class="k">DRC</span><span>0 errors · 1 expected warning</span></div>
-              </div>
-              <div class="callout info"><div><strong>Schematic rendering lives in EasyEDA.</strong> This page owns the emitted artifact, netlist parity, DRC and adapter handoff. Opening in EasyEDA opens the real project for inspection or edits.</div></div>
-              <div class="table-wrap">
-                <table class="data" aria-label="Schematic artifacts">
-                  <thead><tr><th>Artifact</th><th>Kind</th><th>State</th><th>Updated</th></tr></thead>
-                  <tbody>
-                    <tr><td class="mono">eda/tape-echo/tape-echo.eprj3</td><td>EasyEDA Pro project</td><td><span class="status-chip done">linked</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
-                    <tr><td class="mono">eda/manifest.yaml</td><td>artifact manifest</td><td><span class="status-chip done">hashed</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
-                    <tr class="hl"><td class="mono">reports/schematic/tape-echo-netlist-2026-12-18.json</td><td>netlist export</td><td><span class="status-chip done">25 nets</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
-                    <tr><td class="mono">reports/schematic/tape-echo-netlist-parity-2026-12-18.json</td><td>parity report</td><td><span class="status-chip done">✓ exact</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
-                    <tr><td class="mono">reports/schematic/tape-echo-drc-2026-12-18.json</td><td>DRC report</td><td><span class="status-chip done">0 errors</span></td><td class="mono small mut">2026-12-18 13:19:37</td></tr>
-                    <tr><td class="mono">spec/schematic-plan.md</td><td>plan / notes</td><td><span class="status-chip edited">edited</span></td><td class="mono small mut">2026-12-18 12:58:10</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-
-          <section class="card" data-annotatable>
-            <div class="card-h"><h2>Netlist excerpt</h2><span class="mut small">25 nets · from reports/schematic/tape-echo-netlist-2026-12-18.json</span></div>
-            <div class="table-wrap">
-              <table class="data" aria-label="Key nets">
-                <thead><tr><th>Net</th><th>Pins</th><th>Declared</th><th>Parity</th></tr></thead>
-                <tbody>
-                  <tr><td class="mono"><strong>PWR_9V</strong></td><td class="mono small">U5.3, C5.1, U1.8, U3.8, U4.8</td><td>5 pins</td><td><span class="status-chip done sm">match</span></td></tr>
-                  <tr><td class="mono"><strong>PWR_5V</strong></td><td class="mono small">U5.1, U2.1, C3.1, C4.1</td><td>4 pins</td><td><span class="status-chip done sm">match</span></td></tr>
-                  <tr><td class="mono"><strong>GND</strong></td><td class="mono small">J1.ring, J1.sleeve, J2.sleeve, J3.sleeve, U1.4, U2.3, U2.4, U3.4, U4.4, U5.2, C1.2, C2.2, C3.2, C4.2, C5.2, C8.2, C9.2, C10.2, RV1.2, RV2.3</td><td>20 pins</td><td><span class="status-chip done sm">match</span></td></tr>
-                  <tr class="hl"><td class="mono"><strong>CLK_O</strong></td><td class="mono small">U2.5, C1.1</td><td>2 pins · PT2399 p.3</td><td><span class="status-chip done sm">match</span></td></tr>
-                  <tr><td class="mono"><strong>DELAY_IN_AC</strong></td><td class="mono small">C7.2, U2.16, R4.2</td><td>3 pins</td><td><span class="status-chip done sm">match</span></td></tr>
-                  <tr><td class="mono"><strong>AUDIO_L</strong></td><td class="mono small">U3.1, U3.2, J2.tip</td><td>3 pins</td><td><span class="status-chip done sm">match</span></td></tr>
-                  <tr><td class="mono"><strong>AUDIO_R</strong></td><td class="mono small">U4.1, U4.2, J3.tip</td><td>3 pins</td><td><span class="status-chip done sm">match</span></td></tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Netlist diff and full manifest stay as files under <code>reports/schematic/</code> and <code>eda/</code>; no embedded schematic drawing or explain-notes panel.</p></div>
-          </section>
+        <div class="grow"><div class="eyebrow">PROJECT</div><h1>Schematic</h1><p class="lead">Read the circuit drawn from the variant netlist, emit its PDF, and hand it to the EDA adapter.</p></div>
+        <div class="actions">
+          <button type="button" class="btn primary">Emit</button>
+          <button type="button" class="btn">Download PDF</button>
+          <a class="btn" href="https://easyeda.com" target="_blank" rel="noopener">Open EasyEDA project ↗</a>
         </div>
+      </header>
 
-        <aside class="rail">
-          <div class="card pad stack-sm" data-annotatable>
-            <div class="section-title"><h2>EDA adapter</h2><span class="badge outline">EasyEDA Pro MCP</span></div>
-            <div class="kv">
-              <div class="r"><span class="k">Project</span><span class="mono">eda/tape-echo/tape-echo.eprj3</span></div>
-              <div class="r"><span class="k">Git policy</span><span class="mono">track + tag</span></div>
-              <div class="r"><span class="k">Last emit</span><span>2026-12-18 13:19:37</span></div>
-              <div class="r"><span class="k">Open</span><span><a class="datasheet-link" href="https://easyeda.com" target="_blank" rel="noopener">Open EasyEDA ↗</a></span></div>
-            </div>
-            <p class="meta-line">Adapter-native project owns layout and schematic edits; HWB owns emit, parity, manifest and audit trail.</p>
+      <div class="stack">
+        <section class="card" data-annotatable>
+          <div class="card-h">
+            <div class="row wrap"><h2>Sheet 1 of 1</h2><span class="badge outline">prototype-v1</span></div>
+            <div class="row wrap"><button type="button" class="btn sm">−</button><button type="button" class="btn sm">+</button><button type="button" class="btn sm">Fit</button></div>
           </div>
-          <div class="card pad stack-sm" data-annotatable>
-            <div class="section-title"><h2>Data sources</h2><span class="badge ok">verified</span></div>
-            <div class="list">
-              <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">PDF</span><span class="grow"><span class="title">PT2399.pdf</span><span class="sub">p.3, p.10 · 16 pages · sha256 56c6…6d43</span></span><a class="datasheet-link" href="/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">open ↗</a></div>
-              <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">DOC</span><span class="grow"><span class="title">spec/signal-chain.md</span><span class="sub">guitar in → buffer → PT2399 delay → mix → stereo out</span></span></div>
-              <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">LOC</span><span class="grow"><span class="title">locks/u2-pt2399.yaml</span><span class="sub">draft · human lock required</span></span></div>
-            </div>
-            <a class="btn sm" href="artifacts.html">Open artifacts</a>
+          <div class="schem-view">
+            <img src="./assets/demo-pedal-schematic.svg" alt="demo-pedal prototype-v1 schematic drawn from the variant netlist" />
           </div>
-          <div class="callout info"><div><strong>Need the board?</strong> The real 3D visualizer and bench checklist are on <a href="bredbord.html">Bredbord &amp; bench</a>.</div></div>
-        </aside>
+          <div class="schem-status">
+            <span class="mono">circuits/prototype-v1.yaml</span>
+            <span>1 sheet · 25 symbols · 37 nets</span>
+            <span>PDF emitted 2026-12-19 17:06</span>
+            <span class="status-chip ok">✓ netlist parity exact</span>
+            <span class="status-chip ok">✓ DRC 0 errors</span>
+            <a class="datasheet-link" href="artifacts.html">Open PDF ↗</a>
+          </div>
+        </section>
+
+        <section class="card pad stack-sm" data-annotatable>
+          <div class="section-title"><h2>EasyEDA handoff</h2><span class="row wrap"><span class="mut small mono">easyeda-mcp</span><span class="status-chip ok">✓ project ready</span><span class="status-chip ok">✓ netlist parity exact</span><span class="status-chip ok">✓ DRC 0 errors</span></span></div>
+          <p class="meta-line">eda/demo-pedal/demo-pedal.eprj3 exists. Parity and DRC are tracked in eda/manifest.yaml.</p>
+          <p class="meta-line">The agent runs the adapter (EasyEDA Pro MCP/CLI); this page never drives EasyEDA from the browser.</p>
+          <div class="actions"><button type="button" class="btn sm" data-copy="Hand off Hardware Workbench project &quot;demo-pedal&quot; to easyeda-mcp. Use the hardware-eda-sync skill and node scripts/easyeda-cli.mjs with full filesystem access.">Copy agent prompt</button></div>
+          <details class="schem-handoff-prompt">
+            <summary>Agent handoff prompt</summary>
+            <p class="small mut">Paste this into your agent. It uses the adapter CLI/MCP with the guarded EasyEDA wrapper and records artifacts/events.</p>
+            <pre class="schem-prompt">Hand off Hardware Workbench project "demo-pedal" at ~/hardware-projects/demo-pedal to the EDA adapter "easyeda-mcp".
+Source of truth: variant "prototype-v1" netlist circuits/prototype-v1.yaml. Read hwb.yaml, spec/schematic-plan.md, circuits/prototype-v1.yaml, eda/manifest.yaml, locks/*.yaml and events/tool.jsonl first.
+
+This handoff is agent-driven — do not expect the browser/app to run the EDA tool. Use the adapter CLI/MCP through the hardware-eda-sync skill.
+EasyEDA Pro (MCP/CLI): target folder project eda/demo-pedal/&lt;name&gt;.eprj3 (exists — update it rather than recreating). Drive EasyEDA Pro with the workspace guard: run `node scripts/easyeda-cli.mjs &lt;args...&gt;` from the visualizer repo with full filesystem access; never launch EasyEDA Pro from a sandboxed shell (it pops "File Permission Denied" when it cannot write ~/Documents/EasyEDA-Pro and ~/.config/EasyEDA-Pro). Verify `doctor` first, use absolute forward-slash paths, `open --path &lt;abs&gt; --headless true`, and close sessions you opened.
+Build the schematic from circuits/prototype-v1.yaml with net-label wiring (PO rule: short pin stubs labelled with the exact YAML net name, one canonical name per net, supplies via named power/ground labels). Place library symbols on a readable grid, set Convert-to-PCB on placed parts, then run format validate, schematic DRC and a JLCEDA netlist export; check netlist parity (nets/pins) against circuits/prototype-v1.yaml. Include the off-board/connector parts from the netlist.
+Record results: update eda/manifest.yaml (adapter, project_dir, schematic source_netlist=circuits/prototype-v1.yaml, revision, status, parity/DRC summaries and hashed exports), append meaningful commands to events/tool.jsonl and key choices to decisions/log.jsonl. Respect hwb.yaml eda.git_policy. Report the project path, parity/DRC status and any remaining gaps.</pre>
+          </details>
+        </section>
+
+        <details class="card pad stack-sm" data-annotatable>
+          <summary><strong>Handoff &amp; files</strong></summary>
+          <div class="kv">
+            <div class="r"><span class="k">Adapter</span><span>EasyEDA Pro MCP</span></div>
+            <div class="r"><span class="k">Source netlist</span><span class="mono">circuits/prototype-v1.yaml</span></div>
+            <div class="r"><span class="k">Project artifact</span><span class="mono">eda/demo-pedal/demo-pedal.eprj3</span></div>
+            <div class="r"><span class="k">Status</span><span>proof-only-netlabel-wired-netlist-drc-verified</span></div>
+            <div class="r"><span class="k">Git policy</span><span class="mono">track + tag</span></div>
+            <div class="r"><span class="k">Project folder</span><span class="mono">eda/demo-pedal</span></div>
+          </div>
+          <div class="table-wrap">
+            <table class="data" aria-label="Schematic artifacts">
+              <thead><tr><th>Artifact</th><th>Kind</th><th>Updated</th><th>Open</th></tr></thead>
+              <tbody>
+                <tr class="hl"><td class="mono">reports/schematic/prototype-v1-schematic.pdf</td><td>pdf</td><td class="mono small mut">2026-12-19 17:06</td><td><a class="datasheet-link" href="artifacts.html">Open ↗</a></td></tr>
+                <tr><td class="mono">reports/schematic/demo-pedal-netlist-2026-12-18.json</td><td>netlist export</td><td class="mono small mut">2026-12-18 13:19:37</td><td><a class="datasheet-link" href="artifacts.html">Open ↗</a></td></tr>
+                <tr><td class="mono">reports/schematic/demo-pedal-drc-2026-12-18.json</td><td>DRC report</td><td class="mono small mut">2026-12-18 13:19:37</td><td><a class="datasheet-link" href="artifacts.html">Open ↗</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <p class="meta-line">All files, datasheets and reports are indexed in <a href="artifacts.html">Artifacts</a>. The 3D board and bench checklist are on <a href="bredbord.html">Bredbord</a>.</p>
       </div>
     </main>
   </div>

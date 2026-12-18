@@ -143,7 +143,7 @@ netlist_compile (MCP) when validate PASS
 NEEDS YOU: lock pins/breakouts; optional validate custom 3D when agent proposed a mesh
 ```
 
-**Have today:** `netlist_lvs`, parts catalog in bredbord-compile, MCP compile; Clocker YAML import is **one example circuit**, not the verification template.
+**Have today:** `netlist_lvs`, parts catalog in hardware-workbench, MCP compile; Clocker YAML import is **one example circuit**, not the verification template.
 
 **Need:** `bredbord audit`, bridge/breakout artifacts, lock store, datasheet sidecars, catalog↔MPN registry (project-level overrides).
 

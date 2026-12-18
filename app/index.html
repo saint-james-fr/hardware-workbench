@@ -42,20 +42,27 @@
       // A phone (a small touch screen): the phone layout, from the first paint.
       if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600)
         document.documentElement.classList.add('phone');
-      // Restore the parts panel's folded state before the first paint, so nothing jumps.
-      try {
-        if (localStorage.getItem('breadboard-sim/panel') === 'closed')
-          document.documentElement.classList.add('panel-closed');
-      } catch {}
       // Embedded desk (workspace iframe): add embed classes before the first paint so the
       // non-desk chrome never flashes. src/embed/embed.css hides it; src/embed/mode.ts mirrors this.
+      // Keep the param/class rules in sync with src/shared/urls.ts (embedModeOf/embedClasses).
       (function () {
-        var embed = (new URLSearchParams(location.search).get('embed') || '').trim();
-        if (!embed) return;
         var classes = document.documentElement.classList;
-        classes.add('embed');
-        if (embed === 'breadboard') classes.add('embed-breadboard');
-        else if (embed === 'bench') classes.add('embed-bench');
+        var embed = (new URLSearchParams(location.search).get('embed') || '').trim();
+        if (embed) {
+          classes.add('embed');
+          if (embed === 'breadboard') classes.add('embed-breadboard');
+          else if (embed === 'bench') classes.add('embed-bench');
+        }
+        // The parts panel starts folded by default (and always on embedded desk pages); only a
+        // standalone user who explicitly opened it keeps it open. Restore before first paint so
+        // nothing jumps.
+        var panelOpen = false;
+        if (!embed) {
+          try {
+            panelOpen = localStorage.getItem('breadboard-sim/panel') === 'open';
+          } catch {}
+        }
+        if (!panelOpen) classes.add('panel-closed');
       })();
     </script>
   </head>
@@ -130,6 +137,7 @@
         <button class="power" id="power" data-tip="Turn the circuit on" data-key="P">
           <span class="ic" data-ic="power"></span><span id="power-l">Power on</span>
         </button>
+        <button type="button" class="lvs-chip" id="lvs-status" hidden></button>
         <span class="vsep"></span>
         <div class="mw">
           <button
@@ -500,10 +508,6 @@
     </div>
     <div class="tip" id="tip"></div>
     <div class="ghost" id="ghost"></div>
-    <aside id="compile-lvs" class="compile-lvs" hidden aria-live="polite">
-      <h4>Compile / LVS</h4>
-      <ul id="compile-lvs-list"></ul>
-    </aside>
     <aside class="docs-drawer" id="docs-drawer" hidden aria-label="Project docs">
       <header class="drawer-head">
         <div>

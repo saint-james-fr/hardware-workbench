@@ -4,7 +4,7 @@
 
 | Adapter | Role | Editable | PCB | Path |
 | --- | --- | --- | --- | --- |
-| `easyeda-mcp` | PROOF (ADR-0001) | yes | yes | EasyEDA Pro folder project + CLI/MCP (`eda/tape-echo/`), netlist/DRC/Gerber exports |
+| `easyeda-mcp` | PROOF | yes | yes | EasyEDA Pro folder project + CLI/MCP, netlist/DRC/Gerber exports |
 | `kicad` | PRODUCT alternate | yes | yes | KiCad schematic/PCB; netlist import via `hwb adapter kicad-import` or project script |
 | `skidl` | PRODUCT alternate | yes | yes | SKiDL generates KiCad `.net`; same importer handles it |
 | `import-only` | Reader only | no | no | Consume imported exports; do not require an editor |
@@ -16,7 +16,7 @@
 `scripts/kicad-net-to-bredbord-yaml.mts` is the **Clocker reference** project-specific mapping (3-board perfboard split, TLP2355 breakout pin map, off-board jacks). For generic projects use the harness importer:
 
 ```bash
-npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --name my-board --out circuits/my-board.yaml --project ~/code/hw/my-project
+npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --name my-board --out circuits/my-board.yaml --project ~/hardware-projects/my-project
 ```
 
 - Parses KiCad `.net` (also SKiDL output): components (`ref`, `value`, `footprint`, `libsource`) and nets/nodes.
@@ -33,9 +33,13 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --na
 
 `hwb schematic explain --block <name>` matches case-insensitively against circuit-level `block`/`meta.block` (or `meta.blocks`/`blocks`), the circuit `name`, or part-level `block`/`group`. It returns only the matched circuit file(s) and the pins of matched parts (all pins for a circuit-level/name match; only parts in that block for part-level grouping). An unknown block throws `Block not found in circuits: <name>` with the known block/name list instead of returning every circuit silently.
 
+## EasyEDA Pro CLI locality (hard rule)
+
+EasyEDA Pro must write its own user data (`~/Documents/EasyEDA-Pro/` and `~/.config/EasyEDA-Pro/`). Never launch its CLI from a sandboxed / workspace-write shell — that pops the app's "File Permission Denied" dialog. Run `node scripts/easyeda-cli.mjs <args...>` with full filesystem access; it preflights user-data writability and strips `ELECTRON_RUN_AS_NODE`/`LCEDA_RUN_AS_NODE`. Use absolute forward-slash paths, `open --path <abs> --headless true`, and close sessions you opened. See `.cursor/skills/hardware-eda-sync/SKILL.md`.
+
 ## Rules
 
-- tape-echo PROOF stays `easyeda-mcp` (ADR-0001); KiCad/SKiDL are PRODUCT paths and must not replace the PROOF adapter silently.
+- The PROOF adapter is `easyeda-mcp`; KiCad/SKiDL are PRODUCT paths and must not replace the PROOF adapter silently.
 - Bredbord/LVS stays YAML-first regardless of EDA editor.
 - Never invent pad→leg mappings: record them in a lock/evidence mapping. The Clocker TLP2355 BOB-13655 lesson is pinned as a grounding regression fixture: `tests/fixtures/tlp2355-bob-13655.{net,mapping.json}` + `tests/tlp2355-grounding.test.ts` (chip SO-6 pins 4/5/6 → DIP 6/7/8, unconnected package pads `U3.2/4/5`; fixture source path is `hardware/perfboard/composants.md`; old layer-collapse lock caught by `LOCK_PINOUT_MISSING`).
 - **Residual limitation:** DS-3 validates lock/circuit key structure, not function semantics — it cannot catch a lock that uses the correct pin keys with swapped function values (e.g. `GND_ISO` and `VO` exchanged on the right DIP pads). Datasheet/human review of function values remains required.

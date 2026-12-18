@@ -4,13 +4,13 @@ topic: mcp-proof-status
 status: p2.3-write-parity-logging
 ---
 
-# MCP proof status (bredbord-compile)
+# MCP proof status (hardware-workbench)
 
 ## What exists today
 
 | Piece | Location | Status |
 | --- | --- | --- |
-| stdio MCP server | `scripts/bredbord-mcp.ts` | 26 tools: 5 circuit tools + 21 project workflow/event tools (11 read/analyze, 9 write/workflow, `hwb_log`), mirrors `hwb` CLI; MCP tool annotations (`readOnlyHint`/`destructiveHint`) |
+| stdio MCP server | `scripts/hwb-mcp.ts` | 27 tools: 5 circuit tools + 22 project workflow/event tools (12 read/analyze, 9 write/workflow, `hwb_log`), mirrors `hwb` CLI; MCP tool annotations (`readOnlyHint`/`destructiveHint`) |
 | Pipeline | `src/engine/compile/pipeline.ts` | Same as CLI |
 | Write guard | `src/harness/safe-path.ts` | Centralized sandbox: rejects `..`/absolute paths, checks resolved + symlink containment; repo tools stay under `circuits/` or `agent-out/`; project outputs stay under intended dirs (`reports/`, `circuits/`, `bom/exports/`, `datasheets/`, `orders/`) and never overwrite `hwb.yaml`, `locks/**`, or `eda/manifest.yaml` |
 | Project tools | `hwb_*` workflow tools | Writable project workflow; **human-only physical-fact locks are NOT exposed**; BOM revision ids validated before path interpolation in CLI + MCP |
@@ -26,7 +26,7 @@ status: p2.3-write-parity-logging
 - Failures (path escapes, protected outputs, invalid arguments, LVS error findings, partial unmapped imports without `allowUnmapped`) return MCP `isError: true` with actionable text; `netlist_lvs` returns `structuredContent` (`ok`, `findings`) and `netlist_compile` returns `ok`, `artifact`, part/wire counts, and `lvs` findings.
 - `hwb_adapter_kicad_import` parses mapping JSON through `parseImportMapping` (flat ref/part keys or `{ "byRef": {...}, "byPart": {...} }`), reports warnings + unmapped refs in text and JSON, and supports `allowUnmapped` parity with `hwb adapter kicad-import --allow-unmapped`.
 
-**Project read/analyze tools (11):** `hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`, `hwb_schematic_plan`, `hwb_schematic_emit`, `hwb_schematic_explain`, `hwb_adapter_list`, `hwb_model_gaps`, `hwb_bench_verify`.
+**Project read/analyze tools (12):** `hwb_parts`, `hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`, `hwb_schematic_plan`, `hwb_schematic_emit`, `hwb_schematic_explain`, `hwb_adapter_list`, `hwb_model_gaps`, `hwb_bench_verify`.
 
 **Project write/workflow tools (9):** `hwb_bom_new_revision`, `hwb_bom_export`, `hwb_bom_import`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`, `hwb_datasheet_fetch`, `hwb_datasheet_extract`, `hwb_project_new`.
 
@@ -35,10 +35,10 @@ status: p2.3-write-parity-logging
 Example project calls:
 
 ```json
-{ "name": "hwb_validate", "arguments": { "projectDir": "~/code/hw/tape-echo" } }
-{ "name": "hwb_bom_export", "arguments": { "projectDir": "~/code/hw/tape-echo", "vendor": "digikey" } }
-{ "name": "hwb_order_attach", "arguments": { "projectDir": "~/code/hw/tape-echo", "files": ["invoice.pdf"], "vendor": "digikey", "bomRevision": "2026-12-18-d" } }
-{ "name": "hwb_log", "arguments": { "projectDir": "~/code/hw/tape-echo", "stream": "decision", "topic": "architecture.delay", "decision": "BBD v1", "refs": ["spec/goals.md"] } }
+{ "name": "hwb_validate", "arguments": { "projectDir": "~/hardware-projects/demo-pedal" } }
+{ "name": "hwb_bom_export", "arguments": { "projectDir": "~/hardware-projects/demo-pedal", "vendor": "digikey" } }
+{ "name": "hwb_order_attach", "arguments": { "projectDir": "~/hardware-projects/demo-pedal", "files": ["invoice.pdf"], "vendor": "digikey", "bomRevision": "2026-12-18-d" } }
+{ "name": "hwb_log", "arguments": { "projectDir": "~/hardware-projects/demo-pedal", "stream": "decision", "topic": "architecture.delay", "decision": "BBD v1", "refs": ["spec/goals.md"] } }
 ```
 
 ### Automatic tool logging (`events/tool.jsonl`)
@@ -66,16 +66,16 @@ Mutating CLI and MCP write wrappers append **exactly one** schema-valid `tool.ru
 ### Model-gap, bench and datasheet helpers (CLI + MCP)
 
 - `hwb models gaps --project <dir> [--json]` / MCP `hwb_model_gaps` — read-only 3D + simulation model-gap analysis (`3D_GAP`, `SIM_MODEL_GAP`, `3D_ASSET_OK`, manifest warnings); points to the `hardware-3d-model` skill. See [3d-models.md](../../docs/conventions/3d-models.md).
-- `hwb bench verify --project <dir> [--json]` / MCP `hwb_bench_verify` — advisory typed-bench checklist vs simulator/net-rules cross-check (`BENCH_SIM_MISMATCH` warnings; physical human measurements remain authoritative). See [bench-checklist.md](../../docs/conventions/bench-checklist.md).
+- `hwb bench verify --project <dir> [--json]` / MCP `hwb_bench_verify` — advisory cross-check of `reports/debug-scenarios/*.yaml` `expect` ranges vs simulator/net rules (`BENCH_SIM_MISMATCH` warnings; physical human measurements remain authoritative). See [bench-checklist.md](../../docs/conventions/bench-checklist.md).
 - `hwb datasheet extract <mpn> [--pages ...] [--dry-run] [--project <dir>] [--json]` / MCP `hwb_datasheet_extract` — `pdftotext -layout` pin-table candidate extraction to `datasheets/extracted/<MPN>.json`; drafting aid only, never auto-locks. Lock evidence can carry `quote`/`pdf_page_text_sha256` for deterministic quote checks.
 - New project stream `events/locks.jsonl` records append-only lock/unlock events; `hwb log decision|session` (MCP `hwb_log`) appends decisions/session events without self-logging.
 
 ### Automated smoke tests
 
-`tests/mcp-roundtrip.test.ts` spawns `scripts/bredbord-mcp.ts` over stdio and exercises:
+`tests/mcp-roundtrip.test.ts` spawns `scripts/hwb-mcp.ts` over stdio and exercises:
 
-1. `initialize` → `tools/list` includes all 26 tools (circuit + project + `hwb_log` + model-gap/bench-verify/datasheet-extract) and read/write annotations
-2. `netlist_lvs` inline + by `path` on the tape-echo prototype → `LVS: OK`; `netlist_compile` spills PT2399 + jack defs to `agent-out/` (or explicit `deskJsonPath`) and returns the path + summary; LVS error findings return `isError: true` + structured findings
+1. `initialize` → `tools/list` includes all 27 tools (circuit + project + `hwb_log` + model-gap/bench-verify/datasheet-extract) and read/write annotations
+2. `netlist_lvs` inline + by `path` on the demo-pedal prototype → `LVS: OK`; `netlist_compile` spills PT2399 + jack defs to `agent-out/` (or explicit `deskJsonPath`) and returns the path + summary; LVS error findings return `isError: true` + structured findings
 3. Path traversal / absolute paths / protected outputs return `isError: true` without touching repo files; `hwb_adapter_kicad_import` rejects `hwb.yaml`, `locks/**`, `eda/manifest.yaml`, escapes, and non-`circuits/` output paths
 4. `hwb_validate` / `hwb_status` / `hwb_context` on a temp project (and missing-project finding); read-only tools create no `events/tool.jsonl`
 5. Write workflow on a temp project: `hwb_bom_new_revision` → `hwb_bom_diff` → `hwb_bom_export` → `hwb_bom_import` → `hwb_order_attach` → `hwb_bredbord_audit` → `hwb_adapter_kicad_import` (warnings/unmapped/`allowUnmapped`/`byPart` mapping) → `hwb_datasheet_fetch` → `hwb_log` decision/session → `hwb_project_new`; asserts one auto-logged `tool.run` event per write action with matching artifact sha256 (and none for dry-run/read-only/`hwb_log`); read-only `hwb_model_gaps` / `hwb_bench_verify` / `hwb_datasheet_extract` dry-run paths covered
@@ -84,25 +84,25 @@ Additional hardening tests live in `tests/path-safety.test.ts` (shared resolver,
 
 Run with `npm test` (or `npx vitest run tests/mcp-roundtrip.test.ts`).
 
-### Cursor registration (manual, per user/session)
+### Cursor registration
 
-Add to project `.cursor/mcp.json` or user `~/.cursor/mcp.json` (never commit secrets):
+The repo ships `.cursor/mcp.json` and `.mcp.json` (stdio server; adjust absolute machine paths if relocating). For another client/manual setup add to `.cursor/mcp.json` or user `~/.cursor/mcp.json` (never commit secrets):
 
 ```json
 {
   "mcpServers": {
-    "bredbord-compile": {
-      "command": "/Users/maxencerobinet/code/apps/bredbord-compile/node_modules/.bin/tsx",
+    "hardware-workbench": {
+      "command": "/Users/maxencerobinet/code/apps/hardware-workbench/node_modules/.bin/tsx",
       "args": [
-        "/Users/maxencerobinet/code/apps/bredbord-compile/scripts/bredbord-mcp.ts"
+        "/Users/maxencerobinet/code/apps/hardware-workbench/scripts/hwb-mcp.ts"
       ],
-      "cwd": "/Users/maxencerobinet/code/apps/bredbord-compile"
+      "cwd": "/Users/maxencerobinet/code/apps/hardware-workbench"
     }
   }
 }
 ```
 
-Restart Cursor MCP, then smoke-call `circuits_list` and `hwb_status` with `{ "projectDir": "~/code/hw/tape-echo" }`.
+Restart Cursor MCP, then smoke-call `circuits_list` and `hwb_status` with `{ "projectDir": "~/hardware-projects/demo-pedal" }`.
 
 ### Skills review / template sync
 
@@ -128,7 +128,7 @@ See [agent-loop.md](./agent-loop.md): write YAML → `hwb validate` / LVS → co
 | Global skills installed under `~/.cursor/skills` | Local reviewed copies exist; user can copy/symlink |
 | Read-only vs author profile tiers | Deferred (not coded; brainstorm idea) |
 | Human-channel token strength | Dev-only token injected into the served app page; a process that deliberately fetches `/app/` from the local dev server can still read it — not a multi-user auth boundary |
-| Full EDA editor MCP proxy inside bredbord-compile | Out of scope; EasyEDA has its own MCP (`EasyEDA-Pro --mcp stdio`) documented in research notes |
+| Full EDA editor MCP proxy inside hardware-workbench | Out of scope; EasyEDA has its own MCP (`EasyEDA-Pro --mcp stdio`) documented in research notes |
 
 ## Honest summary
 

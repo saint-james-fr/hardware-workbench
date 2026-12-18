@@ -14,11 +14,11 @@
       <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
     <a class="project-card" href="projects.html" data-annotatable title="Switch project">
-      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="pc-head"><span class="ps-name">demo-pedal</span></span>
       <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
       <span class="pc-grid">
         <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
-        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/hardware-projects/demo-pedal</b></span>
         <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
       </span>
       <span class="pc-more">Switch project ▾</span>
@@ -38,9 +38,9 @@
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>Spec &amp; decisions</strong></nav>
-      <label class="variant-picker" title="Global variant scope — changes every page">Variant
-        <select data-variant-select aria-label="Global variant scope">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">demo-pedal</a><span class="sep">/</span><strong>Spec &amp; decisions</strong></nav>
+      <label class="variant-picker" title="Global variant — applies to every project page"><span class="variant-label">Global variant</span>
+        <select data-variant-select aria-label="Global variant scope (applies to every project page)">
           <option value="prototype-v1">prototype-v1</option>
           <option value="pcb-v1">pcb-v1</option>
         </select>
@@ -52,20 +52,20 @@
     </header>
     <main class="content">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">WORKFLOW · SPEC &amp; DECISIONS</div><h1>Spec &amp; decisions</h1><p class="lead">Spec files and decision items live separately. Both stay editable and commentable in place; locking freezes a document for agents while physical-fact locks remain a separate evidence gate.</p></div>
-        <div class="actions"><button type="button" class="btn" data-toast="Mock: new spec file">New spec file</button><button type="button" class="btn primary" data-copy="Read spec/*, decisions/log.jsonl and open-questions; edits are marked Edited and locked docs are frozen.">Copy agent handoff</button></div>
+        <div class="grow"><div class="eyebrow">PROJECT</div><h1>Spec &amp; decisions</h1><p class="lead">Edit spec files and decisions in place, comment on them, and freeze documents to block agent edits.</p></div>
+        <div class="actions"><button type="button" class="btn" data-toast="Mock: new spec file">New spec file</button><button type="button" class="btn primary" data-copy="Read spec/*, decisions/log.jsonl and open-questions; edits are marked Edited and frozen docs are frozen.">Copy spec handoff</button></div>
       </header>
       <div class="doc-shell">
         <nav class="doc-nav" aria-label="Docs" data-annotatable>
           <div class="dn-label">Spec files</div>
-          <a class="on" href="#spec-goals">goals.md <span class="mut" title="edited">✎</span></a>
+          <a class="on" href="#spec-goals">goals.md <span class="doc-nav-state">edited</span></a>
           <button type="button" data-toast="Mock: signal-chain.md preview is not part of this page yet">signal-chain.md</button>
           <button type="button" data-toast="Mock: circuit-benchmark.md preview is not part of this page yet">circuit-benchmark.md</button>
           <button type="button" data-toast="Mock: schematic-plan.md preview is not part of this page yet">schematic-plan.md</button>
-          <div class="dn-label" style="margin-top:14px">Decision items <span class="mut" style="font-weight:400;text-transform:none;letter-spacing:0">· separate</span></div>
-          <a href="#decisions">architecture.delay <span class="status-chip locked sm">locked</span></a>
-          <a href="#decisions">io.stepped <span class="status-chip locked sm">locked</span></a>
-          <a href="#decisions">rev2.tap-tempo <span class="status-chip edited sm">edited</span></a>
+          <div class="dn-label" style="margin-top:14px">Decision items</div>
+          <a href="#decisions">architecture.delay <span class="doc-nav-state">frozen</span></a>
+          <a href="#decisions">io.stepped <span class="doc-nav-state">frozen</span></a>
+          <a href="#decisions">rev2.tap-tempo <span class="doc-nav-state">edited</span></a>
           <div class="dn-label" style="margin-top:14px">Other</div>
           <a href="#questions">Open questions <span class="mut">1</span></a>
         </nav>
@@ -73,12 +73,12 @@
         <div class="stack">
           <article class="card" id="spec-goals" data-doc data-annotatable>
             <div class="card-h">
-              <div class="row wrap"><h2 class="mono" style="font-size:12px">spec/goals.md</h2><span class="status-chip edited" data-doc-state>Edited</span><span class="actor-chip">file · source of truth</span></div>
-              <div class="actions"><button type="button" class="btn sm ghost" data-toast="Mock: comment mode">Comment</button><button type="button" class="btn sm" data-doc-lock aria-pressed="false">Lock document</button></div>
+              <div class="row wrap"><h2 class="mono" style="font-size:12px">spec/goals.md</h2><span class="doc-state edited" data-doc-state>Edited</span></div>
+              <div class="actions"><button type="button" class="btn sm ghost" data-toast="Mock: comment mode">Comment</button><button type="button" class="btn sm" data-doc-lock aria-pressed="false">Freeze for agents</button></div>
             </div>
             <div class="card-b stack">
               <div class="prose doc-edit" contenteditable="true" spellcheck="false" data-doc-body>
-                <h1>tape-echo — goals</h1>
+                <h1>demo-pedal — goals</h1>
                 <p>An analog-voiced delay pedal: guitar in, PT2399 delay, stereo dry/wet mix, true bypass, 9 V center-negative, 1590B enclosure. This is the proof-first v1 circuit; production topology refinements are deferred to rev 2.</p>
                 <h2>Kickoff summary</h2>
                 <p>Discussed with the agent in chat: single PT2399 delay line, <span class="doc-hl">160 ms–340 ms delay range with PT2399<span class="cm-ref" title="Comment 1">1</span></span>, stepped I/O and 3PDT bypass. The harness recorded the outcome here and in <code>decisions/log.jsonl</code>; no form was filled in the app.</p>
@@ -89,15 +89,15 @@
                   <li>Every artifact reproducible from files + <code>hwb</code> commands.</li>
                 </ul>
               </div>
-              <div class="doc-meta"><span>✎ Edited by human · 2026-12-18 12:45:14</span><span>·</span><span>2 comments</span><span class="grow"></span><span class="mono">unlock to edit · lock freezes for agents</span></div>
+              <div class="doc-meta"><span>✎ Edited by human · 2026-12-18 12:45:14</span><span>·</span><span>2 comments</span></div>
               <div class="comment-thread" data-comment-list>
                 <div class="comment">
                   <span class="c-avatar">H</span>
-                  <div><div class="c-head"><strong>Human</strong><span>2026-12-18 12:41:02</span><span class="actor-chip">comment</span></div><div class="c-body">Keep the 160–340 ms range explicit; PT2399 VCO tolerances are wide. Agent should verify the RC values before schematic emit.</div></div>
+                  <div><div class="c-head"><strong>Human</strong><span>2026-12-18 12:41:02</span><span class="mut small">comment</span></div><div class="c-body">Keep the 160–340 ms range explicit; PT2399 VCO tolerances are wide. Agent should verify the RC values before schematic emit.</div></div>
                 </div>
                 <div class="comment">
                   <span class="c-avatar">A</span>
-                  <div><div class="c-head"><strong>Agent</strong><span>2026-12-18 12:44:10</span><span class="actor-chip">reply</span></div><div class="c-body">VCO RC set in circuit-benchmark.md; CLK_O decoupling C1 = 1 nF checked. Ready for human lock.</div></div>
+                  <div><div class="c-head"><strong>Agent</strong><span>2026-12-18 12:44:10</span><span class="mut small">reply</span></div><div class="c-body">VCO RC set in circuit-benchmark.md; CLK_O decoupling C1 = 1 nF checked. Ready for human lock.</div></div>
                 </div>
               </div>
               <div class="comment-compose">
@@ -108,43 +108,42 @@
           </article>
 
           <section class="card" id="decisions" data-annotatable>
-            <div class="card-h"><div class="row wrap"><h2>Decisions</h2><span class="mut small mono">decisions/log.jsonl</span></div><span class="mut small">separate items · linked to stage + state</span></div>
+            <div class="card-h"><div class="row wrap"><h2>Decisions</h2><span class="mut small mono">decisions/log.jsonl</span></div></div>
             <div class="decision-list">
               <div class="decision-item">
-                <div class="decision-head"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="decision-id">architecture.delay</span><span class="status-chip locked sm">locked</span><span class="decision-when">2026-12-18 12:45:14</span></div>
-                <div class="decision-body"><strong>PT2399 delay for v1; DSP rejected.</strong> 160–340 ms range, 50 kB pots; rev 2 tap-tempo candidate deferred. Rationale and alternatives are attached to this item so an agent can revisit the decision without chat history.</div>
-                <div class="decision-links"><span class="chip">spec/goals.md</span><span class="chip">spec/circuit-benchmark.md</span><span class="actor-chip">human</span></div>
+                <div class="decision-head"><span class="decision-id">architecture.delay</span><span class="decision-state frozen">frozen</span><span class="decision-when">2026-12-18 12:45:14</span></div>
+                <div class="decision-body">PT2399 delay for v1; DSP rejected. 160–340 ms range, 50 kB pots; rev 2 tap-tempo candidate deferred. Rationale and alternatives are attached to this item so an agent can revisit the decision without chat history.</div>
+                <div class="decision-meta">human · spec/goals.md · spec/circuit-benchmark.md</div>
+                <div class="decision-rejected">Rejected: DSP + codec</div>
               </div>
               <div class="decision-item">
-                <div class="decision-head"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="decision-id">io.stepped</span><span class="status-chip locked sm">locked</span><span class="decision-when">2026-12-18 12:43:02</span></div>
-                <div class="decision-body"><strong>1/4 in mono input, stereo 1/4 in outputs, 3PDT true bypass, 9 V center-negative.</strong> Enclosure 1590B confirmed; relay bypass rejected.</div>
-                <div class="decision-links"><span class="chip">spec/goals.md</span><span class="actor-chip">human</span></div>
+                <div class="decision-head"><span class="decision-id">io.stepped</span><span class="decision-state frozen">frozen</span><span class="decision-when">2026-12-18 12:43:02</span></div>
+                <div class="decision-body">1/4 in mono input, stereo 1/4 in outputs, 3PDT true bypass, 9 V center-negative. Enclosure 1590B confirmed; relay bypass rejected.</div>
+                <div class="decision-meta">human · spec/goals.md</div>
+                <div class="decision-rejected">Rejected: relay bypass</div>
               </div>
               <div class="decision-item">
-                <div class="decision-head"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="decision-id">rev2.tap-tempo</span><span class="status-chip edited sm">edited</span><span class="decision-when">2026-12-18 12:44:10</span></div>
-                <div class="decision-body"><strong>Rev 2 candidate: STM32 + tap tempo (deferred).</strong> Keep out of v1 scope; leave a comment or edit before the rev 2 decision is locked.</div>
-                <div class="decision-links"><span class="chip">spec/open-questions.md</span><span class="actor-chip">agent</span></div>
+                <div class="decision-head"><span class="decision-id">rev2.tap-tempo</span><span class="decision-state edited">edited</span><span class="decision-when">2026-12-18 12:44:10</span></div>
+                <div class="decision-body">Rev 2 candidate: STM32 + tap tempo (deferred). Keep out of v1 scope; leave a comment or edit before the rev 2 decision is frozen.</div>
+                <div class="decision-meta">agent · spec/open-questions.md</div>
               </div>
             </div>
-            <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Decisions sit in the middle column as their own artifact type; spec files are on the left. Locking a doc freezes it for agents until a human unlocks it.</p></div>
+            <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Decisions are append-only in decisions/log.jsonl. Locking the decisions log freezes edits until a human unlocks it.</p></div>
           </section>
         </div>
 
         <aside class="rail">
           <div class="card pad stack-sm" id="questions" data-annotatable>
-            <div class="section-title"><h2>Open — needs you</h2><span class="badge warn">1</span></div>
+            <div class="section-title"><h2>Open questions</h2><span class="mut small">1 open · 1 needs you</span></div>
             <p class="small">Optional green current-control LED and improved anti-aliasing filter: decide before the PCB pass.</p>
-            <div class="actions"><button type="button" class="btn sm" data-copy="New question in tape-echo: decide optional green current-control LED and improved MFB/switched-cap anti-aliasing filter before PCB pass.">Copy prompt for agent</button></div>
+            <div class="actions"><button type="button" class="btn sm" data-copy="New question in demo-pedal: decide optional green current-control LED and improved MFB/switched-cap anti-aliasing filter before PCB pass.">Copy questions prompt</button></div>
           </div>
           <div class="card pad stack-sm" data-annotatable>
-            <div class="section-title"><h2>How collaboration works</h2></div>
-            <div class="list">
-              <div class="list-row"><span class="status-chip edited sm">Edited</span><span class="grow"><span class="sub" style="margin-top:0">Human/agent edit; agents see it and can look up how to implement or revise.</span></span></div>
-              <div class="list-row"><span class="status-chip locked sm">Locked</span><span class="grow"><span class="sub" style="margin-top:0">Frozen prose/decision; unlock to edit. Separate from hardware fact locks in Bredbord.</span></span></div>
-              <div class="list-row"><span class="actor-chip">comment</span><span class="grow"><span class="sub" style="margin-top:0">Inline comments stay attached to the highlighted text.</span></span></div>
-            </div>
+            <div class="section-title"><h2>Agent handoff</h2></div>
+            <p class="small">Copy a prompt with the spec files, open questions and decisions so an agent can pick up immediately.</p>
+            <div class="actions"><button type="button" class="btn sm primary" data-copy="Read spec/*, decisions/log.jsonl and open-questions; edits are marked Edited and frozen docs are frozen.">Copy spec handoff</button></div>
           </div>
-          <div class="callout info"><div><strong>No in-app agent chat.</strong> Files and comments are the handoff; copy prompts or let the agent read the files directly.</div></div>
+          <p class="meta-line">Comments and freezes live with the project files; agents read them directly.</p>
         </aside>
       </div>
     </main>

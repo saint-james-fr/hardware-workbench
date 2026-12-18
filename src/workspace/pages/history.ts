@@ -252,7 +252,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   alive = true;
   root.replaceChildren(head(ctx, null), loadingBlock('Loading history…'));
   try {
-    const overview = await ctx.api.overview(projectId);
+    const overview = await ctx.api.overview(projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     renderHistory(root, ctx, overview);
   } catch (error) {

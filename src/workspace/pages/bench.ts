@@ -19,15 +19,14 @@ import type {
   DeskProbePlacement,
   DeskProbePoint,
   DeskSelection,
-  DeskToWorkspaceMessage,
   WorkspaceToDeskMessage,
 } from '../../shared/desk-bridge';
-import { isDeskMeterMode, isDeskProbePoint } from '../../shared/desk-bridge';
+import { isDeskMeterMode, isDeskProbePoint, isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
 import { parseMeasurementInput } from '../../shared/bench-checklist';
 import { buildDeskUrl } from '../../shared/urls';
 import { bindImageAttach, pickImage } from '../attachments';
-import { isTrustedDeskEvent } from '../desk-message';
 import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
+import { trackDeskControls } from '../desk-layout';
 import { createDeskLvsControl } from '../lvs-status';
 
 export type BenchResult = 'pass' | 'fail' | 'skip';
@@ -323,7 +322,7 @@ export function formatEventTimestamp(ts: unknown): string {
   )}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 }
 
-/** Events for the selected scenario: explicit scoped events, else step lastEvents, else legacy. */
+/** Events for the selected scenario: explicit scoped events, else step lastEvents. */
 export function filterScenarioEvents(
   events: Array<Record<string, unknown>>,
   scenario: DebugScenarioView | null | undefined,
@@ -336,8 +335,7 @@ export function filterScenarioEvents(
   const stepLast = scenarioSteps(scenario)
     .map((s) => s.lastEvent)
     .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && !Array.isArray(e));
-  if (stepLast.length) return [...stepLast].sort(byTs);
-  return events.filter((e) => e.scenario === undefined || e.scenario === null).sort(byTs);
+  return [...stepLast].sort(byTs);
 }
 
 /** Generic agent handoff prompt for a bench mismatch (no project-specific hardcoding). */
@@ -545,6 +543,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   layout.append(guide, deskPane);
   wrapper.append(layout);
   root.replaceChildren(wrapper);
+
+  const controlsLayout = trackDeskControls(frame, deskControls);
 
   const fullscreen: FullscreenController = createFullscreenController(deskPane, fsButton, {
     toast: ctx.toast,
@@ -1107,7 +1107,6 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const meta: string[] = [];
     if (scenario.createdBy === 'agent') meta.push('Agent scenario');
     else if (scenario.createdBy) meta.push(`Created by ${scenario.createdBy}`);
-    if (scenario.legacy) meta.push('Legacy checklist');
     if (scenario.sourcePath) meta.push(scenario.sourcePath);
     if (meta.length) header.append(el('p', 'bench-header-meta', meta.join(' · ')));
     return header;
@@ -1522,11 +1521,13 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   }
 
   function onMessage(event: MessageEvent): void {
-    if (!isTrustedDeskEvent(event, window.location.origin, frame.contentWindow)) return;
+    if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
+    if (!isDeskToWorkspaceMessage(event.data)) return;
     const msg = event.data;
     if (msg.type === 'hwb:ready') {
       state.deskReady = true;
       clearRetry();
+      controlsLayout.send();
       setDeskStatus('Desk connected', 'ok');
       sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
     } else if (msg.type === 'hwb:selection') {
@@ -1598,6 +1599,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     alive = false;
     loadSeq += 1;
     clearRetry();
+    controlsLayout.stop();
     fullscreen.destroy();
     lvsControl.destroy();
     window.removeEventListener('message', onMessage);

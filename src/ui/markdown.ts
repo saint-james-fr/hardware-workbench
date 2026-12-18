@@ -77,8 +77,18 @@ const inline = (
   options: MarkdownRenderOptions,
   anchors: ReadonlySet<string>,
 ): string => {
-  let out = escapeHtml(text);
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Protect code spans and backslash-escaped punctuation before formatting replacement.
+  const codeSpans: string[] = [];
+  let working = text.replace(/`([^`]+)`/g, (_m, code: string) => {
+    codeSpans.push(`<code>${escapeHtml(code)}</code>`);
+    return `\uE000${codeSpans.length - 1}\uE001`;
+  });
+  const escapes: string[] = [];
+  working = working.replace(/\\([\\`*_[\]()#+\-.!~<>|])/g, (_m, ch: string) => {
+    escapes.push(ch);
+    return `\uE002${escapes.length - 1}\uE003`;
+  });
+  let out = escapeHtml(working);
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, href: string) =>
@@ -86,6 +96,10 @@ const inline = (
   );
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) =>
     linkHtml(label, href, options, anchors),
+  );
+  out = out.replace(/\uE000(\d+)\uE001/g, (_m, index: string) => codeSpans[Number(index)] ?? '');
+  out = out.replace(/\uE002(\d+)\uE003/g, (_m, index: string) =>
+    escapeHtml(escapes[Number(index)] ?? ''),
   );
   return out;
 };

@@ -34,7 +34,7 @@ addressed); real-code implementation follows PO review. Feedback synthesis:
   handoff + `Open in EasyEDA`; “Evidence” renamed to “Data sources”; no explain-notes or recent
   tool-run clutter. The 3D desk lives on Bredbord.
 - **Bredbord & Bench (mock v3):** flat desk surface embedding the **real existing 3D visualizer**
-  (live iframe on `tape-echo` / `prototype-v1`, desk-only embed: project bar, docs, bench,
+  (live iframe on `demo-pedal` / `prototype-v1`, desk-only embed: project bar, docs, bench,
   workspace, circuit-library and home/new-circuit chrome hidden), plus a single guided shell below:
   **Explore** (plain-language part navigator + component-only 3D + locate on desk), **Debug
   scenario** (agent-authored steps, probe placement/reading, mismatch handoff, live desk focus —

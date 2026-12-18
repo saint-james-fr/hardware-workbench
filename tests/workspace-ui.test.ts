@@ -47,6 +47,7 @@ import {
   kickoffOptionsFromSettings,
 } from '../src/workspace/pages/kickoff';
 import { settingsPayloadFromValues } from '../src/workspace/pages/settings';
+import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -70,23 +71,23 @@ describe('workspace router', () => {
 
   it('defaults to projects with no project, and home when a project is set', () => {
     expect(parseWorkspaceRoute('')).toEqual({ page: 'projects', project: null, variant: null });
-    expect(parseWorkspaceRoute('?project=tape-echo')).toEqual({
+    expect(parseWorkspaceRoute('?project=demo-pedal')).toEqual({
       page: 'home',
-      project: 'tape-echo',
+      project: 'demo-pedal',
       variant: null,
     });
   });
 
   it('keeps valid project pages and normalizes invalid params', () => {
-    expect(parseWorkspaceRoute('?page=spec&project=tape-echo&variant=prototype-v1')).toEqual({
+    expect(parseWorkspaceRoute('?page=spec&project=demo-pedal&variant=prototype-v1')).toEqual({
       page: 'spec',
-      project: 'tape-echo',
+      project: 'demo-pedal',
       variant: 'prototype-v1',
     });
     // invalid page id falls back to home when a project is present
-    expect(parseWorkspaceRoute('?page=nonsense&project=tape-echo')).toEqual({
+    expect(parseWorkspaceRoute('?page=nonsense&project=demo-pedal')).toEqual({
       page: 'home',
-      project: 'tape-echo',
+      project: 'demo-pedal',
       variant: null,
     });
     // project-scoped page without a project falls back to projects
@@ -96,18 +97,18 @@ describe('workspace router', () => {
       variant: null,
     });
     // projects/kickoff are workspace-level: project/variant scope is dropped
-    expect(parseWorkspaceRoute('?page=kickoff&project=tape-echo&variant=prototype-v1')).toEqual({
+    expect(parseWorkspaceRoute('?page=kickoff&project=demo-pedal&variant=prototype-v1')).toEqual({
       page: 'kickoff',
       project: null,
       variant: null,
     });
-    expect(normalizeWorkspaceRoute({ page: 'projects', project: 'tape-echo' })).toEqual({
+    expect(normalizeWorkspaceRoute({ page: 'projects', project: 'demo-pedal' })).toEqual({
       page: 'projects',
       project: null,
       variant: null,
     });
     // settings is a workspace-level page too
-    expect(parseWorkspaceRoute('?page=settings&project=tape-echo&variant=prototype-v1')).toEqual({
+    expect(parseWorkspaceRoute('?page=settings&project=demo-pedal&variant=prototype-v1')).toEqual({
       page: 'settings',
       project: null,
       variant: null,
@@ -115,8 +116,8 @@ describe('workspace router', () => {
   });
 
   it('builds canonical deep-linkable hrefs', () => {
-    expect(buildWorkspaceHref('home', { project: 'tape-echo', variant: 'prototype-v1' })).toBe(
-      '/workspace/?page=home&project=tape-echo&variant=prototype-v1',
+    expect(buildWorkspaceHref('home', { project: 'demo-pedal', variant: 'prototype-v1' })).toBe(
+      '/workspace/?page=home&project=demo-pedal&variant=prototype-v1',
     );
     expect(buildWorkspaceHref('projects')).toBe('/workspace/?page=projects');
     expect(buildWorkspaceHref('spec', { project: 'a b', variant: 'v/1' })).toBe(
@@ -128,13 +129,13 @@ describe('workspace router', () => {
   });
 
   it('parses workspace hrefs and rejects other links', () => {
-    expect(routeFromHref('/workspace/?page=bench&project=tape-echo&variant=prototype-v1')).toEqual({
+    expect(routeFromHref('/workspace/?page=bench&project=demo-pedal&variant=prototype-v1')).toEqual({
       page: 'bench',
-      project: 'tape-echo',
+      project: 'demo-pedal',
       variant: 'prototype-v1',
     });
     expect(routeFromHref('https://example.com/workspace/?page=spec')).toBeNull();
-    expect(routeFromHref('/app/?project=tape-echo')).toBeNull();
+    expect(routeFromHref('/app/?project=demo-pedal')).toBeNull();
   });
 
   it('resolves the global variant scope to a valid id or the project default', () => {
@@ -162,26 +163,26 @@ describe('workspace router', () => {
 describe('workspace API client', () => {
   it('constructs encoded URLs for reads, content and mutations', () => {
     expect(workspaceUrls.projects()).toBe('/api/projects');
-    expect(workspaceUrls.project('tape-echo')).toBe('/api/projects/tape-echo');
-    expect(workspaceUrls.content('tape-echo', 'datasheets/PT2399.pdf')).toBe(
-      '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf',
+    expect(workspaceUrls.project('demo-pedal')).toBe('/api/projects/demo-pedal');
+    expect(workspaceUrls.content('demo-pedal', 'datasheets/PT2399.pdf')).toBe(
+      '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf',
     );
-    expect(workspaceUrls.overview('tape-echo')).toBe('/api/workspace/projects/tape-echo/overview');
-    expect(workspaceUrls.saveSpec('tape-echo', 'spec/goals.md')).toBe(
-      '/api/workspace/projects/tape-echo/spec?path=spec%2Fgoals.md',
+    expect(workspaceUrls.overview('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/overview');
+    expect(workspaceUrls.saveSpec('demo-pedal', 'spec/goals.md')).toBe(
+      '/api/workspace/projects/demo-pedal/spec?path=spec%2Fgoals.md',
     );
-    expect(workspaceUrls.docLock('tape-echo', 'spec/goals.md')).toBe(
-      '/api/workspace/projects/tape-echo/doc-lock?path=spec%2Fgoals.md',
+    expect(workspaceUrls.docLock('demo-pedal', 'spec/goals.md')).toBe(
+      '/api/workspace/projects/demo-pedal/doc-lock?path=spec%2Fgoals.md',
     );
-    expect(workspaceUrls.comments('tape-echo')).toBe(
-      '/api/workspace/projects/tape-echo/comments',
+    expect(workspaceUrls.comments('demo-pedal')).toBe(
+      '/api/workspace/projects/demo-pedal/comments',
     );
-    expect(workspaceUrls.decisions('tape-echo')).toBe(
-      '/api/workspace/projects/tape-echo/decisions',
+    expect(workspaceUrls.decisions('demo-pedal')).toBe(
+      '/api/workspace/projects/demo-pedal/decisions',
     );
-    expect(workspaceUrls.bom('tape-echo')).toBe('/api/workspace/projects/tape-echo/bom');
-    expect(workspaceUrls.bom('tape-echo', '2026-12-18-a')).toBe(
-      '/api/workspace/projects/tape-echo/bom?revision=2026-12-18-a',
+    expect(workspaceUrls.bom('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/bom');
+    expect(workspaceUrls.bom('demo-pedal', '2026-12-18-a')).toBe(
+      '/api/workspace/projects/demo-pedal/bom?revision=2026-12-18-a',
     );
     expect(workspaceUrls.scaffold()).toBe('/api/workspace/scaffold');
     expect(workspaceUrls.settings()).toBe('/api/workspace/settings');
@@ -226,9 +227,9 @@ describe('workspace API client', () => {
     }) as typeof fetch;
 
     const api = createWorkspaceApi({ token: () => 'tok-123', fetcher });
-    await api.saveSpec('tape-echo', { path: 'spec/goals.md', content: 'hello' });
+    await api.saveSpec('demo-pedal', { path: 'spec/goals.md', content: 'hello' });
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe('/api/workspace/projects/tape-echo/spec?path=spec%2Fgoals.md');
+    expect(calls[0]!.url).toBe('/api/workspace/projects/demo-pedal/spec?path=spec%2Fgoals.md');
     expect(calls[0]!.init?.method).toBe('PUT');
     expect((calls[0]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-123');
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
@@ -236,14 +237,14 @@ describe('workspace API client', () => {
       content: 'hello',
     });
 
-    await api.addComment('tape-echo', { doc: 'spec/goals.md', body: 'hi' });
-    expect(calls[1]!.url).toBe('/api/workspace/projects/tape-echo/comments');
+    await api.addComment('demo-pedal', { doc: 'spec/goals.md', body: 'hi' });
+    expect(calls[1]!.url).toBe('/api/workspace/projects/demo-pedal/comments');
     expect(calls[1]!.init?.method).toBe('POST');
 
-    await expect(api.fetchText('tape-echo', 'denied')).rejects.toThrow(/Write blocked \(403\)/);
+    await expect(api.fetchText('demo-pedal', 'denied')).rejects.toThrow(/Write blocked \(403\)/);
 
-    await api.deleteProject('tape-echo');
-    expect(calls[3]!.url).toBe('/api/workspace/projects/tape-echo');
+    await api.deleteProject('demo-pedal');
+    expect(calls[3]!.url).toBe('/api/workspace/projects/demo-pedal');
     expect(calls[3]!.init?.method).toBe('DELETE');
     expect((calls[3]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-123');
   });
@@ -251,8 +252,10 @@ describe('workspace API client', () => {
   it('loads and saves workspace settings through the API client', async () => {
     const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
     const settings = {
+      ...defaultWorkspaceSettings(),
       adapters: { schematic: 'kicad' as const, pcb: 'skidl' as const },
       edaGitPolicy: 'manifest_only' as const,
+      projectRoots: ['~/my-hardware'],
     };
     const response = (status: number, body: unknown): Response =>
       ({
@@ -263,7 +266,7 @@ describe('workspace API client', () => {
     const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: String(input), init });
       if (init?.method === 'PUT') return response(200, { settings: JSON.parse(String(init.body)) });
-      return response(200, { settings, defaults: { adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' }, edaGitPolicy: 'ignore' } });
+      return response(200, { settings, defaults: defaultWorkspaceSettings(), toolsStatus: [] });
     }) as typeof fetch;
     const api = createWorkspaceApi({ token: () => 'tok-settings', fetcher });
     const loaded = await api.getSettings();
@@ -280,6 +283,28 @@ describe('workspace API client', () => {
     expect(JSON.parse(String(calls[1]!.init?.body))).toEqual(settings);
   });
 
+  it('lists folders for the project-root picker with the token header', async () => {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const response = (status: number, body: unknown): Response =>
+      ({
+        ok: status >= 200 && status < 300,
+        status,
+        text: async () => JSON.stringify(body),
+      }) as unknown as Response;
+    const listing = { path: '/tmp/home', name: 'home', parent: '/tmp', home: '/tmp/home', dirs: [{ name: 'code', path: '/tmp/home/code' }] };
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      return response(200, listing);
+    }) as typeof fetch;
+    const api = createWorkspaceApi({ token: () => 'tok-fs', fetcher });
+    const result = await api.listDirs('/tmp/home');
+    expect(result).toEqual(listing);
+    expect(calls[0]!.url).toBe('/api/workspace/fs?path=%2Ftmp%2Fhome');
+    expect((calls[0]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-fs');
+    await api.listDirs();
+    expect(calls[1]!.url).toBe('/api/workspace/fs');
+  });
+
   it('loads/saves project notes and uploads assets through the API client', async () => {
     const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
     const response = (status: number, body: unknown): Response =>
@@ -294,7 +319,7 @@ describe('workspace API client', () => {
         return response(200, {
           asset: {
             path: 'assets/notes/abc.png',
-            url: '/api/workspace/projects/tape-echo/content?path=assets%2Fnotes%2Fabc.png',
+            url: '/api/workspace/projects/demo-pedal/content?path=assets%2Fnotes%2Fabc.png',
             sha256: 'abc',
             bytes: 12,
             contentType: 'image/png',
@@ -308,20 +333,20 @@ describe('workspace API client', () => {
     }) as typeof fetch;
     const api = createWorkspaceApi({ token: () => 'tok-notes', fetcher });
 
-    const loaded = await api.notes('tape-echo');
+    const loaded = await api.notes('demo-pedal');
     expect(loaded.content).toBe('# Notes\n');
-    expect(calls[0]!.url).toBe('/api/workspace/projects/tape-echo/notes');
+    expect(calls[0]!.url).toBe('/api/workspace/projects/demo-pedal/notes');
     expect(calls[0]!.init?.method).toBeUndefined();
 
-    const saved = await api.saveNotes('tape-echo', { content: '# Notes\n\nhi\n', summary: 'Added note' });
+    const saved = await api.saveNotes('demo-pedal', { content: '# Notes\n\nhi\n', summary: 'Added note' });
     expect(saved.content).toContain('hi');
-    expect(calls[1]!.url).toBe('/api/workspace/projects/tape-echo/notes');
+    expect(calls[1]!.url).toBe('/api/workspace/projects/demo-pedal/notes');
     expect(calls[1]!.init?.method).toBe('PUT');
     expect((calls[1]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-notes');
 
-    const asset = await api.uploadAsset('tape-echo', { dataUrl: 'data:image/png;base64,AAAA' });
+    const asset = await api.uploadAsset('demo-pedal', { dataUrl: 'data:image/png;base64,AAAA' });
     expect(asset.path).toBe('assets/notes/abc.png');
-    expect(calls[2]!.url).toBe('/api/workspace/projects/tape-echo/assets');
+    expect(calls[2]!.url).toBe('/api/workspace/projects/demo-pedal/assets');
     expect(calls[2]!.init?.method).toBe('POST');
     expect(JSON.parse(String(calls[2]!.init?.body))).toEqual({ dataUrl: 'data:image/png;base64,AAAA' });
   });
@@ -335,7 +360,7 @@ describe('workspace API client', () => {
       }) as unknown as Response) as typeof fetch;
     const api = createWorkspaceApi({ token: () => '', fetcher });
     await expect(
-      api.addDecision('tape-echo', { topic: 't', decision: 'd' }),
+      api.addDecision('demo-pedal', { topic: 't', decision: 'd' }),
     ).rejects.toThrow(/Write blocked \(403\).*workspace write token/i);
   });
 
@@ -343,8 +368,8 @@ describe('workspace API client', () => {
     const fetcher = (async () =>
       ({ ok: true, status: 200, text: async () => '' }) as unknown as Response) as typeof fetch;
     const api = createWorkspaceApi({ token: () => '', fetcher });
-    expect(api.contentUrl('tape-echo', 'spec/goals.md')).toBe(
-      '/api/projects/tape-echo/content?path=spec%2Fgoals.md',
+    expect(api.contentUrl('demo-pedal', 'spec/goals.md')).toBe(
+      '/api/projects/demo-pedal/content?path=spec%2Fgoals.md',
     );
   });
 });
@@ -370,7 +395,7 @@ describe('formatting and prompts', () => {
     const pdf: Pick<ArtifactEntry, 'path' | 'kind' | 'url'> = {
       path: 'datasheets/PT2399.pdf',
       kind: 'pdf',
-      url: '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf',
+      url: '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf',
     };
     expect(opensInNewTab(pdf)).toBe(true);
     expect(opensInNewTab({ path: 'spec/goals.md', kind: 'markdown', url: '/api/projects/p/content?path=spec%2Fgoals.md' })).toBe(false);
@@ -395,27 +420,27 @@ describe('formatting and prompts', () => {
 
   it('builds useful, folder-aware agent prompts', () => {
     const resume = buildResumePrompt({
-      projectId: 'tape-echo',
-      name: 'tape-echo',
-      dir: '/home/me/code/hw/tape-echo',
+      projectId: 'demo-pedal',
+      name: 'demo-pedal',
+      dir: '/home/me/hardware-projects/demo-pedal',
       variantId: 'prototype-v1',
       docs: [{ path: 'spec/goals.md' }, { path: 'decisions/log.jsonl' }],
       needsYou: [{ title: 'Lock U2 pinout' }],
     });
-    expect(resume).toContain('/home/me/code/hw/tape-echo');
+    expect(resume).toContain('/home/me/hardware-projects/demo-pedal');
     expect(resume).toContain('spec/goals.md');
-    expect(resume).toContain('/workspace/?page=home&project=tape-echo&variant=prototype-v1');
-    expect(resume).toContain('/api/workspace/projects/tape-echo/overview');
+    expect(resume).toContain('/workspace/?page=home&project=demo-pedal&variant=prototype-v1');
+    expect(resume).toContain('/api/workspace/projects/demo-pedal/overview');
     expect(resume).toContain('Lock U2 pinout');
 
-    const kickoff = buildKickoffPrompt('/home/me/code/hw/new-pedal', 'new-pedal');
-    expect(kickoff).toContain('/home/me/code/hw/new-pedal');
+    const kickoff = buildKickoffPrompt('/home/me/hardware-projects/new-pedal', 'new-pedal');
+    expect(kickoff).toContain('/home/me/hardware-projects/new-pedal');
     expect(kickoff).toContain('new-pedal');
     expect(kickoff).toContain('spec/*.md');
 
     const handoff = buildSpecHandoffPrompt({
-      projectId: 'tape-echo',
-      dir: '/home/me/code/hw/tape-echo',
+      projectId: 'demo-pedal',
+      dir: '/home/me/hardware-projects/demo-pedal',
       docs: [{ path: 'spec/goals.md' }],
       openQuestions: [{ question: 'Enclosure size?' }],
       decisions: [{ topic: 'architecture.delay' }],
@@ -672,25 +697,27 @@ describe('EDA project target resolver', () => {
 
 describe('workspace settings + kickoff options', () => {
   const src = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
-  const defaults = {
-    adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
-    edaGitPolicy: 'ignore',
-  };
+  const defaults = defaultWorkspaceSettings();
 
   it('normalizes settings into kickoff values and builds scaffold payloads', () => {
     const settings = {
+      ...defaultWorkspaceSettings(),
       adapters: { schematic: 'kicad', pcb: 'skidl' },
-      edaGitPolicy: 'manifest_only',
+      edaGitPolicy: 'manifest_only' as const,
+      projectRoots: ['~/my-hardware'],
+      verificationMode: 'desk-analysis' as const,
     };
     expect(kickoffOptionsFromSettings(settings)).toEqual({
       schematic: 'kicad',
       pcb: 'skidl',
       edaGitPolicy: 'manifest_only',
+      verificationMode: 'desk-analysis',
     });
     expect(kickoffOptionsFromSettings(null)).toEqual({
       schematic: 'easyeda-mcp',
       pcb: 'easyeda-mcp',
       edaGitPolicy: 'ignore',
+      verificationMode: 'full-bench',
     });
     expect(
       buildScaffoldRequestPayload({
@@ -708,6 +735,17 @@ describe('workspace settings + kickoff options', () => {
       buildScaffoldRequestPayload({
         dir: '/tmp/seq',
         name: '   ',
+        options: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp', edaGitPolicy: 'ignore', verificationMode: 'desk-analysis' },
+      }),
+    ).toEqual({
+      dir: '/tmp/seq',
+      adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
+      edaGitPolicy: 'ignore',
+      verificationMode: 'desk-analysis',
+    });
+    expect(
+      buildScaffoldRequestPayload({
+        dir: '/tmp/seq',
         options: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp', edaGitPolicy: 'ignore' },
       }),
     ).toEqual({
@@ -718,9 +756,47 @@ describe('workspace settings + kickoff options', () => {
     expect(
       settingsPayloadFromValues({ schematic: 'kicad', pcb: 'skidl', edaGitPolicy: 'track' }),
     ).toEqual({
+      ...defaults,
       adapters: { schematic: 'kicad', pcb: 'skidl' },
       edaGitPolicy: 'track',
     });
+    expect(
+      settingsPayloadFromValues({
+        schematic: 'kicad',
+        pcb: 'skidl',
+        edaGitPolicy: 'track',
+        verificationMode: 'desk-analysis',
+        defaultVariantName: 'rev-2',
+        authorName: ' Maxence ',
+        gateStrictness: 'strict',
+        tools: { pdftotext: ' /opt/bin/pdftotext ' },
+        retentionMaxVersions: '25',
+        retentionMaxAgeDays: '7',
+      }),
+    ).toMatchObject({
+      verificationMode: 'desk-analysis',
+      defaultVariantName: 'rev-2',
+      authorName: 'Maxence',
+      gateStrictness: 'strict',
+      tools: { pdftotext: '/opt/bin/pdftotext' },
+      retention: { deskHistoryMaxVersions: 25, deskHistoryMaxAgeDays: 7 },
+    });
+    expect(
+      settingsPayloadFromValues({
+        schematic: 'kicad',
+        pcb: 'skidl',
+        edaGitPolicy: 'track',
+        projectRoots: '  ~/one \n\n /tmp/two \n~/one\n',
+      }).projectRoots,
+    ).toEqual(['~/one', '/tmp/two']);
+    expect(
+      settingsPayloadFromValues({
+        schematic: 'kicad',
+        pcb: 'skidl',
+        edaGitPolicy: 'track',
+        projectRoots: ['~/one', ' /tmp/two ', '~/one'],
+      }).projectRoots,
+    ).toEqual(['~/one', '/tmp/two']);
     expect(settingsPayloadFromValues({ schematic: 'bogus', edaGitPolicy: 'nope' })).toEqual(defaults);
     expect(
       buildKickoffPrompt('/tmp/seq', 'seq', {
@@ -737,23 +813,48 @@ describe('workspace settings + kickoff options', () => {
     expect(kickoff).toContain('kickoff-schematic-adapter');
     expect(kickoff).toContain('kickoff-pcb-adapter');
     expect(kickoff).toContain('kickoff-eda-git-policy');
+    expect(kickoff).toContain('kickoff-verification-mode');
     expect(kickoff).toContain('kickoff-preview-options');
     expect(kickoff).toContain('kickoff-settings-link');
     expect(kickoff).toContain('kickoff-settings-warning');
+    expect(kickoff).toContain('kickoff-dir-browse');
     expect(kickoff).toContain('buildScaffoldRequestPayload');
 
     const settings = src('src/workspace/pages/settings.ts');
     expect(settings).toContain('settings-schematic-adapter');
     expect(settings).toContain('settings-pcb-adapter');
     expect(settings).toContain('settings-eda-git-policy');
-    expect(settings).toContain('save-workspace-settings');
+    expect(settings).toContain('settings-project-roots');
+    expect(settings).toContain('settings-project-roots-env-warning');
+    expect(settings).toContain('settings-verification-mode');
+    expect(settings).toContain('settings-default-variant-name');
+    expect(settings).toContain('settings-author-name');
+    expect(settings).toContain('settings-gate-strictness');
+    expect(settings).toContain('settings-tool-');
+    expect(settings).toContain('settings-retention-max-versions');
+    expect(settings).toContain('settings-retention-max-age-days');
+    expect(settings).toContain('settings-root-add');
+    expect(settings).toContain('settings-root-remove');
+    expect(settings).toContain('settings-tool-status-');
+    const controls = src('src/workspace/settings-controls.ts');
+    expect(controls).toContain('folder-picker');
+    expect(controls).toContain('choice-card');
+    expect(controls).toContain('ctx.api.listDirs');
+    expect(settings).toContain('Changes save automatically');
+    expect(settings).toContain('queueSave');
     expect(settings).toContain('reset-workspace-settings');
+    expect(settings).toContain('Click again to reset every default');
+    expect(settings).not.toContain('save-workspace-settings');
+    expect(settings).not.toContain('settings-preview');
     expect(settings).toContain('ctx.api.getSettings');
     expect(settings).toContain('ctx.api.saveSettings');
 
     const shell = src('src/workspace/shell.ts');
     expect(shell).toContain("import('./pages/settings')");
     expect(shell).toContain("page: 'settings'");
+    expect(shell).toContain('function workspaceNav()');
+    expect(shell).toContain('sidebar.appendChild(workspaceNav());');
+    expect(src('src/workspace/workspace.css')).toContain('.snav--workspace');
     expect(src('src/shared/urls.ts')).toContain("'settings'");
     expect(src('src/workspace/router.ts')).toContain('WORKSPACE_PAGES');
   });

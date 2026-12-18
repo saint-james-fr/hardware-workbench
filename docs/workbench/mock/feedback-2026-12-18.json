@@ -24,7 +24,7 @@
     {
       "page": "projects.html",
       "selector": "a.project-switch",
-      "label": "tape-echo ▾ full project · BOM 2026-12-18-d variant prototype-v1",
+      "label": "demo-pedal ▾ full project · BOM 2026-12-18-d variant prototype-v1",
       "comment": "yes for the idea maybe it should be a bit more structured on how it appears its qutie random right now with all infos mangled ap roper card maybe bigger woudl be fine",
       "ts": "2026-12-18T12:34:16.522Z"
     },
@@ -59,7 +59,7 @@
     {
       "page": "project-home.html",
       "selector": "section.card.pad",
-      "label": "full project LVS clean EasyEDA Pro MCP last activity 2m ago · git ~/code/hw/tape",
+      "label": "full project LVS clean EasyEDA Pro MCP last activity 2m ago · git ~/hardware-projects/demo-pedal",
       "comment": "I'd rahter have some sort of table with each element and acheck or nothing to say where we at than this badge. Last activty or paths etc could appear differently",
       "ts": "2026-12-18T12:41:26.144Z"
     },
@@ -136,7 +136,7 @@
     {
       "page": "pcb.html",
       "selector": "section.card",
-      "label": "Fabrication checklist scene 6 1 Schematic emit + explain `eda/tape-echo.eprj3` +",
+      "label": "Fabrication checklist scene 6 1 Schematic emit + explain `eda/demo-pedal.eprj3` +",
       "comment": "Seems ok to me for the omment",
       "ts": "2026-12-18T13:31:29.681Z"
     },
@@ -157,14 +157,14 @@
     {
       "page": "bredbord.html",
       "selector": "section.card",
-      "label": "Live 3D visualizer real app embed tape-echo · prototype-v1 3D desk · parts · wir",
+      "label": "Live 3D visualizer real app embed demo-pedal · prototype-v1 3D desk · parts · wir",
       "comment": "ko to embed but heyre like four cards in a card ina card etc this is not ok and also we shoudl remove workspace tc docs / bench evyerhting that can be outside or is handedl outsided by choosing project revision etc \n\nyou see what i mean. we exrract this outside.",
       "ts": "2026-12-18T14:02:16.307Z"
     },
     {
       "page": "bredbord.html",
       "selector": "section.card",
-      "label": "Live 3D visualizer real app embed tape-echo · prototype-v1 3D desk · parts · wir",
+      "label": "Live 3D visualizer real app embed demo-pedal · prototype-v1 3D desk · parts · wir",
       "comment": "Fior mte here si areal challenge like its makeing both the parts below and the bredbord communciate. there is already panel opening inside which is useulf, it does need to be replicated below but some sruff can only live below and this siwhat is terinsring, expecilaly becn hchelkclist for debugging:  scenario i ask my agent to make me debug a part of the part it creates a bench debugscenaratio that asks me to test certain paths or components , this is linked with multimeter being used in the breadboard as well so i can visualisze exactly what and wher to put the probes etc. Same when debuggin a specific compone,t it should be highlited , for me you need to refine rhe sperience compeltely here on this page  and this is by : dropping stuf we dont. need / moving things out / making page and integration bredbord competely communicate. And thisis not frontend only this is like we get total interactivy between agentic checjklist of debugging for example or inspection and 3D repreesnetation .",
       "ts": "2026-12-18T14:05:09.298Z"
     },
@@ -185,7 +185,7 @@
     {
       "page": "artifacts.html",
       "selector": "section.card",
-      "label": "Files ~/code/hw/tape-echo MD spec/goals.md goals, kickoff summary, success crite",
+      "label": "Files ~/hardware-projects/demo-pedal MD spec/goals.md goals, kickoff summary, success crite",
       "comment": "much better, jsut need filtering / sorting /search",
       "ts": "2026-12-18T14:07:07.511Z"
     }

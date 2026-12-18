@@ -4,15 +4,12 @@
 
 import type { DecisionEntry, DocLock, SpecDocView, SpecWorkspaceView } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
-import { renderProjectMarkdownHtml } from '../markdown-preview';
 import {
-  bindImageAttach,
-  bindImageMarkdownTextarea,
-  insertTextIntoTextarea,
-  markdownImageRef,
-  pickImage,
-  relativeMarkdownAssetPath,
-} from '../attachments';
+  canonicalMarkdown,
+  createMarkdownEditor,
+  type MarkdownEditorHandle,
+} from '../markdown-editor';
+import { bindImageAttach, pickImage } from '../attachments';
 import {
   buildSpecHandoffPrompt,
   copyWithToast,
@@ -28,6 +25,7 @@ import {
 
 let alive = false;
 let mountSeq = 0;
+let unmountCleanup: (() => void) | null = null;
 
 type SpecState = {
   view: SpecWorkspaceView | null;
@@ -37,7 +35,6 @@ type SpecState = {
   drafts: Map<string, string>;
   busy: 'save' | 'lock' | null;
   docError: string | null;
-  viewMode: 'edit' | 'preview';
 };
 
 const PAGE_LEAD =
@@ -143,18 +140,20 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     drafts: new Map(),
     busy: null,
     docError: null,
-    viewMode: 'edit',
   };
   const isCurrent = (): boolean => alive && token === mountSeq;
   const toast = (message: string, tone?: 'info' | 'ok' | 'warn' | 'bad'): void => ctx.toast(message, tone);
-  const insertAssetIntoTextarea = (
-    textarea: HTMLTextAreaElement,
-    docPath: string,
-    assetPath: string,
-  ): void => {
-    const rel = relativeMarkdownAssetPath(docPath, assetPath);
-    insertTextIntoTextarea(textarea, markdownImageRef('pasted image', rel), { block: true });
+  const cleanups: Array<() => void> = [];
+  const clearCleanups = (): void => {
+    for (const fn of cleanups.splice(0)) {
+      try {
+        fn();
+      } catch {
+        /* ignore */
+      }
+    }
   };
+  unmountCleanup = clearCleanups;
 
   function reconcileSelection(view: SpecWorkspaceView): void {
     const docs = view.docs ?? [];
@@ -218,6 +217,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
   function render(): void {
     if (!isCurrent()) return;
+    clearCleanups();
     const head = buildHead();
     if (state.loading && !state.view) {
       root.replaceChildren(head, loadingBlock('Loading spec & decisions…'));
@@ -323,13 +323,12 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       const docLock = doc.lock ?? lockedMap[doc.path] ?? null;
       const locked = doc.locked === true || lockedMap[doc.path]?.locked === true;
       const draftValue = state.drafts.has(doc.path) ? state.drafts.get(doc.path)! : doc.content;
-      let dirty = draftValue !== doc.content;
 
       const docHead = el('div', { class: 'card-h' });
       const leftHead = el('div', { class: 'row wrap' });
       leftHead.appendChild(el('h2', { class: 'mono spec-doc-path' }, doc.path));
       const editedChip = el('span', { class: 'doc-state edited' }, 'Edited');
-      editedChip.hidden = !(dirty || (doc.edited && !locked));
+      editedChip.hidden = !(state.drafts.has(doc.path) || (doc.edited && !locked));
       leftHead.appendChild(editedChip);
       if (locked) leftHead.appendChild(el('span', { class: 'doc-state frozen' }, 'Frozen'));
       docHead.appendChild(leftHead);
@@ -352,44 +351,6 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
             : 'Freeze for agents',
       ) as HTMLButtonElement;
       lockBtn.disabled = state.busy !== null;
-      const editModeBtn = el(
-        'button',
-        {
-          type: 'button',
-          class: `doc-mode-btn${state.viewMode === 'edit' ? ' on' : ''}`,
-          'aria-pressed': String(state.viewMode === 'edit'),
-          'data-testid': 'doc-mode-edit',
-        },
-        'Edit',
-      );
-      editModeBtn.addEventListener('click', () => {
-        if (state.viewMode === 'edit') return;
-        state.viewMode = 'edit';
-        render();
-      });
-      const previewModeBtn = el(
-        'button',
-        {
-          type: 'button',
-          class: `doc-mode-btn${state.viewMode === 'preview' ? ' on' : ''}`,
-          'aria-pressed': String(state.viewMode === 'preview'),
-          'data-testid': 'doc-mode-preview',
-        },
-        'Preview',
-      );
-      previewModeBtn.addEventListener('click', () => {
-        if (state.viewMode === 'preview') return;
-        state.viewMode = 'preview';
-        render();
-      });
-      docActions.appendChild(
-        el(
-          'span',
-          { class: 'doc-mode-toggle', role: 'group', 'aria-label': 'Document view' },
-          editModeBtn,
-          previewModeBtn,
-        ),
-      );
       docActions.appendChild(lockBtn);
       docHead.appendChild(docActions);
       docCard.appendChild(docHead);
@@ -414,18 +375,6 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         body.appendChild(lockMsg);
       }
 
-      const textarea = el('textarea', {
-        id: 'spec-doc-editor',
-        class: 'doc-editor',
-        rows: '18',
-        spellcheck: 'false',
-        'aria-label': `Edit ${doc.path}`,
-        'aria-describedby': locked ? 'doc-locked-msg' : undefined,
-        readonly: locked,
-        'data-testid': 'spec-doc-textarea',
-      }) as HTMLTextAreaElement;
-      textarea.value = draftValue;
-
       const saveBtn = el(
         'button',
         { type: 'button', class: 'btn sm primary', 'data-testid': 'doc-save' },
@@ -436,29 +385,28 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         { type: 'button', class: 'btn sm', 'data-testid': 'doc-cancel' },
         'Cancel',
       ) as HTMLButtonElement;
+      const docAttachBtn = el(
+        'button',
+        { type: 'button', class: 'btn sm', 'data-testid': 'doc-attach-image' },
+        'Attach image',
+      ) as HTMLButtonElement;
+      docAttachBtn.title = 'Paste or drop an image into the editor; it is stored under assets/notes/';
 
-      let docAttachBtn: HTMLButtonElement | null = null;
+      let dirty = false;
+      const savedCanonical = canonicalMarkdown(doc.content);
+      let editorHandle: MarkdownEditorHandle | null = null;
+
       const syncEditor = (): void => {
-        dirty = textarea.value !== doc.content;
-        if (dirty) state.drafts.set(doc.path, textarea.value);
+        if (!editorHandle) return;
+        const current = editorHandle.getMarkdown();
+        dirty = current !== savedCanonical;
+        if (dirty) state.drafts.set(doc.path, current);
         else state.drafts.delete(doc.path);
         editedChip.hidden = !(dirty || (doc.edited && !locked));
         saveBtn.disabled = locked || !dirty || state.busy !== null;
         cancelBtn.disabled = locked || !dirty || state.busy !== null;
-        if (docAttachBtn) docAttachBtn.disabled = locked || state.busy !== null;
+        docAttachBtn.disabled = locked || state.busy !== null;
       };
-
-      textarea.addEventListener('input', () => {
-        if (locked) return;
-        state.docError = null;
-        syncEditor();
-      });
-      textarea.addEventListener('keydown', (event: KeyboardEvent) => {
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-          event.preventDefault();
-          if (!locked && textarea.value !== doc.content) void doSave();
-        }
-      });
 
       async function doSave(): Promise<void> {
         if (locked) {
@@ -466,9 +414,9 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           render();
           return;
         }
-        if (state.busy) return;
-        const content = textarea.value;
-        if (content === doc.content) return;
+        if (state.busy || !editorHandle) return;
+        const content = editorHandle.getMarkdown();
+        if (content === savedCanonical) return;
         state.busy = 'save';
         state.docError = null;
         saveBtn.disabled = true;
@@ -530,53 +478,36 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       };
       lockBtn.addEventListener('click', () => void doLock());
 
-      if (state.viewMode === 'preview') {
-        const preview = el('div', {
-          class: 'md doc-preview',
-          'data-testid': 'spec-doc-preview',
-          'aria-label': `Preview ${doc.path}`,
+      editorHandle = createMarkdownEditor({
+        initialMarkdown: draftValue,
+        api: ctx.api,
+        projectId,
+        docPath: doc.path,
+        toast,
+        ariaLabel: locked ? `${doc.path} (frozen)` : `Edit ${doc.path}`,
+        testId: 'spec-doc-editor',
+        readonly: locked,
+        placeholder: 'Write markdown…',
+        onChange: () => {
+          if (locked) return;
+          state.docError = null;
+          syncEditor();
+        },
+        onSaveShortcut: () => {
+          if (!locked && !state.busy) void doSave();
+        },
+      });
+      cleanups.push(editorHandle.dispose);
+      syncEditor();
+      body.appendChild(editorHandle.element);
+      docAttachBtn.addEventListener('click', () => {
+        if (locked || state.busy || !editorHandle) return;
+        void pickImage(ctx.api, projectId, toast).then((asset) => {
+          if (!asset || !isCurrent() || locked || !editorHandle) return;
+          editorHandle.insertAsset(asset);
         });
-        preview.innerHTML = renderProjectMarkdownHtml(draftValue, {
-          api: ctx.api,
-          projectId,
-          docPath: doc.path,
-        });
-        body.appendChild(preview);
-        if (draftValue !== doc.content) {
-          body.appendChild(
-            el('p', { class: 'mut small' }, 'Showing the unsaved draft — switch to Edit and Save to persist it.'),
-          );
-        }
-      } else {
-        syncEditor();
-        if (!locked) {
-          bindImageMarkdownTextarea({
-            textarea,
-            docPath: doc.path,
-            api: ctx.api,
-            projectId,
-            toast,
-            onUploaded: () => syncEditor(),
-          });
-        }
-        docAttachBtn = el(
-          'button',
-          { type: 'button', class: 'btn sm', 'data-testid': 'doc-attach-image' },
-          'Attach image',
-        ) as HTMLButtonElement;
-        docAttachBtn.disabled = locked || state.busy !== null;
-        docAttachBtn.title = 'Paste or drop an image into the editor; it is stored under assets/notes/';
-        docAttachBtn.addEventListener('click', () => {
-          if (locked || state.busy) return;
-          void pickImage(ctx.api, projectId, toast).then((asset) => {
-            if (!asset || !isCurrent() || locked) return;
-            insertAssetIntoTextarea(textarea, doc.path, asset.path);
-            toast(`Image saved to ${asset.path}`, 'ok');
-          });
-        });
-        body.appendChild(textarea);
-        body.appendChild(el('div', { class: 'actions' }, docAttachBtn, saveBtn, cancelBtn));
-      }
+      });
+      body.appendChild(el('div', { class: 'actions' }, docAttachBtn, saveBtn, cancelBtn));
 
       const commentsForDoc = (view.comments ?? []).filter((comment) =>
         sameDocPath(comment.doc, doc.path),
@@ -1056,5 +987,7 @@ export const page: WorkspacePageModule = {
   unmount() {
     alive = false;
     mountSeq += 1;
+    unmountCleanup?.();
+    unmountCleanup = null;
   },
 };

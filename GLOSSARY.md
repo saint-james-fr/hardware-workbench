@@ -10,7 +10,7 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 | **Harness** | Orchestration outside the app: active `hwb` CLI (`npm run hwb`), skills, project tree, validators, JSONL, MCP wrappers. |
 | **Visualizer** | This repo: YAML → layout → LVS, Three.js desk. Not upstream community/cloud. |
 | **bredbord** | Upstream lineage. Say **visualizer** in product talk unless naming code paths. |
-| **Hardware project** | A product repo (e.g. **tape-echo**): spec, BOM, circuits, EDA, observability — not the visualizer repo. |
+| **Hardware project** | A product repo (e.g. **demo-pedal**): spec, BOM, circuits, EDA, observability — not the visualizer repo. |
 
 ## Project modes
 
@@ -23,12 +23,12 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 
 | Tag | Meaning |
 | --- | --- |
-| **PROOF** | Demonstrable on **tape-echo** to claim HWB validation. |
+| **PROOF** | Demonstrable on **demo-pedal** to claim HWB validation. |
 | **PRODUCT** | In v1 definition; PROOF may use conventions/stubs first. |
 | **LATER** | After first validation. |
 | **OUT** | Not v1. |
 
-**tape-echo** — golden-path delay pedal (scenes 1–7). Repo: https://github.com/saint-james-fr/tape-echo (local: `~/code/hw/tape-echo`).
+**demo-pedal** — golden-path delay pedal (scenes 1–7). Repo: https://github.com/saint-james-fr/demo-pedal (local: `~/hardware-projects/demo-pedal`).
 
 ## Scenes
 
@@ -36,7 +36,7 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 | --- | --- | --- |
 | **1** | Kickoff & spec | `spec/`, `hwb.yaml`, `decisions/log.jsonl`, `events/session.jsonl` |
 | **2** | BOM & procurement | `bom/versions/`, `bom/current`, `bom/exports/`, `orders/` |
-| **3** | Schematic | EDA (tape-echo: `eda/*.eprj3`), revision manifest, explain notes |
+| **3** | Schematic | EDA (demo-pedal: `eda/*.eprj3`), revision manifest, explain notes |
 | **4** | Bredbord & verification | `circuits/*.yaml`, `datasheets/`, `locks/`, audit reports, desk JSON |
 | **5** | Bench | `events/bench.jsonl`, checklists |
 | **6** | PCB & fab | `pcb/versions/`, JLC/export CSV, PCB order attach |
@@ -85,7 +85,7 @@ Checks use `code`, `ref`, `expected`, `actual`, `next_action` — not prose-only
 | Term | Meaning |
 | --- | --- |
 | **Adapter** | `hwb.yaml`: `easyeda-mcp`, `kicad`, `skidl`, `import-only` |
-| **easyeda-mcp** | EasyEDA Pro `--mcp`; **sole PROOF adapter** on tape-echo (ADR-0001) |
+| **easyeda-mcp** | EasyEDA Pro `--mcp`; **sole PROOF adapter** on demo-pedal (ADR-0001) |
 | **KiCad / SKiDL** | **PRODUCT** alternate (Clocker) |
 | **Netlist YAML** | Breadborder in `circuits/` — **bredbord + LVS source of truth** |
 | **LVS** | `npm run lvs`, MCP `netlist_lvs` |
@@ -118,7 +118,7 @@ Optional: `.hwb/index.sqlite` — derived index, rebuild from files ( **LATER** 
 
 ## Visualizer (product / research)
 
-Current flow on wires, Pico sim, project ▸ variant bar, docs drawer, human lock UI + evidence, bench checklist (Debug chat is external agent + copied selection context — no in-app chat/agent pipeline), imported datasheets. Point multimeter was removed after PO review (existing physical multimeter covers two-point probing). **3D mesh pipeline in app = OUT** (agent suggestion only).
+Current flow on wires, Pico sim, project ▸ variant bar, docs drawer, human lock UI + evidence, bench debug scenarios (Debug chat is external agent + copied selection context — no in-app chat/agent pipeline), imported datasheets. Point multimeter was removed after PO review (existing physical multimeter covers two-point probing). **3D mesh pipeline in app = OUT** (agent suggestion only).
 
 ## Agent skills
 
@@ -146,5 +146,5 @@ Matt Pocock engineering skills (`triage`, `to-tickets`, …) use `docs/agents/` 
 | --- | --- |
 | **Convention pack** | Cross-project layout + `hwb.yaml` + JSONL shapes (`docs/conventions/`) |
 | **Circuit benchmark (reference pass)** | Pre-BOM research of named reference designs/builders + documented part trade-offs; required before BOM/parts selection, especially for “best/exceptional” asks. Output `spec/circuit-benchmark.md`; see `docs/conventions/benchmark.md` |
-| **PROOF ledger** | Capability → evidence in tape-echo |
+| **PROOF ledger** | Capability → evidence in demo-pedal |
 | **Workspace scan** | Harness reads on-disk project tree; git tracks text, gitignore holds bulky blobs (see conventions) |

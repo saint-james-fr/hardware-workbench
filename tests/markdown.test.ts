@@ -16,6 +16,11 @@ describe('project docs markdown renderer', () => {
     expect(html).toContain('data-project-doc="spec/signal-chain.md"');
   });
 
+  it('renders backslash-escaped punctuation literally', () => {
+    const html = renderMarkdownHtml('\\*not italic\\* and `code *kept*`');
+    expect(html).toContain('<p>*not italic* and <code>code *kept*</code></p>');
+  });
+
   it('never renders dead or unsafe links', () => {
     const html = renderMarkdownHtml(
       '<script>alert(1)</script>\n<x> [bad](javascript:alert(1))\n[missing](spec/not-yet.md)',

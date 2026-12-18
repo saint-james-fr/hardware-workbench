@@ -38,7 +38,7 @@ can decide quickly without reading a wall of text.
    - keep unanswered questions in `spec/open-questions.md` as `needs_you` session events;
    - do any new-part/model research as a benchmark note before BOM (`docs/conventions/benchmark.md`).
 7. **Default set.** If the PO says `all recommended`, the Round-1 default is
-   `1B 2B 3B 4A 5A 6A` (see consequence map below). Do not apply defaults without that confirmation
+   `1B 2B 3B 4A 5A 6A 7A` (see consequence map below). Do not apply defaults without that confirmation
    or an explicit answer.
 
 ## Round 1 — product direction (question bank)
@@ -86,9 +86,9 @@ What should the device be closest to?
 
 | Option | Scope | Pros | Cons |
 | --- | --- | --- | --- |
-| **A (recommended)** | Breadboard proof, like the [tape-echo prototype netlist](/Users/maxencerobinet/code/hw/tape-echo/circuits/prototype-v1.yaml) | Fast: YAML netlist → LVS → 3D desk/sim → BOM draft + datasheet-reviewed locks | No schematic/PCB/fab yet |
-| B | Full tape-echo path, see [tape-echo goals](/Users/maxencerobinet/code/hw/tape-echo/spec/goals.md) and [proof-ledger](/Users/maxencerobinet/code/apps/bredbord-compile/docs/workbench/proof-ledger.md) | Complete: spec → BOM → schematic/PCB → fab artifacts | Heavier; requires a configured EasyEDA MCP bridge |
-| C | Spec + LVS only, see [research brief](/Users/maxencerobinet/code/apps/bredbord-compile/agent-out/step-sequencer/spec/research-brief.md) | Lightest | Stops before BOM and schematic |
+| **A (recommended)** | Breadboard proof (netlist → LVS → 3D desk/sim → BOM draft + datasheet-reviewed locks) | Fast: YAML netlist → LVS → 3D desk/sim → BOM draft + datasheet-reviewed locks | No schematic/PCB/fab yet |
+| B | Full project path (spec → BOM → schematic/PCB → fab artifacts) | Complete: spec → BOM → schematic/PCB → fab artifacts | Heavier; requires a configured EasyEDA MCP bridge |
+| C | Spec + LVS only, see [research brief](/Users/maxencerobinet/code/apps/hardware-workbench/agent-out/step-sequencer/spec/research-brief.md) | Lightest | Stops before BOM and schematic |
 
 **Recommended: A first** — prove the circuit, then decide whether to continue to B.
 
@@ -98,7 +98,7 @@ What should the device be closest to?
 
 | Option | Form | Pros | Cons |
 | --- | --- | --- | --- |
-| **A (recommended)** | Breadboard proof, Pico USB 5 V or 9 V jack + LM78L05 (see [power template](/Users/maxencerobinet/code/apps/bredbord-compile/docs/conventions/templates/project/spec/power.md)) | Fits current workbench best | Not a finished product |
+| **A (recommended)** | Breadboard proof, Pico USB 5 V or 9 V jack + LM78L05 (see [power template](/Users/maxencerobinet/code/apps/hardware-workbench/docs/conventions/templates/project/spec/power.md)) | Fits current workbench best | Not a finished product |
 | B | Eurorack module, like [Doepfer A-155](https://doepfer.de/a155.htm) | Authentic sequencer format | Power/mechanical parts not in palette yet |
 | C | Pedal/desktop 9 V enclosure, like [SQ-1](https://www.korg.com/us/products/dj/sq_1/specifications.php) | Familiar standalone format | Adds enclosure and PCB scope |
 | D | Battery/USB standalone | Portable | More power and UI complexity |
@@ -111,17 +111,29 @@ What should the device be closest to?
 
 | Option | Verification | Pros | Cons |
 | --- | --- | --- | --- |
-| **A (recommended)** | Datasheet review + human pin locks + LVS/desk proof; see [verification policy](./verification-policy.md) and [lock example](/Users/maxencerobinet/code/hw/tape-echo/locks/u2-pt2399.yaml) | Datasheets get verified; no multimeter work needed | No real-world measurement evidence |
+| **A (recommended)** | Datasheet review + human pin locks + LVS/desk proof; see [verification policy](./verification-policy.md) | Datasheets get verified; no multimeter work needed | No real-world measurement evidence |
 | B | Full bench mode, see [bench checklist](./bench-checklist.md) | Physical measurements + first power-up | Requires hardware and bench time |
-| C | Desk/LVS only, see [agent loop](/Users/maxencerobinet/code/apps/bredbord-compile/docs/workbench/agent-loop.md) | Fastest | No human datasheet/pinout verification |
+| C | Desk/LVS only, see [agent loop](/Users/maxencerobinet/code/apps/hardware-workbench/docs/workbench/agent-loop.md) | Fastest | No human datasheet/pinout verification |
 
 **Recommended: A** — verify the datasheet analysis, skip physical bench measurements.
 
 **Other:** D — describe another verification split.
 
+### 7. Build medium (how the board is assembled)
+
+| Option | Medium | Pros | Cons |
+| --- | --- | --- | --- |
+| **A (recommended)** | Breadboard / perfboard proof: DIP/SIP parts, modules, SMD parts on breakout adapters (e.g. SparkFun BOB) | Matches the desk/sim and YAML palette; no PCB order; label extras in BOM | Needs breakouts/sockets; more BOM lines and packing math |
+| B | PCB: SMD footprints directly (EDA adapter + fab) | Compact, production path; no breakout adapters | Needs schematic/PCB/fab flow; slower proof loop |
+| C | Both: breadboard/perfboard proof first, PCB at a later revision | Proves circuit before committing to a board | Two BOM/part-package strategies to keep in sync |
+
+**Recommended: A** — matches the breadboard-proof default; set `build_medium` in `hwb.yaml` once answered.
+
+**Other:** D — describe another assembly strategy.
+
 ## Answer expectations (consequence map)
 
-Default set: `1B 2B 3B 4A 5A 6A`.
+Default set: `1B 2B 3B 4A 5A 6A 7A`.
 
 | Answer | Expected consequence |
 | --- | --- |
@@ -137,7 +149,7 @@ Default set: `1B 2B 3B 4A 5A 6A`.
 | 3C | **Scope addition**: add SSD1306 OLED part + simulator model + Pico firmware before design; benchmark it. |
 | 3D | LEDs only; not a screen; confirm PO accepts deviation from "small screen". |
 | 4A | Breadboard proof: netlist/LVS + desk + draft BOM + datasheet locks; stop before PCB unless asked. |
-| 4B | Full tape-echo scope: needs working EDA adapter/bridge + schematic/PCB/fab gates. |
+| 4B | Full demo-pedal scope: needs working EDA adapter/bridge + schematic/PCB/fab gates. |
 | 4C | Spec + LVS only; no BOM/schematic. |
 | 5A | Breadboard proof, 5 V via Pico USB or LM78L05 from 9 V. |
 | 5B | Eurorack ±12 V/power protection + panel/mechanical parts needed; benchmark/check palette gaps. |
@@ -146,6 +158,9 @@ Default set: `1B 2B 3B 4A 5A 6A`.
 | 6A | Mode B verification: waiver of physical bench measurements; human datasheet-analysis locks required. |
 | 6B | Full bench mode: bench checklist + measurements + first power-up gates. |
 | 6C | Desk/LVS only: no human lock/bench gate (discourage unless PO explicitly accepts risk). |
+| 7A | Set `hwb.yaml` `build_medium: breadboard` (or `perfboard` for solderable stripboard); expect labeled BOM extras (`kind: breakout\|module\|socket\|board\|...`) and `modules/<id>.yaml` pad maps. |
+| 7B | Set `build_medium: pcb`; use SMD footprints directly, no breakout rows (`BOM_BREAKOUT_ON_PCB` warning if present). |
+| 7C | Start with `build_medium: breadboard`/`perfboard` for proof, record a later decision when switching to `pcb` (likely a new variant/BOM revision). |
 
 ## Harness support notes
 
@@ -188,9 +203,15 @@ npm run hwb -- log decision --project <dir> --topic display.type --decision "LCD
 npm run hwb -- log decision --project <dir> --topic scope.milestone --decision "Breadboard proof first" --scene 1
 npm run hwb -- log decision --project <dir> --topic power.form_factor --decision "Breadboard proof, Pico USB 5V or 9V+LM78L05" --scene 1
 npm run hwb -- log decision --project <dir> --topic verification.mode --decision "Mode B: waive physical bench measurements; datasheet-review locks required" --scene 1 --refs docs/conventions/verification-policy.md
+npm run hwb -- log decision --project <dir> --topic build.medium --decision "Breadboard/perfboard proof; SMD parts via breakout adapters" --scene 1 --refs docs/conventions/bom.md
 ```
 
-Then update the spec docs and run `hwb validate` + `hwb status` before BOM work. If an answer adds a
+Set `build_medium: breadboard|perfboard|pcb` in `hwb.yaml` (or scaffold with `hwb project new
+--build-medium`); `hwb bredbord audit` reports `BUILD_MEDIUM_UNSET` when it is missing.
+
+Workspace **Settings → Verification mode** sets the default for new projects; the workspace scaffold
+records the initial `verification.mode` decision (override per project on the New project form, or with
+`hwb project new --verification-mode`). Then update the spec docs and run `hwb validate` + `hwb status` before BOM work. If an answer adds a
 part or model, write the benchmark note first (`docs/conventions/benchmark.md`).
 
 ## Related

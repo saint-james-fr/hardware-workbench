@@ -1,7 +1,7 @@
 // The fingerprint that tells a circuit changed on another device from one only liked there: it must
 // not care how the database reorders the document's keys, and must see any real change.
 import { describe, expect, it } from 'vitest';
-import { docHash } from '../src/app/circuits';
+import { docHash } from '../src/app/doc-hash';
 
 describe('docHash', () => {
   const doc = { name: 'RAM', boards: [{ id: 'b1', x: 0, y: 0 }], parts: [], wires: [{ a: 'p1', b: 'p2', color: 2 }] };

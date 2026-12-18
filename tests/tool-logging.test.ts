@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempProject, validateProject } from '../src/harness/project';
@@ -32,6 +32,7 @@ const readJsonl = (path: string): Record<string, unknown>[] =>
     : [];
 
 const seedMinimalBom = (project: string): void => {
+  mkdirSync(join(project, 'bom/versions'), { recursive: true });
   writeFileSync(
     join(project, 'bom/versions/2026-12-18-a.yaml'),
     'revision: 2026-12-18-a\nreason: "log test"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
@@ -44,6 +45,7 @@ const seedMinimalBom = (project: string): void => {
 
 const seedLoggingProject = (name = 'tool-logging'): string => {
   const project = track(makeTempProject({ name }));
+  mkdirSync(join(project, 'bom/versions'), { recursive: true });
   writeFileSync(
     join(project, 'bom/versions/2026-12-18-a.yaml'),
     [
@@ -151,7 +153,7 @@ describe('tool-log helpers', () => {
       scene: 4,
       needs_you: true,
     });
-    expect(readJsonl(join(project, 'decisions/log.jsonl'))).toHaveLength(2);
+    expect(readJsonl(join(project, 'decisions/log.jsonl'))).toHaveLength(1); // fresh projects start with an empty log
     expect(readJsonl(join(project, 'events/session.jsonl'))).toHaveLength(1);
     expect(validateProject(project).findings.filter((finding) => finding.severity === 'error')).toEqual([]);
     expect(() => appendDecisionEvent(project, { topic: '', decision: 'x' })).toThrow(/topic/);
@@ -240,7 +242,7 @@ describe('hwb log CLI', () => {
     expect(secondDecision.status, secondDecision.stderr).toBe(0);
     expect(secondDecision.stdout).toContain('Logged decision architecture.delay');
     const decisionRows = readJsonl(join(project, 'decisions/log.jsonl'));
-    expect(decisionRows).toHaveLength(3); // template example seed + two appended decisions
+    expect(decisionRows).toHaveLength(2); // two appended decisions; fresh projects start with an empty log
     expect(decisionRows.at(-1)).toMatchObject({ by: 'human', decision: 'BBD v2' });
 
     const validateRun = runHwb(['validate', project]);
@@ -289,7 +291,7 @@ describe('CLI automatic tool logging', () => {
       '2026-12-18-b',
     ]);
     expect(newRevision.status, newRevision.stderr).toBe(0);
-    expectLastEvent('hwb bom new-revision', 'bom/versions/2026-12-18-b.yaml');
+    expectLastEvent('hwb bom new-revision', 'bom/variants/prototype/versions/2026-12-18-b.yaml');
     expect(events()).toHaveLength(1);
     expect((events()[0]!.inputs as Record<string, unknown>).from).toBe('2026-12-18-a');
 
@@ -324,7 +326,7 @@ describe('CLI automatic tool logging', () => {
       '2026-12-18-c',
     ]);
     expect(imported.status, imported.stderr).toBe(0);
-    const importEvent = expectLastEvent('hwb bom import', 'bom/versions/2026-12-18-c.yaml');
+    const importEvent = expectLastEvent('hwb bom import', 'bom/variants/prototype/versions/2026-12-18-c.yaml');
     expect((importEvent.outputs as Record<string, unknown>).warnings).toBe(0);
     expect(events()).toHaveLength(3);
 

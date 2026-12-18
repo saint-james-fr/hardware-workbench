@@ -7,6 +7,7 @@ import romUrl from 'rp2040-wasm/bootrom-b2.bin?url';
 import PicoWorker from '../../engine/sim/pico/worker?worker&inline';
 import { ownUf2, picoFirmware, setPicoFiles, type PicoFirmware } from '../../engine/sim/pico/chip';
 import { readProgram, type PicoProgram } from '../../engine/sim/pico/program';
+import { assetUrls } from '../../shared/urls';
 
 const get = (path: string): Promise<ArrayBuffer> =>
   fetch(path).then((r) => {
@@ -26,7 +27,7 @@ let changed: () => void = () => {};
 function fetchFirmware(name: PicoFirmware): Promise<Uint8Array> {
   let got = firmware.get(name);
   if (!got) {
-    const at = new URL(`${import.meta.env.BASE_URL}pico/${name}.uf2`, location.href);
+    const at = new URL(assetUrls.picoFirmware(name, import.meta.env.BASE_URL), location.href);
     got = get(at.href).then((bytes) => {
       const uf2 = new Uint8Array(bytes);
       programs.set(name, readProgram(uf2));

@@ -4,6 +4,8 @@ Append-only files under `decisions/` and `events/` (`events/locks.jsonl` is writ
 
 **Strictness:** agents must include **required** keys; optional keys encouraged. JSON Schema `$defs` for every stream live in [schemas/jsonl-events.schema.json](./schemas/jsonl-events.schema.json) and match `hwb validate` checks (P2.2).
 
+**Write discipline:** every harness writer goes through `appendJsonlRecord` in `src/harness/jsonl.ts`. Existing bytes are never rewritten; if the file lacks a trailing newline, one is inserted before the new line. Appends take a short-lived hidden sibling lock (`events/.bench.jsonl.lock`) so the dev server, CLI and MCP server cannot interleave lines (stale locks older than 5 s are reclaimed; `HWB_JSONL_LOCK=0` disables locking). `fsync` is opt-in per append (`{ fsync: true }` or `HWB_JSONL_FSYNC=1`) for crash-durable logs.
+
 ## Common (all streams)
 
 | Key | Required | Type | Notes |
@@ -12,6 +14,7 @@ Append-only files under `decisions/` and `events/` (`events/locks.jsonl` is writ
 | `kind` | yes | string | Event type within stream |
 | `scene` | no | int 1–7 | Product scene |
 | `by` | no | `human` \| `agent` \| `tool` (`events/locks.jsonl` requires `human`) |
+| `actor` | no | string ≤ 80 chars: configured human author name from workspace settings (display only; never replaces the `by` role) |
 | `seeded` | no | bool; true for roleplay/seed rows (never claim live) | |
 
 ## `decisions/log.jsonl`

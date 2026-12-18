@@ -1,33 +1,53 @@
-// Bench panel (scene 5): selection context for the agent, project checklist steps and
-// human-entered outcomes appended to events/bench.jsonl through the dev project API.
+// Bench panel (scene 5): selection context for the agent, project debug scenarios
+// (`reports/debug-scenarios/*.yaml`) and human-entered outcomes appended to
+// events/bench.jsonl through the dev project API.
 
 import type { ProjectDetail } from './project-client';
-import { appendBenchEvent, fetchProjectFile } from './project-client';
+import { appendBenchEvent, fetchProjectBench } from './project-client';
 import {
   evaluateBenchMeasurement,
   formatTypedExpect,
   measurementKeyForKind,
-  mergeBenchSteps,
-  parseBenchChecklist,
-  parseBenchEvents,
   parseMeasurementInput,
-  parseTypedBenchChecklist,
-  type BenchEvent,
   type BenchResult,
-  type BenchStep,
   type BenchStepId,
-  type TypedBenchStep,
+  type BenchStepKind,
 } from '../shared/bench-checklist';
+import type {
+  BenchWorkspaceView,
+  DebugProbePoint,
+  DebugScenarioView,
+} from '../shared/workspace-types';
 import { benchSelectionContext, type BenchSelectionContext, type Pick } from './bench-context';
 import type { Store } from '../app/store';
 import type { Tools } from '../app/tools/tools';
 import { el, setText } from './dom';
 
+const STEP_KIND_BY_MODE: Record<string, BenchStepKind> = {
+  cont: 'cont',
+  ohm: 'ohm',
+  dcv: 'dcv',
+  acv: 'acv',
+  hz: 'freq',
+};
+
+const probeLabel = (point: DebugProbePoint | undefined): string => {
+  if (!point) return '—';
+  if (typeof point.net === 'string' && point.net.trim()) return point.net.trim();
+  if (typeof point.hole === 'string' && point.hole.trim()) return `hole ${point.hole.trim()}`;
+  if (typeof point.ref === 'string' && point.ref.trim()) {
+    const ref = point.ref.trim();
+    return point.pin !== undefined && String(point.pin).trim() !== ''
+      ? `${ref} pin ${String(point.pin).trim()}`
+      : ref;
+  }
+  return '—';
+};
+
 export class BenchPanel {
   private detail: ProjectDetail | null = null;
-  private steps: BenchStep[] = [];
-  private typedByKey = new Map<string, TypedBenchStep>();
-  private events: BenchEvent[] = [];
+  private view: BenchWorkspaceView | null = null;
+  private scenarioId: string | null = null;
   private selection: BenchSelectionContext = { refs: [], nets: [], holes: [], summary: '(nothing selected)' };
   private loading = false;
 
@@ -83,48 +103,32 @@ export class BenchPanel {
     this.renderSelection();
   }
 
+  private activeScenario(): DebugScenarioView | null {
+    const scenarios = this.view?.scenarios ?? [];
+    if (!scenarios.length) return null;
+    return (
+      scenarios.find((s) => s.id === this.scenarioId) ??
+      scenarios.find((s) => s.id === this.view?.defaultScenarioId) ??
+      scenarios[0] ??
+      null
+    );
+  }
+
   private async reload(): Promise<void> {
     const detail = this.detail;
     if (!detail) return;
     this.loading = true;
     this.refreshSelection();
-    const checklistDoc = detail.docs
-      .filter((d) => d.group === 'reports' && d.kind === 'markdown' && /bench/i.test(d.path))
-      .sort((a, b) => b.path.localeCompare(a.path))[0];
-    const hasBenchEvents = detail.docs.some((d) => d.path === 'events/bench.jsonl');
     try {
-      const [checklistText, eventsText] = await Promise.all([
-        checklistDoc ? fetchProjectFile(detail.id, checklistDoc.path).then((r) => r.text()) : Promise.resolve(''),
-        hasBenchEvents ? fetchProjectFile(detail.id, 'events/bench.jsonl').then((r) => r.text()) : Promise.resolve(''),
-      ]);
+      const view = await fetchProjectBench(detail.id);
       if (this.detail?.id !== detail.id) return;
-      const legacySteps = parseBenchChecklist(checklistText);
-      const typedSteps = parseTypedBenchChecklist(checklistText);
-      const typedByKey = new Map<string, TypedBenchStep>();
-      for (const typed of typedSteps) typedByKey.set(String(typed.step), typed);
-      const steps: BenchStep[] = [];
-      const seen = new Set<string>();
-      for (const step of legacySteps) {
-        const key = String(step.step);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const typed = typedByKey.get(key);
-        steps.push(typed ? { ...step, title: typed.title || step.title } : step);
+      this.view = view;
+      if (!this.scenarioId || !view.scenarios.some((s) => s.id === this.scenarioId)) {
+        this.scenarioId = view.defaultScenarioId ?? view.scenarios[0]?.id ?? null;
       }
-      for (const typed of typedSteps) {
-        const key = String(typed.step);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        steps.push({ step: typed.step, title: typed.title, detail: typed.detail ?? '' });
-      }
-      this.steps = steps;
-      this.typedByKey = typedByKey;
-      this.events = parseBenchEvents(eventsText);
     } catch (err: unknown) {
       this.toast(err instanceof Error ? err.message : String(err));
-      this.steps = [];
-      this.typedByKey = new Map();
-      this.events = [];
+      this.view = null;
     }
     this.loading = false;
     this.renderSelection();
@@ -148,11 +152,13 @@ export class BenchPanel {
 
   private async copySelection(): Promise<void> {
     const s = this.selection;
+    const scenario = this.activeScenario();
     const text = [
       `selection: ${s.summary}`,
       `refs: ${s.refs.join(', ')}`,
       `nets: ${s.nets.join(', ')}`,
       `holes: ${s.holes.join(' ')}`,
+      ...(scenario ? [`scenario: ${scenario.id} — ${scenario.title}`] : []),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(text);
@@ -170,97 +176,114 @@ export class BenchPanel {
       setText(
         note,
         this.loading
-          ? 'Loading checklist…'
+          ? 'Loading bench scenarios…'
           : this.detail
-            ? `${this.detail.id} · events/bench.jsonl · results are human-only`
+            ? `${this.detail.id} · reports/debug-scenarios/ · results are human-only`
             : '',
       );
     }
     list.replaceChildren();
-    const merged = mergeBenchSteps(this.steps, this.events);
-    if (!merged.length) {
+    const scenarios = this.view?.scenarios ?? [];
+    const scenario = this.activeScenario();
+    if (!scenario) {
       list.append(
         el(
           'p',
           'bench-empty',
-          'No bench checklist found. Expected reports/bench-checklist-*.md (or logs in events/bench.jsonl).',
+          'No debug scenarios found. Add reports/debug-scenarios/<id>.yaml (see docs/conventions/workspace-files.md).',
         ),
       );
       return;
     }
-    for (const step of merged) {
-      const card = el('div', `bench-step${step.lastResult ? ` ${step.lastResult}` : ''}`);
+
+    if (scenarios.length > 1) {
+      const picker = el('label', 'bench-scenario-picker');
+      const select = el('select', 'bench-select');
+      for (const entry of scenarios) {
+        const option = el('option', '', entry.title || entry.id);
+        option.value = entry.id;
+        if (entry.id === scenario.id) option.selected = true;
+        select.append(option);
+      }
+      select.addEventListener('change', () => {
+        this.scenarioId = select.value;
+        this.renderSteps();
+      });
+      picker.append(select);
+      list.append(picker);
+    }
+
+    if (scenario.errors?.length) {
+      const box = el('div', 'bench-errors');
+      box.setAttribute('role', 'alert');
+      box.append(el('strong', '', 'Scenario parse issues'));
+      const ul = el('ul');
+      for (const message of scenario.errors) ul.append(el('li', '', message));
+      box.append(ul);
+      list.append(box);
+    }
+
+    if (scenario.goal?.trim()) list.append(el('p', 'bench-step-detail mut', scenario.goal.trim()));
+
+    if (scenario.steps.length === 0) {
+      list.append(el('p', 'bench-empty', 'This scenario has no steps.'));
+      return;
+    }
+
+    for (const step of scenario.steps) {
+      const last = step.status ?? null;
+      const card = el('div', `bench-step${last ? ` ${last}` : ''}`);
       const head = el('div', 'bench-step-head');
-      head.append(el('strong', '', `${step.step} · ${step.title}`));
-      const chip = el('span', `bench-chip${step.lastResult ? ` ${step.lastResult}` : ''}`);
-      setText(chip, step.lastResult ?? 'open');
+      head.append(el('strong', '', `${String(step.step)} · ${step.title}`));
+      const chip = el('span', `bench-chip${last ? ` ${last}` : ''}`);
+      setText(chip, last ?? 'open');
       head.append(chip);
       card.append(head);
-      if (step.detail) card.append(el('p', 'bench-step-detail', step.detail));
+      const detailText = step.detail ?? step.explain;
+      if (detailText) card.append(el('p', 'bench-step-detail', detailText));
 
-      const typed = this.typedByKey.get(String(step.step));
-      const hasTypedMeta =
-        typed !== undefined &&
-        (typed.kind !== 'observe' ||
-          typed.probes.length > 0 ||
-          typed.expect !== undefined ||
-          typed.answer !== undefined);
-      if (typed && hasTypedMeta) {
-        const meta = el('p', 'bench-step-typed mut');
-        const parts = [`kind: ${typed.kind}`];
-        if (typed.probes.length > 0) {
-          const black = typed.probes[1] ?? (typed.kind === 'dcv' || typed.kind === 'acv' ? 'GND' : '—');
-          parts.push(`probes: ${typed.probes[0]} → ${black}`);
-        }
-        const range = formatTypedExpect(typed.expect);
-        if (range) parts.push(`expect: ${range}`);
-        if (typed.answer) parts.push(`answer: ${typed.answer}`);
-        setText(meta, parts.join(' · '));
-        card.append(meta);
+      const metaParts: string[] = [];
+      if (step.instrument) metaParts.push(`multimeter: ${step.instrument.mode}`);
+      if (step.probes) {
+        metaParts.push(`probes: ${probeLabel(step.probes.red)} → ${probeLabel(step.probes.black)}`);
       }
+      if (step.expect) {
+        const range = formatTypedExpect(step.expect);
+        if (range) metaParts.push(`expect: ${range}`);
+      }
+      if (step.expected?.trim()) metaParts.push(`expected: ${step.expected.trim()}`);
+      if (metaParts.length) card.append(el('p', 'bench-step-typed mut', metaParts.join(' · ')));
 
       if (step.lastEvent?.measurement) {
         card.append(el('p', 'bench-step-last mut', JSON.stringify(step.lastEvent.measurement)));
       }
 
+      const kind = step.instrument ? (STEP_KIND_BY_MODE[step.instrument.mode] ?? 'observe') : 'observe';
       let numericInput: HTMLInputElement | null = null;
       let suggestion: HTMLElement | null = null;
       const wantsNumeric =
-        typed !== undefined &&
-        (typed.answer === 'number' ||
-          (typed.expect !== undefined &&
-            (typed.expect.min !== undefined || typed.expect.max !== undefined)));
-      if (typed && wantsNumeric) {
+        step.expect !== undefined &&
+        (step.expect.min !== undefined || step.expect.max !== undefined);
+      if (wantsNumeric) {
         numericInput = el('input', 'bench-numeric-input');
         numericInput.type = 'number';
         numericInput.step = 'any';
         numericInput.inputMode = 'decimal';
-        numericInput.placeholder = typed.expect?.unit
-          ? `answer (${typed.expect.unit})`
+        numericInput.placeholder = step.expect?.unit
+          ? `answer (${step.expect.unit})`
           : 'numeric answer';
-        numericInput.setAttribute('aria-label', `Numeric answer for step ${step.step}`);
-        suggestion = el(
-          'span',
-          'bench-suggestion mut',
-          formatTypedExpect(typed.expect)
-            ? 'suggested: enter a value to compare with range'
-            : 'suggested: —',
-        );
-        const typedStep = typed;
+        numericInput.setAttribute('aria-label', `Numeric answer for step ${String(step.step)}`);
+        suggestion = el('span', 'bench-suggestion mut', 'suggested: enter a value to compare with range');
+        const expect = step.expect;
         numericInput.addEventListener('input', () => {
           if (!suggestion) return;
           const raw = numericInput?.value.trim() ?? '';
           const value = raw === '' ? NaN : Number(raw);
           if (!Number.isFinite(value)) {
-            setText(
-              suggestion,
-              formatTypedExpect(typedStep.expect)
-                ? 'suggested: enter a value to compare with range'
-                : 'suggested: —',
-            );
+            setText(suggestion, 'suggested: enter a value to compare with range');
             return;
           }
-          const evaluation = evaluateBenchMeasurement(typedStep, value, typedStep.expect?.unit);
+          const evaluation = evaluateBenchMeasurement(expect, value, expect?.unit);
           const label =
             evaluation.verdict === 'pass'
               ? 'PASS'
@@ -278,13 +301,13 @@ export class BenchPanel {
       const input = el('input', 'bench-measure-input');
       input.type = 'text';
       input.placeholder = 'measurement (e.g. v_dc=4.52 ohms=0.2)';
-      input.setAttribute('aria-label', `Measurement for step ${step.step}`);
+      input.setAttribute('aria-label', `Measurement for step ${String(step.step)}`);
       for (const r of ['pass', 'fail', 'skip'] as const) {
         const b = el('button', `btn bench-result ${r}`);
         b.type = 'button';
         setText(b, r.toUpperCase());
         b.addEventListener('click', () =>
-          void this.log(step.step, r, input.value, typed, numericInput?.value ?? ''),
+          void this.log(scenario.id, step.step, r, input.value, kind, step.expect, numericInput?.value ?? ''),
         );
         row.append(b);
       }
@@ -294,32 +317,35 @@ export class BenchPanel {
   }
 
   private async log(
+    scenarioId: string,
     step: BenchStepId,
     result: BenchResult,
     measurementText: string,
-    typed?: TypedBenchStep,
+    kind: BenchStepKind,
+    expect?: { min?: number; max?: number; unit?: string },
     numericText = '',
   ): Promise<void> {
     const detail = this.detail;
     if (!detail) return;
     const measurement: Record<string, unknown> = parseMeasurementInput(measurementText) ?? {};
-    if (typed && numericText.trim() !== '') {
+    if (numericText.trim() !== '') {
       const value = Number(numericText);
       if (Number.isFinite(value)) {
-        measurement[measurementKeyForKind(typed.kind)] = value;
-        if (typed.expect?.unit) measurement.unit = typed.expect.unit;
+        measurement[measurementKeyForKind(kind)] = value;
+        if (expect?.unit) measurement.unit = expect.unit;
       }
     }
     const payloadMeasurement = Object.keys(measurement).length ? measurement : undefined;
     const selection = [...this.selection.refs, ...this.selection.nets];
     try {
       await appendBenchEvent(detail.id, {
+        scenario: scenarioId,
         step,
         result,
         ...(payloadMeasurement ? { measurement: payloadMeasurement } : {}),
         ...(selection.length ? { selection } : {}),
       });
-      this.toast(`Logged bench step ${step}: ${result.toUpperCase()}`);
+      this.toast(`Logged bench step ${String(step)}: ${result.toUpperCase()}`);
       await this.reload();
     } catch (err: unknown) {
       this.toast(err instanceof Error ? err.message : String(err));

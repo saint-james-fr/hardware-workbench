@@ -4,7 +4,7 @@ lane: 04-simulation-bench-parts
 repos_inspected: 16
 resources_read: 16
 scope: circuit simulation and bench visualization (current flow, virtual instruments, MCU emulation); parts, datasheets, BOM and ordering tooling
-grounding: bredbord-compile fork (src/engine/sim, meter.ts, parts.ts, netlist.ts), upstream qs-1/bredbord, Clocker repo (firmware, datasheets, DigiKey order CSVs)
+grounding: hardware-workbench fork (src/engine/sim, meter.ts, parts.ts, netlist.ts), upstream qs-1/bredbord, Clocker repo (firmware, datasheets, DigiKey order CSVs)
 ---
 
 # 04 — Simulation, bench instruments, parts and datasheets

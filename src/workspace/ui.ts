@@ -140,6 +140,14 @@ const ICON_BODIES: Record<string, string> = {
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 4.8v.2"/>',
   arrow: '<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>',
   clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/>',
+  folder: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
+  trash:
+    '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  up: '<path d="M8 13V3M4 6.5 8 2.5l4 4"/>',
+  terminal: '<path d="M2 3.5h12v9H2zM4.5 6.5 6.5 8 4.5 9.5M8 10h3.5"/>',
 };
 
 const STAGE_ICON_NAME: Record<StageId, string> = {
@@ -456,7 +464,7 @@ export function buildResumePrompt(input: {
   lines.push(`Resume Hardware Workbench project "${name}" at ${dir}.`);
   lines.push('');
   lines.push(
-    'Read the project files first: hwb.yaml, spec/*.md, decisions/log.jsonl, events/*.jsonl, locks/*.yaml, reports/, bom/versions/, and doc-locks.json if present.',
+    'Read the project files first: hwb.yaml, spec/*.md, decisions/log.jsonl, events/*.jsonl, locks/*.yaml, reports/, bom/variants/<variant>/versions/, and doc-locks.json if present.',
   );
   const docs = (input.docs ?? []).map((d) => d.path).filter(Boolean);
   if (docs.length) {
@@ -480,7 +488,13 @@ export function buildResumePrompt(input: {
 export function buildKickoffPrompt(
   dir: string,
   name?: string | null,
-  options?: { schematic?: string; pcb?: string; edaGitPolicy?: string } | null,
+  options?: {
+    schematic?: string;
+    pcb?: string;
+    edaGitPolicy?: string;
+    verificationMode?: string;
+    variantName?: string;
+  } | null,
 ): string {
   const folder = dir.trim() || '<project folder>';
   const namePart = name && name.trim() ? ` Project name: ${name.trim()}.` : '';
@@ -492,12 +506,18 @@ export function buildKickoffPrompt(
     '4. Write the outcomes to spec/*.md, decisions/log.jsonl, events/session.jsonl and spec/open-questions.md.',
     'Physical-fact locks stay human-only; do not mark them locked yourself.',
   ];
-  if (options && (options.schematic || options.pcb || options.edaGitPolicy)) {
-    lines.splice(
-      2,
-      0,
-      `Project defaults: schematic adapter=${options.schematic ?? 'easyeda-mcp'}, pcb adapter=${options.pcb ?? 'easyeda-mcp'}, EDA git policy=${options.edaGitPolicy ?? 'ignore'}.`,
-    );
+  if (
+    options &&
+    (options.schematic || options.pcb || options.edaGitPolicy || options.verificationMode || options.variantName)
+  ) {
+    const bits = [
+      `schematic adapter=${options.schematic ?? 'easyeda-mcp'}`,
+      `pcb adapter=${options.pcb ?? 'easyeda-mcp'}`,
+      `EDA git policy=${options.edaGitPolicy ?? 'ignore'}`,
+    ];
+    if (options.verificationMode) bits.push(`verification mode=${options.verificationMode}`);
+    if (options.variantName) bits.push(`variant=${options.variantName}`);
+    lines.splice(2, 0, `Project defaults: ${bits.join(', ')}.`);
   }
   return lines.join('\n');
 }

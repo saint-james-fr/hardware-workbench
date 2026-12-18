@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isDeskProbePoint } from '../src/shared/desk-bridge.js';
 import type { DebugScenarioView } from '../src/shared/workspace-types.js';
-import { buildDeskUrl, deskIframeTitle } from '../src/workspace/fullscreen.js';
+import { deskIframeTitle } from '../src/workspace/fullscreen.js';
+import { buildDeskUrl } from '../src/shared/urls.js';
 import {
   buildBenchLogInput,
   buildDeskFocusForStep,
@@ -66,7 +67,7 @@ describe('workspace page module contracts', () => {
     expect(bredbord).toContain('buildDeskUrl(projectId, variantId, \'breadboard\')');
     expect(bredbord).toContain('createFullscreenController');
     expect(bredbord).toContain('aria-pressed');
-    expect(bredbord).not.toContain('tape-echo');
+    expect(bredbord).not.toContain('demo-pedal');
     expect(bredbord).not.toMatch(/guide-card|explore-grid|validate-card/);
   });
 
@@ -87,24 +88,24 @@ describe('workspace page module contracts', () => {
     half('docs/conventions/workspace-files.md');
     half("buildDeskUrl(projectId, variantId, 'bench')");
     half('createFullscreenController');
-    expect(bench).not.toContain('tape-echo');
+    expect(bench).not.toContain('demo-pedal');
   });
 });
 
 describe('desk embed URLs and labels', () => {
   it('builds same-origin embed URLs and omits a missing variant', () => {
-    expect(buildDeskUrl('tape-echo', 'prototype-v1', 'breadboard')).toBe(
-      '/app/?project=tape-echo&variant=prototype-v1&embed=breadboard',
+    expect(buildDeskUrl('demo-pedal', 'prototype-v1', 'breadboard')).toBe(
+      '/app/?project=demo-pedal&variant=prototype-v1&embed=breadboard',
     );
-    expect(buildDeskUrl('tape-echo', null, 'bench')).toBe('/app/?project=tape-echo&embed=bench');
-    expect(buildDeskUrl('tape-echo', '', 'bench')).toBe('/app/?project=tape-echo&embed=bench');
+    expect(buildDeskUrl('demo-pedal', null, 'bench')).toBe('/app/?project=demo-pedal&embed=bench');
+    expect(buildDeskUrl('demo-pedal', '', 'bench')).toBe('/app/?project=demo-pedal&embed=bench');
     expect(buildDeskUrl('a b&c', 'v/1', 'bench')).toBe('/app/?project=a+b%26c&variant=v%2F1&embed=bench');
   });
 
   it('names project and variant in the iframe title', () => {
-    expect(deskIframeTitle('tape-echo', 'prototype-v1')).toContain('tape-echo');
-    expect(deskIframeTitle('tape-echo', 'prototype-v1')).toContain('prototype-v1');
-    expect(deskIframeTitle('tape-echo', null)).toBe('Live Hardware Workbench 3D desk — tape-echo');
+    expect(deskIframeTitle('demo-pedal', 'prototype-v1')).toContain('demo-pedal');
+    expect(deskIframeTitle('demo-pedal', 'prototype-v1')).toContain('prototype-v1');
+    expect(deskIframeTitle('demo-pedal', null)).toBe('Live Hardware Workbench 3D desk — demo-pedal');
   });
 });
 
@@ -319,7 +320,7 @@ describe('scenario events and formatting', () => {
     steps,
   });
 
-  it('filters scoped events, falls back to step lastEvents and sorts latest first', () => {
+  it('filters scoped events, falls back to step lastEvents, sorts latest first and ignores unscoped events', () => {
     expect(
       filterScenarioEvents(
         [
@@ -350,7 +351,7 @@ describe('scenario events and formatting', () => {
         [{ ts: '2026-12-18T00:40:00Z', step: 1, result: 'pass' }],
         scenario([]),
       ),
-    ).toHaveLength(1);
+    ).toEqual([]);
   });
 
   it('formats timestamps and measurements deterministically', () => {
@@ -396,7 +397,7 @@ describe('agent handoff prompts', () => {
     expect(prompt).toContain('Human note: meter on continuity');
     expect(prompt).toContain('Desk selection: refs: J2; nets: GND; holes: f30');
     expect(prompt).toContain('mismatch');
-    expect(prompt).not.toContain('tape-echo');
+    expect(prompt).not.toContain('demo-pedal');
   });
 
   it('builds a selection context prompt', () => {

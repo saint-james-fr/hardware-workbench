@@ -7,7 +7,7 @@ Controlled by `hwb.yaml` → `eda.git_policy` (see [hwb-yaml.md](./hwb-yaml.md))
 `eda/manifest.yaml` — even when the project tree is gitignored:
 
 ```yaml
-project_dir: eda/tape-echo
+project_dir: eda/demo-pedal
 git_policy: ignore
 adapter: easyeda-mcp
 last_opened_session: null
@@ -32,7 +32,7 @@ Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
 - Place parts on a readable grid; give each connected pin a short stub (or net-label primitive) whose net name exactly matches the YAML netlist net (`GND`, `PWR_9V`, `PWR_5V`, `AUDIO_IN`, `DELAY_WET`, …). Use one canonical name per net; never alias (`AGND` vs `GND`) unless the netlist does.
 - Power/ground use named net labels or flags; avoid routing power rails as wires across the page.
 - EasyEDA Pro API: `sch_PrimitiveWire.create([[x,y,stubX,stubY]], '<NET>')` creates a net-labeled stub; `sch_PrimitiveComponent.createNetFlag('Ground'|'Power', '<NET>', x, y)` is also acceptable for power/ground.
-- Verification evidence: compare schematic net-label names + pin counts against the circuit YAML netlist (e.g. tape-echo P1: 25 nets / 83 pins exact match), and log it in `events/tool.jsonl`.
+- Verification evidence: compare schematic net-label names + pin counts against the circuit YAML netlist (e.g. demo-pedal P1: 25 nets / 83 pins exact match), and log it in `events/tool.jsonl`.
 - Net-label wiring satisfies the schematic wiring requirement for PROOF and PRODUCT; only netlist parity verification, DRC, PCB layout and exports remain separate gates.
 
 ## Validation (`hwb validate`)
@@ -49,6 +49,6 @@ Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
 | **track** | Full folder in git; commit at milestones; heed vendor warning about concurrent disk edits |
 | **manifest_only** | Same as ignore; CI/agents refuse mystery files not listed in manifest |
 
-## tape-echo default
+## demo-pedal default
 
-`ignore` + manifest — switch to `track` for a tagged PROOF snapshot when you want a reproducible `.eprj3` commit. **tape-echo DS-2(b) (2026-12-18): `track` accepted for the tagged PROOF snapshot `hwb/proof/v1` (apply during W1.5).**
+`ignore` + manifest — switch to `track` for a tagged PROOF snapshot when you want a reproducible `.eprj3` commit. **demo-pedal DS-2(b) (2026-12-18): `track` accepted for the tagged PROOF snapshot `hwb/proof/v1` (apply during W1.5).**

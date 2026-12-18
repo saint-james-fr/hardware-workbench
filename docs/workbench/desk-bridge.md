@@ -26,7 +26,8 @@ Before first paint, `app/index.html`'s inline script adds classes to `<html>`:
 | `embed-breadboard` | Bredbord page surface (pure desk). |
 | `embed-bench` | Bench / debug page surface. |
 
-`src/embed/mode.ts` mirrors this (`embedModeOf`, `embedClasses`, `applyEmbedClasses`) and strips
+URL parsing/builders live in `src/shared/urls.ts` (see [urls.md](./urls.md)); `src/embed/mode.ts`
+re-exports `embedModeOf`/`embedClasses`, owns `applyEmbedClasses`/DOM cleanup, and strips
 `?panel=docs` in embed mode so the app docs drawer never opens over the workspace.
 
 ### What embed mode hides (PO chrome cleanup)
@@ -38,6 +39,7 @@ called from `src/boot.ts` (and again after the project loads).
 - `.bar1 .name` (circuit name input block)
 - `#proj-ctx` (app project ▸ variant context bar, Docs and Bench buttons)
 - `#saved` (saved indicator)
+- `#lvs-status` (in-desk Compile / LVS pill: workspace pages render their own next to fullscreen)
 - `#docs-drawer`, `#bench-panel`, `#docs-btn`, `#bench-btn`
 - `#empty` (app empty-state helper mentioning import/library)
 - Main menu entries: `[data-file="new"]`, `[data-file="open"]`, `[data-file="import-yaml"]`,
@@ -46,7 +48,8 @@ called from `src/boot.ts` (and again after the project loads).
   `#menu-main a.mi[href*="github"]`
 - Menu separators (`#menu-main > .msep`)
 
-Kept: desk tools (Wire/colour/Note/Snap/Lock/Undo/Redo/Code), parts panel, selection card/inspector,
+Kept: desk tools (Wire/colour/Note/Snap/Lock/Undo/Redo/Code), parts panel (folded by default in embed
+mode; the edge handle opens it), selection card/inspector,
 probes/dock/run/Power/Pause/Step controls, camera controls, notes, **Settings** and **Shortcuts**
 (the only main-menu entries in embed mode). Ctrl/Cmd+S and Ctrl/Cmd+O file shortcuts are blocked in
 embed mode (`guardEmbedFileShortcuts`) because the workspace owns files.
@@ -116,6 +119,7 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
 { type: 'hwb:clear' }
 { type: 'hwb:frame', ref?: string }
 { type: 'hwb:frame-instrument' }
+{ type: 'hwb:controls'; right: number; top: number }
 { type: 'hwb:ping' }
 ```
 
@@ -137,8 +141,22 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
   note?: string | null;
 }
 { type: 'hwb:meter-reading'; reading: DeskMeterReading }
+{ type: 'hwb:lvs'; status: LvsStatus | null }
 { type: 'hwb:error', message: string }
 ```
+
+- `hwb:controls` tells the embedded desk where the workspace desk controls end (`right`/`top` in
+  the iframe's viewport). In a framed embed (`html.embed.embed-framed`) the saved/History pill is
+  positioned at the top beside those controls (with its differences popover below), keeping the
+  bottom-left free for the Bench desk status; standalone `/app` and unframed embed tabs keep the
+  pill at the bottom-left.
+- `hwb:lvs` carries the latest Compile / LVS outcome (`{ ok, errors, warnings, findings }`; `null`
+  when the desk is showing a scratch/desk circuit with no netlist check). It is sent on ready, as a
+  reply to `hwb:ping`, and whenever the desk's status changes. Workspace Bredbord and Bench pages
+  show it as a pill next to the Fullscreen control: green check when `ok`, red error count (or
+  amber warning count) otherwise; clicking opens a modal listing every finding with a copy-to-
+  clipboard action. The standalone desk shows the same pill in bar1 (`#lvs-status`); the
+  bottom-right Compile / LVS panel is gone.
 
 - `hwb:ready` is sent once the app's circuit/project is loaded and shaders are warmed up, and
   immediately as the reply to `hwb:ping` (the `window.hwbDesk.getState().ready` flag is the truth
@@ -259,8 +277,8 @@ point.
     - Highlights the active red jack (`MODE_JACK[mode]`: V Ω / mA / 10 A) and COM jack; when real
       auto-leads are present the overlay omits its duplicate curved guide tubes (jack highlights and
       target markers stay);
-    - temp leads are flagged `WireDoc.benchAuto` and stripped by `withoutBenchLeads()` from autosave,
-      file export and workspace saves; they are removed on step change, clear, focus error, or bridge
+    - temp leads are flagged `WireDoc.benchAuto` and stripped by `withoutBenchLeads()` from project
+      autosave (`DeskSync`, see `desk-persistence.md`), file export and workspace saves; they are removed on step change, clear, focus error, or bridge
       teardown, and the pre-Bench power/paused state is restored;
     - posts `hwb:instrument-applied` with `meterId`, `created`, `wiredRoles`, `powerAction`,
       `circuitOn`, `paused` and any `note`; live readings are posted as `hwb:meter-reading` with

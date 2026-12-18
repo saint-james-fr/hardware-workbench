@@ -1,0 +1,185 @@
+/* Schematic page: full-width SVG sheet viewer + handoff blocks. */
+
+.ws-schem-card {
+  overflow: hidden;
+}
+
+.ws-schem-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.ws-schem-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ws-schem-tab {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+}
+
+.ws-schem-tab:hover {
+  background: var(--raised);
+}
+
+.ws-schem-tab[aria-selected='true'] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.ws-schem-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ws-schem-tools .btn.sm {
+  min-width: 30px;
+  padding: 0 8px;
+}
+
+.ws-schem-stage {
+  position: relative;
+  height: clamp(420px, 64vh, 760px);
+  overflow: hidden;
+  background: var(--desk);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ws-schem-stage:active {
+  cursor: grabbing;
+}
+
+.ws-schem-sheet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  border-radius: 10px;
+  background: #fbfaf7;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 8px 24px rgba(0, 0, 0, 0.07);
+}
+
+.ws-schem-sheet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+
+.ws-schem-sheet svg [data-net] {
+  transition: opacity 0.12s var(--ease);
+}
+
+.ws-schem-sheet svg.dim [data-net]:not(.lit) {
+  opacity: 0.3;
+}
+
+.ws-schem-sheet svg path.lit.m-wire {
+  stroke-width: 2;
+}
+
+.ws-schem-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  margin: 0;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.ws-schem-tip {
+  position: absolute;
+  z-index: 2;
+  padding: 4px 8px;
+  border-radius: var(--r);
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.ws-schem-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+
+.ws-schem-status .row.wrap {
+  gap: 10px;
+}
+
+.ws-schem-handoff .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-schem-prompt {
+  margin-top: 2px;
+}
+
+.ws-schem-prompt summary,
+.ws-schem-details > summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+
+.ws-schem-prompt summary:hover,
+.ws-schem-details > summary:hover {
+  color: var(--ink);
+}
+
+.ws-schem-prompt-text {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: var(--r);
+  background: var(--bar);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 400 11.5px/1.5 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ink-2);
+}
+
+.ws-schem-details {
+  display: grid;
+  gap: 10px;
+}
+
+.ws-schem-details > summary {
+  margin-bottom: 4px;
+}
+
+.ws-schem-details[open] > summary {
+  margin-bottom: 10px;
+}

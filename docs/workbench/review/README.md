@@ -5,7 +5,7 @@ Interactive review for [catalog-review-v1.md](../catalog-review-v1.md): change P
 ## Run
 
 ```bash
-cd /Users/maxencerobinet/code/apps/bredbord-compile/docs/workbench/review
+cd /Users/maxencerobinet/code/apps/hardware-workbench/docs/workbench/review
 python3 serve.py
 ```
 
@@ -17,4 +17,4 @@ Comments sync to **`comments.json`** in this folder (for Cursor agents). Without
 
 After you review, tell the agent to read:
 
-`/Users/maxencerobinet/code/apps/bredbord-compile/docs/workbench/review/comments.json`
+`/Users/maxencerobinet/code/apps/hardware-workbench/docs/workbench/review/comments.json`

@@ -199,7 +199,7 @@ type DeskFocus =
 | **Lead** | root | plan doc, integration, shared contract files, final docs/README/roadmap, commits, final QA | Integrate, run typecheck/tests/build, browser smoke, resolve conflicts, commit own files |
 
 Rules for all subagents:
-- Work in `/Users/maxencerobinet/code/apps/bredbord-compile`; **do not commit**; **never touch files
+- Work in `/Users/maxencerobinet/code/apps/hardware-workbench`; **do not commit**; **never touch files
   outside your owned list**; preserve existing uncommitted changes by other lanes (especially
   `src/ui/*`, `src/harness/project*.ts`, `scripts/vite-project-api.ts`, docs already modified); if a
   change outside your ownership is needed, report it instead of editing.
@@ -213,9 +213,9 @@ Rules for all subagents:
 ## 5. Acceptance / verification
 
 1. `npm run typecheck`, `npm test`, `npm run build` pass.
-2. `/workspace/` works for tape-echo: projects → home → spec edit/comment/freeze → BOM/schematic/PCB
+2. `/workspace/` works for demo-pedal: projects → home → spec edit/comment/freeze → BOM/schematic/PCB
    → history/artifacts → Bredbord pure/fullscreen → Bench scenario → logs event to
-   `events/bench.jsonl` (test temp project; avoid mutating tape-echo unless intended).
+   `events/bench.jsonl` (test temp project; avoid mutating demo-pedal unless intended).
 3. Desk embed: no removed menu entries / project bar; Bredbord has no extra guide text; fullscreen
    works; bridge focus/probe/selection uses actual Three.js objects and updates under orbit/zoom.
 4. Debug scenarios parse/validate with tests; API token auth and path-safety tests pass; all new

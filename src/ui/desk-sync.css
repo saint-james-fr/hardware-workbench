@@ -1,0 +1,259 @@
+/* Project autosave + version history (src/ui/desk-sync-ui.ts). Uses the desk tokens (styles.css). */
+
+.dsync {
+  font: 13px/1.35 var(--font);
+  color: var(--ink);
+}
+.dsync[hidden],
+.dsync [hidden] {
+  display: none !important;
+}
+
+.dsync-pill {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 10px;
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+}
+
+.dsync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+.dsync-pill[data-state='pending'] .dsync-dot,
+.dsync-pill[data-state='saving'] .dsync-dot {
+  background: var(--ink-3);
+}
+.dsync-pill[data-state='saving'] .dsync-dot {
+  animation: dsync-pulse 0.9s var(--ease) infinite alternate;
+}
+.dsync-pill[data-state='offline'] .dsync-dot,
+.dsync-pill[data-state='conflict'] .dsync-dot,
+.dsync-pill[data-state='error'] .dsync-dot {
+  background: var(--bad);
+}
+.dsync-pill[data-state='preview'] .dsync-dot {
+  background: var(--warn);
+}
+@keyframes dsync-pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsync-pill[data-state='saving'] .dsync-dot {
+    animation: none;
+  }
+}
+
+.dsync-label {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.dsync-btn,
+.dsync-drift,
+.dsync-link {
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--r);
+}
+.dsync-btn {
+  padding: 4px 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.dsync-btn:hover,
+.dsync-btn.on {
+  background: var(--press);
+}
+.dsync-btn.primary {
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
+}
+.dsync-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.dsync-drift {
+  padding: 3px 9px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid transparent;
+}
+.dsync-link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dsync-pop {
+  position: fixed;
+  left: 12px;
+  bottom: 52px;
+  z-index: 41;
+  width: min(420px, calc(100vw - 24px));
+  max-height: 50vh;
+  overflow: auto;
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+}
+.dsync-pop h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.dsync-lead {
+  margin: 0 0 10px;
+  color: var(--ink-3);
+}
+.dsync-items {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.dsync-items li + li {
+  margin-top: 4px;
+}
+.dsync-row {
+  display: flex;
+  gap: 8px;
+}
+
+.dsync-banner {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 14px;
+  background: var(--warn-bg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+}
+.dsync-banner-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsync-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 43;
+  width: min(360px, 100vw);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 14px 0;
+  background: var(--bar);
+  border-left: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+}
+.dsync-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.dsync-drawer-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.dsync-list {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 14px;
+}
+.dsync-day {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: capitalize;
+}
+.dsync-version {
+  padding: 8px 10px;
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.dsync-version:hover,
+.dsync-version:focus-visible {
+  background: var(--raised);
+  outline: none;
+}
+.dsync-version.on {
+  background: var(--warn-bg);
+}
+.dsync-version-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dsync-time {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.dsync-author {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--raised);
+  color: var(--ink-2);
+}
+.dsync-author.a-agent {
+  background: #e6ecfa;
+  color: #2a4a8f;
+}
+.dsync-author.a-external {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.dsync-author.a-restore {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.dsync-current {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ok);
+}
+.dsync-name {
+  margin-top: 3px;
+  font-weight: 600;
+}
+.dsync-summary {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.dsync-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 12px;
+}

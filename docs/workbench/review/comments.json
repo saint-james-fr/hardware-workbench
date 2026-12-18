@@ -10,10 +10,10 @@
     "proofAchievable": true,
     "outAcceptable": true,
     "readyFreeze": true,
-    "notes": "Verbal sign-off 2026-12-19. Default table in catalog-review-v1.md accepted; tape-echo PROOF adapter = EasyEDA MCP."
+    "notes": "Verbal sign-off 2026-12-19. Default table in catalog-review-v1.md accepted; demo-pedal PROOF adapter = EasyEDA MCP."
   },
   "global": {
-    "decisions": "EDA: pluggable adapters (EasyEDA Pro MCP PROOF-tier for tape-echo; KiCad/SKiDL PRODUCT alternates). Flux = competitor product analysis only — NOT Flux MCP integration in HWB. Default kickoff: full project + observability JSONL. BOM/schematic/PCB versioned; emit before explain OK.",
+    "decisions": "EDA: pluggable adapters (EasyEDA Pro MCP PROOF-tier for demo-pedal; KiCad/SKiDL PRODUCT alternates). Flux = competitor product analysis only — NOT Flux MCP integration in HWB. Default kickoff: full project + observability JSONL. BOM/schematic/PCB versioned; emit before explain OK.",
     "notes": ""
   },
   "items": {

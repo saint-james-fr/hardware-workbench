@@ -42,6 +42,7 @@ const tryAnchor = (
   placed: readonly RigidPlacement[],
   columns: number,
   board: BoardOptions,
+  blockedNodes: ReadonlySet<string>,
 ): RigidPlacement | null => {
   const candidate: RigidPlacement = {
     ref: item.ref,
@@ -51,6 +52,8 @@ const tryAnchor = (
   };
   if (!fitsBoard(candidate, columns)) return null;
   if (placed.some((other) => overlaps(candidate, other, board))) return null;
+  if (blockedNodes.size > 0 && candidate.def.pins.some((pin) => blockedNodes.has(nodeId(pinHole(candidate, pin.id), board))))
+    return null;
   return candidate;
 };
 
@@ -62,11 +65,12 @@ const scanAnchor = (
   colTo: number,
   columns: number,
   board: BoardOptions,
+  blockedNodes: ReadonlySet<string>,
 ): RigidPlacement =>
   (() => {
     for (let col = colFrom; col <= colTo; col++) {
       for (const row of rows) {
-        const hit = tryAnchor(item, { kind: 'main', col, row }, placed, columns, board);
+        const hit = tryAnchor(item, { kind: 'main', col, row }, placed, columns, board, blockedNodes);
         if (hit !== null) return hit;
       }
     }
@@ -77,9 +81,16 @@ const scanAnchor = (
  * Ordre et fenêtres de recherche : MCU à gauche, logique au centre, marge à
  * droite pour la LED et les fils vers le jack.
  */
-export const placeRigidParts = (netlist: Netlist): RigidPlacement[] => {
-  const placed: RigidPlacement[] = [];
-  const order = [...netlist.rigid].sort((a, b) => {
+export const placeRigidParts = (
+  netlist: Netlist,
+  /** Parts already on the board (a pinned desk layout): kept as they are, new parts go around them. */
+  fixed: readonly RigidPlacement[] = [],
+  /** Strips (solve board node ids) a new part must not touch: fixed flexible leads and wire ends. */
+  blockedNodes: ReadonlySet<string> = new Set(),
+): RigidPlacement[] => {
+  const placed: RigidPlacement[] = [...fixed];
+  const fixedRefs = new Set(fixed.map((p) => p.ref));
+  const order = netlist.rigid.filter((r) => !fixedRefs.has(r.ref)).sort((a, b) => {
     const rank = (type: string): number => {
       if (type === 'pico-h') return 0;
       if (type === 'b0505s') return 1;
@@ -131,9 +142,16 @@ export const placeRigidParts = (netlist: Netlist): RigidPlacement[] => {
 
   for (const item of order) {
     const win = placementWindow(item);
-    const placement = scanAnchor(item, placed, win.rows, win.from, win.to, columns, netlist.board);
+    // An incremental solve may find the usual window full: fall back to the whole board.
+    let placement: RigidPlacement;
+    try {
+      placement = scanAnchor(item, placed, win.rows, win.from, win.to, columns, netlist.board, blockedNodes);
+    } catch (error) {
+      if (fixed.length === 0) throw error;
+      placement = scanAnchor(item, placed, ['f', 'e', 'g', 'd'], 1, columns, columns, netlist.board, blockedNodes);
+    }
     const occ = new Occupancy();
-    for (const p of placed) occ.claimRigid(p);
+    for (const p of placed.filter((q) => q.boardId === SOLVE_BOARD_ID)) occ.claimRigid(p);
     occ.claimRigid(placement);
     placed.push(placement);
   }

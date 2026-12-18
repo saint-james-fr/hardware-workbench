@@ -52,6 +52,8 @@ export type Circuit = {
   readonly unconnected: readonly string[];
   /** Ajustements géométriques appliqués à la lecture du YAML (encombrement 3D). */
   readonly autoFixes?: readonly string[];
+  /** What reconciling a desk-pinned layout with an edited netlist changed (placed, dropped). */
+  readonly reconciled?: readonly string[];
 };
 
 export const isBoardHole = (endpoint: Endpoint): endpoint is BoardHole =>

@@ -21,18 +21,18 @@ describe('project link resolution', () => {
 
   it('builds links only for docs that exist in the project', () => {
     const detail = {
-      id: 'tape-echo',
+      id: 'demo-pedal',
       docs: [
         { path: 'datasheets/PT2399.pdf', group: 'datasheets', kind: 'pdf' },
         { path: 'spec/goals.md', group: 'spec', kind: 'markdown' },
       ],
     };
     expect(localProjectDatasheetUrl(detail.id, detail.docs, 'PT2399')).toBe(
-      '/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf',
+      '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf',
     );
     expect(localProjectDatasheetUrl(detail.id, detail.docs, 'TL072CP')).toBeNull();
-    expect(projectContentUrl('tape-echo', 'spec/goals.md')).toBe(
-      '/api/projects/tape-echo/content?path=spec%2Fgoals.md',
+    expect(projectContentUrl('demo-pedal', 'spec/goals.md')).toBe(
+      '/api/projects/demo-pedal/content?path=spec%2Fgoals.md',
     );
   });
 });

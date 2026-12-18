@@ -9,7 +9,7 @@ date: 2026-12-13
 
 ## Overview
 
-Deux livrables couplés au flux **YAML → bredbord** dans `bredbord-compile` :
+Deux livrables couplés au flux **YAML → bredbord** dans `hardware-workbench` :
 
 1. **Fix visuel Clocker** — remplacer la mini-planche `off-J1` / `compile-jack` par une vraie part **jack 3,5 mm** sur le desk.
 2. **Traçage patte** — dans l’inspecteur, clic sur une patte → net déclaré + co-pattes + schéma strip/fils léger (comme breadborder, mais intégré à bredbord).

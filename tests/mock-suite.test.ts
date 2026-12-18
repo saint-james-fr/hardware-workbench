@@ -74,7 +74,7 @@ describe('design-lab mock suite', () => {
       expect(html, `${file} links PT2399 to the wrong TI datasheet`).not.toContain(
         'ti.com/lit/ds/symlink/pt2399.pdf',
       );
-      expect(html, `${file} uses a stale EDA project path`).not.toContain('eda/tape-echo.eprj3');
+      expect(html, `${file} uses a stale EDA project path`).not.toContain('eda/demo-pedal.eprj3');
     }
   });
 
@@ -114,13 +114,18 @@ describe('design-lab mock suite', () => {
     const schematic = read('schematic.html');
     expect(schematic).not.toContain('Recent tool runs');
     expect(schematic).not.toContain('Explain notes');
-    expect(schematic).not.toContain('schematic-canvas');
-    expect(schematic).toContain('Open in EasyEDA');
-    expect(schematic).toContain('Data sources');
+    expect(schematic).not.toContain('Copy emit command');
+    expect(schematic).not.toContain('Data sources');
+    expect(schematic).toContain('demo-pedal-schematic.svg');
+    expect(schematic).toContain('>Emit<');
+    expect(schematic).toContain('Download PDF');
+    expect(schematic).toContain('Open EasyEDA project');
+    expect(schematic).toContain('Copy agent prompt');
+    expect(schematic).toContain('Handoff &amp; files');
 
     const bredbord = read('bredbord.html');
     expect(bredbord).toContain('<iframe');
-    expect(bredbord).toContain('project=tape-echo&amp;variant=prototype-v1');
+    expect(bredbord).toContain('project=demo-pedal&amp;variant=prototype-v1');
     expect(bredbord).toContain('data-guide');
     expect(bredbord).toContain('Debug scenario');
     expect(bredbord).toContain('Component-only 3D');

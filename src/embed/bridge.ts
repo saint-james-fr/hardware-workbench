@@ -29,6 +29,7 @@ import type { DebugOverlay } from '../view/debug-overlay';
 import type { View } from '../view/view';
 import { findPartByRef } from './resolve';
 import { parseDeskUrl } from '../shared/urls';
+import { getCompileLvsStatus, onCompileLvsChange } from '../ui/compile-lvs';
 
 export type DeskActionResult = { ok: boolean; queued?: boolean; error?: string };
 
@@ -117,6 +118,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
   const selectionListeners = new Set<DeskSelectionListener>();
   let unsubSelection: (() => void) | undefined;
   let unsubStore: (() => void) | undefined;
+  let unsubLvs: (() => void) | undefined;
 
   const partRefsNow = (): string[] => store.doc.parts.map((p) => partRef(store.doc, p.id) || p.id);
 
@@ -137,6 +139,10 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
 
   const sendError = (message: string): void => {
     post({ type: 'hwb:error', message });
+  };
+
+  const sendLvs = (): void => {
+    post({ type: 'hwb:lvs', status: getCompileLvsStatus() });
   };
 
   const notifyFocusApplied = (focus: DeskFocus, probes?: DeskProbePlacement[]): void => {
@@ -346,9 +352,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     let created = false;
     if (!meter) {
       const box = sync.boardsBox();
-      const at = box.isEmpty()
-        ? { x: -95, z: 0 }
-        : { x: box.min.x - 56, z: (box.min.z + box.max.z) / 2 };
+      const at = box.isEmpty() ? { x: -95, z: 0 } : { x: box.min.x - 56, z: (box.min.z + box.max.z) / 2 };
       store.update((doc) => {
         const item = addDeskItem(doc, 'meter', at);
         if (item && item.kind === 'meter') {
@@ -389,9 +393,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     }
 
     const nextInstrument =
-      focus.instrument?.kind === 'multimeter' && isMeterMode(focus.instrument.mode)
-        ? focus.instrument
-        : null;
+      focus.instrument?.kind === 'multimeter' && isMeterMode(focus.instrument.mode) ? focus.instrument : null;
 
     // Old leads always go before resolving the new probe holes (they are transient).
     removeAutoLeads();
@@ -408,15 +410,13 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     state.focus = focus;
     state.probePlacements = applied.probePlacements;
 
-    let automation:
-      | {
-          wiredRoles: Array<'red' | 'black'>;
-          powerAction: DeskInstrumentPowerAction;
-          circuitOn: boolean;
-          paused: boolean;
-          note: string | null;
-        }
-      | null = null;
+    let automation: {
+      wiredRoles: Array<'red' | 'black'>;
+      powerAction: DeskInstrumentPowerAction;
+      circuitOn: boolean;
+      paused: boolean;
+      note: string | null;
+    } | null = null;
 
     if (nextInstrument && instrumentInfo) {
       const plan = planBenchInstrument(
@@ -604,6 +604,9 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
   lastSentSelection = JSON.stringify(state.selection);
 
   unsubSelection = tools.onSelectionChange(() => refreshSelection());
+  unsubLvs = onCompileLvsChange(() => {
+    if (state.ready) sendLvs();
+  });
   unsubStore = store.subscribe(() => {
     state.partRefs = partRefsNow();
     if (state.focus.kind !== 'clear') {
@@ -630,6 +633,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     readyResolved = true;
     state.ready = true;
     sendReady();
+    sendLvs();
     lastSentSelection = '';
     refreshSelection(true);
     flushQueued();
@@ -646,7 +650,14 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     else if (message.type === 'hwb:clear') api.clear();
     else if (message.type === 'hwb:frame') api.frame(message.ref);
     else if (message.type === 'hwb:frame-instrument') api.frameInstrument();
-    else if (message.type === 'hwb:ping') sendReady();
+    else if (message.type === 'hwb:controls') {
+      const root = document.documentElement;
+      root.style.setProperty('--hwb-controls-right', `${message.right}px`);
+      root.style.setProperty('--hwb-controls-top', `${message.top}px`);
+    } else if (message.type === 'hwb:ping') {
+      sendReady();
+      sendLvs();
+    }
   };
   window.addEventListener('message', onMessage);
 
@@ -656,6 +667,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     window.removeEventListener('message', onMessage);
     unsubSelection?.();
     unsubStore?.();
+    unsubLvs?.();
     cleanupBenchInstrument();
     if (window.hwbDesk === api) delete window.hwbDesk;
   };

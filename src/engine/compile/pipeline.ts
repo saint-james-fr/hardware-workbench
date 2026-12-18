@@ -21,9 +21,23 @@ export const compileFromYaml = (text: string) => {
 
 export const lvsFromYaml = (text: string) => {
   const doc = parseYaml(text) as NetlistDoc;
-  if (isNetlistOnly(doc)) {
-    return lintDeclaredNetlist(docToNetlist(doc));
+  if (doc === null || typeof doc !== 'object') throw new Error('YAML invalide');
+  // Netlist-only YAML is auto-placed/routed by loadNetlist, so LVS checks the
+  // actual solved geometry — never just the declared netlist. Declaration lint
+  // still supplies diagnostics when a malformed netlist cannot be placed.
+  const lint = isNetlistOnly(doc) ? lintDeclaredNetlist(docToNetlist(doc)) : null;
+  try {
+    const circuit = loadNetlist(text);
+    const result = runLvs(circuit, boardOptionsFromDoc(doc));
+    if (lint === null || lint.findings.length === 0) return result;
+    const key = (f: { code: string; ref: string; message: string }) => `${f.code}\0${f.ref}\0${f.message}`;
+    const seen = new Set(result.findings.map(key));
+    return {
+      ...result,
+      findings: [...lint.findings.filter((f) => !seen.has(key(f))), ...result.findings],
+    };
+  } catch (error) {
+    if (lint !== null && lint.findings.some((f) => f.severity === 'error')) return lint;
+    throw error;
   }
-  const circuit = loadNetlist(text);
-  return runLvs(circuit, boardOptionsFromDoc(doc));
 };

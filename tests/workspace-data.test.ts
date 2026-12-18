@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { findProject, readProjectDocs, type ProjectSummary } from '../src/harness/project-registry';
+import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
 import {
   WorkspaceDataError,
   addDocComment,
@@ -25,6 +26,7 @@ import {
   saveWorkspaceAsset,
   scaffoldWorkspaceProject,
   setDocLock,
+  workspaceProjectRoots,
   workspaceSettingsPath,
   writeWorkspaceNotes,
   writeWorkspaceSettings,
@@ -66,6 +68,7 @@ describe('workspace overview aggregation', () => {
     writeFileSync(join(project, 'spec/goals.md'), '# Goals\n\nShip a pedal.\n', 'utf8');
     mkdirSync(join(project, 'circuits'), { recursive: true });
     writeFileSync(join(project, 'circuits/prototype-v1.yaml'), 'name: Proto v1\nparts: {}\nnets: {}\n');
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-19-a.yaml'),
       [
@@ -166,7 +169,7 @@ describe('workspace overview aggregation', () => {
     expect(overview.bom).not.toBeNull();
     expect(overview.bom!.revision).toBe('2026-12-19-a');
     expect(overview.bom!.reason).toBe('initial BOM');
-    expect(overview.bom!.currentFile).toBe('bom/versions/2026-12-19-a.yaml');
+    expect(overview.bom!.currentFile).toBe('bom/variants/prototype-v1/versions/2026-12-19-a.yaml');
     expect(overview.bom!.items).toEqual([
       {
         ref: 'R1',
@@ -186,7 +189,7 @@ describe('workspace overview aggregation', () => {
       },
     ]);
     expect(overview.bom!.versions).toEqual(['2026-12-19-a']);
-    expect(overview.bom!.exports).toEqual(['bom/exports/digikey-2026-12-19-a.csv']);
+    expect(overview.bom!.exports).toEqual(['bom/variants/prototype-v1/exports/digikey-2026-12-19-a.csv']);
     expect(overview.bom!.orders).toEqual(['orders/2026-12-19-digikey']);
 
     expect(overview.schematic).not.toBeNull();
@@ -236,6 +239,7 @@ describe('workspace overview aggregation', () => {
 
   it('enriches BOM items with thumbnails, datasheet links, source links and search links', () => {
     const project = tempProject('ws-bom-assets');
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-19-a.yaml'),
       [
@@ -304,8 +308,7 @@ describe('workspace overview aggregation', () => {
     expect(overview.schematic!.artifacts).toEqual([]);
     expect(overview.pcb).toBeNull();
     expect(overview.docLocks).toEqual({});
-    expect(overview.bom!.revision).toBeNull();
-    expect(overview.bom!.items).toEqual([]);
+    expect(overview.bom).toBeNull();
     expect(Array.isArray(overview.history)).toBe(true);
     expect(overview.artifacts.some((a) => a.path === 'spec/benchmark.md')).toBe(true);
   });
@@ -383,6 +386,7 @@ describe('BOM revisions workspace', () => {
 describe('BOM workspace actions', () => {
   const seedBom = (project: string): void => {
     mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-19-a.yaml'),
       [
@@ -403,7 +407,7 @@ describe('BOM workspace actions', () => {
     const result = exportWorkspaceBom(project, { vendor: 'digikey', revision: '2026-12-19-a' });
     expect(result.vendor).toBe('digikey');
     expect(result.revision).toBe('2026-12-19-a');
-    expect(result.artifact).toMatch(/^bom\/exports\/digikey-2026-12-19-a-.*\.csv$/);
+    expect(result.artifact).toMatch(/^bom\/variants\/prototype-v1\/exports\/digikey-2026-12-19-a-.*\.csv$/);
     expect(result.rows).toBe(2);
     const csv = readFileSync(join(project, result.artifact), 'utf8');
     expect(csv).toContain('R1,10k,1,resistor');
@@ -429,11 +433,11 @@ describe('BOM workspace actions', () => {
       revision: '2026-12-19-b',
     });
     expect(result.revision).toBe('2026-12-19-b');
-    expect(result.versionPath).toBe('bom/versions/2026-12-19-b.yaml');
+    expect(result.versionPath).toBe('bom/variants/prototype-v1/versions/2026-12-19-b.yaml');
     expect(result.items).toBe(3);
     expect(result.source).toBe('supplier.csv');
     expect(Array.isArray(result.warnings)).toBe(true);
-    expect(readFileSync(join(project, 'bom/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
+    expect(readFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
     expect(readFileSync(join(project, 'events/tool.jsonl'), 'utf8')).toContain('"tool":"hwb bom import"');
 
     let thrown: unknown;
@@ -593,7 +597,7 @@ steps:
     expect(bad!.sourcePath).toBe('reports/debug-scenarios/bad.yaml');
   });
 
-  it('falls back to legacy bench-checklist markdown as one legacy-bench scenario', () => {
+  it('ignores legacy bench-checklist markdown when no debug scenarios exist', () => {
     const project = tempProject('ws-bench-legacy');
     writeFileSync(
       join(project, 'reports/bench-checklist-2026-12-19.md'),
@@ -613,17 +617,8 @@ selection: [J2, U4, AUDIO_R]
       { ts: '2026-12-19T00:01:00Z', kind: 'bench.step', step: 2, result: 'fail' },
     ]);
     const view = readBenchWorkspace(summaryFor(project));
-    expect(view.scenarios).toHaveLength(1);
-    const legacy = view.scenarios[0]!;
-    expect(legacy.id).toBe('legacy-bench');
-    expect(legacy.legacy).toBe(true);
-    expect(legacy.sourcePath).toBe('reports/bench-checklist-2026-12-19.md');
-    expect(legacy.title).toContain('Bench checklist');
-    expect(legacy.selection).toEqual(['J2', 'U4', 'AUDIO_R']);
-    expect(legacy.steps.map((s) => s.step)).toEqual([1, 2]);
-    expect(legacy.steps[0]!.status).toBe('pass');
-    expect(legacy.steps[1]!.status).toBe('fail');
-    expect(view.defaultScenarioId).toBe('legacy-bench');
+    expect(view.scenarios).toEqual([]);
+    expect(view.defaultScenarioId).toBeNull();
   });
 });
 
@@ -856,7 +851,7 @@ steps:
     expect(bench.scenarios[0]!.steps[0]!.status).toBe('pass');
     expect(bench.scenarios[0]!.steps[0]!.lastEvent?.probes).toEqual(event.probes);
 
-    // Numeric step + no optional fields stays compatible with bench-checklist parsers.
+    // Numeric step + no optional fields stays parseable as a bench event.
     const numeric = appendWorkspaceBenchEvent(project, { step: 2, result: 'fail' });
     expect(numeric.step).toBe(2);
     expect(jsonlErrors(project)).toEqual([]);
@@ -1000,10 +995,7 @@ describe('workspace settings and scaffold defaults', () => {
   it('reads/writes validated defaults under .hwb/workspace-settings.json with template fallbacks', () => {
     const root = mkdtempSync(join(tmpdir(), 'hwb-ws-settings-'));
     temps.push(root);
-    const defaults = {
-      adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
-      edaGitPolicy: 'ignore',
-    };
+    const defaults = defaultWorkspaceSettings();
     expect(workspaceSettingsPath(root)).toBe(join(root, '.hwb/workspace-settings.json'));
     expect(readWorkspaceSettings(root)).toEqual(defaults);
 
@@ -1015,10 +1007,30 @@ describe('workspace settings and scaffold defaults', () => {
     const full = writeWorkspaceSettings(root, {
       adapters: { schematic: 'kicad', pcb: 'skidl' },
       edaGitPolicy: 'manifest_only',
+      projectRoots: ['~/my-hardware', '/tmp/projects'],
+      verificationMode: 'desk-analysis',
+      defaultVariantName: 'rev-2',
+      authorName: 'Maxence',
+      gateStrictness: 'strict',
+      tools: { pdftotext: '/opt/homebrew/bin/pdftotext', kicadCli: '/tmp/kicad-cli' },
+      retention: { deskHistoryMaxVersions: 50, deskHistoryMaxAgeDays: 30 },
     });
     expect(full).toEqual({
+      ...defaults,
       adapters: { schematic: 'kicad', pcb: 'skidl' },
       edaGitPolicy: 'manifest_only',
+      projectRoots: ['~/my-hardware', '/tmp/projects'],
+      verificationMode: 'desk-analysis',
+      defaultVariantName: 'rev-2',
+      authorName: 'Maxence',
+      gateStrictness: 'strict',
+      tools: {
+        pdftotext: '/opt/homebrew/bin/pdftotext',
+        easyedaCli: '',
+        kicadCli: '/tmp/kicad-cli',
+        skidlPython: '',
+      },
+      retention: { deskHistoryMaxVersions: 50, deskHistoryMaxAgeDays: 30 },
     });
     expect(readWorkspaceSettings(root)).toEqual(full);
     expect(JSON.parse(readFileSync(workspaceSettingsPath(root), 'utf8'))).toEqual(full);
@@ -1041,6 +1053,56 @@ describe('workspace settings and scaffold defaults', () => {
       'INVALID_GIT_POLICY',
       400,
     );
+    expectCode(
+      () => writeWorkspaceSettings(root, { projectRoots: 'not-a-list' }),
+      'INVALID_PROJECT_ROOTS',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { projectRoots: ['relative/path'] }),
+      'INVALID_PROJECT_ROOTS',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { verificationMode: 'bench-only' }),
+      'INVALID_VERIFICATION_MODE',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { defaultVariantName: '../bad' }),
+      'INVALID_VARIANT_NAME',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { authorName: 'line1\nline2' }),
+      'INVALID_AUTHOR_NAME',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { gateStrictness: 'ultra' }),
+      'INVALID_GATE_STRICTNESS',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { tools: { bogus: '/tmp/x' } }),
+      'INVALID_TOOLS',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { tools: { pdftotext: 42 } }),
+      'INVALID_TOOLS',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { retention: { deskHistoryMaxVersions: -1 } }),
+      'INVALID_RETENTION',
+      400,
+    );
+    expectCode(
+      () => writeWorkspaceSettings(root, { retention: 'lots' }),
+      'INVALID_RETENTION',
+      400,
+    );
     expect(readWorkspaceSettings(root)).toEqual(full);
 
     // Missing/corrupt/partially invalid files fall back to template defaults per field.
@@ -1052,9 +1114,105 @@ describe('workspace settings and scaffold defaults', () => {
       'utf8',
     );
     expect(readWorkspaceSettings(root)).toEqual({
+      ...defaults,
       adapters: { schematic: 'easyeda-mcp', pcb: 'kicad' },
-      edaGitPolicy: 'ignore',
     });
+  });
+
+  it('resolves project roots from settings, with env override and default fallback', () => {
+    const root = mkdtempSync(join(tmpdir(), 'hwb-ws-roots-'));
+    temps.push(root);
+    const original = process.env.HWB_PROJECT_ROOTS;
+    const originalAlias = process.env.HWB_PROJECTS;
+    try {
+      delete process.env.HWB_PROJECT_ROOTS;
+      delete process.env.HWB_PROJECTS;
+      expect(workspaceProjectRoots(root)).toEqual([join(process.env.HOME ?? '', 'hardware-projects')]);
+      writeWorkspaceSettings(root, { projectRoots: ['~/my-hardware', '/tmp/elsewhere'] });
+      expect(workspaceProjectRoots(root)).toEqual([
+        join(process.env.HOME ?? '', 'my-hardware'),
+        '/tmp/elsewhere',
+      ]);
+      process.env.HWB_PROJECT_ROOTS = '/tmp/env-root';
+      expect(workspaceProjectRoots(root)).toEqual(['/tmp/env-root']);
+    } finally {
+      if (original === undefined) delete process.env.HWB_PROJECT_ROOTS;
+      else process.env.HWB_PROJECT_ROOTS = original;
+      if (originalAlias === undefined) delete process.env.HWB_PROJECTS;
+      else process.env.HWB_PROJECTS = originalAlias;
+    }
+  });
+
+  it('applies verification mode, variant name and author identity defaults on scaffold', () => {
+    const root = mkdtempSync(join(tmpdir(), 'hwb-ws-scaffold-extras-'));
+    temps.push(root);
+    const settings = {
+      ...defaultWorkspaceSettings(),
+      verificationMode: 'desk-analysis' as const,
+      defaultVariantName: 'rev-2',
+      authorName: 'Maxence',
+    };
+    const created = scaffoldWorkspaceProject({ dir: join(root, 'mode-b-pedal') }, { roots: [root], settings });
+    expect(existsSync(join(created.dir, 'circuits', 'rev-2.yaml'))).toBe(true);
+    const decisions = readFileSync(join(created.dir, 'decisions', 'log.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0]).toMatchObject({
+      kind: 'decision',
+      scene: 1,
+      by: 'human',
+      actor: 'Maxence',
+      topic: 'verification.mode',
+    });
+    expect(String(decisions[0]!.decision)).toContain('Mode B');
+    expect(validateProject(created.dir).findings.filter((f) => f.severity === 'error')).toEqual([]);
+
+    // Per-project verification mode override.
+    const overridden = scaffoldWorkspaceProject(
+      { dir: join(root, 'mode-a-pedal'), verificationMode: 'full-bench' },
+      { roots: [root], settings },
+    );
+    const overrideDecision = JSON.parse(
+      readFileSync(join(overridden.dir, 'decisions', 'log.jsonl'), 'utf8').trim().split('\n')[0]!,
+    ) as Record<string, unknown>;
+    expect(String(overrideDecision.decision)).toContain('Mode A');
+    expect(overrideDecision.actor).toBe('Maxence');
+    expectCode(
+      () =>
+        scaffoldWorkspaceProject(
+          { dir: join(root, 'bad-mode'), verificationMode: 'bogus' as unknown as 'full-bench' },
+          { roots: [root], settings },
+        ),
+      'INVALID_VERIFICATION_MODE',
+      400,
+    );
+    expect(existsSync(join(root, 'bad-mode'))).toBe(false);
+  });
+
+  it('attaches the configured human actor name to workspace-written events', () => {
+    const project = tempProject('ws-actor');
+    const actor = 'Maxence';
+    const decision = appendDecision(
+      project,
+      { topic: 'spec.goals', decision: 'Keep it simple' },
+      { actor },
+    );
+    expect(decision.actor).toBe(actor);
+    const comment = addDocComment(
+      project,
+      { doc: 'spec/goals.md', body: 'looks good' },
+      { actor },
+    );
+    expect(comment.actor).toBe(actor);
+    const lock = setDocLock(project, 'spec/goals.md', { locked: true }, { actor });
+    expect(lock.lock.actor).toBe(actor);
+    const bench = appendWorkspaceBenchEvent(project, { step: 1, result: 'pass' }, { actor });
+    expect(bench.actor).toBe(actor);
+    writeWorkspaceNotes(project, { content: '# Notes\n' }, { actor });
+    const findings = validateProject(project).findings.filter((f) => f.severity === 'error');
+    expect(findings).toEqual([]);
   });
 
   it('scaffolds projects with request overrides, workspace defaults and validation errors', () => {
@@ -1076,6 +1234,7 @@ describe('workspace settings and scaffold defaults', () => {
     expect(directManifest).toMatch(/^\s*git_policy:\s*track(?:\s+#.*)?$/m);
 
     const settings = {
+      ...defaultWorkspaceSettings(),
       adapters: { schematic: 'import-only' as const, pcb: 'kicad' as const },
       edaGitPolicy: 'manifest_only' as const,
     };
@@ -1125,37 +1284,7 @@ describe('workspace settings and scaffold defaults', () => {
 });
 
 
-describe('legacy bench scenario inference', () => {
-  it('infers refs and probe targets from the legacy markdown checklist', () => {
-    const project = tempProject('ws-legacy');
-    writeFileSync(
-      join(project, 'reports/bench-checklist-2026-12-19.md'),
-      [
-        '---',
-        'selection: [J2, U4, AUDIO_R, GND]',
-        '---',
-        '# Bench checklist — right channel dead',
-        '',
-        '## Steps',
-        '1. **DC bias at U4 pin 3** — expect ~4.5 V.',
-        '2. **Continuity J2 tip to U4 input** — expect < 1 ohm.',
-        '3. **Continuity J2 sleeve to GND** — expect < 1 ohm.',
-        '4. **Audio check on right output** — listen.',
-        '',
-      ].join('\n'),
-    );
-    const view = readBenchWorkspace(summaryFor(project));
-    expect(view.scenarios).toHaveLength(1);
-    const scenario = view.scenarios[0]!;
-    expect(scenario.id).toBe('legacy-bench');
-    expect(scenario.legacy).toBe(true);
-    expect(scenario.steps[0]!.refs).toContain('U4');
-    expect(scenario.steps[0]!.probes).toEqual({ red: { ref: 'U4', pin: 3 }, black: { ref: 'GND' } });
-    expect(scenario.steps[1]!.probes).toEqual({ red: { ref: 'J2', pin: 'tip' }, black: { ref: 'GND' } });
-    expect(scenario.steps[2]!.probes).toEqual({ red: { ref: 'J2', pin: 'sleeve' }, black: { ref: 'GND' } });
-    expect(scenario.selection).toContain('J2');
-  });
-
+describe('workspace artifact content', () => {
   it('reads workspace artifact content safely, including pcb and root files, and blocks escapes', () => {
     const project = tempProject('ws-content');
     mkdirSync(join(project, 'pcb/versions/v1'), { recursive: true });

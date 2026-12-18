@@ -3,6 +3,7 @@ import './embed/embed.css';
 import { applyEmbedClasses, guardEmbedFileShortcuts, sanitizeEmbedUrl } from './embed/mode';
 import { loadFonts } from './fonts';
 import { nextPaint, paintChrome, startLoading, webglAvailable } from './loading';
+import { parseDeskUrl } from './shared/urls';
 
 function start(): void {
   const loading = startLoading();
@@ -34,8 +35,7 @@ function begin(): void {
   sanitizeEmbedUrl();
   guardEmbedFileShortcuts();
   // Opening a circuit from its page: the last one's name mustn't show while it comes in.
-  if (/[?&](edit|remix|c|example|open)=|[?&]new\b/.test(location.search))
-    document.documentElement.classList.add('opening');
+  if (parseDeskUrl(location.search, location.hash).opening) document.documentElement.classList.add('opening');
   paintChrome();
   // The parts panel and wire colour don't need the desk: they show while it loads.
   void import('./ui/early').then((m) => m.paintEarly());

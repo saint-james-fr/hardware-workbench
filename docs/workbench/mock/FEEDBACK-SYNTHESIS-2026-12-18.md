@@ -198,7 +198,7 @@ gates: they never force linear order, and G0–G7 pips are removed.
 PO approved **Option A (seven stage tokens)** and the proposal; mock v2 now implements the
 validated direction:
 
-- `projects.html`: structured project cards (tape-echo + Clocker normal project), New project
+- `projects.html`: structured project cards (demo-pedal + Clocker normal project), New project
   top-right, no palette, no desk experiments/circuit library.
 - `kickoff.html`: directory file picker + Will-create scaffold + agent kickoff prompt; interview
   form and gate strip removed.
@@ -210,7 +210,7 @@ validated direction:
   thumbnails/hover, subtle highlight legend.
 - `schematic.html`: thin EDA handoff (artifact table, netlist excerpt, Open in EasyEDA, Data
   sources); explain notes / tool runs / embedded schematic removed.
-- `bredbord.html`: **live iframe of the real visualizer** on `tape-echo`/`prototype-v1`, inspector
+- `bredbord.html`: **live iframe of the real visualizer** on `demo-pedal`/`prototype-v1`, inspector
   + per-component datasheets + audit findings, and Bench folded into an Operate tab.
 - `bench.html` → redirect to `bredbord.html#operate`; `history.html` compact full-date rows;
   `artifacts.html` plain file index; `pcb.html` accepted content carried over with stage labels.

@@ -13,11 +13,15 @@
       <span class="brand-mark">HW</span>
       <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
-    <div class="projects-mini"><div class="ps-name">Workspace</div><div class="ps-meta">Every circuit lives in a project</div></div>
-    <nav class="snav" aria-label="Project">
+    <nav class="snav" aria-label="Projects">
+      <div class="snav-label">Projects</div>
+        <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span><span class="grow">demo-pedal</span><span class="nav-count" title="2 needs you">2</span></a>
+        <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span><span class="grow">clocker</span></a>
+    </nav>
+    <nav class="snav" aria-label="Workspace pages">
       <div class="snav-label">Workspace</div>
-        <a class="nav-item" href="projects.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span><span>Projects</span></a>
-        <a class="nav-item on" href="kickoff.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>New project</span></a>
+        <a class="nav-item" href="projects.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>All projects</span></a>
+        <a class="nav-item on" href="kickoff.html" aria-current="page"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>New project</span></a>
     </nav>
     <div class="sidebar-foot"><div class="path">Project-first workspace</div><div class="row wrap" style="gap:8px"><a href="index.html">Design lab</a><a href="index.html#pages">Brief</a></div></div>
   </aside>
@@ -28,23 +32,22 @@
     </header>
     <main class="content">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">NEW PROJECT</div><h1>Start a new project</h1><p class="lead">Choose a folder, scaffold the project structure, then run the kickoff conversation with your agent. HWB structures what the conversation decides into spec, decisions and events.</p></div>
+        <div class="grow"><div class="eyebrow">WORKSPACE</div><h1>New project</h1><p class="lead">Choose a folder and scaffold the project template, then run the kickoff conversation with your agent.</p></div>
         
       </header>
       <div class="cols-2">
         <section class="stack" data-annotatable>
           <div class="card">
-            <div class="card-h"><h2>Project folder</h2><span class="badge outline">normal project</span></div>
+            <div class="card-h"><h2>Project folder</h2></div>
             <div class="card-b stack">
               <div class="folder-pick card pad">
                 <span class="folder-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span>
-                <div class="grow"><div class="title">Choose a folder</div><div class="sub mono">~/code/hw/new-pedal</div></div>
+                <div class="grow"><div class="title">Choose a folder</div><div class="sub mono">~/hardware-projects/new-pedal</div></div>
                 <button type="button" class="btn primary sm" data-toast="Mock: native folder picker">Choose folder…</button>
               </div>
               <div class="row wrap">
                 <span class="chip">project name: new-pedal</span>
                 <span class="chip">git root = project folder</span>
-                <span class="chip">mode: normal project</span>
               </div>
             </div>
           </div>
@@ -62,7 +65,7 @@
         <aside class="stack">
           <div class="card pad stack-sm" data-annotatable>
             <div class="section-title"><h2>Kickoff happens with your agent</h2></div>
-            <p class="small" style="color:var(--ink-2)">Discuss scope, architecture, I/O, power and open questions in chat with your agent. HWB does not simulate that conversation as a form — it structures the outcomes into files.</p>
+            <p class="small" style="color:var(--ink-2)">Talk through scope, architecture, I/O, power and open questions with your agent; HWB turns the outcomes into project files.</p>
             <div class="steps-list">
               <div class="kstep">Choose the project folder and scaffold the template.</div>
               <div class="kstep">Copy the kickoff prompt into your agent.</div>
@@ -70,15 +73,14 @@
               <div class="kstep">HWB status and pages pick up the files automatically.</div>
             </div>
             <div class="actions">
-              <button type="button" class="btn sm primary" data-copy="Kickoff tape-echo: choose project folder, run hwb project new, then interview me on goals, I/O, power and open questions; write spec/decisions/events.">Copy kickoff prompt</button>
-              <button type="button" class="btn sm" data-toast="Mock: scaffold project at chosen folder">Create project</button>
+              <button type="button" class="btn sm primary" data-copy="Kickoff demo-pedal: choose project folder, run hwb project new, then interview me on goals, I/O, power and open questions; write spec/decisions/events.">Copy kickoff prompt</button>
+              <button type="button" class="btn sm primary" data-toast="Mock: scaffold project at chosen folder">Create project</button>
             </div>
           </div>
           <div class="callout info"><div><strong>Agent-led kickoff:</strong> the folder is chosen with a file picker; the scaffold preview shows what will be created. Discussion and decisions come from your agent conversation.</div></div>
           <div class="card pad stack-sm">
-            <div class="section-title"><h2>Next after scaffold</h2></div>
-            <div class="row wrap"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</span><span class="stage-token st-bom"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM &amp; Orders</span><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic / EDA</span><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span><span class="stage-token st-pcb"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span>PCB &amp; Fab</span><span class="stage-token st-release"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M10.5 2.5v3h3M5 9l2 2 4-4"/></svg></span>Release / Proof</span></div>
-            <p class="meta-line">Stage tokens label the project pages; they never force linear order.</p>
+            <div class="section-title"><h2>Next pages</h2></div>
+            <p class="small mut">After scaffold, each project page picks up the files your agent writes.</p>
           </div>
         </aside>
       </div>

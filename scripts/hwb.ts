@@ -21,12 +21,16 @@ import {
   exportBom,
   formatBomDiff,
   importBom,
+  migrateLegacyBom,
 } from '../src/harness/bom.ts';
+import { createProjectVariant } from '../src/harness/variants.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
 import { extractDatasheet } from '../src/harness/datasheet-extract.ts';
 import { analyzeModelGaps } from '../src/harness/model-gaps.ts';
 import { crossCheckBenchAgainstSimulator } from '../src/harness/bench.ts';
 import { attachOrder } from '../src/harness/orders.ts';
+import { commitAgentVersion, labelVersion, listVersions, restoreVersion, type DeskRetention } from '../src/harness/desk-state.ts';
+import { readRepoWorkspaceSettings } from '../src/harness/workspace-tools.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 import { resolveProjectOutput } from '../src/harness/safe-path.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
@@ -40,21 +44,24 @@ import {
 } from '../src/harness/tool-log.ts';
 
 const usage = `Usage:
-  npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--visualizer <path>]
-  npm run hwb -- validate [<project-dir>] [--json]
+  npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--build-medium breadboard|perfboard|pcb] [--visualizer <path>] [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb easyeda-mcp|kicad|skidl|import-only] [--git-policy track|ignore|manifest_only] [--verification-mode full-bench|desk-analysis] [--variant prototype-v1] [--actor <name>]
+  npm run hwb -- validate [<project-dir>] [--strict] [--json]
   npm run hwb -- context [<project-dir>] [--json]
   npm run hwb -- status [<project-dir>] [--json]
   npm run hwb -- prime [<project-dir>] [--json]
-  npm run hwb -- bom new-revision --reason <text> [--from <rev>] [--id <rev>] [--since <iso>] [--project <dir>]
-  npm run hwb -- bom diff <from-rev> <to-rev> [--project <dir>]
-  npm run hwb -- bom export --vendor digikey|jlcpcb [--revision <rev>] [--smt-assembly on|off] [--board <name>] [--quantity <n>] [--layers <n>] [--thickness <mm>] [--copper-oz <n>] [--color <name>] [--surface <name>] [--project <dir>]
-  npm run hwb -- bom import --file <path> --reason <text> [--id <rev>] [--since <iso>] [--dry-run] [--project <dir>]
-  npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--kind parts|pcb-fab] [--order-id <id>] [--placed <iso>] [--note <text>] [--project <dir>]
-  npm run hwb -- bredbord audit [--project <dir>] [--bom-revision <rev>] [--netlist <path>] [--out <reports/...>] [--dry-run] [--json] [--force]
+  npm run hwb -- variant new --id <variant-id> [--name <label>] [--from <variant-id>] [--copy-layout] [--project <dir>]
+  npm run hwb -- bom migrate [--variant <id>] [--project <dir>]
+  npm run hwb -- bom new-revision --reason <text> [--variant <id>] [--from <rev>] [--id <rev>] [--since <iso>] [--project <dir>]
+  npm run hwb -- bom diff <from-rev> <to-rev> [--variant <id>] [--project <dir>]
+  npm run hwb -- bom export --vendor digikey|jlcpcb [--variant <id>] [--revision <rev>] [--smt-assembly on|off] [--board <name>] [--quantity <n>] [--layers <n>] [--thickness <mm>] [--copper-oz <n>] [--color <name>] [--surface <name>] [--project <dir>]
+  npm run hwb -- bom import --file <path> --reason <text> [--variant <id>] [--id <rev>] [--since <iso>] [--dry-run] [--project <dir>]
+  npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--variant <id>] [--kind parts|pcb-fab] [--order-id <id>] [--placed <iso>] [--note <text>] [--project <dir>]
+  npm run hwb -- bredbord audit [--project <dir>] [--variant <id>] [--bom-revision <rev>] [--netlist <path>] [--out <reports/...>] [--dry-run] [--json] [--force]
   npm run hwb -- schematic plan [--project <dir>] [--json]
   npm run hwb -- schematic emit [--project <dir>] [--json]
   npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
+  npm run hwb -- parts [--json]
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
   npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--source <label>] [--note <text>] [--project <dir>]
   npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir>] [--json]
@@ -62,10 +69,14 @@ const usage = `Usage:
   npm run hwb -- bench verify [--project <dir>] [--json]
   npm run hwb -- log decision --project <dir> --topic <topic> --decision <text> [--scene <1-7>] [--by human|agent|tool] [--rejected a,b] [--refs x,y] [--json]
   npm run hwb -- log session --project <dir> --kind <kind> --body <text> [--scene <1-7>] [--by human|agent|tool] [--needs-you] [--resolved] [--json]
+  npm run hwb -- desk history --variant <id> [--project <dir>] [--json]
+  npm run hwb -- desk commit --variant <id> --message <what you changed> [--project <dir>]
+  npm run hwb -- desk restore <version-id> --variant <id> [--project <dir>]
+  npm run hwb -- desk label <version-id> --label <text> --variant <id> [--project <dir>]
 
 Defaults: <project-dir> is the current directory; log events default --by agent (tool events use by: tool).
 Auto-logging: mutating project actions (bom new-revision/export/import non-dry-run, order attach, bredbord audit when writing a report, adapter kicad-import when --out writes a file, datasheet fetch, project new) append one schema-valid event to <project>/events/tool.jsonl with artifact paths + sha256, inputs, and exit status. Dry-run and read-only commands do not append; hwb log appends decisions/log.jsonl or events/session.jsonl and does not self-log a tool event.
-Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, bom/exports/, datasheets/, orders/) and never overwrite hwb.yaml, locks/**, or eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
+Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, bom/variants/<variant>/exports/, datasheets/, orders/) and never overwrite hwb.yaml, locks/**, or eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
 `;
 
 const args = process.argv.slice(2);
@@ -86,7 +97,14 @@ const flagValue = (flag: string): string | null => {
 const VALUE_FLAGS = [
   '--name',
   '--mode',
+  '--build-medium',
   '--visualizer',
+  '--schematic',
+  '--pcb',
+  '--git-policy',
+  '--verification-mode',
+  '--variant',
+  '--actor',
   '--url',
   '--file',
   '--source',
@@ -127,6 +145,9 @@ const VALUE_FLAGS = [
   '--rejected',
   '--refs',
   '--pages',
+  '--variant',
+  '--message',
+  '--label',
 ];
 
 const positionals = (startIndex: number): string[] => {
@@ -168,6 +189,25 @@ const displayProjectPath = (projectDir: string, absPath: string): string => {
 
 const fileUriToPath = (source: string): string =>
   source.startsWith('file://') ? source.slice('file://'.length) : source;
+
+const enumFlag = <T extends string>(
+  flag: string,
+  label: string,
+  allowed: readonly T[],
+): T | undefined => {
+  const present = args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
+  if (!present) return undefined;
+  const raw = flagValue(flag);
+  if (raw === null) {
+    console.error(`hwb project new: ${flag} requires a value (${label}: ${allowed.join('|')})`);
+    process.exit(2);
+  }
+  if (!(allowed as readonly string[]).includes(raw)) {
+    console.error(`hwb project new: invalid ${flag} value "${raw}" (${label}: expected ${allowed.join('|')})`);
+    process.exit(2);
+  }
+  return raw as T;
+};
 
 const parseSceneFlag = (): number | undefined => {
   const raw = flagValue('--scene');
@@ -233,9 +273,44 @@ if (command === 'project' && args[1] === 'new') {
   try {
     const name = flagValue('--name');
     const visualizer = flagValue('--visualizer');
+    const schematicAdapter = enumFlag('--schematic', 'schematic adapter', [
+      'easyeda-mcp',
+      'kicad',
+      'skidl',
+      'import-only',
+    ] as const);
+    const pcbAdapter = enumFlag('--pcb', 'pcb adapter', [
+      'easyeda-mcp',
+      'kicad',
+      'skidl',
+      'import-only',
+    ] as const);
+    const buildMedium = enumFlag('--build-medium', 'build medium', [
+      'breadboard',
+      'perfboard',
+      'pcb',
+    ] as const);
+    const edaGitPolicy = enumFlag('--git-policy', 'EDA git policy', [
+      'track',
+      'ignore',
+      'manifest_only',
+    ] as const);
+    const verificationMode = enumFlag('--verification-mode', 'verification mode', [
+      'full-bench',
+      'desk-analysis',
+    ] as const);
+    const variantName = flagValue('--variant');
+    const author = flagValue('--actor');
     const created = createProject(resolve(target), {
       ...(name !== null ? { name } : {}),
       ...(visualizer !== null ? { visualizerRepo: resolve(visualizer) } : {}),
+      ...(schematicAdapter !== undefined ? { schematicAdapter } : {}),
+      ...(pcbAdapter !== undefined ? { pcbAdapter } : {}),
+      ...(buildMedium !== undefined ? { buildMedium } : {}),
+      ...(edaGitPolicy !== undefined ? { edaGitPolicy } : {}),
+      ...(verificationMode !== undefined ? { verificationMode } : {}),
+      ...(variantName !== null ? { variantName } : {}),
+      ...(author !== null ? { authorName: author } : {}),
     });
     const hwbYamlSha = sha256Artifact(join(created, 'hwb.yaml'));
     appendToolEvent(created, {
@@ -244,6 +319,13 @@ if (command === 'project' && args[1] === 'new') {
         dir: created,
         ...(name !== null ? { name } : {}),
         ...(visualizer !== null ? { visualizer_repo: resolve(visualizer) } : {}),
+        ...(schematicAdapter !== undefined ? { schematic_adapter: schematicAdapter } : {}),
+        ...(pcbAdapter !== undefined ? { pcb_adapter: pcbAdapter } : {}),
+        ...(buildMedium !== undefined ? { build_medium: buildMedium } : {}),
+        ...(edaGitPolicy !== undefined ? { eda_git_policy: edaGitPolicy } : {}),
+        ...(verificationMode !== undefined ? { verification_mode: verificationMode } : {}),
+        ...(variantName !== null ? { variant: variantName } : {}),
+        ...(author !== null ? { actor: author } : {}),
       },
       outputs: {
         artifact: 'hwb.yaml',
@@ -262,9 +344,17 @@ if (command === 'project' && args[1] === 'new') {
   process.exit(0);
 }
 
+if (command === 'parts') {
+  const { buildPartsCatalog, formatPartsCatalogMarkdown } = await import('../src/harness/catalog.ts');
+  const catalog = buildPartsCatalog();
+  console.log(args.includes('--json') ? JSON.stringify(catalog, null, 2) : formatPartsCatalogMarkdown(catalog));
+  process.exit(0);
+}
+
 if (command === 'validate') {
   const dir = resolve(positional(1) ?? process.cwd());
-  const { findings } = validateProject(dir);
+  const strict = args.includes('--strict') || readRepoWorkspaceSettings().gateStrictness === 'strict';
+  const { findings } = validateProject(dir, { strict });
   if (args.includes('--json')) {
     console.log(JSON.stringify({ projectDir: dir, findings }, null, 2));
   } else {
@@ -319,6 +409,7 @@ if (command === 'bom' && args[1] === 'export') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const perVariant = flagValue('--variant')?.trim() || undefined;
   const revision = optionalRevisionFlag('--revision');
   const smtRaw = flagValue('--smt-assembly');
   let smtAssembly = false;
@@ -351,6 +442,7 @@ if (command === 'bom' && args[1] === 'export') {
     const surface = flagValue('--surface');
     const result = exportBom(projectDir, {
       vendor,
+      ...(perVariant !== undefined ? { variant: perVariant } : {}),
       ...(revision !== undefined ? { revision } : {}),
       smtAssembly,
       ...(board !== null ? { board } : {}),
@@ -365,6 +457,7 @@ if (command === 'bom' && args[1] === 'export') {
       tool: 'hwb bom export',
       inputs: {
         vendor,
+        variant: result.variant,
         revision: result.revision,
         smt_assembly: smtAssembly,
         ...(board !== null ? { board } : {}),
@@ -380,6 +473,7 @@ if (command === 'bom' && args[1] === 'export') {
         sha256: result.sha256,
         artifacts: [{ path: result.artifact, sha256: result.sha256 }],
         vendor: result.vendor,
+        variant: result.variant,
         revision: result.revision,
         rows: result.rows,
         format: result.format,
@@ -402,12 +496,14 @@ if (command === 'bom' && args[1] === 'import') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const perVariant = flagValue('--variant')?.trim() || undefined;
   const revision = optionalRevisionFlag('--id');
   try {
     const dryRun = args.includes('--dry-run');
     const result = importBom(projectDir, {
       file,
       reason,
+      ...(perVariant !== undefined ? { variant: perVariant } : {}),
       ...(revision !== undefined ? { revision } : {}),
       ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
       dryRun,
@@ -420,6 +516,7 @@ if (command === 'bom' && args[1] === 'import') {
         inputs: {
           file: displayProjectPath(projectDir, fileUriToPath(result.source)),
           reason,
+          ...(perVariant !== undefined ? { variant: perVariant } : {}),
           ...(revision !== undefined ? { revision } : {}),
           ...(result.revision !== null ? { imported_revision: result.revision } : {}),
           dry_run: false,
@@ -432,6 +529,7 @@ if (command === 'bom' && args[1] === 'import') {
             { path: result.versionPath, sha256: versionSha },
             { path: result.currentPath, sha256: currentSha },
           ],
+          variant: result.variant,
           revision: result.revision,
           items: result.items.length,
           warnings: result.warnings.length,
@@ -458,6 +556,7 @@ if (command === 'order' && args[1] === 'attach') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const perVariant = flagValue('--variant')?.trim() || undefined;
   const safeBomRevision = validatedRevision(bomRevision, '--bom-revision');
   try {
     const kind = flagValue('--kind');
@@ -468,6 +567,7 @@ if (command === 'order' && args[1] === 'attach') {
       files,
       vendor,
       bomRevision: safeBomRevision,
+      ...(perVariant !== undefined ? { variant: perVariant } : {}),
       ...(kind !== null ? { kind } : {}),
       ...(orderId !== null ? { orderId } : {}),
       ...(placed !== null ? { placed } : {}),
@@ -485,6 +585,7 @@ if (command === 'order' && args[1] === 'attach') {
       tool: 'hwb order attach',
       inputs: {
         vendor,
+        variant: result.variant,
         bom_revision: safeBomRevision,
         ...(kind !== null ? { kind } : {}),
         order_id: result.orderId,
@@ -516,6 +617,7 @@ if (command === 'order' && args[1] === 'attach') {
 
 if (command === 'bredbord' && args[1] === 'audit') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const perVariant = flagValue('--variant')?.trim() || undefined;
   const bomRevision = optionalRevisionFlag('--bom-revision');
   const auditNetlist = flagValue('--netlist');
   const auditOut = flagValue('--out');
@@ -523,6 +625,7 @@ if (command === 'bredbord' && args[1] === 'audit') {
   const auditWrite = !args.includes('--dry-run');
   try {
     const result = runBredbordAudit(projectDir, {
+      ...(perVariant !== undefined ? { variant: perVariant } : {}),
       ...(bomRevision !== undefined ? { bomRevision } : {}),
       ...(auditNetlist !== null ? { netlist: auditNetlist } : {}),
       ...(auditOut !== null ? { out: auditOut } : {}),
@@ -534,6 +637,7 @@ if (command === 'bredbord' && args[1] === 'audit') {
       appendToolEvent(projectDir, {
         tool: 'hwb bredbord audit',
         inputs: {
+          ...(perVariant !== undefined ? { variant: perVariant } : {}),
           ...(bomRevision !== undefined ? { bom_revision: bomRevision } : {}),
           ...(auditNetlist !== null ? { netlist: auditNetlist } : {}),
           ...(auditOut !== null ? { out: auditOut } : {}),
@@ -580,6 +684,9 @@ if (command === 'schematic' && args[1] === 'plan') {
     }
     if (!result.exists || result.markdown === null) {
       console.error(`Schematic plan not found: ${result.path}`);
+      console.error(
+        'Create spec/schematic-plan.md before schematic emit (scene 3); see docs/conventions/eda-storage.md and docs/agents/agent-routing.md §B. `hwb project new <dir> --full` scaffolds a new project from the conventions template.',
+      );
       process.exit(1);
     }
     console.log(result.markdown);
@@ -724,6 +831,77 @@ if (command === 'adapter' && args[1] === 'kicad-import') {
   }
 }
 
+if (command === 'bom' && args[1] === 'migrate') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const perVariant = flagValue('--variant')?.trim() || undefined;
+  try {
+    const result = migrateLegacyBom(projectDir, perVariant ? { variant: perVariant } : {});
+    if (result.migrated) {
+      appendToolEvent(projectDir, {
+        tool: 'hwb bom migrate',
+        inputs: { ...(perVariant ? { variant: perVariant } : {}) },
+        outputs: {
+          variant: result.variant,
+          revisions: result.revisions,
+          moved_files: result.movedFiles,
+        },
+        exit: 0,
+      });
+      console.log(
+        result.variant !== null
+          ? `Migrated ${result.revisions.length} BOM revision(s) to variant ${result.variant}`
+          : 'Cleaned legacy BOM placeholder files',
+      );
+      if (result.variant !== null) console.log(`  bom/variants/${result.variant}/`);
+    } else {
+      console.log('No legacy BOM store to migrate.');
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'variant' && args[1] === 'new') {
+  const id = flagValue('--id');
+  if (id === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const name = flagValue('--name') ?? undefined;
+  const from = flagValue('--from') ?? undefined;
+  const copyLayout = args.includes('--copy-layout');
+  try {
+    const result = createProjectVariant(projectDir, {
+      id,
+      ...(name !== undefined ? { name } : {}),
+      ...(from !== undefined ? { from } : {}),
+      ...(copyLayout ? { copyLayout: true } : {}),
+    });
+    const yamlSha = sha256Artifact(join(projectDir, result.path));
+    appendToolEvent(projectDir, {
+      tool: 'hwb variant new',
+      inputs: { variant: id, ...(name !== undefined ? { name } : {}), ...(from !== undefined ? { from } : {}), copy_layout: copyLayout },
+      outputs: {
+        artifact: result.path,
+        sha256: yamlSha,
+        artifacts: [{ path: result.path, sha256: yamlSha }],
+        variant: result.id,
+        bom_current: result.bomCurrentPath,
+      },
+      exit: 0,
+    });
+    console.log(`Created variant ${result.id} (${result.path})`);
+    console.log(`  ${result.bomCurrentPath}`);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 if (command === 'bom' && args[1] === 'new-revision') {
   const reason = flagValue('--reason');
   if (reason === null) {
@@ -731,11 +909,13 @@ if (command === 'bom' && args[1] === 'new-revision') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const perVariant = flagValue('--variant')?.trim() || undefined;
   const from = optionalRevisionFlag('--from');
   const revision = optionalRevisionFlag('--id');
   try {
     const result = createBomRevision(projectDir, {
       reason,
+      ...(perVariant !== undefined ? { variant: perVariant } : {}),
       ...(from !== undefined ? { from } : {}),
       ...(revision !== undefined ? { revision } : {}),
       ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
@@ -745,6 +925,7 @@ if (command === 'bom' && args[1] === 'new-revision') {
     appendToolEvent(projectDir, {
       tool: 'hwb bom new-revision',
       inputs: {
+        variant: result.variant,
         from: result.from,
         ...(revision !== undefined ? { revision } : {}),
         reason,
@@ -756,12 +937,17 @@ if (command === 'bom' && args[1] === 'new-revision') {
           { path: result.versionPath, sha256: versionSha },
           { path: result.currentPath, sha256: currentSha },
         ],
+        variant: result.variant,
         revision: result.revision,
         from: result.from,
       },
       exit: 0,
     });
-    console.log(`Created BOM revision ${result.revision} from ${result.from}`);
+    console.log(
+      result.from !== null
+        ? `Created BOM revision ${result.revision} from ${result.from} in variant ${result.variant}`
+        : `Created initial BOM revision ${result.revision} in variant ${result.variant}`,
+    );
     console.log(`  ${result.versionPath}`);
     console.log(`  ${result.currentPath}`);
   } catch (error) {
@@ -778,10 +964,11 @@ if (command === 'bom' && args[1] === 'diff') {
     process.exit(2);
   }
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const perVariant = flagValue('--variant')?.trim() || undefined;
   const fromRev = validatedRevision(revs[0]!, 'from revision');
   const toRev = validatedRevision(revs[1]!, 'to revision');
   try {
-    console.log(formatBomDiff(diffBomRevisions(projectDir, fromRev, toRev)));
+    console.log(formatBomDiff(diffBomRevisions(projectDir, fromRev, toRev, perVariant)));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
@@ -847,6 +1034,8 @@ if (command === 'log' && (args[1] === 'decision' || args[1] === 'session')) {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
   const scene = parseSceneFlag();
   const by = parseByFlag();
+  const actorRaw = flagValue('--actor');
+  const actor = actorRaw === null ? undefined : actorRaw.trim();
   try {
     if (args[1] === 'decision') {
       const topic = flagValue('--topic');
@@ -862,6 +1051,7 @@ if (command === 'log' && (args[1] === 'decision' || args[1] === 'session')) {
         decision,
         ...(scene !== undefined ? { scene } : {}),
         ...(by !== undefined ? { by } : {}),
+        ...(actor ? { actor } : {}),
         ...(rejected !== undefined ? { rejected } : {}),
         ...(refs !== undefined ? { refs } : {}),
       });
@@ -882,6 +1072,7 @@ if (command === 'log' && (args[1] === 'decision' || args[1] === 'session')) {
         body,
         ...(scene !== undefined ? { scene } : {}),
         ...(by !== undefined ? { by } : {}),
+        ...(actor ? { actor } : {}),
         ...(args.includes('--needs-you') ? { needs_you: true } : {}),
         ...(args.includes('--resolved') ? { resolved: true } : {}),
       });
@@ -998,6 +1189,51 @@ if (command === 'bench' && args[1] === 'verify') {
         console.log(`  ${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.message}`);
       }
       if (result.checks.length === 0) console.log('  (no typed checklist steps)');
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'desk') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const sub = args[1];
+  const variant = flagValue('--variant');
+  if (variant === null || !['history', 'commit', 'restore', 'label'].includes(sub ?? '')) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const yamlPath = `circuits/${variant}.yaml`;
+  const retentionSettings = readRepoWorkspaceSettings().retention;
+  const retention: DeskRetention = {
+    maxVersions: retentionSettings.deskHistoryMaxVersions,
+    maxAgeDays: retentionSettings.deskHistoryMaxAgeDays,
+  };
+  try {
+    if (sub === 'history') {
+      const versions = listVersions(projectDir, variant, yamlPath, { retention });
+      if (args.includes('--json')) console.log(JSON.stringify({ versions }, null, 2));
+      else
+        for (const v of versions)
+          console.log(
+            `${v.id}  ${v.ts}  ${v.author.padEnd(8)}  ${v.label ? `[${v.label}] ` : ''}${v.message ?? v.summary}`,
+          );
+    } else if (sub === 'commit') {
+      const message = flagValue('--message') ?? '';
+      const version = commitAgentVersion(projectDir, variant, yamlPath, message, undefined, retention);
+      console.log(`Version ${version.id} by agent: ${version.message ?? version.summary}`);
+    } else if (sub === 'restore') {
+      const id = positional(2);
+      if (id === null) throw new Error('hwb desk restore <version-id> --variant <id>');
+      const result = restoreVersion(projectDir, variant, yamlPath, id, undefined, retention);
+      console.log(`Restored ${id} as version ${result.version.id}`);
+    } else {
+      const id = positional(2);
+      if (id === null) throw new Error('hwb desk label <version-id> --label <text> --variant <id>');
+      const version = labelVersion(projectDir, variant, yamlPath, id, flagValue('--label') ?? '');
+      console.log(version.label ? `Named ${id} “${version.label}”` : `Removed the name of ${id}`);
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

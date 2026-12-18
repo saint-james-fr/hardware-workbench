@@ -13,11 +13,15 @@
       <span class="brand-mark">HW</span>
       <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
-    <div class="projects-mini"><div class="ps-name">Workspace</div><div class="ps-meta">Every circuit lives in a project</div></div>
-    <nav class="snav" aria-label="Project">
+    <nav class="snav" aria-label="Projects">
+      <div class="snav-label">Projects</div>
+        <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span><span class="grow">demo-pedal</span><span class="nav-count" title="2 needs you">2</span></a>
+        <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span><span class="grow">clocker</span></a>
+    </nav>
+    <nav class="snav" aria-label="Workspace pages">
       <div class="snav-label">Workspace</div>
-        <a class="nav-item" href="projects.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span><span>Projects</span></a>
-        <a class="nav-item on" href="kickoff.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>New project</span></a>
+        <a class="nav-item on" href="projects.html" aria-current="page"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>All projects</span></a>
+        <a class="nav-item" href="kickoff.html"><span class="ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span><span>New project</span></a>
     </nav>
     <div class="sidebar-foot"><div class="path">Project-first workspace</div><div class="row wrap" style="gap:8px"><a href="index.html">Design lab</a><a href="index.html#pages">Brief</a></div></div>
   </aside>
@@ -28,29 +32,28 @@
     </header>
     <main class="content">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">PROJECTS</div><h1>Projects</h1><p class="lead">Every circuit lives in a project. Pick up where you left off or start a new one — no standalone experiments, no orphaned circuit library.</p></div>
+        <div class="grow"><div class="eyebrow">PROJECTS</div><h1>Projects</h1><p class="lead">Every circuit lives in a project. Pick up where you left off or start a new one.</p></div>
         <div class="actions"><a class="btn primary" href="kickoff.html">New project</a></div>
       </header>
       <section class="stack" data-annotatable>
         <div class="section-title"><h2>All projects</h2><span class="mut small">2 projects · files first · git roots shown here only</span></div>
         <div class="project-list">
-          <a class="project-card-lg" href="project-home.html">
+          <article class="project-card-lg">
             <div class="pcl-head">
-              <div><div class="pcl-name">tape-echo</div><div class="pcl-desc">Analog delay pedal · PT2399 · 9 V · 1590B</div></div>
-              <div class="row wrap"><span class="badge outline">normal project</span><span class="status-chip needs">! 2 needs you</span></div>
+              <div><a class="pcl-name-link" href="project-home.html"><div class="pcl-name">demo-pedal</div></a><div class="pcl-desc">Analog delay pedal · PT2399 · 9 V · 1590B</div></div>
+              <div class="row wrap"><span class="status-chip warn">2 needs you</span></div>
             </div>
             <div class="pcl-grid">
               <div><span class="k">Variants</span><strong>prototype-v1</strong><span class="mut small">+ pcb-v1</span></div>
               <div><span class="k">BOM</span><strong class="mono">2026-12-18-d</strong><span class="mut small">procurement draft</span></div>
               <div><span class="k">Latest stage</span><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span></div>
-              <div><span class="k">Git root</span><span class="mono small">~/code/hw/tape-echo</span></div>
+              <div><span class="k">Git root</span><span class="mono small">~/hardware-projects/demo-pedal</span></div>
             </div>
-            <div class="pcl-foot"><span class="mut small">Last activity 2026-12-18 13:27:03</span><span class="btn sm">Open project →</span></div>
-          </a>
-          <a class="project-card-lg" href="project-home.html">
+            <div class="pcl-foot"><span class="mut small">Last activity 2026-12-18 13:27:03</span><div class="pcl-actions"><a class="btn sm" href="project-home.html">Open project</a><button type="button" class="btn sm danger" data-toast="Mock: move demo-pedal to .hwb-trash">Delete project</button></div></div>
+          </article>
+          <article class="project-card-lg">
             <div class="pcl-head">
-              <div><div class="pcl-name">clocker</div><div class="pcl-desc">MIDI clock generator · Pico H + 74AHCT125 + TLP2355 isolation</div></div>
-              <div class="row wrap"><span class="badge outline">normal project</span></div>
+              <div><a class="pcl-name-link" href="project-home.html"><div class="pcl-name">clocker</div></a><div class="pcl-desc">MIDI clock generator · Pico H + 74AHCT125 + TLP2355 isolation</div></div>
             </div>
             <div class="pcl-grid">
               <div><span class="k">Variants</span><strong>clocker-breadboard-2x830</strong><span class="mut small">+ perma-full · 3x30 · perfboard</span></div>
@@ -58,11 +61,10 @@
               <div><span class="k">Latest stage</span><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span></div>
               <div><span class="k">Git root</span><span class="mono small">~/code/micro/clocker</span></div>
             </div>
-            <div class="pcl-foot"><span class="mut small">Last activity 2026-12-18 13:20:10</span><span class="btn sm">Open project →</span></div>
-          </a>
+            <div class="pcl-foot"><span class="mut small">Last activity 2026-12-18 13:20:10</span><div class="pcl-actions"><a class="btn sm" href="project-home.html">Open project</a><button type="button" class="btn sm danger" data-toast="Mock: move clocker to .hwb-trash">Delete project</button></div></div>
+          </article>
         </div>
       </section>
-      <div class="callout info"><div><strong>Project spine:</strong> Clocker is a normal project too. Both projects come from the same registry; the old standalone circuit-library path is retired.</div></div>
     </main>
   </div>
 </div>

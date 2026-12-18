@@ -13,13 +13,13 @@ const read = (path: string): string => readFileSync(new URL(`../${path}`, import
 describe('embed mode detection', () => {
   it('treats breadboard/bench/other non-empty values as embed', () => {
     expect(embedModeOf('')).toEqual({ active: false, kind: 'generic', value: null });
-    expect(embedModeOf('?project=tape-echo')).toEqual({ active: false, kind: 'generic', value: null });
+    expect(embedModeOf('?project=demo-pedal')).toEqual({ active: false, kind: 'generic', value: null });
     expect(embedModeOf('?embed=breadboard')).toEqual({
       active: true,
       kind: 'breadboard',
       value: 'breadboard',
     });
-    expect(embedModeOf('?embed=bench&project=tape-echo')).toEqual({
+    expect(embedModeOf('?embed=bench&project=demo-pedal')).toEqual({
       active: true,
       kind: 'bench',
       value: 'bench',
@@ -39,17 +39,17 @@ describe('embed mode detection', () => {
       },
     };
     sanitizeEmbedUrl(
-      { href: 'http://localhost:5173/app/?embed=bench&panel=docs&project=tape-echo', search: '?embed=bench&panel=docs&project=tape-echo' },
+      { href: 'http://localhost:5173/app/?embed=bench&panel=docs&project=demo-pedal', search: '?embed=bench&panel=docs&project=demo-pedal' },
       history,
     );
     expect(replaced).not.toBeNull();
     expect(replaced).toContain('embed=bench');
-    expect(replaced).toContain('project=tape-echo');
+    expect(replaced).toContain('project=demo-pedal');
     expect(replaced).not.toContain('panel=docs');
 
     replaced = null;
     sanitizeEmbedUrl(
-      { href: 'http://localhost:5173/app/?panel=docs&project=tape-echo', search: '?panel=docs&project=tape-echo' },
+      { href: 'http://localhost:5173/app/?panel=docs&project=demo-pedal', search: '?panel=docs&project=demo-pedal' },
       history,
     );
     expect(replaced).toBeNull();
@@ -121,6 +121,15 @@ describe('embed chrome cleanup', () => {
     expect(head).toContain("embed === 'bench'");
     expect(head).toContain("classes.add('embed-breadboard')");
     expect(head).toContain("classes.add('embed-bench')");
+  });
+
+  it('starts the parts panel folded by default and always on embedded desk pages', () => {
+    const html = read('app/index.html');
+    const head = html.slice(0, html.indexOf('</head>'));
+    expect(head).toContain("localStorage.getItem('breadboard-sim/panel') === 'open'");
+    expect(head).toContain('if (!embed)');
+    expect(head).toContain("classes.add('panel-closed')");
+    expect(read('src/ui/ui.ts')).toContain("document.documentElement.classList.contains('embed')");
   });
 
   it('wires embed CSS, sanitize, overlay and bridge from main/boot', () => {

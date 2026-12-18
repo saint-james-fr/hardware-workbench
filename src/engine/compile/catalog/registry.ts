@@ -1,4 +1,23 @@
 import type { BoardType } from '../../breadboard.js';
+import { displayId, type LedColor } from '../../parts.js';
+
+/** Accept both English desk colour names and the legacy French YAML names. */
+const LED_COLOR_BY_NAME: Readonly<Record<string, LedColor>> = {
+  rouge: 'red',
+  red: 'red',
+  verte: 'green',
+  green: 'green',
+  jaune: 'yellow',
+  yellow: 'yellow',
+  bleue: 'blue',
+  blue: 'blue',
+  blanche: 'white',
+  white: 'white',
+};
+
+export const ledColorFromYaml = (color?: string): LedColor =>
+  LED_COLOR_BY_NAME[color ?? 'rouge'] ?? 'red';
+
 /** Map YAML `parts[].type` (+ optional `part`) to bredbord `PartDoc.def`. */
 export const bredbordDefForYamlType = (type: string, part?: string, extras?: { color?: string }): string => {
   switch (type) {
@@ -19,22 +38,36 @@ export const bredbordDefForYamlType = (type: string, part?: string, extras?: { c
       return '2N7000';
     case 'lm78l05':
       return 'LM78L05';
+    case 'lcd-1602':
+      return 'lcd-1602';
+    case '7seg-cc':
+      return displayId('cathode', ledColorFromYaml(extras?.color));
+    case '7seg-ca':
+      return displayId('anode', ledColorFromYaml(extras?.color));
+    case 'bargraph':
+      return 'bargraph';
+    case 'button':
+      return 'button';
+    case 'slide-switch':
+      return 'slide-switch';
+    case 'push-switch':
+      return 'push-switch';
+    case 'dip-switch-4':
+      return 'dip-switch-4';
+    case 'dip-switch-8':
+      return 'dip-switch-8';
+    case 'nano':
+      return 'nano';
+    case 'power':
+      return 'power';
     case 'resistor':
       return 'resistor';
     case 'cap-ceramic':
       return 'cap-ceramic';
     case 'cap-electrolytic':
       return 'cap-electrolytic';
-    case 'led-5mm': {
-      const map: Record<string, string> = {
-        rouge: 'led-red',
-        verte: 'led-green',
-        jaune: 'led-yellow',
-        bleue: 'led-blue',
-        blanche: 'led-white',
-      };
-      return map[extras?.color ?? 'rouge'] ?? 'led-red';
-    }
+    case 'led-5mm':
+      return `led-${ledColorFromYaml(extras?.color)}`;
     case 'diode':
       return part === '1N4007' ? '1N4007' : '1N4148';
     case 'jack-3.5mm':

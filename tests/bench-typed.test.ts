@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { stringify as stringifyYaml } from 'yaml';
 import { makeTempProject } from '../src/harness/project.js';
 import {
   crossCheckBenchAgainstSimulator,
@@ -50,9 +51,22 @@ const writeCircuit = (project: string, name: string, text: string): void => {
   writeFileSync(join(project, 'circuits', name), text, 'utf8');
 };
 
-const writeChecklist = (project: string, markdown: string, name = 'bench-checklist-2026-12-19.md'): void => {
-  mkdirSync(join(project, 'reports'), { recursive: true });
-  writeFileSync(join(project, 'reports', name), markdown, 'utf8');
+const writeScenario = (
+  project: string,
+  scenario: Record<string, unknown>,
+  name = 'checks.yaml',
+): void => {
+  mkdirSync(join(project, 'reports/debug-scenarios'), { recursive: true });
+  writeFileSync(
+    join(project, 'reports/debug-scenarios', name),
+    stringifyYaml(scenario),
+    'utf8',
+  );
+};
+
+const writeRawScenario = (project: string, name: string, text: string): void => {
+  mkdirSync(join(project, 'reports/debug-scenarios'), { recursive: true });
+  writeFileSync(join(project, 'reports/debug-scenarios', name), text, 'utf8');
 };
 
 const writeEvents = (project: string, rows: Array<Record<string, unknown>>): void => {
@@ -70,56 +84,68 @@ const typedStep = (overrides: Partial<TypedBenchStep> & Pick<TypedBenchStep, 'ki
   ...overrides,
 });
 
-describe('validateBenchChecklist', () => {
-  it('accepts a valid typed checklist whose probes exist in circuits/**/*.yaml', () => {
+describe('validateBenchChecklist (debug scenarios)', () => {
+  it('accepts a valid debug scenario whose probes exist in circuits/**/*.yaml', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    writeChecklist(
-      project,
-      [
-        '---',
-        'status: typed',
-        'typed_steps:',
-        '  - step: 1',
-        '    title: VBUS rail',
-        '    kind: dcv',
-        '    probes: [PICO.40, GND]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '    answer: number',
-        '  - step: 2',
-        '    title: VBUS continuity',
-        '    kind: cont',
-        '    probes: [R1.1, VBUS]',
-        '    expect: { max: 1, unit: ohm }',
-        '    answer: pass-fail',
-        '---',
-      ].join('\n'),
-    );
+    writeScenario(project, {
+      id: 'rail-checks',
+      title: 'Rail checks',
+      created_by: 'agent',
+      steps: [
+        {
+          step: 1,
+          title: 'VBUS rail',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+          expected: '~5 V',
+          expect: { min: 4.5, max: 5.5, unit: 'V' },
+          answer: 'number',
+        },
+        {
+          step: 2,
+          title: 'VBUS continuity',
+          instrument: { kind: 'multimeter', mode: 'cont' },
+          probes: { red: { ref: 'R1', pin: 1 }, black: { net: 'VBUS' } },
+          expect: { max: 1, unit: 'ohm' },
+          answer: 'pass-fail',
+        },
+      ],
+    });
     expect(validateBenchChecklist(project)).toEqual([]);
   });
 
-  it('keeps legacy tape-echo-style checklists valid with seeded events', () => {
+  it('validates seeded demo-pedal-style scenario events scoped by scenario id', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    writeChecklist(
-      project,
-      [
-        '---',
-        'status: roleplay-seed',
-        'scene: 5',
-        'selection: [J2, U4, AUDIO_R, GND]',
-        '---',
-        '',
-        '# Bench checklist — right channel dead',
-        '1. **DC bias at U4 pin 3** — expect ~4.5 V. → PASS (`v_dc: 4.52`)',
-        '2. **Continuity J2 tip → U4 input net (`AUDIO_R`)** — expect < 1 Ω. → FAIL (open)',
-      ].join('\n'),
-    );
+    writeScenario(project, {
+      id: 'right-channel-dead',
+      title: 'Right channel dead',
+      created_by: 'agent',
+      selection: ['J2', 'U4', 'AUDIO_R', 'GND'],
+      steps: [
+        {
+          step: 1,
+          title: 'DC bias at U4 pin 3',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+          expect: { min: 4.5, max: 5.5, unit: 'V' },
+        },
+        {
+          step: 2,
+          title: 'Continuity J2 tip → U4 input net',
+          instrument: { kind: 'multimeter', mode: 'cont' },
+          probes: { red: { ref: 'R1', pin: 1 }, black: { net: 'VBUS' } },
+          expect: { max: 1, unit: 'ohm' },
+        },
+      ],
+    });
     writeEvents(project, [
       {
         ts: '2026-12-18T00:40:00Z',
         kind: 'bench.step',
         scene: 5,
+        scenario: 'right-channel-dead',
         step: 1,
         result: 'pass',
         measurement: { v_dc: 4.52 },
@@ -129,6 +155,7 @@ describe('validateBenchChecklist', () => {
         ts: '2026-12-18T00:40:30Z',
         kind: 'bench.step',
         scene: 5,
+        scenario: 'right-channel-dead',
         step: 2,
         result: 'fail',
         measurement: { ohms: null },
@@ -138,51 +165,67 @@ describe('validateBenchChecklist', () => {
     expect(validateBenchChecklist(project)).toEqual([]);
   });
 
-  it('reports schema, range, unit and unknown-probe findings', () => {
+  it('reports schema, range, unit, duplicate and unknown-probe findings', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    writeChecklist(
+    writeScenario(project, {
+      id: 'bad-scenario',
+      title: 'Bad scenarios',
+      created_by: 'agent',
+      steps: [
+        {
+          step: 1,
+          title: 'Bad range',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+          expect: { min: 6, max: 5, unit: 'V' },
+        },
+        {
+          step: 2,
+          title: 'Wrong unit',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+          expect: { min: 4.5, max: 5.5, unit: 'ohm' },
+        },
+        {
+          step: 3,
+          title: 'Unknown part',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'U9', pin: 1 }, black: { net: 'GND' } },
+          expect: { min: 4.5, max: 5.5, unit: 'V' },
+        },
+        {
+          step: 4,
+          title: 'Unknown pin',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'PICO', pin: 99 }, black: { net: 'GND' } },
+          expect: { min: 4.5, max: 5.5, unit: 'V' },
+        },
+        {
+          step: 5,
+          title: 'Unknown net',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'NOPE_NET' } },
+          expect: { min: 4.5, max: 5.5, unit: 'V' },
+        },
+        { step: 6, title: 'Duplicate first' },
+        { step: 6, title: 'Duplicate second' },
+      ],
+    });
+    writeRawScenario(
       project,
+      'bad-schema.yaml',
       [
-        '---',
-        'typed_steps:',
+        'id: malformed',
+        'title: Malformed',
+        'created_by: agent',
+        'steps:',
         '  - step: 1',
-        '    title: Bad range',
-        '    kind: dcv',
-        '    probes: [PICO.40, GND]',
-        '    expect: { min: 6, max: 5, unit: V }',
-        '  - step: 2',
-        '    title: Wrong unit',
-        '    kind: dcv',
-        '    probes: [PICO.40, GND]',
-        '    expect: { min: 4.5, max: 5.5, unit: ohm }',
-        '  - step: 3',
-        '    title: Unknown part',
-        '    kind: dcv',
-        '    probes: [U9.1, GND]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '  - step: 4',
-        '    title: Unknown pin',
-        '    kind: dcv',
-        '    probes: [PICO.99, GND]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '  - step: 5',
-        '    title: Unknown net',
-        '    kind: dcv',
-        '    probes: [PICO.40, NOPE_NET]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '  - step: 6',
-        '    title: Wrong probe count',
-        '    kind: dcv',
-        '    probes: [PICO.40]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '  - step: 1',
-        '    title: Duplicate',
-        '    kind: observe',
-        '    probes: []',
-        '---',
+        '    title: Bogus instrument',
+        '    instrument: { kind: multimeter, mode: bogus }',
       ].join('\n'),
     );
+
     const findings = validateBenchChecklist(project);
     const codes = findings.map((f) => f.code);
     expect(codes).toContain('BENCH_EXPECT_RANGE');
@@ -195,34 +238,39 @@ describe('validateBenchChecklist', () => {
       findings.some(
         (f) =>
           f.code === 'BENCH_PROBE_UNKNOWN' &&
-          f.ref === 'reports/bench-checklist-2026-12-19.md#step=4' &&
+          f.ref === 'reports/debug-scenarios/checks.yaml#step=4' &&
           f.message.includes('PICO.99'),
       ),
+    ).toBe(true);
+    expect(
+      findings.some((f) => f.code === 'BENCH_SCHEMA_INVALID' && f.ref === 'reports/debug-scenarios/bad-schema.yaml'),
     ).toBe(true);
   });
 
   it('warns BENCH_RESULT_MISMATCH when logged results disagree with the expected range', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    writeChecklist(
-      project,
-      [
-        '---',
-        'typed_steps:',
-        '  - step: 1',
-        '    title: VBUS rail',
-        '    kind: dcv',
-        '    probes: [PICO.40, GND]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '    answer: number',
-        '---',
-      ].join('\n'),
-    );
+    writeScenario(project, {
+      id: 'rail-check',
+      title: 'Rail check',
+      created_by: 'agent',
+      steps: [
+        {
+          step: 1,
+          title: 'VBUS rail',
+          instrument: { kind: 'multimeter', mode: 'dcv' },
+          probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+          expect: { min: 4.5, max: 5.5, unit: 'V' },
+          answer: 'number',
+        },
+      ],
+    });
     writeEvents(project, [
       {
         ts: '2026-12-19T00:00:00Z',
         kind: 'bench.step',
         by: 'human',
+        scenario: 'rail-check',
         step: 1,
         result: 'pass',
         measurement: { v_dc: 9.9 },
@@ -231,6 +279,7 @@ describe('validateBenchChecklist', () => {
         ts: '2026-12-19T00:01:00Z',
         kind: 'bench.step',
         by: 'human',
+        scenario: 'rail-check',
         step: 1,
         result: 'pass',
         measurement: { v_dc: 4.9 },
@@ -239,6 +288,7 @@ describe('validateBenchChecklist', () => {
         ts: '2026-12-19T00:02:00Z',
         kind: 'bench.step',
         by: 'human',
+        scenario: 'rail-check',
         step: 1,
         result: 'fail',
         measurement: { v_dc: 4.9 },
@@ -247,6 +297,7 @@ describe('validateBenchChecklist', () => {
         ts: '2026-12-19T00:03:00Z',
         kind: 'bench.step',
         by: 'human',
+        scenario: 'rail-check',
         step: 1,
         result: 'skip',
         measurement: { v_dc: 9.9 },
@@ -255,9 +306,18 @@ describe('validateBenchChecklist', () => {
         ts: '2026-12-19T00:04:00Z',
         kind: 'bench.step',
         by: 'human',
+        scenario: 'rail-check',
         step: 1,
         result: 'pass',
         measurement: { ohms: null },
+      },
+      {
+        ts: '2026-12-19T00:05:00Z',
+        kind: 'bench.step',
+        by: 'human',
+        step: 1,
+        result: 'pass',
+        measurement: { v_dc: 9.9 },
       },
     ]);
     const findings = validateBenchChecklist(project).filter(
@@ -272,8 +332,14 @@ describe('validateBenchChecklist', () => {
     expect(findings[0]!.message).toContain('PASS');
   });
 
-  it('returns no findings when a project has no bench checklist', () => {
+  it('returns no findings when a project has no debug scenarios (legacy markdown is ignored)', () => {
     const project = tempProject();
+    mkdirSync(join(project, 'reports'), { recursive: true });
+    writeFileSync(
+      join(project, 'reports/bench-checklist-2026-12-19.md'),
+      '1. **Old step** — expect ~4.5 V.\n',
+      'utf8',
+    );
     expect(validateBenchChecklist(project)).toEqual([]);
   });
 });
@@ -362,34 +428,43 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
     }
   });
 
-  it('cross-checks checklist expectations against the simulator with advisory warnings only', () => {
+  it('cross-checks debug scenario expectations against the simulator with advisory warnings only', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    writeChecklist(
+    writeScenario(
       project,
-      [
-        '---',
-        'typed_steps:',
-        '  - step: 1',
-        '    title: VBUS rail matches',
-        '    kind: dcv',
-        '    probes: [PICO.40, GND]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '    answer: number',
-        '  - step: 2',
-        '    title: VBUS rail disagrees',
-        '    kind: dcv',
-        '    probes: [PICO.40, GND]',
-        '    expect: { min: 8, max: 9, unit: V }',
-        '    answer: number',
-        '  - step: 3',
-        '    title: AC check unsupported',
-        '    kind: acv',
-        '    probes: [PICO.40, GND]',
-        '    expect: { min: 4.5, max: 5.5, unit: V }',
-        '    answer: number',
-        '---',
-      ].join('\n'),
+      {
+        id: 'rail-cross',
+        title: 'Rail cross-check',
+        created_by: 'agent',
+        steps: [
+          {
+            step: 1,
+            title: 'VBUS rail matches',
+            instrument: { kind: 'multimeter', mode: 'dcv' },
+            probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+            expect: { min: 4.5, max: 5.5, unit: 'V' },
+            answer: 'number',
+          },
+          {
+            step: 2,
+            title: 'VBUS rail disagrees',
+            instrument: { kind: 'multimeter', mode: 'dcv' },
+            probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+            expect: { min: 8, max: 9, unit: 'V' },
+            answer: 'number',
+          },
+          {
+            step: 3,
+            title: 'AC check unsupported',
+            instrument: { kind: 'multimeter', mode: 'acv' },
+            probes: { red: { ref: 'PICO', pin: 40 }, black: { net: 'GND' } },
+            expect: { min: 4.5, max: 5.5, unit: 'V' },
+            answer: 'number',
+          },
+        ],
+      },
+      'rail-cross.yaml',
     );
     // Validation itself stays clean; simulator disagreement is advisory warning from cross-check.
     expect(validateBenchChecklist(project)).toEqual([]);
@@ -400,7 +475,7 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
     const finding = cross.findings[0]!;
     expect(finding.code).toBe('BENCH_SIM_MISMATCH');
     expect(finding.severity).toBe('warning');
-    expect(finding.ref).toBe('reports/bench-checklist-2026-12-19.md#step=2');
+    expect(finding.ref).toBe('reports/debug-scenarios/rail-cross.yaml#step=2');
     expect(finding.message).toContain('advisory');
     expect(finding.message).toContain('not physical truth');
   });

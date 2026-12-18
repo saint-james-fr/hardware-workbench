@@ -1,6 +1,7 @@
 # Copy to hardware project root as hwb.yaml
 name: my-project
 mode: full # full | desk
+# build_medium: breadboard # breadboard | perfboard | pcb (see docs/conventions/bom.md)
 
 adapters:
   schematic: easyeda-mcp # easyeda-mcp | kicad | skidl | import-only

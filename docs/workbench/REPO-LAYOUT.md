@@ -32,11 +32,11 @@ Upstream community UI, Supabase sync, phone `public-m`, landing/marketing pages 
 
 ## Vite entries
 
-Only `index.html` (redirect to `/app/`), `app/`, `embed/` — see [vite.config.ts](../../vite.config.ts).
+`index.html` (redirect to `/workspace/`), `workspace/`, `app/`, `embed/` — see [vite.config.ts](../../vite.config.ts).
 
 ## Current state pointers
 
-- HWB v1 PROOF validated (tape-echo); Phase 2 P2.1/P2.2/P2.3/P2.5/P2.6 landed; P2.4 design
+- HWB v1 PROOF validated (demo-pedal); Phase 2 P2.1/P2.2/P2.3/P2.5/P2.6 landed; P2.4 design
   direction A-refined validated in mocks, shell implementation pending; P2.7 not started — see the
   [roadmap](../plans/2026-12-18-proof-then-product-roadmap.md).
 - `hwb` CLI is active (`npm run hwb -- …`); package name is `hardware-workbench`.

@@ -75,6 +75,107 @@ export interface CatalogueEntry {
   pick: CataloguePick;
 }
 
+/** Parts whose card can switch between them while placing, and the tile they share. */
+export const SAME_TILE: Record<string, string> = {
+  '1N4007': '1N4148',
+  '2N2222': '2N3904',
+  'dip-switch-4': 'dip-switch-8',
+  '7seg-ca': '7seg-cc',
+};
+
+/** Section for a part that has no hand-written tile (new parts land in the panel automatically). */
+function sectionFor(def: PartDef): Section {
+  switch (def.kind) {
+    case 'resistor':
+    case 'capacitor':
+    case 'diode':
+    case 'transistor':
+    case 'pot':
+    case 'network':
+    case 'led':
+      return 'Basics';
+    case 'button':
+    case 'slide':
+    case 'pushswitch':
+    case 'dipswitch':
+    case 'display':
+    case 'bargraph':
+    case 'lcd':
+    case 'jack':
+      return 'Switches and displays';
+    case 'power':
+    case 'sip':
+      return 'Boards and power';
+    case 'nano':
+    case 'pico':
+      return 'Memory and CPU';
+    case 'dip':
+      return 'Logic chips';
+  }
+}
+
+/** Picture for a part that has no hand-written tile. */
+function pictureFor(def: PartDef): CatalogueEntry['pic'] {
+  switch (def.kind) {
+    case 'dip':
+      if (def.id === 'tlp-optocoupler') return 'opto';
+      return { chip: def.id === 'W65C02S' ? '65C02' : def.id.replace(/^AT/, ''), pins: def.pins };
+    case 'led':
+      return 'led';
+    case 'resistor':
+      return 'res';
+    case 'capacitor':
+      return def.style === 'electrolytic' ? 'elec' : 'cer';
+    case 'diode':
+      return 'diode';
+    case 'transistor':
+      return def.pnp ? 'pnp' : 'npn';
+    case 'pot':
+      return 'pot';
+    case 'network':
+      return 'network';
+    case 'button':
+      return 'push';
+    case 'slide':
+      return 'slide';
+    case 'pushswitch':
+      return 'latch';
+    case 'dipswitch':
+      return 'dip';
+    case 'display':
+      return 'seg7';
+    case 'bargraph':
+      return 'bar';
+    case 'lcd':
+      return 'lcd';
+    case 'jack':
+      return 'jack';
+    case 'sip':
+      return 'sip';
+    case 'power':
+      return 'pmod';
+    case 'nano':
+      return 'nano';
+    case 'pico':
+      return 'pico';
+  }
+}
+
+/** Tile for a part added to `PART_LIST` without a hand-written catalogue entry. */
+function autoEntry(def: PartDef): CatalogueEntry {
+  const name = def.kind === 'dip' ? def.id : def.title;
+  const sub = CHIP_SUB[def.id] ?? def.subtitle;
+  return {
+    id: def.id,
+    name,
+    sub,
+    section: sectionFor(def),
+    pic: pictureFor(def),
+    keywords: `${def.id} ${def.title} ${def.subtitle}`.toLowerCase(),
+    pick: { kind: 'part', part: def.id },
+  };
+}
+
 function build(): CatalogueEntry[] {
   const out: CatalogueEntry[] = [];
   const part = (id: string, name: string, sub: string, section: Section, pic: CatalogueEntry['pic'], keywords = '') => {
@@ -165,7 +266,36 @@ function build(): CatalogueEntry[] {
   }
   part('nano', 'Arduino Nano', 'Runs sketches', 'Memory and CPU', 'nano', 'atmega328 arduino');
   part('pico', 'Raspberry Pi Pico', 'RP2040 · MicroPython / UF2', 'Memory and CPU', 'pico', 'rp2040 raspberry uf2');
+
+  // Every part in the engine's parts bin must be placeable from the panel: anything a hand-written
+  // tile (or its family/alias) doesn't cover gets an automatic tile here.
+  const covered = new Set<string>();
+  for (const e of out) {
+    if (e.pick.kind !== 'part') continue;
+    const id = e.pick.part;
+    covered.add(id);
+    for (const [from, tile] of Object.entries(SAME_TILE)) if (tile === id) covered.add(from);
+    const def = PARTS[id];
+    if (def?.kind === 'led') for (const d of PART_LIST) if (d.kind === 'led') covered.add(d.id);
+    if (def?.kind === 'display') for (const d of PART_LIST) if (d.kind === 'display') covered.add(d.id);
+  }
+  for (const d of PART_LIST) if (!covered.has(d.id)) out.push(autoEntry(d));
+
   return out;
 }
 
 export const CATALOGUE: readonly CatalogueEntry[] = build();
+
+/** Whether the parts panel has a tile that can place this part id. */
+export function catalogueHasPart(id: string): boolean {
+  return CATALOGUE.some((e) => {
+    if (e.pick.kind !== 'part') return false;
+    if (e.pick.part === id) return true;
+    if (SAME_TILE[id] === e.pick.part) return true;
+    const def = PARTS[id];
+    const tile = PARTS[e.pick.part];
+    return (
+      (def?.kind === 'led' && tile?.kind === 'led') || (def?.kind === 'display' && tile?.kind === 'display')
+    );
+  });
+}

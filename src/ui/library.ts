@@ -6,7 +6,7 @@
 import type { Tools } from '../app/tools/tools';
 import type { BoardType } from '../engine/breadboard';
 import { PARTS, type LedColor, type PartDef } from '../engine/parts';
-import { CATALOGUE, SECTIONS, type Section } from './catalogue';
+import { CATALOGUE, SAME_TILE, SECTIONS, type Section } from './catalogue';
 import { $ } from './dom';
 import { closeMenus } from './menus';
 import { pictureSVG, type PictureName } from './pictures';
@@ -272,11 +272,3 @@ export class Library {
     window.addEventListener('pointerup', up);
   }
 }
-
-/** Parts whose card switches between them while placing, and the tile they share. */
-export const SAME_TILE: Record<string, string> = {
-  '1N4007': '1N4148',
-  '2N2222': '2N3904',
-  'dip-switch-4': 'dip-switch-8',
-  '7seg-ca': '7seg-cc',
-};

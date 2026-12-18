@@ -176,6 +176,14 @@ export const PICTURES = {
   pico:
     `<rect x="4" y="14" width="56" height="20" rx="1.5" fill="#2a8a4a"/><rect x="1" y="20" width="7" height="8" rx="1" fill="#c6c3bd" stroke="#9c988f" stroke-width=".5"/><rect x="27" y="19" width="10" height="10" rx=".8" fill="#262422"/>` +
     many(20, (i) => sq(8 + i * 2.6, 15.6, 1.1, '#e5c86b') + sq(8 + i * 2.6, 31.2, 1.1, '#e5c86b')),
+  // A panel-mount jack: its metal collar and the socket hole in the middle.
+  jack:
+    `<circle cx="32" cy="24" r="16" fill="#c9c5bd" stroke="#8e8a82" stroke-width="1"/><circle cx="32" cy="24" r="11" fill="#2a2826"/><circle cx="32" cy="24" r="6" fill="#151413"/>` +
+    `<rect x="27" y="22.5" width="10" height="3" rx="1.5" fill="#c9c5bd"/>`,
+  // A small SIP package (DC-DC module or TO-92 regulator): body and a row of legs.
+  sip:
+    many(4, (i) => leg(20 + i * 8, 29, 42)) +
+    `<rect x="15" y="12" width="34" height="18" rx="2" fill="#262422"/><rect x="19" y="16" width="4" height="4" rx=".8" fill="#d6d3cd"/><text x="37" y="24.6" text-anchor="middle" font-family="${MONO}" font-size="4" fill="#d6d3cd">SIP</text>`,
   // TLP optocoupler on a red SparkFun BOB-13655 SOIC-8-to-DIP adapter: silver pads and a small 5-lead chip.
   opto:
     `<rect x="6" y="12" width="52" height="28" rx="2" fill="#ce2e2a" stroke="#9f1f1c" stroke-width=".8"/>` +

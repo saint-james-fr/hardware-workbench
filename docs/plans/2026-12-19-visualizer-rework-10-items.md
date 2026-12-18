@@ -15,7 +15,7 @@ Sources: [00-global-architecture.md](../workbench/00-global-architecture.md),
 [pin-trace brainstorm](../brainstorms/2026-12-13-pin-trace-inspector-brainstorm.md),
 [product shell L4](../workbench/../../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md).
 
-Another agent owns harness + tape-echo example work. These items are the
+Another agent owns harness + demo-pedal example work. These items are the
 **frontend / visualizer / breadboard** side only.
 
 ## Work items
@@ -23,7 +23,7 @@ Another agent owns harness + tape-echo example work. These items are the
 | # | Item | Outcome | Status |
 | --- | --- | --- | --- |
 | 1 | **Shell HTML mocks** | `docs/workbench/mock/` pages: project home (Needs you queue + G0–G7 pips), lock inspector + evidence popover, bench checklist. Static pages using visualizer tokens before ripping `ui.ts` (trim list §Next step). | ✅ |
-| 2 | **Fork trim** | Remove Android/phone modal + phone entry prompt, demote examples gallery, hide/drop leftover upstream account/community surface; local-first default (`VITE_LOCAL_ONLY`), keep a single debug example reachable. | ✅ |
+| 2 | **Fork trim** | Remove Android/phone modal + phone entry prompt, demote examples gallery, hide/drop leftover upstream account/community surface; local-first always on, keep a single debug example reachable. | ✅ |
 | 3 | **Project registry + context bar** | Files-first project registry (read `hwb.yaml`, variants from project `circuits/`), Vite dev API, `?project=&variant=` deep links; context bar `project ▸ variant` replacing workspace-as-SoT; workspace becomes export target. | ✅ |
 | 4 | **Project docs drawer** | Read-only drawer for spec markdown, BOM current/versions, locks, events summary, reports, datasheets PDF links, orders; safe path serving + local PDF open. | ✅ |
 | 5 | **Lock UI + evidence** | Inspector lock chip (`draft` / `locked` / `stale`), evidence line (datasheet + sha256 sidecar + page/notes), human-only lock/unlock writing `locks/*.yaml` through dev API; stale when sidecar/PDF hash differs. | ✅ |
@@ -55,7 +55,7 @@ docs updated when behavior/contract changes. Browser-only checks use the dev ser
 | 1 | Design-lab mock suite in `docs/workbench/mock/`: `index.html`, `directions.html`, `projects.html`, `project-home.html`, `kickoff.html`, `spec.html`, `bom.html`, `schematic.html`, `bredbord.html`, `bench.html`, `pcb.html`, `history.html`, `artifacts.html`, `mock.css`, `mock.js`, `DESIGN-BRIEF.md` (old deep-dive URLs redirect to the new pages) |
 | 2 | `app/index.html`, `src/main.ts`, `src/ui/ui.ts`, `src/styles.css`; `tests/rework-trim.test.ts` |
 | 3 | `src/harness/project-registry.ts`, `scripts/vite-project-api.ts`, `src/ui/project-client.ts`, context bar in `app/index.html` / `src/ui/ui.ts`; `tests/project-registry.test.ts` |
-| 4 | `src/ui/docs-drawer.ts`, `src/ui/markdown.ts`, drawer markup in `app/index.html`; `tests/markdown.test.ts`, API smoke on `tape-echo` |
+| 4 | `src/ui/docs-drawer.ts`, `src/ui/markdown.ts`, drawer markup in `app/index.html`; `tests/markdown.test.ts`, API smoke on `demo-pedal` |
 | 5 | Lock panel in `src/ui/docs-drawer.ts`, inspector chip/evidence in `src/ui/inspector.ts`, human-only `PUT /api/projects/:id/lock`; stale hash check + tests in `tests/project-registry.test.ts` |
 | 6 | Removed after PO review: physical multimeter already provides two-point probing. |
 | 7 | `src/shared/bench-checklist.ts`, `src/ui/bench-context.ts`, `src/ui/bench-panel.ts`, inspector Bench fold, `POST /api/projects/:id/bench`; `tests/bench-checklist.test.ts` |
@@ -64,7 +64,7 @@ docs updated when behavior/contract changes. Browser-only checks use the dev ser
 | 10 | `src/engine/sim/current-flow.ts` (Laplacian wire currents, log speed), simulator `currentFlow`, flow dots in `src/view/wires.ts`, Wire menu toggle; `tests/current-flow.test.ts` |
 
 Verified: `npm test` (61 passed | 1 skipped, 539 passed | 2 skipped),
-`npm run typecheck`, `npm run build`, dev `/api/projects` smoke against `tape-echo`.
+`npm run typecheck`, `npm run build`, dev `/api/projects` smoke against `demo-pedal`.
 
 
 ## Design-lab mock iteration (2026-12-19)

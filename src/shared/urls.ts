@@ -511,16 +511,27 @@ export const apiUrls = {
   workspaceProject: workspaceProjectBase,
   workspaceContent: (projectId: string, path: string): string =>
     `${workspaceProjectBase(projectId)}/content?path=${enc(path)}`,
-  workspaceOverview: (projectId: string): string => `${workspaceProjectBase(projectId)}/overview`,
+  workspaceOverview: (projectId: string, variant?: string | null): string => {
+    const base = `${workspaceProjectBase(projectId)}/overview`;
+    const clean = trimToNull(variant);
+    return clean ? `${base}?variant=${enc(clean)}` : base;
+  },
   workspaceSpec: (projectId: string): string => `${workspaceProjectBase(projectId)}/spec`,
   workspaceBench: (projectId: string): string => `${workspaceProjectBase(projectId)}/bench`,
-  workspaceBom: (projectId: string, revision?: string | null): string => {
+  workspaceBom: (projectId: string, revision?: string | null, variant?: string | null): string => {
     const base = `${workspaceProjectBase(projectId)}/bom`;
-    const clean = trimToNull(revision);
-    return clean ? `${base}?revision=${enc(clean)}` : base;
+    const params: string[] = [];
+    const cleanRevision = trimToNull(revision);
+    const cleanVariant = trimToNull(variant);
+    if (cleanRevision) params.push(`revision=${enc(cleanRevision)}`);
+    if (cleanVariant) params.push(`variant=${enc(cleanVariant)}`);
+    return params.length ? `${base}?${params.join('&')}` : base;
   },
+  workspaceBomRevision: (projectId: string): string => `${workspaceProjectBase(projectId)}/bom-revision`,
   workspaceBomExport: (projectId: string): string => `${workspaceProjectBase(projectId)}/bom-export`,
   workspaceBomImport: (projectId: string): string => `${workspaceProjectBase(projectId)}/bom-import`,
+  workspaceVariants: (projectId: string): string => `${workspaceProjectBase(projectId)}/variants`,
+  workspaceSchematicEmit: (projectId: string): string => `${workspaceProjectBase(projectId)}/schematic-emit`,
   workspaceOrderAttach: (projectId: string): string => `${workspaceProjectBase(projectId)}/order-attach`,
   workspaceSaveSpec: (projectId: string, path: string): string =>
     `${workspaceProjectBase(projectId)}/spec?path=${enc(path)}`,
@@ -534,6 +545,10 @@ export const apiUrls = {
   workspaceReveal: (projectId: string): string => `${workspaceProjectBase(projectId)}/reveal`,
   workspaceScaffold: (): string => `${API_BASE.workspace}/scaffold`,
   workspaceSettings: (): string => `${API_BASE.workspace}/settings`,
+  workspaceFs: (dir?: string | null): string => {
+    const clean = typeof dir === 'string' ? dir.trim() : '';
+    return clean ? `${API_BASE.workspace}/fs?path=${enc(clean)}` : `${API_BASE.workspace}/fs`;
+  },
 
   // Repo circuit library + agent-out workspaces.
   circuits: (): string => API_BASE.circuits,

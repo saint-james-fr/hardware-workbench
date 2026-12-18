@@ -223,7 +223,7 @@ describe('circuit YAML and sanity edges', () => {
     expect(lockCodes(project)).toContain('CIRCUIT_YAML_PARSE');
   });
 
-  it('dedupes duplicate same-pin-in-same-net and flags wildcard contradictions', () => {
+  it('dedupes duplicate same-pin-in-same-net and aligns wildcard semantics with the compiler', () => {
     const project = track(makeTempProject({ name: 'circuit-edges' }));
     writeCircuit(project, [
       'name: edges',
@@ -235,9 +235,27 @@ describe('circuit YAML and sanity edges', () => {
       '  - U2.*',
       '',
     ].join('\n'));
-    const findings = validateProject(project).findings;
+    let findings = validateProject(project).findings;
     expect(findings.some((f) => f.code === 'CIRCUIT_PIN_MULTI_NET')).toBe(false);
+    // `U2.*` covers only remaining pins (compiler semantics); connected U2.1 is NOT a conflict.
+    expect(findings.some((f) => f.code === 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED')).toBe(false);
+    expect(findings.some((f) => f.code === 'CIRCUIT_UNCONNECTED_UNKNOWN_PART')).toBe(false);
+
+    // An explicit unconnected pin that is also in a net is still a contradiction.
+    writeCircuit(project, [
+      'name: edges',
+      'parts:',
+      '  U2: { type: dip, part: PT2399 }',
+      'nets:',
+      '  N1: [U2.1]',
+      'unconnected:',
+      '  - U2.1',
+      '  - U9.*',
+      '',
+    ].join('\n'));
+    findings = validateProject(project).findings;
     expect(findings.some((f) => f.code === 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED')).toBe(true);
+    expect(findings.some((f) => f.code === 'CIRCUIT_UNCONNECTED_UNKNOWN_PART')).toBe(true);
   });
 });
 
@@ -275,6 +293,7 @@ describe('JSONL schema enforcement', () => {
 
 describe('orders validation', () => {
   const seedBom = (project: string): void => {
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-18-a.yaml'),
       [
@@ -349,6 +368,7 @@ describe('orders validation', () => {
 describe('status gate detail labels seeds and waivers', () => {
   it('labels seeded/waived order and bench details while keeping gates PASS', () => {
     const project = track(makeTempProject({ name: 'status-labels' }));
+    mkdirSync(join(project, 'bom/versions'), { recursive: true });
     writeFileSync(
       join(project, 'bom/versions/2026-12-18-a.yaml'),
       'revision: 2026-12-18-a\nreason: "status test"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',

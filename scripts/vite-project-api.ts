@@ -1,16 +1,17 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
+import { isAppSurfacePath } from '../src/shared/urls.js';
 import {
   appendBenchEvent,
   discoverProjects,
   findProject,
   projectContentType,
   projectDetail,
-  projectRoots,
   readProjectFile,
   setProjectLock,
 } from '../src/harness/project-registry.js';
+import { readBenchWorkspace, readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/workspace-data.js';
 
 const readBody = (req: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -69,12 +70,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
     transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
       const path = (ctx.path ?? '').split('?')[0] ?? '';
       const filename = (ctx.filename ?? '').replaceAll('\\', '/');
-      const isAppPage =
-        path === '/app' ||
-        path === '/app/' ||
-        path.startsWith('/app/') ||
-        filename.endsWith('/app/index.html');
-      if (!isAppPage) return html;
+      if (!isAppSurfacePath(path) && !filename.endsWith('/app/index.html')) return html;
       const meta = `<meta name="hwb-human-token" content="${humanToken}" />`;
       return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
     },
@@ -85,7 +81,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
         if (!url.pathname.startsWith('/api/projects')) return next();
 
         try {
-          const roots = projectRoots();
+          const roots = workspaceProjectRoots(root);
           if (url.pathname === '/api/projects' && req.method === 'GET') {
             json(res, 200, { items: discoverProjects(roots, root), roots });
             return;
@@ -103,6 +99,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
             json(res, 404, { error: `No project \`${projectId}\` in ${roots.join(', ')}` });
             return;
           }
+          const authorName = readWorkspaceSettings(root).authorName;
 
           if (action === null && req.method === 'GET') {
             json(res, 200, projectDetail(project));
@@ -122,6 +119,11 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
             return;
           }
 
+          if (action === 'bench' && req.method === 'GET') {
+            json(res, 200, readBenchWorkspace(project));
+            return;
+          }
+
           if (action === 'bench' && req.method === 'POST') {
             const body = parseBody(await readBody(req));
             if (!requireHumanToken(req, res)) return;
@@ -132,11 +134,13 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
             const event = appendBenchEvent(project.dir, {
               step: body.step as number | string,
               result: body.result as 'pass' | 'fail' | 'skip',
-              ...(body.measurement !== undefined
-                ? { measurement: body.measurement as Record<string, unknown> }
+              ...(typeof body.scenario === 'string' && body.scenario.trim()
+                ? { scenario: body.scenario.trim() }
                 : {}),
+              ...(body.measurement !== undefined ? { measurement: body.measurement as Record<string, unknown> } : {}),
               ...(typeof body.note === 'string' ? { note: body.note } : {}),
               ...(Array.isArray(body.selection) ? { selection: body.selection as string[] } : {}),
+              ...(authorName ? { actor: authorName } : {}),
             });
             json(res, 200, { event });
             return;
@@ -155,7 +159,11 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
               return;
             }
             const locked = body.locked !== false;
-            const lock = setProjectLock(project.dir, rel, { locked, actor: 'human' });
+            const lock = setProjectLock(project.dir, rel, {
+              locked,
+              actor: 'human',
+              ...(authorName ? { authorName } : {}),
+            });
             json(res, 200, { lock, project: findProject(roots, projectId, root) });
             return;
           }

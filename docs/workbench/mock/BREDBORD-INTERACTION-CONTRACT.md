@@ -54,10 +54,11 @@ type ProbePoint = { ref: string; pin?: string } | { hole: string };
 
 ## 3. Agent-authored debug scenarios
 
-Agent-created bench/debug scenarios are normal project files, not in-app chat state. Extend the
-existing bench checklist contract with structured probe targets (recommended):
-`reports/debug-scenarios/<scenario-id>.yaml` (validated by harness) or `reports/bench-checklist-*.md`
-front-matter + steps.
+Agent-created bench/debug scenarios are normal project files, not in-app chat state. The
+canonical (only) bench checklist format is:
+`reports/debug-scenarios/<scenario-id>.yaml` (validated by harness; schema in
+`docs/conventions/workspace-files.md`, bench semantics in `docs/conventions/bench-checklist.md`).
+Legacy `reports/bench-checklist-*.md` files are removed from the contract.
 
 ```yaml
 id: j2-right-output

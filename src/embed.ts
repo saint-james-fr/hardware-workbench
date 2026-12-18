@@ -32,6 +32,7 @@ import { View } from './view/view';
 import { NoteLayer } from './ui/notes';
 import { aboutPart } from './ui/about';
 import { READING_MS } from './ui/card';
+import { parseEmbedPageUrl } from './shared/urls';
 
 export type ToDesk =
   | { type: 'load'; doc: unknown }
@@ -161,7 +162,7 @@ export type FromDesk =
 
 const host = (window as unknown as { ReactNativeWebView?: { postMessage(data: string): void } }).ReactNativeWebView;
 /** Played on a circuit's page, in a frame: run only, and the page is who it talks to. */
-const playing = new URLSearchParams(location.search).has('play');
+const playing = parseEmbedPageUrl(location.search).play;
 const framed = !host && window.parent !== window;
 const send = (json: string): void => {
   if (host) host.postMessage(json);

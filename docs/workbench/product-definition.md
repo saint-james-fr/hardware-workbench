@@ -104,8 +104,8 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 - [x] `hwb project new` (full project mode)
 - [ ] Guided brainstorm / interview skill (open questions → spec files)
-- [x] **Circuit/parts reference benchmark** (`spec/circuit-benchmark.md`) before BOM/parts selection — named designs, brands, sourcing risk, rejected alternatives ([conventions/benchmark.md](../conventions/benchmark.md)); live on tape-echo, `hwb validate` warns `BENCHMARK_MISSING`
-- [x] `decisions/log.jsonl` append on every material choice (live on tape-echo; convention + skills)
+- [x] **Circuit/parts reference benchmark** (`spec/circuit-benchmark.md`) before BOM/parts selection — named designs, brands, sourcing risk, rejected alternatives ([conventions/benchmark.md](../conventions/benchmark.md)); live on demo-pedal, `hwb validate` warns `BENCHMARK_MISSING`
+- [x] `decisions/log.jsonl` append on every material choice (live on demo-pedal; convention + skills)
 - [x] `hwb status` — gates + open questions + **no Clocker assumptions**
 - [x] `hwb prime` — session primer (skills + project state)
 - [x] `hwb context` — agent resume pack
@@ -125,16 +125,16 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 - [x] Pluggable schematic adapter (`easyeda-mcp` | `skidl` | `kicad` | `import-only` in `hwb.yaml`)
 - [x] `hwb schematic plan` → human review → **emit**
 - [x] `hwb schematic explain` (ref, net, block) with citations
-- [x] Schematic revision lineage + link to BOM revision (`eda/manifest.yaml` links schematic revision ↔ BOM rev + export hashes on tape-echo)
+- [x] Schematic revision lineage + link to BOM revision (`eda/manifest.yaml` links schematic revision ↔ BOM rev + export hashes on demo-pedal)
 
 ### Scene 4 — Bredbord & verification
 
 - [x] `hwb datasheet fetch` — PDF + sha256 sidecar per MPN
 - [x] `hwb bredbord audit` — catalog, pins, bridges, stale vs PDF
 - [ ] Per-component attestation + structured findings
-- [x] Human **lock** on physical facts (human-only `locks/*.yaml` + visualizer lock UI; tape-echo `locks/u2-pt2399.yaml` locked by human)
+- [x] Human **lock** on physical facts (human-only `locks/*.yaml` + visualizer lock UI; demo-pedal `locks/u2-pt2399.yaml` locked by human)
 - [x] `hwb validate` before `netlist_compile` / LVS (policy)
-- [x] 3D gap report → agent task suggestion (not automatic mesh pipeline; audit `3D_GAP`/`SIM_MODEL_GAP`/`3D_ASSET_OK` + session suggestion logged on tape-echo)
+- [x] 3D gap report → agent task suggestion (not automatic mesh pipeline; audit `3D_GAP`/`SIM_MODEL_GAP`/`3D_ASSET_OK` + session suggestion logged on demo-pedal)
 - [x] 3D modeling workflow skill + conventions (`hardware-3d-model` skill, `docs/conventions/3d-models.md`, `assets/parts/manifest.yaml` provenance/validation, skip generic shared ICs/passives, human validates precision/fit)
 - [ ] Open desk JSON / circuit library URL from project
 
@@ -174,7 +174,7 @@ Walkthrough: [roleplay-delay-pedal-session.md](./roleplay-delay-pedal-session.md
 | Bredbord | Netlist YAML, LVS clean after locks, desk JSON compiled |
 | Audit | `bredbord audit` report archived; locks on at least one critical IC pinout |
 | Bench | At least one debug session logged (`events/bench.jsonl`) with checklist |
-| PCB | Versioned PCB tree via **chosen adapter**; **tape-echo PROOF** = EasyEDA Pro MCP (schematic + PCB in `.eprj3`); JLC fab export + optional PCB order attach |
+| PCB | Versioned PCB tree via **chosen adapter**; **demo-pedal PROOF** = EasyEDA Pro MCP (schematic + PCB in `.eprj3`); JLC fab export + optional PCB order attach |
 | Rev 2 | Tap-tempo MCU **decision logged**; firmware scene 7 may stay deferred |
 | Observability | New agent runs `hwb context` and continues without prior chat |
 
@@ -191,6 +191,6 @@ Clocker remains a **parallel reference**; delay pedal walkthrough: [roleplay-del
 | Schematic | **Emit** usual before **explain**; both in product |
 | 3D | Agent-suggested; user validation when custom; not blocking pipeline v0 |
 | Clocker | Reference only; blank page for new ideas |
-| Catalog review | **Signed** [catalog-review-v1.md](./catalog-review-v1.md); tape-echo PROOF adapter = EasyEDA MCP |
-| EDA | Pluggable; **PROOF** = EasyEDA-only on tape-echo; KiCad/SKiDL depth = **PRODUCT** (not gating validation) |
+| Catalog review | **Signed** [catalog-review-v1.md](./catalog-review-v1.md); demo-pedal PROOF adapter = EasyEDA MCP |
+| EDA | Pluggable; **PROOF** = EasyEDA-only on demo-pedal; KiCad/SKiDL depth = **PRODUCT** (not gating validation) |
 | Bench vs EDA | Bredbord/LVS uses **YAML netlist**; EasyEDA owns schematic+PCB artifacts, not the prototype layout source |

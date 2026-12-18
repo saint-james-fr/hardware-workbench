@@ -215,7 +215,11 @@ function renderProjects(
     section.appendChild(list);
   }
   if (data.roots.length) {
-    section.appendChild(el('p', { class: 'meta-line' }, `Project roots: ${data.roots.join(' · ')}`));
+    const rootsLine = el('p', { class: 'meta-line' }, `Project roots: ${data.roots.join(' · ')} · `);
+    rootsLine.appendChild(
+      el('a', { href: ctx.hrefFor('settings') }, 'Edit roots in Settings'),
+    );
+    section.appendChild(rootsLine);
   }
   root.replaceChildren(head(ctx), section);
 }

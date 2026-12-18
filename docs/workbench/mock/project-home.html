@@ -14,11 +14,11 @@
       <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">project workspace + visualizer</span></span>
     </a>
     <a class="project-card" href="projects.html" data-annotatable title="Switch project">
-      <span class="pc-head"><span class="ps-name">tape-echo</span><span class="badge outline">normal project</span></span>
+      <span class="pc-head"><span class="ps-name">demo-pedal</span></span>
       <span class="ps-desc">Analog delay pedal · PT2399 · 9 V · 1590B</span>
       <span class="pc-grid">
         <span class="pc-row"><span>BOM</span><b class="mono">2026-12-18-d</b></span>
-        <span class="pc-row"><span>Folder</span><b class="mono">~/code/hw/tape-echo</b></span>
+        <span class="pc-row"><span>Folder</span><b class="mono">~/hardware-projects/demo-pedal</b></span>
         <span class="pc-row"><span>EDA</span><b>EasyEDA Pro MCP</b></span>
       </span>
       <span class="pc-more">Switch project ▾</span>
@@ -38,9 +38,9 @@
   </aside>
   <div class="main">
     <header class="topbar">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">tape-echo</a><span class="sep">/</span><strong>Home</strong></nav>
-      <label class="variant-picker" title="Global variant scope — changes every page">Variant
-        <select data-variant-select aria-label="Global variant scope">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="projects.html">Projects</a><span class="sep">/</span><a href="project-home.html">demo-pedal</a><span class="sep">/</span><strong>Home</strong></nav>
+      <label class="variant-picker" title="Global variant — applies to every project page"><span class="variant-label">Global variant</span>
+        <select data-variant-select aria-label="Global variant scope (applies to every project page)">
           <option value="prototype-v1">prototype-v1</option>
           <option value="pcb-v1">pcb-v1</option>
         </select>
@@ -52,7 +52,7 @@
     </header>
     <main class="content">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">PROJECT</div><h1>tape-echo</h1><p class="lead">Analog delay pedal · PT2399 · 9 V · 1590B. One project spine across spec, BOM, schematic, bredbord/bench, PCB and release.</p></div>
+        <div class="grow"><div class="eyebrow">PROJECT</div><h1>demo-pedal</h1><p class="lead">Analog delay pedal · PT2399 · 9 V · 1590B. Spec, BOM, schematic, bredbord/bench, PCB and release in one place.</p></div>
         <div class="actions"><a class="btn primary" href="bredbord.html">Open Bredbord</a></div>
       </header>
       <section class="card" id="status" data-annotatable>
@@ -61,17 +61,16 @@
           <table class="data status-table" aria-label="Project status by workflow stage">
             <thead><tr><th>Stage</th><th>State</th><th>Latest artifact</th><th>Updated</th><th></th></tr></thead>
             <tbody>
-            <tr><td class="st-cell"><a class="stage-token st-idea" href="spec.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span>Kickoff / Brief</a></td><td><span class="status-chip done">✓ done</span></td><td class="mut small">events/session.jsonl · project linked</td><td class="update">2026-12-18 00:41:00</td><td><a class="go" href="spec.html" aria-label="Open idea page">→</a></td></tr>
-            <tr><td class="st-cell"><a class="stage-token st-spec" href="spec.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</a></td><td><span class="status-chip done">✓ done</span></td><td class="mut small">spec/goals.md · 4 decisions</td><td class="update">2026-12-18 12:45:14</td><td><a class="go" href="spec.html" aria-label="Open spec page">→</a></td></tr>
-            <tr><td class="st-cell"><a class="stage-token st-bom" href="bom.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM &amp; Orders</a></td><td><span class="status-chip done">✓ done</span></td><td class="mut small">rev 2026-12-18-d · DigiKey export</td><td class="update">2026-12-18 12:54:57</td><td><a class="go" href="bom.html" aria-label="Open bom page">→</a></td></tr>
-            <tr><td class="st-cell"><a class="stage-token st-eda" href="schematic.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic / EDA</a></td><td><span class="status-chip done">✓ done</span></td><td class="mut small">eda/tape-echo/tape-echo.eprj3 · parity exact</td><td class="update">2026-12-18 13:19:37</td><td><a class="go" href="schematic.html" aria-label="Open eda page">→</a></td></tr>
-            <tr><td class="st-cell"><a class="stage-token st-bredbord" href="bredbord.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</a></td><td><span class="status-chip needs">! needs you</span></td><td class="mut small">U2 PT2399 lock draft · 2 findings</td><td class="update">2026-12-18 13:27:03</td><td><a class="go" href="bredbord.html" aria-label="Open bredbord page">→</a></td></tr>
+            <tr><td class="st-cell"><a class="stage-token st-idea" href="spec.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span>Kickoff / Brief</a></td><td><span class="status-chip ok">✓ done</span></td><td class="mut small">events/session.jsonl · project linked</td><td class="update">2026-12-18 00:41:00</td><td><a class="go" href="spec.html" aria-label="Open idea page">→</a></td></tr>
+            <tr><td class="st-cell"><a class="stage-token st-spec" href="spec.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec &amp; Decisions</a></td><td><span class="status-chip ok">✓ done</span></td><td class="mut small">spec/goals.md · 4 decisions</td><td class="update">2026-12-18 12:45:14</td><td><a class="go" href="spec.html" aria-label="Open spec page">→</a></td></tr>
+            <tr><td class="st-cell"><a class="stage-token st-bom" href="bom.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM &amp; Orders</a></td><td><span class="status-chip ok">✓ done</span></td><td class="mut small">rev 2026-12-18-d · DigiKey export</td><td class="update">2026-12-18 12:54:57</td><td><a class="go" href="bom.html" aria-label="Open bom page">→</a></td></tr>
+            <tr><td class="st-cell"><a class="stage-token st-eda" href="schematic.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic / EDA</a></td><td><span class="status-chip ok">✓ done</span></td><td class="mut small">eda/demo-pedal/demo-pedal.eprj3 · parity exact</td><td class="update">2026-12-18 13:19:37</td><td><a class="go" href="schematic.html" aria-label="Open eda page">→</a></td></tr>
+            <tr><td class="st-cell"><a class="stage-token st-bredbord" href="bredbord.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</a></td><td><span class="status-chip warn">! needs you</span></td><td class="mut small">U2 PT2399 lock draft · 2 findings</td><td class="update">2026-12-18 13:27:03</td><td><a class="go" href="bredbord.html" aria-label="Open bredbord page">→</a></td></tr>
             <tr><td class="st-cell"><a class="stage-token st-pcb" href="pcb.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span>PCB &amp; Fab</a></td><td><span class="status-chip ">○ not started</span></td><td class="mut small">—</td><td class="update">—</td><td><a class="go" href="pcb.html" aria-label="Open pcb page">→</a></td></tr>
             <tr><td class="st-cell"><a class="stage-token st-release" href="artifacts.html" style="text-decoration:none"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M10.5 2.5v3h3M5 9l2 2 4-4"/></svg></span>Release / Proof</a></td><td><span class="status-chip ">○ not started</span></td><td class="mut small">—</td><td class="update">—</td><td><a class="go" href="artifacts.html" aria-label="Open release page">→</a></td></tr>
             </tbody>
           </table>
         </div>
-        <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Stage tokens are workflow labels, not gates: no forced order, no G0–G7 pips. Human actions remain in <a href="#needs">Needs you</a>.</p></div>
       </section>
 
       <div class="cols-2">
@@ -83,40 +82,37 @@
               <div>
                 <div class="title">Lock PT2399 pinout — <code>locks/u2-pt2399.yaml</code></div>
                 <div class="why">Draft matches datasheet p.3 (DIP-16, pin 1 = VCC). Human lock required before publish/operate.</div>
-                <div class="row wrap" style="margin-top:5px"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span><span class="status-chip needs sm">! needs you</span></div>
               </div>
-              <div class="actions"><a class="btn primary" href="bredbord.html#validate">Review lock</a></div>
+              <div class="actions"><a class="btn" href="bredbord.html#validate">Review evidence</a></div>
             </div>
             <div class="queue-item">
               <span class="q-ico" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 2.2 14 13H2z"/><path d="M8 6.2v3M8 11.2v.2"/></svg></span>
               <div>
                 <div class="title">Order mapping needs check — <code>orders/2026-12-18-digikey/index.yaml</code></div>
                 <div class="why">mapping.status is <code>needs-human-check</code> · line 3 → R7 MPN unresolved</div>
-                <div class="row wrap" style="margin-top:5px"><span class="stage-token st-bom"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM &amp; Orders</span><span class="status-chip needs sm">! needs you</span></div>
               </div>
               <div class="actions"><a class="btn" href="bom.html#orders">Open orders</a></div>
             </div>
           </div>
-          <p class="meta-line">Nothing else needs you. Human-only guardrails live here; no obscure gate strip.</p>
         </section>
 
         <aside class="stack" data-annotatable>
           <div class="section-title"><h2>Project card</h2></div>
           <div class="card pad stack-sm">
             <div class="kv">
-              <div class="r"><span class="k">Mode</span><span>normal project</span></div>
               <div class="r"><span class="k">Global variant</span><span>prototype-v1 <span class="mut">· top bar</span></span></div>
-              <div class="r"><span class="k">Folder</span><span class="mono">~/code/hw/tape-echo</span></div>
-              <div class="r"><span class="k">EDA adapter</span><span>EasyEDA Pro MCP</span></div>
+              <div class="r"><span class="k">Folder</span><span class="mono">~/hardware-projects/demo-pedal</span></div>
+              <div class="r"><span class="k">Schematic adapter</span><span>EasyEDA Pro MCP</span></div>
               <div class="r"><span class="k">BOM revision</span><span class="mono">2026-12-18-d</span></div>
+              <div class="r"><span class="k">Hardware locks</span><span>1 locked · 1 draft</span></div>
             </div>
-            <div class="actions"><a class="btn sm" href="artifacts.html">Project files</a><button type="button" class="btn sm" data-copy="Resume tape-echo: read hwb.yaml, spec/*, decisions/log.jsonl, reports/validation-summary-2026-12-18.md, locks/u2-pt2399.yaml (draft); next human lock U2 PT2399.">Copy agent resume</button></div>
+            <div class="actions"><a class="btn sm" href="artifacts.html">Artifacts</a><button type="button" class="btn sm" data-copy="Resume demo-pedal: read hwb.yaml, spec/*, decisions/log.jsonl, reports/validation-summary-2026-12-18.md, locks/u2-pt2399.yaml (draft); next human lock U2 PT2399.">Copy resume prompt</button></div>
           </div>
           <div class="card pad stack-sm">
             <div class="section-title"><h2>Project links</h2><span class="mut small">files on disk</span></div>
             <div class="list">
               <a class="list-row click" href="spec.html"><span class="grow"><span class="title mono">spec/goals.md</span><span class="sub">goals, architecture, decisions</span></span></a>
-              <a class="list-row click" href="schematic.html"><span class="grow"><span class="title mono">eda/tape-echo/tape-echo.eprj3</span><span class="sub">EasyEDA project · parity exact</span></span></a>
+              <a class="list-row click" href="schematic.html"><span class="grow"><span class="title mono">eda/demo-pedal/demo-pedal.eprj3</span><span class="sub">EasyEDA project · parity exact</span></span></a>
               <a class="list-row click" href="bredbord.html#validate"><span class="grow"><span class="title mono">locks/u2-pt2399.yaml</span><span class="sub">draft · human lock required</span></span></a>
             </div>
           </div>
@@ -126,10 +122,10 @@
       <section class="stack" data-annotatable>
         <div class="section-title"><h2>Recent activity</h2><a href="history.html">Full history</a></div>
         <div class="card"><div class="list">
-          <a class="list-row click" href="bom.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-bom"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM</span><span><span class="title">BOM revision 2026-12-18-d selected</span><span class="sub">cost-aware benchmark alignment · TL072CP default</span></span></span><span class="actor-chip">human</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 12:54:57</span></a>
-          <a class="list-row click" href="schematic.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic</span><span><span class="title">EasyEDA netlist parity verified</span><span class="sub">28 symbols · 83 net labels · 25 nets · DRC 0 errors</span></span></span><span class="actor-chip">tool</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 13:19:37</span></a>
-          <a class="list-row click" href="bredbord.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span><span><span class="title">Bredbord audit archived</span><span class="sub">PINOUT_DRAFT_ONLY · U2 lock still draft</span></span></span><span class="actor-chip">agent</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 13:27:03</span></a>
-          <a class="list-row click" href="artifacts.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span><span><span class="title">Datasheet PT2399.pdf fetched + sha256 sidecar</span><span class="sub">56c6…6d43 · 16 pages · Princeton source</span></span></span><span class="actor-chip">agent</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 13:03:25</span></a>
+          <a class="list-row click" href="bom.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-bom"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span>BOM</span><span><span class="title">BOM revision 2026-12-18-d selected</span><span class="sub">cost-aware benchmark alignment · TL072CP default</span></span></span><span class="meta-actor">human</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 12:54:57</span></a>
+          <a class="list-row click" href="schematic.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic</span><span><span class="title">EasyEDA netlist parity verified</span><span class="sub">28 symbols · 83 net labels · 25 nets · DRC 0 errors</span></span></span><span class="meta-actor">tool</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 13:19:37</span></a>
+          <a class="list-row click" href="bredbord.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span><span><span class="title">Bredbord audit archived</span><span class="sub">PINOUT_DRAFT_ONLY · U2 lock still draft</span></span></span><span class="meta-actor">agent</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 13:27:03</span></a>
+          <a class="list-row click" href="artifacts.html"><span class="grow" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center"><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span><span><span class="title">Datasheet PT2399.pdf fetched + sha256 sidecar</span><span class="sub">56c6…6d43 · 16 pages · Princeton source</span></span></span><span class="meta-actor">agent</span><span class="mono small mut" style="white-space:nowrap">2026-12-18 13:03:25</span></a>
         </div></div>
       </section>
     </main>

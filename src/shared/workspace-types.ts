@@ -1,6 +1,6 @@
 // Shared workspace/frontend data contracts (client + dev API). No Node imports here.
 
-import type { EdaGitPolicy, ProjectAdapterId } from './workspace-settings';
+import type { EdaGitPolicy, ProjectAdapterId, VerificationMode, WorkspaceSettingsResponse, WorkspaceToolStatus } from './workspace-settings';
 
 export * from './workspace-settings';
 
@@ -48,6 +48,14 @@ export type BomItem = {
   footprint?: string;
   grade?: string;
   note?: string;
+  /** Extra BOM metadata (see docs/conventions/bom.md): extra class and pack/coverage info. */
+  kind?: string;
+  needed_qty?: number;
+  order_qty?: number;
+  pack_size?: number;
+  used_by?: string[];
+  for_ref?: string;
+  included_on?: string;
   /** Project-relative thumbnail served through the workspace content route, when mapped in assets/bom/manifest.yaml. */
   imageUrl?: string;
   imageAlt?: string;
@@ -62,6 +70,7 @@ export type BomItem = {
 };
 
 export type BomSummary = {
+  variant: string | null;
   revision: string | null;
   reason: string | null;
   currentFile: string | null;
@@ -73,6 +82,7 @@ export type BomSummary = {
 
 export type BomVersionSummary = {
   revision: string;
+  variant: string;
   reason: string | null;
   since: string | null;
   status: string | null;
@@ -84,6 +94,7 @@ export type BomVersionSummary = {
 
 export type BomVersionDetail = {
   revision: string;
+  variant: string;
   reason: string | null;
   since: string | null;
   status: string | null;
@@ -109,6 +120,7 @@ export type BomDiffEntry = {
 
 export type BomWorkspaceView = {
   projectId: string;
+  variant: string | null;
   currentRevision: string | null;
   currentFile: string | null;
   versions: BomVersionSummary[];
@@ -122,10 +134,42 @@ export type BomWorkspaceView = {
 export type BomExportRequest = {
   vendor: 'digikey' | 'jlcpcb';
   revision?: string | null;
+  variant?: string | null;
+};
+
+export type BomRevisionCreateRequest = {
+  variant?: string | null;
+  reason: string;
+  from?: string | null;
+  revision?: string | null;
+  since?: string | null;
+};
+
+export type BomRevisionCreateResult = {
+  variant: string;
+  revision: string;
+  from: string | null;
+  versionPath: string;
+  currentPath: string;
+};
+
+export type VariantCreateRequest = {
+  id: string;
+  name?: string | null;
+  from?: string | null;
+  copyLayout?: boolean;
+};
+
+export type VariantCreateResult = {
+  id: string;
+  name: string;
+  path: string;
+  bomCurrentPath: string;
 };
 
 export type BomExportResultView = {
   vendor: string;
+  variant: string;
   revision: string;
   artifact: string;
   sha256: string;
@@ -143,9 +187,11 @@ export type BomImportUploadRequest = {
   dataUrl: string;
   reason?: string | null;
   revision?: string | null;
+  variant?: string | null;
 };
 
 export type BomImportUploadResult = {
+  variant?: string | null;
   revision: string | null;
   versionPath: string | null;
   currentPath: string | null;
@@ -159,6 +205,7 @@ export type OrderAttachUploadRequest = {
   files: WorkspaceUploadFile[];
   vendor: string;
   bomRevision: string;
+  variant?: string | null;
   kind?: 'parts' | 'pcb-fab';
   orderId?: string | null;
   placed?: string | null;
@@ -166,6 +213,7 @@ export type OrderAttachUploadRequest = {
 };
 
 export type OrderAttachUploadResult = {
+  variant?: string | null;
   orderId: string;
   orderDir: string;
   indexPath: string;
@@ -184,6 +232,25 @@ export type SchematicSummary = {
   easyedaUrl: string | null;
 };
 
+/** Emit the engine-drawn schematic PDF from a variant netlist (local, no EDA app involved). */
+export type SchematicEmitRequest = {
+  variantId?: string | null;
+};
+
+export type SchematicEmitResult = {
+  variantId: string;
+  source: string;
+  artifact: string;
+  url: string;
+  sha256: string;
+  bytes: number;
+  emittedAt: string;
+  title: string;
+  sheets: number;
+  symbols: number;
+  nets: number;
+};
+
 export type PcbSummary = {
   revision: string | null;
   status: string | null;
@@ -196,6 +263,8 @@ export type DocComment = {
   id: string;
   ts: string;
   by: DocActor;
+  /** Configured human author name (`actor` field), when set in workspace settings. */
+  actor?: string;
   doc: string;
   quote?: string;
   body: string;
@@ -207,6 +276,8 @@ export type DocComment = {
 export type DocLock = {
   locked: boolean;
   by: string;
+  /** Configured human author name (`actor` field), when set in workspace settings. */
+  actor?: string;
   at: string;
   note?: string;
 };
@@ -230,6 +301,8 @@ export type DecisionEntry = {
   ts?: string;
   kind?: string;
   by?: string;
+  /** Configured human author name (`actor` field), when set in workspace settings. */
+  actor?: string;
   topic?: string;
   decision?: string;
   rejected?: string[];
@@ -253,6 +326,12 @@ export type DebugInstrument = {
   mode: string;
 };
 
+export type DebugExpect = {
+  min?: number;
+  max?: number;
+  unit?: string;
+};
+
 export type DebugStep = {
   step: number | string;
   title: string;
@@ -261,7 +340,12 @@ export type DebugStep = {
   refs?: string[];
   probes?: { red?: DebugProbePoint; black?: DebugProbePoint };
   instrument?: DebugInstrument;
+  /** Human-readable expected result (display only). */
   expected?: string;
+  /** Optional structured numeric range used by validation, the simulator cross-check and suggestions. */
+  expect?: DebugExpect;
+  /** Optional answer shape for the Bench panel. */
+  answer?: 'pass-fail' | 'number' | 'text';
 };
 
 export type DebugScenario = {
@@ -273,7 +357,6 @@ export type DebugScenario = {
   steps: DebugStep[];
   sourcePath?: string;
   errors?: string[];
-  legacy?: boolean;
 };
 
 export type DebugScenarioView = DebugScenario & {
@@ -360,6 +443,25 @@ export type ScaffoldRequest = {
   };
   /** Optional per-project EDA git policy override; default comes from workspace settings. */
   edaGitPolicy?: EdaGitPolicy;
+  /** Optional verification mode override; default comes from workspace settings. */
+  verificationMode?: VerificationMode;
+};
+
+/** Extra status included by GET/PUT /api/workspace/settings for the local toolchain. */
+export type DirectoryListingEntry = { name: string; path: string };
+
+export type DirectoryListing = {
+  path: string;
+  name: string;
+  parent: string | null;
+  home: string;
+  dirs: DirectoryListingEntry[];
+};
+
+export type WorkspaceSettingsApiResponse = WorkspaceSettingsResponse & {
+  toolsStatus?: WorkspaceToolStatus[];
+  envOverride?: boolean;
+  effectiveRoots?: string[];
 };
 
 export type ScaffoldResult = {

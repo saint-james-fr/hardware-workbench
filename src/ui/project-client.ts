@@ -2,6 +2,7 @@
 // src/harness/project-registry.ts without importing Node modules into the bundle.
 
 import { apiUrls } from '../shared/urls';
+import type { BenchWorkspaceView } from '../shared/workspace-types';
 
 export type ProjectVariant = {
   id: string;
@@ -139,7 +140,17 @@ export const saveProjectLock = async (
   return (await r.json()) as { lock: ProjectLock; project: ProjectSummary | null };
 };
 
+export const fetchProjectBench = async (projectId: string): Promise<BenchWorkspaceView> => {
+  const r = await fetch(apiUrls.projectBench(projectId));
+  if (!r.ok) {
+    const body = (await r.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error ?? `Could not load bench scenarios for ${projectId}`);
+  }
+  return (await r.json()) as BenchWorkspaceView;
+};
+
 export type BenchEventInput = {
+  scenario?: string;
   step: number | string;
   result: 'pass' | 'fail' | 'skip';
   measurement?: Record<string, unknown>;

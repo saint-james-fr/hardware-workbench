@@ -185,6 +185,7 @@ const powerToRails = (
   wires: WirePlacement[],
   taken: Set<string>,
   polarity: "+" | "-",
+  onlyRefs?: ReadonlySet<string>,
 ): WirePlacement[] => {
   const declared = circuit.nets.find((n) => n.name === netName);
   if (declared === undefined) return wires;
@@ -193,6 +194,7 @@ const powerToRails = (
   const plus = polarity === "+";
 
   for (const pin of declared.pins) {
+    if (onlyRefs !== undefined && !onlyRefs.has(parsePinRef(pin).part)) continue;
     const endpoint = pinEndpoint(circuit, pin);
     if (endpoint === null) continue;
     const main = mainOf(endpoint);
@@ -269,8 +271,19 @@ const reservePartHoles = (circuit: Circuit, taken: Set<string>): void => {
   }
 };
 
-export const routeWires = (circuit: Circuit, options: BoardOptions = {}): WirePlacement[] => {
-  let wires = strapRails(options);
+/**
+ * Incremental mode (`existing` given): the wires already on the board stay, no rail straps are
+ * added, only parts in `newRefs` get their own power leads, and nets that the existing wiring
+ * already joins get nothing new.
+ */
+export const routeWires = (
+  circuit: Circuit,
+  options: BoardOptions = {},
+  existing?: readonly WirePlacement[],
+  newRefs?: ReadonlySet<string>,
+): WirePlacement[] => {
+  const incremental = existing !== undefined;
+  let wires = incremental ? [...existing] : strapRails(options);
   const taken = wireLandings(wires);
   reservePartHoles(circuit, taken);
 
@@ -279,7 +292,7 @@ export const routeWires = (circuit: Circuit, options: BoardOptions = {}): WirePl
   for (const net of circuit.nets) {
     const rail = skipMainRails ? null : mainRailPolarity(net.name);
     if (rail !== null) {
-      wires = powerToRails(circuit, options, net.name, wires, taken, rail);
+      wires = powerToRails(circuit, options, net.name, wires, taken, rail, incremental ? (newRefs ?? new Set()) : undefined);
     } else {
       wires = mergeNet(circuit, options, net.name, wires, taken);
     }
