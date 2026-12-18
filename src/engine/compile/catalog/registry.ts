@@ -1,10 +1,6 @@
 import type { BoardType } from '../../breadboard.js';
 /** Map YAML `parts[].type` (+ optional `part`) to bredbord `PartDoc.def`. */
-export const bredbordDefForYamlType = (
-  type: string,
-  part?: string,
-  extras?: { color?: string },
-): string => {
+export const bredbordDefForYamlType = (type: string, part?: string, extras?: { color?: string }): string => {
   switch (type) {
     case 'pico-h':
       return 'pico-h';
@@ -20,6 +16,8 @@ export const bredbordDefForYamlType = (
       return 'pot';
     case 'nmos-2n7000':
       return '2N7000';
+    case 'lm78l05':
+      return 'LM78L05';
     case 'resistor':
       return 'resistor';
     case 'cap-ceramic':
@@ -40,6 +38,8 @@ export const bredbordDefForYamlType = (
       return part === '1N4007' ? '1N4007' : '1N4148';
     case 'jack-3.5mm':
       return 'jack-3.5mm';
+    case 'jack-6.35mm':
+      return 'jack-6.35mm';
     case 'din5':
       return 'din5-midi';
     default:

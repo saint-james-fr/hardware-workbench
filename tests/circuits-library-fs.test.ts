@@ -17,6 +17,7 @@ describe('circuits library fs', () => {
       'circuits/clocker/clocker-breadboard-3x30.yaml',
       'circuits/clocker/clocker-perfboard-card-a.yaml',
       'circuits/clocker/clocker-perfboard-card-b.yaml',
+      'circuits/tape-echo/prototype-v1.yaml',
     ]);
   });
 

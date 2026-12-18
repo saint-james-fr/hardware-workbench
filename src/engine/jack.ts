@@ -10,18 +10,30 @@ export const JACK_TERMINALS = {
 } as const;
 export type JackTerminalName = keyof typeof JACK_TERMINALS;
 
-const terminal = (name: JackTerminalName, index: number): Hole => ({
+/** Three-terminal TRS jack (tip, ring, sleeve) for stereo / 1/4 in pedal connectors. */
+export const TRS_JACK_TERMINALS = {
+  tip: { x: -2.54, y: 10, z: 6 },
+  ring: { x: 0, y: 10, z: 1 },
+  sleeve: { x: 2.54, y: 10, z: -4 },
+} as const;
+export type TrsJackTerminalName = keyof typeof TRS_JACK_TERMINALS;
+export type AnyJackTerminalName = JackTerminalName | TrsJackTerminalName;
+
+const terminal = (name: AnyJackTerminalName, index: number, x: number, z: number): Hole => ({
   index,
   name,
   kind: 'rail',
   col: -1,
   row: -1,
-  x: JACK_TERMINALS[name].x,
-  z: JACK_TERMINALS[name].z,
+  x,
+  z,
   group: index,
 });
 
-const TERMINAL_HOLES = [terminal('tip', 0), terminal('sleeve', 1)];
+const TERMINAL_HOLES = [
+  terminal('tip', 0, JACK_TERMINALS.tip.x, JACK_TERMINALS.tip.z),
+  terminal('sleeve', 1, JACK_TERMINALS.sleeve.x, JACK_TERMINALS.sleeve.z),
+];
 
 export const JACK_HOLES: HoleSet = {
   holes: TERMINAL_HOLES,
@@ -29,7 +41,23 @@ export const JACK_HOLES: HoleSet = {
   hole: (name) => TERMINAL_HOLES.find((h) => h.name === name),
 };
 
-export const isJackTerminal = (hole: string): hole is JackTerminalName => hole === 'tip' || hole === 'sleeve';
+const TRS_TERMINAL_HOLES = [
+  terminal('tip', 0, TRS_JACK_TERMINALS.tip.x, TRS_JACK_TERMINALS.tip.z),
+  terminal('ring', 1, TRS_JACK_TERMINALS.ring.x, TRS_JACK_TERMINALS.ring.z),
+  terminal('sleeve', 2, TRS_JACK_TERMINALS.sleeve.x, TRS_JACK_TERMINALS.sleeve.z),
+];
+
+/** Terminals of a 6.35 mm TRS jack; mono 1/4 in jacks use the same part with only tip/sleeve wired. */
+export const TRS_JACK_HOLES: HoleSet = {
+  holes: TRS_TERMINAL_HOLES,
+  groups: [[0], [1], [2]],
+  hole: (name) => TRS_TERMINAL_HOLES.find((h) => h.name === name),
+};
+
+export const jackHolesFor = (defId: string): HoleSet => (defId === 'jack-6.35mm' ? TRS_JACK_HOLES : JACK_HOLES);
+
+export const isJackTerminal = (hole: string): hole is AnyJackTerminalName =>
+  hole === 'tip' || hole === 'ring' || hole === 'sleeve';
 
 /** DIN-5 MIDI panel connector pins (numbered 1–5) on the rear of the housing (front faces +z). */
 export const DIN5_PIN_NAMES = ['1', '2', '3', '4', '5'] as const;
@@ -57,23 +85,18 @@ export const DIN5_HOLES: HoleSet = {
   hole: (name) => DIN5_TERMINAL_HOLES.find((h) => h.name === name),
 };
 
-export const isDin5Pin = (hole: string): hole is Din5PinName =>
-  (DIN5_PIN_NAMES as readonly string[]).includes(hole);
+export const isDin5Pin = (hole: string): hole is Din5PinName => (DIN5_PIN_NAMES as readonly string[]).includes(hole);
 
 export const jackTerminalWorld = (
   x: number,
   z: number,
-  name: JackTerminalName,
+  name: AnyJackTerminalName,
 ): { x: number; y: number; z: number } => {
-  const t = JACK_TERMINALS[name];
+  const t = name === 'ring' ? TRS_JACK_TERMINALS.ring : JACK_TERMINALS[name];
   return { x: x + t.x, y: t.y, z: z + t.z };
 };
 
-export const din5TerminalWorld = (
-  x: number,
-  z: number,
-  name: Din5PinName,
-): { x: number; y: number; z: number } => {
+export const din5TerminalWorld = (x: number, z: number, name: Din5PinName): { x: number; y: number; z: number } => {
   const h = DIN5_HOLES.hole(name);
   if (!h) return { x, y: DIN5_PIN_Y, z: z + DIN5_PIN_REAR_Z };
   return { x: x + h.x, y: DIN5_PIN_Y, z: z + h.z };

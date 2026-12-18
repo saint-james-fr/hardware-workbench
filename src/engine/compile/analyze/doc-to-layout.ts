@@ -8,6 +8,7 @@ import {
   B0505S_1WR3,
   CERAMIC_DISC,
   LED_5MM,
+  LM78L05,
   NMOS_2N7000,
   PICO_H,
   POT_10K,
@@ -17,12 +18,7 @@ import {
   TLP_OPTO_MODULE,
   dip,
 } from '../layout/parts-catalog.js';
-import {
-  ROW_SEQUENCE,
-  type FlexiblePart,
-  type RigidPart,
-  type RigidPlacement,
-} from '../layout/parts-types.js';
+import { ROW_SEQUENCE, type FlexiblePart, type RigidPart, type RigidPlacement } from '../layout/parts-types.js';
 import type { Circuit, Endpoint, FlexibleItem, OffBoardPart, WirePlacement } from '../layout/types.js';
 import type { Hole } from '../board/layout.js';
 
@@ -34,6 +30,7 @@ const rigidDefForBredbord = (defId: string): RigidPart | null => {
   if (defId === 'tlp-optocoupler') return TLP_OPTO_MODULE;
   if (defId === 'pot') return POT_10K;
   if (defId === '2N7000') return NMOS_2N7000;
+  if (defId === 'LM78L05') return LM78L05;
   const def = PARTS[defId];
   if (def?.kind !== 'dip') return null;
   const names: Record<number, string> = {};
@@ -141,7 +138,7 @@ export const circuitFromDoc = (doc: CircuitDoc, mainBoardId = 'b1'): Circuit | n
     if (def.kind === 'jack' && part.x !== undefined && part.z !== undefined) {
       offBoard.push({
         ref: part.id,
-        type: part.def === 'din5-midi' ? 'din5' : 'jack-3.5mm',
+        type: part.def === 'din5-midi' ? 'din5' : part.def === 'jack-6.35mm' ? 'jack-6.35mm' : 'jack-3.5mm',
         at: { x: part.x, y: 0, z: part.z },
         terminals: [...def.pinNames],
       });

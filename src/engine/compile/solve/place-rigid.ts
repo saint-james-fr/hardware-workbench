@@ -1,21 +1,19 @@
-import { boardProfile, nodeId, type BoardOptions, type MainHole } from "../board/layout.js";
-import type { Row } from "../board/spec.js";
-import { anchorInBounds } from "../lvs/clearance-geometry.js";
-import { pinHole, type RigidPlacement } from "../layout/parts-types.js";
-import type { Netlist } from "./netlist.js";
-import { Occupancy } from "./occupancy.js";
+import { boardProfile, nodeId, type BoardOptions, type MainHole } from '../board/layout.js';
+import type { Row } from '../board/spec.js';
+import { anchorInBounds } from '../lvs/clearance-geometry.js';
+import { pinHole, type RigidPlacement } from '../layout/parts-types.js';
+import type { Netlist } from './netlist.js';
+import { Occupancy } from './occupancy.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
 };
 
-const SOLVE_BOARD_ID = "b1";
+const SOLVE_BOARD_ID = 'b1';
 
 const overlaps = (a: RigidPlacement, b: RigidPlacement, board: BoardOptions): boolean => {
   if (a.boardId !== b.boardId) return false;
-  const stripA = new Set(
-    a.def.pins.map((pin) => nodeId(pinHole(a, pin.id), board)),
-  );
+  const stripA = new Set(a.def.pins.map((pin) => nodeId(pinHole(a, pin.id), board)));
   const holeA = new Set(
     a.def.pins.map((pin) => {
       const h = pinHole(a, pin.id);
@@ -31,9 +29,7 @@ const overlaps = (a: RigidPlacement, b: RigidPlacement, board: BoardOptions): bo
 const fitsBoard = (placement: RigidPlacement, columns: number): boolean => {
   if (!anchorInBounds(placement.anchor.col, columns)) return false;
   try {
-    return placement.def.pins.every((pin) =>
-      anchorInBounds(pinHole(placement, pin.id).col, columns),
-    );
+    return placement.def.pins.every((pin) => anchorInBounds(pinHole(placement, pin.id).col, columns));
   } catch {
     return false;
   }
@@ -41,7 +37,7 @@ const fitsBoard = (placement: RigidPlacement, columns: number): boolean => {
 
 /** Essaie une ancre ; retourne null si le boîtier déborde ou mord un voisin. */
 const tryAnchor = (
-  item: Netlist["rigid"][number],
+  item: Netlist['rigid'][number],
   anchor: MainHole,
   placed: readonly RigidPlacement[],
   columns: number,
@@ -59,7 +55,7 @@ const tryAnchor = (
 };
 
 const scanAnchor = (
-  item: Netlist["rigid"][number],
+  item: Netlist['rigid'][number],
   placed: readonly RigidPlacement[],
   rows: readonly Row[],
   colFrom: number,
@@ -70,7 +66,7 @@ const scanAnchor = (
   (() => {
     for (let col = colFrom; col <= colTo; col++) {
       for (const row of rows) {
-        const hit = tryAnchor(item, { kind: "main", col, row }, placed, columns, board);
+        const hit = tryAnchor(item, { kind: 'main', col, row }, placed, columns, board);
         if (hit !== null) return hit;
       }
     }
@@ -85,10 +81,10 @@ export const placeRigidParts = (netlist: Netlist): RigidPlacement[] => {
   const placed: RigidPlacement[] = [];
   const order = [...netlist.rigid].sort((a, b) => {
     const rank = (type: string): number => {
-      if (type === "pico-h") return 0;
-      if (type === "b0505s") return 1;
-      if (type === "dip") return 2;
-      if (type === "tlp-optocoupler") return 3;
+      if (type === 'pico-h') return 0;
+      if (type === 'b0505s') return 1;
+      if (type === 'dip') return 2;
+      if (type === 'tlp-optocoupler') return 3;
       return 4;
     };
     const byRank = rank(a.def.type) - rank(b.def.type);
@@ -96,45 +92,41 @@ export const placeRigidParts = (netlist: Netlist): RigidPlacement[] => {
   });
 
   const maxRigidCol = (parts: readonly RigidPlacement[]): number =>
-    parts.length === 0
-      ? 0
-      : Math.max(
-          ...parts.flatMap((p) => p.def.pins.map((pin) => pinHole(p, pin.id).col)),
-        );
+    parts.length === 0 ? 0 : Math.max(...parts.flatMap((p) => p.def.pins.map((pin) => pinHole(p, pin.id).col)));
 
   const { columns } = boardProfile(netlist.board);
   const narrow = columns <= 30;
 
-  const hasPico = netlist.rigid.some((r) => r.def.type === "pico-h");
+  const hasPico = netlist.rigid.some((r) => r.def.type === 'pico-h');
 
-  const placementWindow = (
-    item: Netlist["rigid"][number],
-  ): { rows: readonly Row[]; from: number; to: number } => {
-    if (item.def.type === "pico-h") {
-      return { rows: ["h"], from: narrow ? 1 : 2, to: narrow ? 1 : 14 };
+  const placementWindow = (item: Netlist['rigid'][number]): { rows: readonly Row[]; from: number; to: number } => {
+    if (item.def.type === 'pico-h') {
+      return { rows: ['h'], from: narrow ? 1 : 2, to: narrow ? 1 : 14 };
     }
-    if (item.def.type === "b0505s") {
+    if (item.def.type === 'b0505s') {
       // SIP-4 sits in one row on the MCU (bottom) half; isolation is inside the package.
-      return { rows: ["f"], from: narrow ? 1 : 2, to: columns - 4 };
+      return { rows: ['f'], from: narrow ? 1 : 2, to: columns - 4 };
     }
-    if (item.def.type === "tlp-optocoupler") {
+    if (item.def.type === 'tlp-optocoupler') {
       // Ancre en f : drow −1 → rangée e (autre demi-colonne électrique).
-      if (narrow && hasPico) return { rows: ["f"], from: 8, to: 18 };
-      return { rows: ["f"], from: narrow ? 22 : 24, to: columns - 1 };
+      if (narrow && hasPico) return { rows: ['f'], from: 8, to: 18 };
+      return { rows: ['f'], from: narrow ? 22 : 24, to: columns - 1 };
     }
-    if (item.def.type === "potentiometer") {
-      return { rows: ["j", "i"], from: narrow ? 18 : 22, to: columns - 3 };
+    if (item.def.type === 'potentiometer') {
+      return { rows: ['j', 'i'], from: narrow ? 18 : 22, to: columns - 3 };
     }
-    if (item.def.type === "nmos-2n7000") {
-      return { rows: ["f", "g"], from: 1, to: columns - 3 };
+    if (item.def.type === 'nmos-2n7000') {
+      return { rows: ['f', 'g'], from: 1, to: columns - 3 };
     }
     const dipFrom = narrow
       ? hasPico
         ? 21
         : 1
-      : Math.max(22, maxRigidCol(placed) + 4);
+      : hasPico
+        ? Math.max(22, maxRigidCol(placed) + 4)
+        : Math.max(1, maxRigidCol(placed) + 2);
     const dipTo = narrow && hasPico ? columns - 2 : columns - 1;
-    return { rows: ["f", "e"], from: dipFrom, to: dipTo };
+    return { rows: ['f', 'e'], from: dipFrom, to: dipTo };
   };
 
   for (const item of order) {

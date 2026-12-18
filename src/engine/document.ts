@@ -21,7 +21,7 @@ import {
   type SupplyDoc,
   type WireDoc,
 } from './circuit';
-import { DIN5_HOLES, JACK_HOLES } from './jack';
+import { DIN5_HOLES, JACK_HOLES, TRS_JACK_HOLES } from './jack';
 import { PARTS, pinCount } from './parts';
 import { SUPPLY_HOLES, SUPPLY_MAX_AMPS, SUPPLY_MAX_VOLTS, SUPPLY_MIN_AMPS } from './supply';
 import { isMeterMode, METER_HOLES } from './meter';
@@ -169,10 +169,12 @@ export function readDoc(raw: unknown): ReadResult {
   const meterIds = new Set(meters.map((m) => m.id));
   const scopeIds = new Set(scopes.map((s) => s.id));
   const jackIds = new Set<string>();
+  const trsJackIds = new Set<string>();
   const din5Ids = new Set<string>();
   for (const p of list(doc.parts)) {
     if (!isObject(p) || typeof p.id !== 'string') continue;
     if (p.def === 'jack-3.5mm') jackIds.add(p.id);
+    if (p.def === 'jack-6.35mm') trsJackIds.add(p.id);
     if (p.def === 'din5-midi') din5Ids.add(p.id);
   }
   const hole = (r: unknown): HoleRef | null => {
@@ -188,7 +190,9 @@ export function readDoc(raw: unknown): ReadResult {
             ? !!SCOPE_HOLES.hole(r.hole)
             : din5Ids.has(r.board)
               ? !!DIN5_HOLES.hole(r.hole)
-              : jackIds.has(r.board) && !!JACK_HOLES.hole(r.hole);
+              : jackIds.has(r.board)
+                ? !!JACK_HOLES.hole(r.hole)
+                : trsJackIds.has(r.board) && !!TRS_JACK_HOLES.hole(r.hole);
     return real ? { board: r.board, hole: r.hole } : null;
   };
   const holes = (refs: unknown): HoleRef[] | null => {

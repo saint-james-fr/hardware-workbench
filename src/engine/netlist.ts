@@ -5,7 +5,7 @@ import type { CircuitDoc, HoleRef, Id } from './circuit';
 
 const isPlace = (v: number | undefined): v is number =>
   typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 100_000;
-import { DIN5_HOLES, JACK_HOLES } from './jack';
+import { DIN5_HOLES, jackHolesFor } from './jack';
 import { PARTS } from './parts';
 import { SUPPLY_HOLES, type HoleSet } from './supply';
 import { METER_HOLES } from './meter';
@@ -33,7 +33,10 @@ export class Connectivity {
       ...(doc.scopes ?? []).map((s) => ({ id: s.id, spec: SCOPE_HOLES })),
       ...doc.parts
         .filter((p) => PARTS[p.def]?.kind === 'jack' && isPlace(p.x) && isPlace(p.z))
-        .map((p) => ({ id: p.id, spec: p.def === 'din5-midi' ? DIN5_HOLES : JACK_HOLES })),
+        .map((p) => ({
+          id: p.id,
+          spec: p.def === 'din5-midi' ? DIN5_HOLES : jackHolesFor(p.def),
+        })),
     ];
     for (const b of holders) {
       const slot = { id: b.id, offset: total, spec: b.spec };

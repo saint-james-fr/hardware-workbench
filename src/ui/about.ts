@@ -112,6 +112,26 @@ const BY_ID: Readonly<Record<string, About>> = {
     text: 'Panel-mounted 3.5 mm jack: tip carries the signal, sleeve is usually ground. Used for bench output when importing YAML netlists.',
     datasheet: 'https://www.switchcraft.com/product/35rapc2ah3',
   },
+  'jack-6.35mm': {
+    text: 'Panel-mounted 1/4 in jack: tip carries the signal, ring carries the second stereo channel when wired, sleeve is ground. The guitar-pedal standard connector.',
+  },
+  PT2399: {
+    text: 'PT2399 echo processor IC: an analog-input delay line with internal ADC/DAC, 44 kbit RAM and VCO clock (33.9 ms to 344 ms delay). Runs from 5 V; pin 1 VCC, pin 3 AGND, pin 4 DGND, pin 2 is the half-supply REF.',
+    datasheet:
+      'https://www.princeton.com.tw/LinkClick.aspx?fileticket=lgDV2lfg0V8%3d&tabid=3471&portalid=0&mid=7072&language=zh-CN',
+  },
+  TL072CP: {
+    text: 'Dual low-noise JFET-input op-amp in DIP-8: channels A and B each have OUT, IN- and IN+, with shared VCC+ (pin 8) and VCC- (pin 4).',
+    datasheet: 'https://www.ti.com/lit/ds/symlink/tl072.pdf',
+  },
+  OPA2134PA: {
+    text: 'Dual low-noise FET-input audio op-amp in DIP-8, pin-compatible with the TL072 family.',
+    datasheet: 'https://www.ti.com/lit/ds/symlink/opa2134.pdf',
+  },
+  LM78L05: {
+    text: 'LM78L05-style 5 V linear regulator in TO-92: pin 1 OUT (5 V), pin 2 GND, pin 3 IN (9 V). Needs input and output decoupling capacitors.',
+    datasheet: 'https://www.ti.com/lit/ds/symlink/ua78l.pdf',
+  },
   '74LS157': {
     text: 'One select input chooses, for all four at once, whether each output follows its A input (low) or its B input (high).',
     datasheet: TI('sn74ls157'),

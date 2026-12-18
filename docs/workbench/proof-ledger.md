@@ -37,10 +37,10 @@ npm run hwb -- context ~/code/hw/tape-echo
 | --- | --- | --- |
 | Full project kickoff (repo + `hwb.yaml` + dirs) | repo + `hwb.yaml` + directory tree; `hwb project new` scaffolds the same tree from template | **live** (scaffold) / **implemented** (CLI) |
 | `decisions/log.jsonl` | `decisions/log.jsonl` (11 seeded decisions, scenes 1–7) | **seeded** |
-| `events/tool.jsonl` | `events/tool.jsonl` (8 seeded tool runs, scenes 2–6) | **seeded** |
+| `events/tool.jsonl` | `events/tool.jsonl` (8 seeded tool runs + 3 real runs: compile, validate, context) | **seeded + live** |
 | `events/session.jsonl` | `events/session.jsonl` (14 seeded events incl. open questions, 3D suggested task) | **seeded** |
 | `events/bench.jsonl` | `events/bench.jsonl` (5 seeded bench steps) + `reports/bench-checklist-2026-12-18.md` | **seeded** |
-| `locks/*.yaml` | `locks/u2-pt2399.yaml` — not created; human lock gate G2 pending | **open** |
+| `locks/*.yaml` | `locks/u2-pt2399.yaml` — `status: draft`; pinout matches PT2399 datasheet p.3; human must set `locked` (G2) | **partial** (draft; human gate open) |
 | `hwb context` resume pack | `npm run hwb -- context <project>` (markdown / `--json`) | **implemented** (live demo pending) |
 
 ---
@@ -80,13 +80,13 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
-| `datasheet fetch` + sha256 sidecar | `datasheets/<MPN>.pdf` + `datasheets/<MPN>.sha256.json` — none yet (no fake hashes seeded) | **open** |
-| `bredbord audit` report (archived) | `reports/bredbord-audit-2026-12-18.json` (structured findings: `PINOUT_UNVERIFIED`, `PART_DEF_MISSING`, `OFFBOARD_OK`, `3D_GAP`) | **seeded** (needs live run) |
+| `datasheet fetch` + sha256 sidecar | `datasheets/PT2399.pdf`, `datasheets/OPA2134PA.pdf`, `datasheets/LM78L05.pdf` (gitignored) + `datasheets/*.sha256.json` sidecars in git | **live** |
+| `bredbord audit` report (archived) | `reports/bredbord-audit-2026-12-18.json` (manual agent audit; findings: `PINOUT_DRAFT_ONLY`, `OFFBOARD_OK`, `3D_GAP`, `ANALOG_TOPOLOGY_PROOF_ONLY`) | **seeded / refreshed** |
 | Structured findings schema | `reports/bredbord-audit-2026-12-18.json` findings use `code`, `ref`, `expected`, `actual`, `next_action` | **seeded** |
-| Human lock | `locks/` empty; role-play intent was `locks/u2-pt2399.yaml` (note: PT2399 is **DIP-16**, not DIP-8) | **open** (human gate) |
+| Human lock | `locks/u2-pt2399.yaml` — `status: draft` (pinout from datasheet p.3, evidence sidecar linked); human gate G2 still open | **partial** |
 | `validate` before compile/LVS | `hwb validate` enforces conventions (manifest, dirs, JSONL, BOM pointer, lock fields, EDA manifest); pin/lock-vs-netlist gate still **open** | **implemented** (partial) |
-| `netlist_lvs` + `netlist_compile` (MCP) | tools exist in `scripts/bredbord-mcp.ts`; no tape-echo circuit YAML yet | **have today** (needs project circuit) |
-| Project `circuits/` + desk URL `?circuit=tape-echo/...` | `circuits/prototype-v1.yaml` missing; visualizer parts catalog lacks PT2399/1/4 in jacks and `circuits/library.yaml` has no tape-echo entry | **open** |
+| `netlist_lvs` + `netlist_compile` (MCP) | tape-echo `circuits/prototype-v1.yaml` (mirrored in visualizer) compiles with 0 findings: `npm run compile -- circuits/tape-echo/prototype-v1.yaml`; test in `tests/tape-echo-prototype.test.ts` | **live** |
+| Project `circuits/` + desk URL `?circuit=tape-echo/...` | `circuits/prototype-v1.yaml` in tape-echo; visualizer mirror `circuits/tape-echo/prototype-v1.yaml` + `circuits/library.yaml` entry; PT2399/OPA2134PA/TL072CP/LM78L05/`jack-6.35mm` support added | **live** (visualizer mirror is a copy; keep in sync) |
 
 ---
 
@@ -122,7 +122,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 | Layer | PROOF requirement | State |
 | --- | --- | --- |
 | Harness (`hwb`, conventions, project tree, logs) | `hwb project new --full`, `hwb validate`, `hwb context` | **implemented** (v0 thin slice, conventions only) |
-| Visualizer (`bredbord-compile`) | LVS, compile, desk, selection for bench | **have today** for existing circuits; tape-echo circuit + PT2399 parts support **open** |
+| Visualizer (`bredbord-compile`) | LVS, compile, desk, selection for bench | **live** for tape-echo prototype (PT2399/op-amps/regulator/1/4 in jacks, LVS clean); selection-for-bench UX still **open** |
 
 ---
 
@@ -131,19 +131,20 @@ npm run hwb -- context ~/code/hw/tape-echo
 No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard session forces a hardware choice.
 
 1. **Live EasyEDA run** — `easyeda-pro --mcp stdio` → open/create `eda/tape-echo.eprj3`, emit schematic + PCB, record `EasyEDA-Pro.call/invoke` lines in `events/tool.jsonl`, append export hashes to `eda/manifest.yaml`. Optional PROOF snapshot: set `eda.git_policy: track`, commit `.eprj3`, tag, restore `ignore`.
-2. **Datasheet fetch + sha256** — PT2399, TL072CP/OPA2134PA, LM78L05; add `datasheets/*.sha256.json` sidecars (PDFs ignored).
-3. **Human lock gate G2** — PO verifies PT2399 pinout from the datasheet, then creates `locks/u2-pt2399.yaml` with `status: locked`, `locked_by: human`, `locked_at`, evidence page + sha256 sidecar.
-4. **Project circuit + visualizer gap** — author `circuits/prototype-v1.yaml`, add PT2399/DIP-16 and 1/4 in jack mapping to the visualizer catalog (or explicitly scope a sub-board), run `netlist_lvs` clean and `netlist_compile`, add library entry + `?circuit=tape-echo/prototype-v1`.
-5. **Live bench pass** — replay scene 5 against the real breadboard (or deliberately accept role-play mock), replacing seeded `events/bench.jsonl` and checklist values.
-6. **Real BOM/order values** — replace mock MPNs/order lines with actual vendor data, keep exports immutable, resolve `mapping.status`.
-7. **Cold-agent resume test** — fresh agent runs `npm run hwb -- context ~/code/hw/tape-echo`, continues from files only; record `session.scene_complete` for validation.
-8. **Skills packaging** — `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync` are referenced in routing but not present in the repo yet.
+2. **Human lock gate G2** — PO verifies PT2399 pinout from `datasheets/PT2399.pdf` p.3, then flips `locks/u2-pt2399.yaml` to `status: locked`, `locked_by: human`, `locked_at`.
+3. **Analog topology review** — `circuits/prototype-v1.yaml` is a block-level harness/LVS proof netlist; J1 ring is tied to GND (mono source on TRS jack) and support cap values are simplified. Review against the PT2399 datasheet application circuit before building or first power-up.
+4. **Live bench pass** — replay scene 5 against the real breadboard (or deliberately accept role-play mock), replacing seeded `events/bench.jsonl` and checklist values.
+5. **Real BOM/order values** — replace mock MPNs/order lines with actual vendor data, keep exports immutable, resolve `mapping.status`.
+6. **Cold-agent resume test** — fresh agent runs `npm run hwb -- context ~/code/hw/tape-echo`, continues from files only; record `session.scene_complete` for validation.
+7. **Skills packaging** — `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync` are referenced in routing but not present in the repo yet.
+8. **MCP round-trip** — the CLI compile path is live (0 findings); smoke-test the stdio MCP `netlist_lvs`/`netlist_compile` call against the same YAML text and log the call.
 
 ## Known mock corrections to carry into the live run
 
 - PT2399 is **DIP-16** (`locks/u2-pt2399.yaml`), not `pt2399-dip8.yaml` as the role-play chat line said.
-- 1/4 in pedal jacks are not the visualizer's existing `jack-3.5mm`; treat 1/4 in support as a scene 4 visualizer gap until mapped.
-- BOM rev `2026-12-18-b` is documented as the OPA2134PA + tone-network swap; files match that.
+- 1/4 in pedal jacks are supported now via `jack-6.35mm` (tip/ring/sleeve); J1 is stereo TRS in the YAML but ring is tied to GND in prototype v1.
+- BOM rev `2026-12-18-b` is documented as the OPA2134PA + tone-network swap and its items/export are aligned with `circuits/prototype-v1.yaml`; rev A remains the older mock breadboard prototype BOM.
+- The datasheet filenames follow the BOM MPNs (`OPA2134PA.pdf` is the TI OPA2134 datasheet; `LM78L05.pdf` is the TI UA78L05 datasheet covering the standard 78L05 TO-92 pinout).
 - `orders/2026-12-18-digikey/` PDF/CSV blobs are gitignored and intentionally not seeded; only the manifest is in git.
 
 ## Related
