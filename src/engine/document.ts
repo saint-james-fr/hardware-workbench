@@ -201,8 +201,19 @@ export function readDoc(raw: unknown): ReadResult {
   };
 
   const parts: PartDoc[] = [];
+  // Old Clocker saves mapped its 3.3 V SN74HC04N (U10) to the LS part before the HC model existed.
+  const clockerDoc = /clocker/i.test(
+    `${typeof doc.name === 'string' ? doc.name : ''} ${
+      isObject(doc.compileMeta) && typeof doc.compileMeta.source === 'string' ? doc.compileMeta.source : ''
+    }`,
+  );
   for (const p of upTo(doc.parts, MAX.parts, 'parts')) {
-    const def = isObject(p) && typeof p.def === 'string' ? PARTS[p.def] : undefined;
+    // Older saves made Pico H a DIP part named `pico-h`; the desk now has the real `pico` board.
+    // Its 40 pins are in the same holes, so the old part opens as the emulated board.
+    const rawDef = isObject(p) && typeof p.def === 'string' ? p.def : '';
+    const defId =
+      rawDef === 'pico-h' ? 'pico' : rawDef === '74LS04' && clockerDoc && isObject(p) && p.id === 'U10' ? '74HC04' : rawDef;
+    const def = PARTS[defId];
     const pins = isObject(p) ? holes(p.pins) : null;
     if (!isObject(p) || !def || !pins || pins.length !== pinCount(def) || !fresh(p.id)) {
       dropped.parts++;

@@ -97,6 +97,7 @@ const CHIP_NOTES: Record<string, string> = {
   '74LS00': 'Four 2-input NAND gates',
   '74LS02': 'Four 2-input NOR gates',
   '74LS04': 'Six inverters (NOT gates)',
+  '74HC04': 'Six HC inverters (NOT gates), 2–6 V supply',
   '74LS08': 'Four 2-input AND gates',
   '74LS10': 'Three 3-input NAND gates',
   '74LS11': 'Three 3-input AND gates',

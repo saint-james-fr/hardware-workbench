@@ -25,7 +25,7 @@ import type { Hole } from '../board/layout.js';
 const rigidDefForBredbord = (defId: string): RigidPart | null => {
   if (defId === 'pico' || defId === 'pico-h') return PICO_H;
   if (defId === '74AHCT125') return SN74AHCT125N;
-  if (defId === '74LS04') return SN74HC04N;
+  if (defId === '74LS04' || defId === '74HC04') return SN74HC04N;
   if (defId === 'b0505s') return B0505S_1WR3;
   if (defId === 'tlp-optocoupler') return TLP_OPTO_MODULE;
   if (defId === 'pot') return POT_10K;

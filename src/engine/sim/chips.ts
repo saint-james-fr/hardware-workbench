@@ -377,6 +377,7 @@ export const GATE_LAYOUTS: Readonly<Record<string, GateLayout>> = {
   '74LS11': { gate: 'and', gates: three },
   '74LS27': { gate: 'nor', gates: three },
   '74LS04': { gate: 'not', gates: inverters },
+  '74HC04': { gate: 'not', gates: inverters },
   '74LS14': { gate: 'not', schmitt: true, gates: inverters },
   '74LS125': { gate: 'buffer', gates: BUFFERS.map(([g, a, y]) => ({ inputs: [a], output: y, enable: g })) },
   '74AHCT125': { gate: 'buffer', gates: BUFFERS.map(([g, a, y]) => ({ inputs: [a], output: y, enable: g })) },
@@ -454,6 +455,8 @@ export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
   '74LS27': triple((a, b, c) => not((a | b | c) as Bit), TRIPLE_GATES),
 
   '74LS04': hexInverter,
+  // HC hex inverter: runs from 2–6 V, so it is the 3.3 V MIDI TX inverter in Clocker.
+  '74HC04': { ...hexInverter, family: 'HC', minVcc: 2 },
 
   // Hex inverter with Schmitt-trigger inputs: switches up at about 1.6 V and down at about 0.8 V.
   '74LS14': { ...hexInverter, schmitt: { rise: 1.6, fall: 0.8 } },

@@ -5,6 +5,7 @@ import { PARTS, PICO_PIN_NAMES } from '../src/engine/parts';
 import { readDoc } from '../src/engine/document';
 import { Connectivity } from '../src/engine/netlist';
 import { Simulator } from '../src/engine/sim/simulator';
+import { compileFromYaml } from '../src/engine/compile/pipeline';
 import { setOwnUf2, setPicoFiles, type PicoFiles } from '../src/engine/sim/pico/chip';
 import { readProgram, uf2Blocks } from '../src/engine/sim/pico/program';
 import { checkMicroPython } from '../src/engine/sim/pico/check';
@@ -167,6 +168,21 @@ describe('Pico option c: real RP2040 emulation', () => {
     expect(external.sim.snapshot().live).toBe(true);
     expect(external.v(at('VBUS'))).toBeCloseTo(5, 1);
     expect(external.v(at('3V3'))).toBeCloseTo(3.3, 1);
+  });
+
+  it('runs the old Clocker breadboard circuits on the new Pico and HC inverter', async () => {
+    const { doc, lvs } = compileFromYaml(readFileSync('circuits/clocker/clocker-breadboard-2x830.yaml', 'utf8'));
+    expect(lvs.findings).toEqual([]);
+    expect(doc.parts.find((p) => p.id === 'A1')?.def).toBe('pico');
+    expect(doc.parts.find((p) => p.id === 'U10')?.def).toBe('74HC04');
+    const sim = new Simulator();
+    sim.run(doc, new Connectivity(doc));
+    sim.advance(0.01);
+    const s = sim.snapshot();
+    expect(s.live).toBe(true);
+    expect(s.chips.get('U10')?.powered).toBe(true);
+    expect(s.problems.filter((p) => p.message.includes('No power'))).toEqual([]);
+    expect(s.mcus.get('A1')).toBeDefined();
   });
 });
 

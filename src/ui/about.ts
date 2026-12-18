@@ -28,6 +28,10 @@ const BY_ID: Readonly<Record<string, About>> = {
     text: 'Each output is the opposite of its input: high in, low out.',
     datasheet: TI('sn74ls04'),
   },
+  '74HC04': {
+    text: 'Each output is the opposite of its input: high in, low out. The HC version is CMOS and runs from 2–6 V, so it works on a 3.3 V rail.',
+    datasheet: TI('sn74hc04'),
+  },
   '74LS14': {
     text: 'Inverters whose inputs switch at two different levels, so a slow or noisy signal comes out as clean edges. With a resistor and a capacitor, one makes a simple clock.',
     datasheet: TI('sn74ls14'),

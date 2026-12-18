@@ -20,6 +20,34 @@ describe('reading saved circuits', () => {
     }
   });
 
+
+  it('opens old desk saves that had the Pico as a wide DIP (pico-h) as the emulated Pico', () => {
+    const doc = createDoc();
+    doc.parts.push({
+      id: 'PICO',
+      def: 'pico-h',
+      pins: [
+        ...Array.from({ length: 20 }, (_, i) => ({ board: 'b1', hole: `h${i + 1}` })),
+        ...Array.from({ length: 20 }, (_, i) => ({ board: 'b1', hole: `c${20 - i}` })),
+      ],
+    });
+    const { doc: back, notes } = read(JSON.parse(JSON.stringify(doc)));
+    expect(notes).toEqual([]);
+    expect(back.parts[0]?.def).toBe('pico');
+    expect(back.parts[0]?.pins).toHaveLength(40);
+  });
+
+  it('upgrades old Clocker saves to the HC inverter for 3V3, without touching other LS04s', () => {
+    const holes = Array.from({ length: 14 }, (_, i) => ({ board: 'b1', hole: `${i < 7 ? 'f' : 'e'}${20 + (i < 7 ? i : 13 - i)}` }));
+    const oldClocker = createDoc();
+    oldClocker.name = 'clocker — old save';
+    oldClocker.parts.push({ id: 'U10', def: '74LS04', pins: holes });
+    expect(read(JSON.parse(JSON.stringify(oldClocker))).doc.parts[0]?.def).toBe('74HC04');
+    const ordinary = createDoc();
+    ordinary.parts.push({ id: 'U10', def: '74LS04', pins: holes });
+    expect(read(JSON.parse(JSON.stringify(ordinary))).doc.parts[0]?.def).toBe('74LS04');
+  });
+
   it('keeps loaded Nano firmware in saved circuits', () => {
     const doc = createDoc();
     doc.parts.push({

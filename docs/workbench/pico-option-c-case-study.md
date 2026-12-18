@@ -61,6 +61,15 @@ run a real `.uf2` or diagnose real firmware on the desk.
    enumerate because rp2040-wasm's host only does CDC). `public/circuits/pico-blink.breadboard.json`
    is the one-click demo: Pico + 330 Ω + LED on GP15 with MicroPython saved in `part.data`.
 
+## Existing Clocker circuits
+
+All Clocker circuits (breadboard-debug, 2×830, 3×30, perma-full, perfboard desk) now compile to
+`def: pico` and simulate with the new board; `readDoc` migrates old saved desks whose Pico was the
+wide DIP `pico-h`. Clocker's 3.3 V MIDI TX inverter (`SN74HC04N`, U10) got a real HC desk model
+(`74HC04`, min 2 V) instead of the LS part, so those circuits simulate without a false "No power"
+warning; old Clocker saves with U10 as `74LS04` migrate to `74HC04`. The locally exported
+`agent-out/clocker-*.breadboard.json` desks were updated the same way.
+
 ## What was deliberately not ported
 
 TFT/amp parts and views, Doom, full-screen Pico display modal, upstream Python CodeMirror language

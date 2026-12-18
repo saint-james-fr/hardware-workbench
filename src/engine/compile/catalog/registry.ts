@@ -6,7 +6,8 @@ export const bredbordDefForYamlType = (type: string, part?: string, extras?: { c
       return 'pico';
     case 'dip':
       if (part === 'SN74AHCT125N') return '74AHCT125';
-      if (part === 'SN74HC04N') return '74LS04';
+      if (part === 'SN74HC04N') return '74HC04';
+      if (part === 'SN74LS04N') return '74LS04';
       return part ?? '74LS08';
     case 'b0505s':
       return 'b0505s';

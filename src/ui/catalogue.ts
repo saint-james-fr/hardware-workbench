@@ -20,6 +20,7 @@ const CHIP_SUB: Record<string, string> = {
   '74LS00': '4 NAND gates',
   '74LS02': '4 NOR gates',
   '74LS04': '6 inverters',
+  '74HC04': '6 inverters (HC)',
   '74LS08': '4 AND gates',
   '74LS10': '3 NAND gates, 3 inputs',
   '74LS11': '3 AND gates, 3 inputs',

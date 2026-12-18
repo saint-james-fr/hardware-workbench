@@ -1351,7 +1351,7 @@
     },
     {
       "id": "U10",
-      "def": "74LS04",
+      "def": "74HC04",
       "pins": [
         {
           "board": "perma-mcu",
