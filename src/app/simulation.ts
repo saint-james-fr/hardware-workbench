@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import type { Edge, HoleRef, Id, MeterDoc, PartDoc, ProbeDoc, WireDoc } from '../engine/circuit';
 import { PARTS, withPowerJumper, type PowerSide } from '../engine/parts';
+import { ownUf2, setOwnUf2 } from '../engine/sim/pico/chip';
+import type { PicoProgram } from '../engine/sim/pico/program';
+import { onPicoProgram, picoProgramOf } from './pico/host';
 import type { Cpu65 } from '../engine/sim/cpu65';
 import { Simulator, type SimResult } from '../engine/sim/simulator';
 import {
@@ -159,6 +162,9 @@ export class Simulation {
     view.world.add(this.glow.group);
     view.world.add(this.screens.group);
     this.sim.watcher = () => this.sample();
+    onPicoProgram(() => {
+      for (const fn of this.listeners) fn();
+    });
     this.sim.update(store.doc, sync.connectivity, undefined, false);
     this.result = this.sim.snapshot();
     store.subscribe(() => this.rebuild());
@@ -271,6 +277,47 @@ export class Simulation {
     return this.store.doc.parts.filter((p) => PARTS[p.def]?.kind === 'nano');
   }
 
+  /** Raspberry Pi Picos, which power the board over USB like a Nano. */
+  get picoParts(): PartDoc[] {
+    return this.store.doc.parts.filter((p) => PARTS[p.def]?.kind === 'pico');
+  }
+
+  /** What Pico `id` is doing, while the simulation runs. */
+  picoStatus(id: Id): string {
+    if (!this.started || !this.result.live) return '';
+    const mcu = this.result.mcus.get(id);
+    if (!mcu) return 'Starting';
+    if (mcu.fault) return mcu.fault;
+    if (mcu.progress !== undefined) return 'Saving main.py';
+    if (mcu.error) return `Stopped: ${mcu.error.text}, line ${mcu.error.line}`;
+    const { cpu = 1, pace = 1 } = mcu.keepsUp ?? {};
+    const speed = this.speed * pace;
+    if (speed < 0.95) return `Running at ${speed.toFixed(2)}× real time`;
+    return cpu < 0.97 ? `Running, its processor at ${Math.round(cpu * 100)}%` : 'Running';
+  }
+
+  picoFirmwareName(id: Id): string | null {
+    return ownUf2(id)?.name ?? null;
+  }
+
+  /** A UF2 to run instead of what the part says, or null to go back to that. It starts again. */
+  setPicoFirmware(id: Id, bytes: Uint8Array | null, name: string): void {
+    setOwnUf2(id, bytes ? { bytes, name } : null);
+    this.restart(id);
+  }
+
+  /** What a Pico's program says about itself: its name, pins and keys. */
+  picoProgram(id: Id): PicoProgram | null {
+    const part = this.store.doc.parts.find((p) => p.id === id);
+    return part ? picoProgramOf(part) : null;
+  }
+
+  /** Text typed into a microcontroller's serial monitor. */
+  typeSerial(id: Id, text: string): void {
+    this.sim.type(id, text);
+    this.rebuild();
+  }
+
   /** Whether the simulation is started (it only does anything with a power module on the board). */
   get isOn(): boolean {
     return this.started;
@@ -283,7 +330,8 @@ export class Simulation {
 
   /** Starts or stops the simulation. Returns false if there's nothing to power it from. */
   setRunning(on: boolean): boolean {
-    if (on && !this.modules.length && !this.nanos.length && !this.store.doc.supplies?.length) return false;
+    if (on && !this.modules.length && !this.nanos.length && !this.picoParts.length && !this.store.doc.supplies?.length)
+      return false;
     this.started = on;
     this.paused = false;
     this.hit = null;

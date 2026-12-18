@@ -172,6 +172,10 @@ export const PICTURES = {
   nano:
     `<rect x="4" y="15" width="56" height="18" rx="1.5" fill="#1f5fa8"/><rect x="1" y="20" width="9" height="8" rx="1" fill="#c6c3bd" stroke="#9c988f" stroke-width=".5"/><rect x="27" y="19" width="10" height="10" rx=".8" fill="#1d1c1a" transform="rotate(45 32 24)"/><rect x="45" y="21.5" width="4" height="5" rx=".6" fill="#efede8"/>` +
     many(15, (i) => sq(13 + i * 3.1, 17, 1.3, '#e5c86b') + sq(13 + i * 3.1, 31, 1.3, '#e5c86b')),
+  // A Raspberry Pi Pico: the green board, its USB socket at the left and two rows of 20 pads.
+  pico:
+    `<rect x="4" y="14" width="56" height="20" rx="1.5" fill="#2a8a4a"/><rect x="1" y="20" width="7" height="8" rx="1" fill="#c6c3bd" stroke="#9c988f" stroke-width=".5"/><rect x="27" y="19" width="10" height="10" rx=".8" fill="#262422"/>` +
+    many(20, (i) => sq(8 + i * 2.6, 15.6, 1.1, '#e5c86b') + sq(8 + i * 2.6, 31.2, 1.1, '#e5c86b')),
 } as const;
 
 export type PictureName = keyof typeof PICTURES;

@@ -30,7 +30,7 @@ Another agent owns harness + tape-echo example work. These items are the
 | 6 | **Point multimeter** | Skipped/removed — existing physical multimeter already covers two-point probing; no duplicate virtual point tool. | — removed |
 | 7 | **Bench selection + checklist** | Inspector Bench zone: selection context (refs/nets/holes), project checklist from `reports/bench-checklist-*.md` + `events/bench.jsonl`; step outcomes/measurements appended via dev API (human action), copy-selection for agent. | ✅ |
 | 8 | **Pin trace edge cases** | Close the brainstorm acceptance gaps: NC-declared-but-wired explicit message (matches LVS vocabulary), unplaced pin, off-board jack tip/sleeve row, doc v1 degraded mode; tests. | ✅ |
-| 9 | **Pico static behavioural model (option a)** | `RP2040` family traits, VBUS/V3V3 power + GND, 3.3 V overvoltage problem, declared GPIO levels from YAML (`sim.pins`); simulator integration + tests (no upstream merge required). | ✅ |
+| 9 | **Pico static behavioural model (option a)** | `RP2040` family traits, VBUS/V3V3 power + GND, 3.3 V overvoltage problem, declared GPIO levels from YAML (`sim.pins`); simulator integration + tests. Superseded 2026-12-19 by **Pico option c** full emulation (below). | ✅ → c |
 | 10 | **Current flow on wires** | Per-net Laplacian wire-current distribution from solved pin currents (KCL-exact on loops), log-speed dot animation on jumper wires with toggle, hide below 1 µA; engine tests. | ✅ |
 
 ## Order & verification
@@ -60,7 +60,7 @@ docs updated when behavior/contract changes. Browser-only checks use the dev ser
 | 6 | Removed after PO review: physical multimeter already provides two-point probing. |
 | 7 | `src/shared/bench-checklist.ts`, `src/ui/bench-context.ts`, `src/ui/bench-panel.ts`, inspector Bench fold, `POST /api/projects/:id/bench`; `tests/bench-checklist.test.ts` |
 | 8 | Pin-trace statuses/messages (`nc-relié`, `patte-non-posée`, off-board, `compileMeta` degraded mode) in `src/ui/pin-trace.ts`; `tests/compile-trace.test.ts` |
-| 9 | `src/engine/sim/pico.ts` (`PICO_MODEL`, `RP2040` family), power/overvoltage in simulator, `sim.pins` YAML plumbing; `tests/pico-model.test.ts` |
+| 9 | Superseded by option c: `src/engine/sim/pico/` (`core`, `chip`, `program`, `check`, `wiring`, `apart`, `worker`), `src/app/pico/host.ts`, `rp2040-wasm@0.1.2`, `public/pico/micropython.uf2`, simulator `PICO_MODEL` integration + overvoltage + `usbPower`; `tests/pico.test.ts` |
 | 10 | `src/engine/sim/current-flow.ts` (Laplacian wire currents, log speed), simulator `currentFlow`, flow dots in `src/view/wires.ts`, Wire menu toggle; `tests/current-flow.test.ts` |
 
 Verified: `npm test` (61 passed | 1 skipped, 539 passed | 2 skipped),
@@ -82,3 +82,25 @@ shell direction lab:
 - Shared `mock.js` — tabs, ⌘K command palette, feedback annotation overlay, copy/toast helpers.
 - Item 6 (virtual point multimeter) removed: physical multimeter already covers two-point probing;
   `bench.html` records readings typed from the real meter instead of duplicating a probe UI.
+
+
+## Pico option c (2026-12-19) — supersedes static option a
+
+PO reordered option c out of the PROOF-first park:
+
+- **Engine:** `src/engine/sim/pico/{core,chip,program,check,wiring,apart,worker}.ts` ported from
+  upstream qs-1/bredbord; `PicoModel` runs on `rp2040-wasm@0.1.2`; MicroPython `main.py` from
+  `part.data` via the raw REPL, bundled `public/pico/micropython.uf2`, user `.uf2` for the session.
+  `def: pico` part kind (`parts.ts`), compile catalogue maps `pico-h` → `pico`, real 3D Pico board
+  and schematic symbol; `simPins` / `sim.pins` static plumbing removed.
+- **Simulator coupling:** `PICO_MODEL` chip case + RP2040 family/pull-down/answer/horizon hooks,
+  pin-level GPIO/ADC coupling, serial monitor, 3.3 V overvoltage problems (`Too much voltage: …`).
+- **MCU power (explicit):** `PartDoc.usbPower` defaults to USB (VBUS 5 V + 3V3 3.3 V + GND, live);
+  set `usbPower: false` (Pico card → Power → External 5 V on VBUS) to require an external 5 V
+  supply on VBUS (still regulates its 3V3 output). Tested in `tests/pico.test.ts`.
+- **Inspector:** Pico status, power source, MicroPython textarea + Save to Pico, Load `.uf2`,
+  serial output, program pin map.
+- **Not ported:** TFT/amp/Doom parts, Pico full-screen TFT modal, upstream Python CodeMirror editor
+  and AmpSound (the simulator/UI stays on this fork's design).
+- **Verified:** `npm run typecheck`, `npm test` (63 passed / 1 skipped files; 548 passed / 2 skipped),
+  `npm run build`; `clocker.uf2` boots in a local check (LED on, no fault).

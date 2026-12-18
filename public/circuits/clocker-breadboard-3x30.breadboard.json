@@ -2076,7 +2076,7 @@
   "parts": [
     {
       "id": "A1",
-      "def": "pico-h",
+      "def": "pico",
       "pins": [
         {
           "board": "bb-mcu",

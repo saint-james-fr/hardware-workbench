@@ -11,6 +11,7 @@ import {
   capacitorCode,
   formatFarads,
   NANO_PIN_NAMES,
+  PICO_PIN_NAMES,
   ohmsCode,
   type BarGraphDef,
   type CapacitorDef,
@@ -35,6 +36,7 @@ import {
   dipSwitchTexture,
   electrolyticTexture,
   nanoTopTexture,
+  picoTopTexture,
   networkTexture,
   resistorTexture,
   transistorTexture,
@@ -1735,6 +1737,95 @@ export function nanoLedMatrix(part: THREE.Matrix4, led: NanoLed): THREE.Matrix4 
     .multiply(new THREE.Matrix4().makeTranslation(-POWER_LED.x, -PCB_TOP, -POWER_LED.z));
 }
 
+// ---- Raspberry Pi Pico ----
+// Local frame as the Nano's: x from the USB end (pin 1) towards pin 20, pins 1–20 at +z. Its rows
+// are 0.7" apart, so it takes rows c and h and leaves two free holes each side.
+
+const PICO = { length: 51, width: 21, spacer: 2.5, pcb: 1, span: 7 * PITCH };
+const PICO_TOP = PICO.spacer + PICO.pcb;
+/** The green LED by the USB socket, in the Pico's frame. */
+export const PICO_LED = new THREE.Vector3(-PICO.length / 2 + 6.5, PICO_TOP + 0.3, -3.6);
+
+function picoPins(): { x: number; z: number; name: string }[] {
+  return PICO_PIN_NAMES.map((name, i) =>
+    i < 20
+      ? { x: (i - 9.5) * PITCH, z: PICO.span / 2, name }
+      : { x: (9.5 - (i - 20)) * PITCH, z: -PICO.span / 2, name },
+  );
+}
+
+const picoPcbMaterial = new THREE.MeshStandardMaterial({ color: 0x1d7c42, roughness: 0.5 });
+let picoDecal: THREE.Material | null = null;
+
+function picoParts(): Record<'pcb' | 'top' | 'black' | 'metal' | 'chrome' | 'button', THREE.BufferGeometry> {
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry =>
+    new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const pins = picoPins();
+  return {
+    pcb: cached('pico-pcb', () =>
+      new RoundedBoxGeometry(PICO.length, PICO.pcb, PICO.width, 2, 0.4).translate(0, PICO.spacer + PICO.pcb / 2, 0),
+    ),
+    top: cached('pico-top', () =>
+      new THREE.PlaneGeometry(PICO.length - 0.4, PICO.width - 0.4)
+        .rotateX(-Math.PI / 2)
+        .translate(0, PICO_TOP + 0.01, 0),
+    ),
+    black: cached('pico-black', () =>
+      mergeGeometries([
+        box(20 * PITCH, PICO.spacer, 2.5, 0, PICO.spacer / 2, PICO.span / 2),
+        box(20 * PITCH, PICO.spacer, 2.5, 0, PICO.spacer / 2, -PICO.span / 2),
+        // RP2040 (QFN-56), the flash chip and the regulator, all between the two rows of pin names
+        box(7, 0.9, 7, 2, PICO_TOP + 0.45, 0),
+        box(5.3, 1.2, 5.3, -7.5, PICO_TOP + 0.6, 0),
+        box(3, 1, 3, 14, PICO_TOP + 0.5, 3),
+      ])!,
+    ),
+    metal: cached('pico-metal', () =>
+      mergeGeometries(
+        pins.flatMap((p) => [
+          box(0.64, PICO_TOP + HOLE_DEPTH + 0.8, 0.64, p.x, (PICO_TOP + 0.8 - HOLE_DEPTH) / 2, p.z),
+          new THREE.SphereGeometry(0.75, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+            .scale(1, 0.6, 1)
+            .translate(p.x, PICO_TOP, p.z),
+        ]),
+      )!,
+    ),
+    chrome: cached('pico-chrome', () =>
+      mergeGeometries([
+        // micro USB socket over the end, and the 12 MHz crystal
+        new RoundedBoxGeometry(5.6, 2.6, 7.6, 2, 0.4).translate(-PICO.length / 2 + 2, PICO_TOP + 1.3, 0),
+        new RoundedBoxGeometry(3.2, 0.8, 2.5, 2, 0.3).translate(9, PICO_TOP + 0.4, -3.4),
+      ])!,
+    ),
+    button: cached('pico-button', () =>
+      mergeGeometries([
+        box(3.6, 1.6, 3.6, -14.5, PICO_TOP + 0.8, 2.6),
+        new THREE.CylinderGeometry(0.9, 0.9, 0.6, 16).translate(-14.5, PICO_TOP + 1.9, 2.6),
+      ])!,
+    ),
+  };
+}
+
+function picoPieces(pins: readonly V[]): Piece[] {
+  const g = picoParts();
+  const matrix = placement(pins[0], pins[19], centroid(pins));
+  picoDecal ??= new THREE.MeshStandardMaterial({
+    map: picoTopTexture(PICO.length - 0.4, PICO.width - 0.4, picoPins()),
+    roughness: 0.5,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  return [
+    { key: 'pico-pcb', geometry: g.pcb, material: picoPcbMaterial, matrix },
+    { key: 'pico-top', geometry: g.top, material: picoDecal, matrix },
+    { key: 'pico-black', geometry: g.black, material: epoxyMaterial, matrix },
+    { key: 'pico-metal', geometry: g.metal, material: tinMaterial, matrix },
+    { key: 'pico-chrome', geometry: g.chrome, material: nanoChromeMaterial, matrix },
+    { key: 'pico-button', geometry: g.button, material: nanoButtonMaterial, matrix },
+  ];
+}
+
 // ---- character LCD (16 × 2, HD44780) ----
 
 /**
@@ -1956,6 +2047,8 @@ export function partPieces(def: PartDef, pins: readonly V[], options: PartOption
       return sipModulePieces(def, pins);
     case 'nano':
       return nanoPieces(pins);
+    case 'pico':
+      return picoPieces(pins);
     case 'lcd':
       return lcdPieces(pins);
     case 'jack':
@@ -2193,6 +2286,30 @@ export function partObstacles(def: PartDef, pins: readonly V[], options: PartOpt
         return [boxObstacle(c.x - 8.5, c.x + 8.5, cz - 5.8, cz + 6.4, 16)];
       }
       return [boxObstacle(c.x - 7, c.x + 7, c.z - 8, c.z + 8, H + 14)];
+    }
+    case 'pico': {
+      const c = centroid(pins);
+      const half = PICO.length / 2 + 1;
+      const strips = [-1, 1].map((side) =>
+        boxObstacle(
+          c.x - 10 * PITCH,
+          c.x + 10 * PITCH,
+          c.z + (side * PICO.span) / 2 - 1.25,
+          c.z + (side * PICO.span) / 2 + 1.25,
+          H + PICO.spacer,
+        ),
+      );
+      return [
+        boxObstacle(
+          c.x - half,
+          c.x + half,
+          c.z - PICO.width / 2,
+          c.z + PICO.width / 2,
+          H + PICO_TOP + 2.8,
+          H + PICO.spacer,
+        ),
+        ...strips,
+      ];
     }
     case 'nano': {
       // Flipped or not, its long side runs along the board. It rides on its header strips, so

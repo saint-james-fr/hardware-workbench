@@ -204,6 +204,16 @@ export interface NanoDef extends PartBase {
 }
 
 /**
+ * A Raspberry Pi Pico straddling the channel, its header rows 0.7" apart (rows c and h), USB end at
+ * pin 1. It runs RP2040 firmware (a UF2) in a worker, powered over USB whenever the simulation runs.
+ */
+export interface PicoDef extends PartBase {
+  readonly kind: 'pico';
+  readonly pins: number;
+  readonly pinNames: readonly string[];
+}
+
+/**
  * A character LCD module (HD44780 controller) on a single row of 16 header pins. It rides on the
  * header above the board, its screen on the side away from the pins.
  */
@@ -249,6 +259,7 @@ export type PartDef =
   | TransistorDef
   | DisplayDef
   | NanoDef
+  | PicoDef
   | BarGraphDef
   | NetworkDef
   | SipDef
@@ -299,6 +310,17 @@ export const NANO_PIN_NAMES: readonly string[] = [
   'GND',
   'VIN',
 ];
+
+/** Pico pins 1–40, counted like a DIP from GP0 at the USB end. */
+export const PICO_PIN_NAMES: readonly string[] = [
+  'GP0', 'GP1', 'GND', 'GP2', 'GP3', 'GP4', 'GP5', 'GND',
+  'GP6', 'GP7', 'GP8', 'GP9', 'GND', 'GP10', 'GP11', 'GP12',
+  'GP13', 'GND', 'GP14', 'GP15', 'GP16', 'GP17', 'GND', 'GP18',
+  'GP19', 'GP20', 'GP21', 'GND', 'GP22', 'RUN', 'GP26', 'GP27',
+  'AGND', 'GP28', 'ADC_VREF', '3V3', '3V3_EN', 'GND', 'VSYS', 'VBUS',
+];
+/** Pico pins of VBUS (5 V from USB), the 3.3 V output and the grounds. */
+export const PICO_POWER = { vbus: 40, v3: 36, gnd: [3, 8, 13, 18, 23, 28, 33, 38] } as const;
 
 /** The W65C02S, pin 1 first. */
 const CPU_PINS = [
@@ -630,55 +652,6 @@ export const PART_LIST: readonly PartDef[] = [
     '/4OE',
     'VCC',
   ]),
-  dip(
-    'pico-h',
-    'Raspberry Pi Pico H',
-    'RP2040 module',
-    [
-      'GP0',
-      'GP1',
-      'GND',
-      'GP2',
-      'GP3',
-      'GP4',
-      'GP5',
-      'GND',
-      'GP6',
-      'GP7',
-      'GP8',
-      'GP9',
-      'GND',
-      'GP10',
-      'GP11',
-      'GP12',
-      'GP13',
-      'GND',
-      'GP14',
-      'GP15',
-      'GP16',
-      'GP17',
-      'GND',
-      'GP18',
-      'GP19',
-      'GP20',
-      'GP21',
-      'GND',
-      'GP22',
-      'RUN',
-      'GP26',
-      'GP27',
-      'AGND',
-      'GP28',
-      'ADC_VREF',
-      '3V3',
-      '3V3_EN',
-      'GND',
-      'VSYS',
-      'VBUS',
-    ],
-    'logic',
-    true,
-  ),
   dip('74LS157', 'SN74LS157N', 'Quad 2-to-1 mux', [
     'S',
     '1A',
@@ -1012,6 +985,7 @@ export const PART_LIST: readonly PartDef[] = [
     pins: 9,
   },
   { kind: 'nano', id: 'nano', title: 'Arduino Nano', subtitle: 'ATmega328P', pins: 30, pinNames: NANO_PIN_NAMES },
+  { kind: 'pico', id: 'pico', title: 'Raspberry Pi Pico', subtitle: 'RP2040', pins: 40, pinNames: PICO_PIN_NAMES },
   {
     kind: 'lcd',
     id: 'lcd-1602',
@@ -1059,6 +1033,7 @@ export function pinCount(def: PartDef): number {
   switch (def.kind) {
     case 'dip':
     case 'nano':
+    case 'pico':
     case 'network':
     case 'sip':
       return def.pins;
@@ -1087,13 +1062,19 @@ export function pinCount(def: PartDef): number {
 }
 
 /** Pin count and width of the parts that sit across the centre channel like a DIP. */
-export function dipFootprint(def: PartDef): { pins: number; wide: boolean } | null {
+export interface DipFootprint {
+  pins: number;
+  wide: boolean;
+  rows?: readonly [TerminalRow, TerminalRow];
+}
+export function dipFootprint(def: PartDef): DipFootprint | null {
   if (def.kind === 'dip') return def;
   if (def.kind === 'dipswitch') return { pins: def.positions * 2, wide: false };
   if (def.kind === 'pushswitch') return { pins: 6, wide: false };
   if (def.kind === 'display') return { pins: 10, wide: true };
   if (def.kind === 'bargraph') return { pins: def.segments * 2, wide: false };
   if (def.kind === 'nano') return { pins: def.pins, wide: true };
+  if (def.kind === 'pico') return { pins: def.pins, wide: true, rows: ['h', 'c'] };
   return null;
 }
 
@@ -1103,13 +1084,13 @@ export function dipFootprint(def: PartDef): { pins: number; wide: boolean } | nu
  * Wide packages use rows d and h, six holes apart.
  */
 export function dipPinHoles(
-  def: { pins: number; wide: boolean },
+  def: { pins: number; wide: boolean; rows?: readonly [TerminalRow, TerminalRow] },
   startCol: number,
   flipped: boolean,
 ): { row: TerminalRow; col: number }[] {
   const n = def.pins / 2;
-  const near: TerminalRow = def.wide ? 'h' : 'f';
-  const far: TerminalRow = def.wide ? 'd' : 'e';
+  const near: TerminalRow = def.rows?.[0] ?? (def.wide ? 'h' : 'f');
+  const far: TerminalRow = def.rows?.[1] ?? (def.wide ? 'd' : 'e');
   const pins: { row: TerminalRow; col: number }[] = [];
   for (let i = 0; i < n; i++)
     pins.push(flipped ? { row: far, col: startCol + n - 1 - i } : { row: near, col: startCol + i });

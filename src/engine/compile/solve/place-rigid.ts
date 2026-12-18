@@ -48,7 +48,6 @@ const tryAnchor = (
     def: item.def,
     boardId: SOLVE_BOARD_ID,
     anchor,
-    ...(item.simPins ? { simPins: item.simPins } : {}),
   };
   if (!fitsBoard(candidate, columns)) return null;
   if (placed.some((other) => overlaps(candidate, other, board))) return null;

@@ -3,7 +3,7 @@ import type { BoardType } from '../../breadboard.js';
 export const bredbordDefForYamlType = (type: string, part?: string, extras?: { color?: string }): string => {
   switch (type) {
     case 'pico-h':
-      return 'pico-h';
+      return 'pico';
     case 'dip':
       if (part === 'SN74AHCT125N') return '74AHCT125';
       if (part === 'SN74HC04N') return '74LS04';

@@ -43,7 +43,10 @@ CLI → validation hardening → populated EasyEDA schematic); most PROOF rows a
 partial. The **visualizer** rework
 ([../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md))
 landed all 10 items; **new feature breadth is parked** until tape-echo PROOF closes or the PO
-reorders. Next visualizer follow-ups (browser polish, upstream Pico option c) are Phase 2.
+reorders. The PO reordered **Pico option c** ahead of the park: real RP2040 emulation via
+`rp2040-wasm` now runs MicroPython or a `.uf2` with real pins/ADC/serial, and MCU power is explicit
+(USB by default; per-part external 5 V on VBUS in the inspector). Static `sim.pins` was removed.
+Next visualizer follow-ups (browser polish, TFT/amp/Doom Pico extras) are Phase 2.
 
 ## Canonical docs (read in this order)
 

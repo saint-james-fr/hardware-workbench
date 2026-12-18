@@ -226,13 +226,7 @@ export function readDoc(raw: unknown): ReadResult {
     if (isImage(p.firmware)) part.firmware = p.firmware;
     if (typeof p.firmwareName === 'string') part.firmwareName = p.firmwareName.slice(0, 200);
     if (typeof p.source === 'string') part.source = p.source.slice(0, 100000);
-    if (isObject(p.simPins)) {
-      const simPins: Record<string, 0 | 1> = {};
-      for (const [k, v] of Object.entries(p.simPins).slice(0, 64)) {
-        if (v === 0 || v === 1) simPins[k.slice(0, 24)] = v;
-      }
-      if (Object.keys(simPins).length) part.simPins = simPins;
-    }
+    if (p.usbPower === false) part.usbPower = false;
     if (def.kind === 'jack' && isPlace(p.x) && isPlace(p.z)) {
       part.x = p.x;
       part.z = p.z;

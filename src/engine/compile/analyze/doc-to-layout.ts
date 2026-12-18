@@ -23,7 +23,7 @@ import type { Circuit, Endpoint, FlexibleItem, OffBoardPart, WirePlacement } fro
 import type { Hole } from '../board/layout.js';
 
 const rigidDefForBredbord = (defId: string): RigidPart | null => {
-  if (defId === 'pico-h') return PICO_H;
+  if (defId === 'pico' || defId === 'pico-h') return PICO_H;
   if (defId === '74AHCT125') return SN74AHCT125N;
   if (defId === '74LS04') return SN74HC04N;
   if (defId === 'b0505s') return B0505S_1WR3;
@@ -117,7 +117,6 @@ export const circuitFromDoc = (doc: CircuitDoc, mainBoardId = 'b1'): Circuit | n
           def: rigidDef,
           boardId: partBoard,
           anchor,
-          ...(part.simPins ? { simPins: { ...part.simPins } } : {}),
         });
       continue;
     }

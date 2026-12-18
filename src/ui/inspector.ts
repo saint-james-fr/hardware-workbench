@@ -27,6 +27,8 @@ import {
 import { parseRomImage, ROM_PRESETS } from '../engine/roms';
 import { CHIP_MODELS, GATE_LAYOUTS, type GateLayout } from '../engine/sim/chips';
 import { CUSTOM_IMAGE, IMAGES, parseFirmwareHex, SKETCHES, sketchOf } from '../engine/sim/nano';
+import { picoMain } from '../engine/sim/pico/chip';
+import { uf2Blocks } from '../engine/sim/pico/program';
 import { encodeBytes } from '../engine/sim/simulator';
 import type { Store } from '../app/store';
 import { describeSwitching } from '../app/tools/describe';
@@ -69,6 +71,7 @@ const CARD_WHILE_PLACING: ReadonlySet<PartDef['kind']> = new Set([
   'display',
   'dipswitch',
   'nano',
+  'pico',
   'network',
   'sip',
   'lcd',
@@ -274,7 +277,9 @@ export class Inspector {
         const trace =
           this.tracePin?.id === sel.id ? `|trace:${this.tracePin.index}` : '';
         const lock = this.deps.lockFor?.(partRef(doc, part.id));
-        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}${trace}|lock:${lock?.effectiveStatus ?? ''}`;
+        const runs =
+          PARTS[part.def]?.kind === 'pico' ? `${sim.picoFirmwareName(part.id)}|${sim.picoProgram(part.id)?.name}` : '';
+        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}|runs:${runs}${trace}|lock:${lock?.effectiveStatus ?? ''}`;
       }
     }
   }
@@ -848,6 +853,10 @@ export class Inspector {
         if (part) this.nanoBody(part, card);
         this.pinFold(card, def.pinNames, part, def);
         return '';
+      case 'pico':
+        if (part) this.picoBody(part, card);
+        this.pinFold(card, def.pinNames, part, def);
+        return '';
       case 'jack':
         card.note('Tip is the signal contact; sleeve is the barrel / ground.');
         this.pinFold(card, [...def.pinNames], part, def, true);
@@ -1148,6 +1157,105 @@ export class Inspector {
       if (mcu.progress >= 1) return 'Done';
       return `${sketch.usesImage ? 'Programming' : 'Reading'}, ${Math.floor(mcu.progress * 100)} %`;
     });
+  }
+
+  /** A Raspberry Pi Pico: status, USB/external power, MicroPython editor and UF2 loading. */
+  private picoBody(part: PartDoc, card: Card): void {
+    const { store, sim } = this.deps;
+    const set = (change: (p: PartDoc) => void): void =>
+      store.update((doc) => {
+        const p = doc.parts.find((x) => x.id === part.id);
+        if (p) change(p);
+      });
+    card.reading('Doing', () => (sim.isOn ? sim.picoStatus(part.id) || 'Starting' : 'Nothing, the power is off'));
+    card.row(
+      'Power',
+      select(
+        [
+          [1, 'USB (5 V on VBUS)'],
+          [0, 'External 5 V on VBUS'],
+        ],
+        part.usbPower === false ? 0 : 1,
+        (v) => {
+          set((p) => {
+            if (v) delete p.usbPower;
+            else p.usbPower = false;
+          });
+          sim.restart(part.id);
+        },
+        'Power',
+      ),
+    );
+    const ownName = sim.picoFirmwareName(part.id);
+    const acts = el('div', 'grp cardgrp');
+    const load = el('button', '', 'Load .uf2');
+    load.addEventListener('click', () => {
+      const picker = el('input', '');
+      picker.type = 'file';
+      picker.accept = '.uf2,application/octet-stream';
+      picker.addEventListener('change', () => {
+        const file = picker.files?.[0];
+        if (!file) return;
+        void file.arrayBuffer().then((buffer) => {
+          const bytes = new Uint8Array(buffer);
+          if (!uf2Blocks(bytes).length) {
+            this.deps.toast(`${file.name} isn’t a .uf2 for the Pico`);
+            return;
+          }
+          sim.setPicoFirmware(part.id, bytes, file.name);
+        });
+      });
+      picker.click();
+    });
+    acts.append(load);
+    if (ownName) {
+      const clear = el('button', '', 'Use MicroPython');
+      clear.addEventListener('click', () => {
+        sim.setPicoFirmware(part.id, null, '');
+        set((p) => delete p.state);
+      });
+      acts.append(clear);
+    }
+    card.body.append(acts);
+    if (ownName) card.note(`Running user UF2: ${ownName}`);
+    const code = el('textarea', 'inp');
+    code.rows = 8;
+    code.spellcheck = false;
+    code.style.fontFamily = 'var(--mono)';
+    code.style.width = '100%';
+    code.style.resize = 'vertical';
+    code.value = picoMain(part) ?? '';
+    code.placeholder = 'MicroPython main.py…';
+    card.body.append(code);
+    const save = el('button', 'primary', 'Save to Pico');
+    save.addEventListener('click', () => {
+      const bytes = new TextEncoder().encode(code.value);
+      set((p) => {
+        p.data = encodeBytes(bytes);
+        delete p.state;
+      });
+      sim.setPicoFirmware(part.id, null, '');
+    });
+    card.body.append(save);
+    const serial = el('pre', '');
+    serial.style.whiteSpace = 'pre-wrap';
+    serial.style.maxHeight = '160px';
+    serial.style.overflow = 'auto';
+    serial.style.fontFamily = 'var(--mono)';
+    serial.style.fontSize = '11px';
+    card.body.append(serial);
+    const update = (): void => {
+      const mcu = sim.result.mcus.get(part.id);
+      setText(serial, mcu?.serial ?? '');
+      setText(save, sim.picoFirmwareName(part.id) ? 'Save MicroPython instead' : 'Save to Pico');
+    };
+    update();
+    card.slow(update);
+    const program = sim.picoProgram(part.id);
+    if (program?.pins.length)
+      card.fold('Program', (into) => {
+        for (const { gpio, label } of program.pins) card.row(`GP${gpio}`, label, into);
+      });
   }
 
   /** A potentiometer's knob as a slider, following the knob when it's turned on the board. */

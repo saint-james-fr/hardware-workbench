@@ -30,8 +30,6 @@ export type PartSpec = {
   pins?: number;
   offBoard?: { x: number; y: number; z: number };
   terminals?: string[];
-  /** Static MCU pin levels for simulation (Pico option a). */
-  sim?: { pins?: Record<string, number | boolean | string> };
 };
 
 const fail: (message: string) => never = (message) => {

@@ -30,7 +30,7 @@ describe('desk pin trace', () => {
     expect(desk).not.toBeNull();
 
     const pico = doc.parts.find((p) => p.id === 'PICO')!;
-    const pinKey = compilePinKey(pico, PARTS['pico-h'], 2);
+    const pinKey = compilePinKey(pico, PARTS['pico'], 2);
     expect(pinKey).toBe('PICO.3');
 
     const view = pinTraceView(doc, pinKey, desk!);
@@ -123,7 +123,7 @@ describe('desk pin trace edge cases', () => {
     const desk = deskTraceFor(doc)!;
     expect(desk).not.toBeNull();
     const pico = doc.parts.find((p) => p.id === 'PICO')!;
-    const key = compilePinKey(pico, PARTS['pico-h'], 2);
+    const key = compilePinKey(pico, PARTS['pico'], 2);
     const view = pinTraceView(doc, key, desk);
     expect(view).not.toBeNull();
     expect(view?.status).toBe('no-meta');

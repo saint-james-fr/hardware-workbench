@@ -9,6 +9,7 @@ export function refPrefix(def: PartDef): string {
   switch (def.kind) {
     case 'dip':
     case 'nano':
+    case 'pico':
     case 'sip':
     case 'lcd':
       return 'U';

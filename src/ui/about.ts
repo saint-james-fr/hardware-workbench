@@ -104,8 +104,8 @@ const BY_ID: Readonly<Record<string, About>> = {
     text: 'AHCT tri-state buffers: same enable logic as the 74LS125 family, with CMOS-compatible inputs for 3.3 V and 5 V mixed setups.',
     datasheet: TI('sn74ahct125'),
   },
-  'pico-h': {
-    text: 'Raspberry Pi Pico H: RP2040 microcontroller with castellated headers, for breadboard prototyping and USB power.',
+  pico: {
+    text: 'Raspberry Pi Pico: RP2040 microcontroller board. Runs MicroPython from the editor or any RP2040 UF2 program, powered over USB by default or from an external 5 V supply on VBUS.',
     datasheet: 'https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf',
   },
   'jack-3.5mm': {

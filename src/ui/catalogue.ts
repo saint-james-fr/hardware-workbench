@@ -158,6 +158,7 @@ function build(): CatalogueEntry[] {
       );
   }
   part('nano', 'Arduino Nano', 'Runs sketches', 'Memory and CPU', 'nano', 'atmega328 arduino');
+  part('pico', 'Raspberry Pi Pico', 'RP2040 · MicroPython / UF2', 'Memory and CPU', 'pico', 'rp2040 raspberry uf2');
   return out;
 }
 

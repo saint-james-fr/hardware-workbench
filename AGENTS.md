@@ -29,7 +29,7 @@ under `src/engine/compile/` and a 3D breadboard desk.
 8. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
    catalog review, or product doc.
 
-## Current state (snapshot 2026-12-18 02:27 CET — see roadmap §1)
+## Current state (snapshot 2026-12-19 02:55 CET — see roadmap §1)
 
 - **Execution order:** [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md)
   is the live snapshot + order: **close tape-echo PROOF first, then PRODUCT**. New visualizer feature
@@ -42,16 +42,20 @@ under `src/engine/compile/` and a 3D breadboard desk.
 - **Visualizer / frontend rework:** all 10 items from
   [docs/plans/2026-12-19-visualizer-rework-10-items.md](docs/plans/2026-12-19-visualizer-rework-10-items.md)
   landed — fork trim, project registry + `project ▸ variant` context bar, docs drawer, human lock UI
-  + evidence, bench checklist events, pin-trace edge cases, Pico static simulation model (option a),
-  current-flow dots. The point multimeter item was removed after PO review (existing physical
-  multimeter covers two-point probing). A fuller **design-lab mock suite** now lives in
-  `docs/workbench/mock/` (multi-page experience prototype + 5 shell directions A–E + feedback
-  overlay; see `DESIGN-BRIEF.md`).
+  + evidence, bench checklist events, pin-trace edge cases, current-flow dots. The point multimeter
+  item was removed after PO review (existing physical multimeter covers two-point probing). A fuller
+  **design-lab mock suite** now lives in `docs/workbench/mock/` (multi-page experience prototype +
+  5 shell directions A–E + feedback overlay; see `DESIGN-BRIEF.md`).
+- **Pico full emulation (option c) landed:** real RP2040 emulation via `rp2040-wasm@0.1.2`
+  (`src/engine/sim/pico/`, `src/app/pico/host.ts`): MicroPython `main.py` from the inspector
+  textarea, bundled `public/pico/micropython.uf2`, user-loaded `.uf2` (session only), real GPIO,
+  ADC, serial, overvoltage checks and per-part `usbPower` (default USB; `false` = external 5 V on
+  VBUS). Static option-a `sim.pins` plumbing is gone. TFT/amp/Doom extras were not ported.
 - **Harness + tape-echo delay-pedal example:** owned by another agent lane (currently advancing
   BOM CLI, validation hardening, then populated EasyEDA schematic). Do not duplicate or revert that
   work; this repo's harness commands/pages are shared surface. Most tape-echo PROOF rows are still
   seeded/partial/open; proof-ledger is the evidence truth.
-- **Future / background:** upstream Pico merge (option c), full Pico emulation, SQLite index (LATER),
+- **Future / background:** upstream Pico TFT/amp/Doom extras (not ported), SQLite index (LATER),
   in-app agent pipelines (OUT), custom mesh pipeline (OUT), Flux MCP (OUT).
 
 ## How we work here (agentic norms)
@@ -99,7 +103,10 @@ npm run dev                                   # http://localhost:5173/app/
 - Files in `circuits/*.yaml` (`30f`, `top+12`, parts, nets, optional `placement` / `wires`).
 - Omit `placement` and `wires` to run the automatic solver (`breadboard-debug.netlist.yaml`).
 - Declare `unconnected` explicitly (`PICO.*` wildcards supported).
-- Optional `sim: { pins: { GP2: 1, GP6: 0 } }` declares static Pico GPIO levels for simulation.
+- Pico compiles to desk `def: pico` and runs real firmware: MicroPython saved from the inspector
+  (the Pico card has an editor + serial output) or a `.uf2` loaded for the session. MicroPython code
+  lives in `part.data`; `usbPower: false` on the part disables USB power so an external 5 V supply
+  on VBUS runs it (its 3V3 output still regulates).
 
 ## Agent surface (MCP + CLI)
 
@@ -113,8 +120,9 @@ MCP tools: `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `net
 **Linked hardware projects:** `/api/projects` discovers `hwb.yaml` projects under `HWB_PROJECT_ROOTS`
 (default `~/code/hw`); deep link `?project=tape-echo&variant=prototype-v1`. The `project ▸ variant` bar
 opens **Docs** (read-only docs drawer, human lock/unlock, stale hash detection) and **Bench**
-(selection context, checklist, human results appended to `events/bench.jsonl`). Draft `sim.pins`
-drives the Pico static model.
+(selection context, checklist, human results appended to `events/bench.jsonl`). The Pico card in
+the inspector exposes power source (USB / external 5 V), MicroPython code, serial output and `.uf2`
+loading.
 **Design mocks:** `docs/workbench/mock/index.html` is the lab home (page map, user stories, review
 protocol); `directions.html` compares shell directions A–E; `mock.css` mirrors visualizer tokens.
 These are design input only — no real-code changes until a direction is chosen.

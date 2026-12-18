@@ -86,6 +86,8 @@ export function describePin(part: PartDoc, pin: number): string {
       return `DIP switch ${(pin % def.positions) + 1}`;
     case 'nano':
       return `Nano pin ${pin + 1} (${def.pinNames[pin]})`;
+    case 'pico':
+      return `Pico pin ${pin + 1} (${def.pinNames[pin]})`;
     case 'bargraph':
       return pin < def.segments
         ? `Bar graph pin ${pin + 1} (bar ${pin + 1} +)`
@@ -251,6 +253,8 @@ function describePart(sim: Simulation, p: PartDoc): string[] {
       return ['DIP switch', `${def.positions} positions`];
     case 'nano':
       return ['Arduino Nano', sketchOf(p).title];
+    case 'pico':
+      return ['Raspberry Pi Pico', ...(live && sim.picoStatus(p.id) ? [sim.picoStatus(p.id)] : [])];
     case 'bargraph':
       return ['LED bar graph', `${def.segments} segments`];
     case 'network':
@@ -270,7 +274,7 @@ export const polarised = (def: PartDef): boolean =>
 
 /** Short names for each pin, where a part has them. */
 function pinNamesOf(def: PartDef): readonly string[] | null {
-  if (def.kind === 'dip' || def.kind === 'nano' || def.kind === 'sip' || def.kind === 'lcd') return def.pinNames;
+  if (def.kind === 'dip' || def.kind === 'nano' || def.kind === 'pico' || def.kind === 'sip' || def.kind === 'lcd') return def.pinNames;
   if (def.kind === 'transistor') return ['E', 'B', 'C'];
   if (def.kind === 'display') {
     return Array.from({ length: 10 }, (_, i) => {

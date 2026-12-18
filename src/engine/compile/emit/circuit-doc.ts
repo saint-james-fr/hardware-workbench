@@ -101,7 +101,6 @@ export const emitCircuitDoc = (
       id: placement.ref,
       def: defId,
       pins,
-      ...(placement.simPins ? { simPins: { ...placement.simPins } } : {}),
     };
     out.parts.push(part);
   }

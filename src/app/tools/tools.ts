@@ -316,6 +316,7 @@ function placingName(def: PartDef): string {
   if (def.kind === 'dip') return def.id;
   if (def.kind === 'led') return 'LED';
   if (def.kind === 'nano') return 'Arduino Nano';
+  if (def.kind === 'pico') return 'Raspberry Pi Pico';
   if (def.kind === 'lcd') return 'LCD';
   if (def.kind === 'display') return '7-segment display';
   if (def.kind === 'diode' || def.kind === 'transistor') return def.title;
@@ -1252,7 +1253,8 @@ export class Tools {
       def.kind === 'slide' ||
       def.kind === 'pushswitch' ||
       def.kind === 'dipswitch' ||
-      def.kind === 'nano';
+      def.kind === 'nano' ||
+      def.kind === 'pico';
     this.groupClip = null;
     this.boardClip = null;
     this.clip = { def, value: part.value, state: keepsState ? part.state : undefined, flipped };

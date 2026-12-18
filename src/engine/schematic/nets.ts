@@ -5,7 +5,15 @@
 import { boardSpec } from '../breadboard';
 import type { CircuitDoc, HoleRef } from '../circuit';
 import { Connectivity } from '../netlist';
-import { buttonPairs, PARTS, powerSideVolts, SEGMENT_NAMES, SEGMENT_PINS, type PartDef } from '../parts';
+import {
+  buttonPairs,
+  PARTS,
+  PICO_POWER,
+  powerSideVolts,
+  SEGMENT_NAMES,
+  SEGMENT_PINS,
+  type PartDef,
+} from '../parts';
 import { CHIP_MODELS } from '../sim/chips';
 import { NANO_POWER } from '../sim/nano';
 import { splitBars } from './text';
@@ -32,6 +40,7 @@ export function pinNames(def: PartDef): string[] {
   switch (def.kind) {
     case 'dip':
     case 'nano':
+    case 'pico':
     case 'sip':
     case 'lcd':
       return [...def.pinNames];
@@ -152,10 +161,14 @@ export function buildNets(doc: CircuitDoc, refOf: (id: string) => string): SchNe
       fix(pinNode.get(key(p.id, 2)), plus[1]);
       fix(pinNode.get(key(p.id, 1)), 0);
       fix(pinNode.get(key(p.id, 3)), 0);
-    } else if (def?.kind === 'nano') {
+    } else if (def?.kind === 'nano' && p.usbPower !== false) {
       fix(pinNode.get(key(p.id, NANO_POWER.v5 - 1)), 5);
       fix(pinNode.get(key(p.id, NANO_POWER.v3 - 1)), 3.3);
       for (const g of NANO_POWER.gnd) fix(pinNode.get(key(p.id, g - 1)), 0);
+    } else if (def?.kind === 'pico' && p.usbPower !== false) {
+      fix(pinNode.get(key(p.id, PICO_POWER.vbus - 1)), 5);
+      fix(pinNode.get(key(p.id, PICO_POWER.v3 - 1)), 3.3);
+      for (const g of PICO_POWER.gnd) fix(pinNode.get(key(p.id, g - 1)), 0);
     }
   }
   // Bench supplies: their terminals are holes, so a net reaches them through wires.

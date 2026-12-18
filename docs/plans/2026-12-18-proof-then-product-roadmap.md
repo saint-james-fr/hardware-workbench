@@ -81,6 +81,12 @@ proof-only EasyEDA schematic with net-label wiring + 25-net/83-pin parity (PO de
 always); design-lab multi-page mock suite + 5 shell directions; point multimeter removed after PO
 review (physical multimeter covers two-point probing).
 
+Post-snapshot (2026-12-19 02:55 CET, visualizer lane, PO-reordered): **Pico option c landed** —
+real RP2040 emulation (`rp2040-wasm@0.1.2`), MicroPython + `.uf2`, GPIO/ADC/serial, overvoltage
+checks, 3D Pico/pico part kind, `pico-h → pico` compile mapping; static `sim.pins` removed.
+MCU power is explicit: USB by default, or per-part `usbPower: false` with external 5 V on VBUS
+(Pico inspector Power selector). Tests `tests/pico.test.ts`; TFT/amp/Doom extras not ported.
+
 ### 1.3 PROOF status by scene (see proof-ledger for the authoritative row table)
 
 | Area | State now | Remaining to be `live` |

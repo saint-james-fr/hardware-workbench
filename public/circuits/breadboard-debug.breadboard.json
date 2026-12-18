@@ -241,7 +241,7 @@
   "parts": [
     {
       "id": "PICO",
-      "def": "pico-h",
+      "def": "pico",
       "pins": [
         {
           "board": "b1",
