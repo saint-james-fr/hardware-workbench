@@ -19,6 +19,15 @@ Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run creat
 - **Evidence artifacts:** `reports/schematic/tape-echo-netlist-2026-12-18.json`, `reports/schematic/tape-echo-drc-2026-12-18.json`, `reports/schematic/tape-echo-netlist-parity-2026-12-18.json`; sha256 recorded in `eda/manifest.yaml` exports and `events/tool.jsonl`.
 - **Live explain:** `CLK_O` note cites `datasheets/PT2399.pdf` p.3 PIN DESCRIPTION (pin 5 `CLK_O` = system clock output; pin 6 `VCO` = frequency adjustment), corroborated by netlist `CLK_O = U2.5, C1.1` / `C1.2` on `GND`; logged in `tool.jsonl` + `decisions/log.jsonl`.
 
+## W1.5 update (2026-12-18): PCB layout, DRC, Gerber/fab export, tracked snapshot
+
+- `pcb_Document.importChanges(schPageUuid, true)` in a fresh headless session imported all 28 schematic footprints + nets into `tape-echo-pcb.epcb2`.
+- Placed components inside a 1590B-friendly **4000 x 2300 mil (101.6 x 58.42 mm)** 2-layer outline (board outline polyline on layer 11), then `pcb_Document.autoRouting({cornerStyle:0, optimization:1})` routed **24/25 nets** in ~55 s (single-pin `LPF1_OUT` skipped); 215 copper line segments; **PCB DRC detailed `[]` / strict boolean `true`**.
+- Exported `pcb_ManufactureData.getGerberFile()` (14-file zip: GTL/GBL/GTO/GBO/GTS/GBS/GKO/GDL/GDD + PTH/NPTH/via drills + flying-probe JSON) and `getPickAndPlaceFile(..., "csv", "mm")` (UTF-16LE TSV, 28 rows) to `pcb/versions/2026-12-18-proof-v1/` via `sys_FileSystem.saveFileToFileSystem`.
+- EasyEDA-saved PCB omitted schema-required `preferenceConfig` (string) on PREFERENCE and `display` (boolean) on 4 PRIMITIVE records; patched those 5 generated records minimally, format validate = **0 errors / 0 warnings / 1 REF_UNVERIFIABLE info**, then reopened headless and re-verified 28 components / 215 lines / clean DRC.
+- **DS-2(b) applied:** `hwb.yaml` + `eda/manifest.yaml` `git_policy: track`, `.gitignore` no longer ignores `eda/*/`; `eda/tape-echo/` committed and tagged `hwb/proof/v1`.
+- New JLC fab CSV from current BOM rev D: `bom/exports/jlcpcb-pcb-fab-only-2026-12-18-d-20261218T084424Z.csv` (seeded rev B file kept immutable).
+
 ## Environment
 
 | Item | Value |
