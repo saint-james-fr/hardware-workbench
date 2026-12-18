@@ -6,7 +6,7 @@ orders/**/*.pdf
 orders/**/*.csv
 .hwb/
 
-eda/**/*.eprj3/
-eda/**/.eprj3/
+# EasyEDA folder project lives at eda/<name>/; keep eda/manifest.yaml tracked.
+eda/*/
 
 .DS_Store

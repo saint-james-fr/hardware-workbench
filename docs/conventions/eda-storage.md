@@ -7,7 +7,7 @@ Controlled by `hwb.yaml` → `eda.git_policy` (see [hwb-yaml.md](./hwb-yaml.md))
 `eda/manifest.yaml` — even when the project tree is gitignored:
 
 ```yaml
-project_dir: eda/tape-echo.eprj3
+project_dir: eda/tape-echo
 git_policy: ignore
 adapter: easyeda-mcp
 last_opened_session: null
@@ -19,6 +19,8 @@ exports:
 easyeda:
   bridge_version: "4.1.128.eafc08c8"
 ```
+
+**EasyEDA folder project layout (`.eprj3`):** project root folder `eda/<name>/` contains the index `<name>.eprj3` plus `sch/<schematic>/<sheet>.esch2`, `pcb/<pcb>.epcb2`, and optional `panel/`. Set `eda.project_dir` to the project root folder (`eda/<name>`); point the editor at `eda/<name>/<name>.eprj3` with `--path`.
 
 Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
 

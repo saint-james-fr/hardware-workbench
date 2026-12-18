@@ -59,7 +59,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
-| BOM revision create + `current` pointer | `bom/versions/2026-12-18-a.yaml`, `bom/versions/2026-12-18-b.yaml`, draft benchmark-aligned `bom/versions/2026-12-18-c.yaml`, `bom/current.yaml`; `hwb validate` checks pointer resolves | **seeded** (manual/agent; no `hwb bom` CLI yet) |
+| BOM revision create + `current` pointer | `bom/versions/2026-12-18-a.yaml`, `bom/versions/2026-12-18-b.yaml`, draft benchmark `bom/versions/2026-12-18-c.yaml` + cost-aware `bom/versions/2026-12-18-d.yaml` (current), `bom/current.yaml`; `hwb validate` checks pointer resolves | **seeded** (manual/agent; no `hwb bom` CLI yet) |
 | Export DigiKey CSV | `bom/exports/digikey-2026-12-18-a-20261218T0015Z.csv`, `bom/exports/digikey-2026-12-18-b-20261218T0030Z.csv` | **seeded** |
 | `hwb order attach` (parts) | `orders/2026-12-18-digikey/index.yaml` (files stay on disk, gitignored) | **seeded** |
 | Order line ↔ BOM rev ↔ ref | mapping in `orders/2026-12-18-digikey/index.yaml` (`mapping.status: needs-human-check`) | **seeded / NEEDS YOU** |
@@ -71,7 +71,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
 | Adapter flag in `hwb.yaml` | `adapters.schematic: easyeda-mcp`, `adapters.pcb: easyeda-mcp`; accepted by `hwb validate` | **live** |
-| `schematic emit` | `eda/tape-echo.eprj3` + recorded EasyEDA-Pro MCP trace in `events/tool.jsonl` | **open** (MCP spike documented in `research/easyeda-mcp-spike.md`) |
+| `schematic emit` | EasyEDA folder project `eda/tape-echo/` (`tape-echo.eprj3` + `sch/tape-echo-schematic/P1.esch2` + `pcb/tape-echo-pcb.epcb2`), created and reopened headless via EasyEDA Pro 4.1.128 API; real tool trace in `events/tool.jsonl`; docs are still **empty** (no circuit placed/wired) | **partial** (scaffold live) |
 | `schematic explain` | `spec/notes/clk-isolation.md` + decision in `decisions/log.jsonl` | **seeded** |
 | Schematic rev ↔ BOM rev link | `eda/manifest.yaml` (`exports: []`, `last_opened_session: null`); `spec/schematic-plan.md` targets BOM `2026-12-18-b` | **open** (link not yet recorded by live emit) |
 
@@ -104,9 +104,9 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
-| Versioned PCB artifacts (adapter-native) | `pcb/versions/` empty; EasyEDA `.eprj3` + manifest export rows pending | **open** |
+| Versioned PCB artifacts (adapter-native) | EasyEDA project has empty `pcb/tape-echo-pcb.epcb2`; `pcb/versions/` still empty; layout/gerber/manifest export rows pending | **partial** (scaffold only) |
 | JLC PCB fab CSV export | `bom/exports/jlcpcb-pcb-fab-only-2026-12-18-b-20261218T0044Z.csv` | **seeded** |
-| EasyEDA Pro MCP → schematic + PCB | spike on 4.1.128 (`research/easyeda-mcp-spike.md`); live tape-echo `.eprj3` + `events/tool.jsonl` trace pending | **open** |
+| EasyEDA Pro MCP → schematic + PCB | bridge connected on 4.1.128; project/board/schematic-page/PCB created and reopened headless; `events/tool.jsonl` + `eda/manifest.yaml` updated; **actual circuit emit + DRC + exports open** | **partial** |
 
 ---
 
@@ -131,7 +131,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard session forces a hardware choice.
 
-1. **Live EasyEDA run** — `easyeda-pro --mcp stdio` → open/create `eda/tape-echo.eprj3`, emit schematic + PCB, record `EasyEDA-Pro.call/invoke` lines in `events/tool.jsonl`, append export hashes to `eda/manifest.yaml`. Optional PROOF snapshot: set `eda.git_policy: track`, commit `.eprj3`, tag, restore `ignore`.
+1. **Live EasyEDA run** — **scaffold done**: `eda/tape-echo/` folder project opened headless via `easyeda-pro` CLI/API (project/board/`tape-echo-schematic` P1/`tape-echo-pcb` empty docs); `events/tool.jsonl` + `eda/manifest.yaml` updated. **Still open:** place/wire the circuit in the schematic, run DRC/`format validate`, export hashes into manifest/tool log, and optionally `eda.git_policy: track` a tagged PROOF snapshot.
 2. **Human lock gate G2** — PO verifies PT2399 pinout from `datasheets/PT2399.pdf` p.3, then flips `locks/u2-pt2399.yaml` to `status: locked`, `locked_by: human`, `locked_at`.
 3. **Analog topology review** — `circuits/prototype-v1.yaml` is a block-level harness/LVS proof netlist; J1 ring is tied to GND (mono source on TRS jack) and support cap values are simplified. Review against the PT2399 datasheet application circuit before building or first power-up.
 4. **Live bench pass** — replay scene 5 against the real breadboard (or deliberately accept role-play mock), replacing seeded `events/bench.jsonl` and checklist values.
@@ -144,9 +144,11 @@ No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard sess
 
 - PT2399 is **DIP-16** (`locks/u2-pt2399.yaml`), not `pt2399-dip8.yaml` as the role-play chat line said.
 - 1/4 in pedal jacks are supported now via `jack-6.35mm` (tip/ring/sleeve); J1 is stereo TRS in the YAML but ring is tied to GND in prototype v1.
-- BOM rev `2026-12-18-b` was the first mock rev B; benchmark-aligned draft rev `2026-12-18-c` is now `bom/current.yaml` (real reference part series, 50 kB pots, protection/mechanical parts marked draft). `circuits/prototype-v1.yaml` mirrors rev C pod values (50 kB).
+- BOM rev `2026-12-18-b` was the first mock rev B; cost-aware draft rev `2026-12-18-d` is now `bom/current.yaml` (TL072CP default, OPA2134PA optional, 3PDT bypass, 1590B, quality film/electrolytic/metal-film parts; protection/mechanical parts marked draft). `circuits/prototype-v1.yaml` mirrors rev C pod values (50 kB).
 - The first pass picked generic placeholder parts without a reference check; the rule is now normative (`docs/conventions/benchmark.md`, `BENCHMARK_MISSING` warning in `hwb validate`) and tape-echo has `spec/circuit-benchmark.md`.
 - The datasheet filenames follow the BOM MPNs (`OPA2134PA.pdf` is the TI OPA2134 datasheet; `LM78L05.pdf` is the TI UA78L05 datasheet covering the standard 78L05 TO-92 pinout).
+- **EasyEDA folder project layout:** the project root is `eda/tape-echo/` containing the `tape-echo.eprj3` index plus `sch/` and `pcb/`; open it with `--path eda/tape-echo/tape-echo.eprj3`. `hwb.yaml` / `eda/manifest.yaml` use `project_dir: eda/tape-echo`; `.gitignore` ignores `eda/*/` so the project folder stays off git while `eda/manifest.yaml` is tracked.
+- **PO cost decisions (2026-12-18):** 3PDT true bypass selected (no relay), 1590B enclosure, TL072CP default op-amps with OPA2134PA optional, cost-aware BOM rev D current.
 - `orders/2026-12-18-digikey/` PDF/CSV blobs are gitignored and intentionally not seeded; only the manifest is in git.
 
 ## Related

@@ -54,7 +54,7 @@ npm run hwb -- context ~/code/hw/tape-echo --json
 | `bom/exports/*.csv` | optional | scan + tool log |
 | `datasheets/*.sha256.json` | `datasheets/*.pdf` | scan |
 | `orders/index.yaml` | order PDFs/CSVs | scan |
-| `eda/manifest.yaml` | `.eprj3` when `git_policy: ignore` | scan + MCP logs |
+| `eda/manifest.yaml` | `eda/<name>/` folder project when `git_policy: ignore` | scan + MCP logs |
 | `circuits/*.yaml` | — | git |
 | `decisions/`, `events/*.jsonl` | — | git |
 

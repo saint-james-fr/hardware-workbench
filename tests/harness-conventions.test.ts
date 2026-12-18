@@ -33,7 +33,7 @@ describe('hwb conventions v0', () => {
     expect(existsSync(join(project, 'circuits/.gitkeep'))).toBe(true);
     expect(readFileSync(join(project, 'hwb.yaml'), 'utf8')).toContain('name: test-pedal');
     expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toContain('# test-pedal');
-    expect(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')).toContain('eda/test-pedal.eprj3');
+    expect(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')).toContain('eda/test-pedal');
   });
 
   it('refuses to scaffold into a non-empty directory', () => {

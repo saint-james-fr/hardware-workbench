@@ -7,7 +7,7 @@ adapters:
   pcb: easyeda-mcp
 
 eda:
-  project_dir: eda/my-project.eprj3
+  project_dir: eda/my-project
   git_policy: ignore # track | ignore | manifest_only
 
 visualizer:

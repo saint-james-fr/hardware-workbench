@@ -19,12 +19,12 @@ One file at the **hardware project repo root**. Agents read it before scenes 2â€
 
 | Key | Values | Default |
 | --- | --- | --- |
-| `eda.project_dir` | path | `eda/<name>.eprj3` |
+| `eda.project_dir` | path | `eda/<name>` â€” EasyEDA folder project root containing `<name>.eprj3` + `sch/` + `pcb/` |
 | `eda.git_policy` | `track` \| `ignore` \| `manifest_only` | **`ignore`** |
 
 | Policy | Git | Use when |
 | --- | --- | --- |
-| **`ignore`** | `.eprj3` tree gitignored; **`eda/manifest.yaml` always in git** (path, hashes, session ids) | Day-to-day editing; avoids editor/disk races in git history |
+| **`ignore`** | Project folder (`eda/<name>/`) gitignored; **`eda/manifest.yaml` always in git** (path, hashes, session ids) | Day-to-day editing; avoids editor/disk races in git history |
 | **`track`** | Whole `project_dir` committed | PROOF milestone, reproducible clone, small projects |
 | **`manifest_only`** | Same as ignore but agents **never** commit exports without updating manifest | Strict audit |
 

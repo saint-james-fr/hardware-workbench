@@ -32,6 +32,7 @@ Write `spec/circuit-benchmark.md` (or `spec/benchmark.md`) before the BOM revisi
 - **Selected parts & rationale** — concrete series/MPN/grade choices (not just “10k resistor”) and why.
 - **Rejected alternatives** — at least one alternative and why it lost.
 - **Open decisions / verification** — anything the PO must choose or the schematic/LVS must confirm.
+- **Cost trade-off** — when the PO says cheap/harness-focus, pick proven quality within budget, not luxury defaults; record the cost trade-off explicitly.
 - **Log** — append a `benchmark.<topic>` line to `decisions/log.jsonl` pointing at the note.
 
 The copyable template is [templates/project/spec/benchmark.md](./templates/project/spec/benchmark.md).

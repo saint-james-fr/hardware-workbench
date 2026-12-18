@@ -461,7 +461,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
         code: 'EDA_MANIFEST_MISSING',
         severity: 'error',
         ref: 'eda/manifest.yaml',
-        message: 'eda/manifest.yaml must always be in git, even when .eprj3 is ignored',
+        message: 'eda/manifest.yaml must always be in git, even when the EDA project folder is ignored',
         next_action: 'Copy docs/conventions/templates/project/eda/manifest.yaml',
       });
     }
@@ -814,7 +814,7 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
     ['{{project}}', slug],
     ['my-project', slug],
     ['/absolute/path/to/hardware-workbench', visualizerRepo],
-    ['PROJECT.eprj3', `${slug}.eprj3`],
+    ['eda/PROJECT', `eda/${slug}`],
   ];
   for (const rel of ['hwb.yaml', 'AGENTS.md', 'eda/manifest.yaml', 'bom/current.yaml']) {
     const path = join(target, rel);
