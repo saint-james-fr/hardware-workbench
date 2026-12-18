@@ -23,8 +23,13 @@ import {
 import {
   isContainedPath,
   parseStrictIsoTimestamp,
+  pdfPageTextSha256,
+  quoteMatchesPageText,
+  readPdfPageText,
   validateDatasheets,
 } from './datasheet.js';
+import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
+import { validateBenchChecklist } from './bench.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
@@ -425,6 +430,49 @@ const JSONL_STREAMS: JsonlStream[] = [
       checkStringArrayField(record, 'selection', ref, findings);
     },
   },
+  {
+    path: 'events/locks.jsonl',
+    required: ['ts', 'kind', 'ref', 'mpn', 'locked', 'by'],
+    validate: (record, ref, findings) => {
+      checkJsonlCommon(record, ref, findings);
+      if (record.kind !== undefined && record.kind !== null) {
+        if (typeof record.kind !== 'string') {
+          pushJsonlType(ref, 'kind', 'one of lock | unlock', record.kind, findings);
+        } else if (record.kind !== 'lock' && record.kind !== 'unlock') {
+          pushJsonlValue(ref, 'kind must be one of: lock, unlock', record.kind, findings);
+        }
+      }
+      checkStringField(record, 'ref', ref, findings);
+      checkStringField(record, 'mpn', ref, findings);
+      if (record.locked !== undefined && typeof record.locked !== 'boolean') {
+        pushJsonlType(ref, 'locked', 'a boolean', record.locked, findings);
+      }
+      if (record.by !== undefined && record.by !== 'human') {
+        pushJsonlValue(ref, '`by` must be "human" for lock events', record.by, findings);
+      }
+      if (
+        typeof record.locked === 'boolean' &&
+        (record.kind === 'lock' || record.kind === 'unlock') &&
+        record.locked !== (record.kind === 'lock')
+      ) {
+        pushJsonlValue(
+          ref,
+          '`locked` must be true for kind: lock and false for kind: unlock',
+          record.locked,
+          findings,
+        );
+      }
+      for (const key of ['pinout_sha256', 'evidence_sha256'] as const) {
+        if (record[key] === undefined || record[key] === null) continue;
+        const value = record[key];
+        if (typeof value !== 'string' || !/^[0-9a-f]{64}$/i.test(value)) {
+          pushJsonlType(ref, key, 'a 64-character hex sha256 digest', value, findings);
+        }
+      }
+      checkStringField(record, 'reason', ref, findings);
+      checkStringField(record, 'note', ref, findings);
+    },
+  },
 ];
 
 const validateJsonl = (projectDir: string, stream: JsonlStream, findings: Finding[]): void => {
@@ -715,6 +763,120 @@ const validateEvidenceSidecar = (
   return parsed;
 };
 
+const parseEvidencePage = (value: unknown): number | null => {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 1 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const match = /^\s*(?:p(?:age)?\.?\s*)?(\d+)\s*$/i.exec(value);
+    if (!match) return null;
+    const page = Number(match[1]);
+    return Number.isInteger(page) && page >= 1 ? page : null;
+  }
+  return null;
+};
+
+const validateEvidenceQuote = (
+  projectDir: string,
+  lock: Record<string, unknown>,
+  entry: Record<string, unknown>,
+  entryRef: string,
+  sidecar: Record<string, unknown> | null,
+  findings: Finding[],
+): void => {
+  const hasQuote = entry.quote !== undefined && entry.quote !== null;
+  const hasPageHash = entry.pdf_page_text_sha256 !== undefined && entry.pdf_page_text_sha256 !== null;
+  if (!hasQuote && !hasPageHash) return;
+  const page = parseEvidencePage(entry.page);
+  if (page === null) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_QUOTE_UNVERIFIED',
+      severity: 'warning',
+      ref: entryRef,
+      message: 'Cannot verify evidence quote/page hash without a numeric `page`',
+      expected: 'numeric page on the evidence entry',
+      actual: String(entry.page ?? '(missing)'),
+      next_action: 'Add a numeric `page` to the evidence entry or remove quote/pdf_page_text_sha256',
+    });
+    return;
+  }
+  let pdfRel: string | null = null;
+  if (
+    sidecar !== null &&
+    isNonEmptyString(sidecar.file) &&
+    isRelativePathInsideProject(projectDir, sidecar.file)
+  ) {
+    pdfRel = sidecar.file;
+  } else if (isNonEmptyString(lock.mpn) && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(lock.mpn.trim())) {
+    const candidate = `datasheets/${lock.mpn.trim()}.pdf`;
+    if (existsSync(resolve(projectDir, candidate))) pdfRel = candidate;
+  }
+  if (pdfRel === null) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_QUOTE_UNVERIFIED',
+      severity: 'warning',
+      ref: entryRef,
+      message: `Cannot verify evidence quote/page hash for page ${page}: datasheet PDF path unavailable`,
+      expected: 'evidence sha256_file sidecar pointing at a datasheet PDF inside the project',
+      actual: '(no PDF path)',
+      next_action: 'Reference datasheets/<MPN>.sha256.json in the evidence entry and keep the PDF on disk',
+    });
+    return;
+  }
+  const pdfAbs = resolve(projectDir, pdfRel);
+  if (!isContainedPath(projectDir, pdfAbs)) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_QUOTE_UNVERIFIED',
+      severity: 'warning',
+      ref: entryRef,
+      message: `Cannot verify evidence quote/page hash: PDF path escapes project (${pdfRel})`,
+      actual: pdfRel,
+      next_action: 'Point evidence sha256_file at a datasheet sidecar inside the project',
+    });
+    return;
+  }
+  const result = readPdfPageText(pdfAbs, page);
+  if (!result.ok) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_QUOTE_UNVERIFIED',
+      severity: 'warning',
+      ref: entryRef,
+      message: `Cannot verify evidence quote/page hash on page ${page} of ${pdfRel}: ${result.message}`,
+      expected: `pdftotext -layout -f ${page} -l ${page} ${pdfRel} -`,
+      actual: result.code,
+      next_action:
+        'Install poppler-utils (pdftotext) and keep the datasheet PDF on disk, or remove quote/pdf_page_text_sha256 from the evidence entry',
+    });
+    return;
+  }
+  if (hasQuote && isNonEmptyString(entry.quote) && !quoteMatchesPageText(entry.quote, result.text)) {
+    findings.push({
+      code: 'LOCK_EVIDENCE_QUOTE_MISMATCH',
+      severity: 'error',
+      ref: entryRef,
+      message: `Evidence quote not found on page ${page} of ${pdfRel} (whitespace/case-normalized substring check)`,
+      expected: `quote present on page ${page}`,
+      actual: entry.quote.length > 160 ? `${entry.quote.slice(0, 157)}...` : entry.quote,
+      next_action: `Fix the quote/page citation or re-extract page ${page} with \`pdftotext -layout -f ${page} -l ${page} ${pdfRel} -\``,
+    });
+  }
+  if (hasPageHash && typeof entry.pdf_page_text_sha256 === 'string') {
+    const expected = pdfPageTextSha256(result.text);
+    const actual = entry.pdf_page_text_sha256.trim().toLowerCase();
+    if (actual !== expected) {
+      findings.push({
+        code: 'LOCK_EVIDENCE_PAGE_HASH_MISMATCH',
+        severity: 'error',
+        ref: entryRef,
+        message: `Evidence pdf_page_text_sha256 differs from canonical page ${page} text of ${pdfRel}`,
+        expected,
+        actual: entry.pdf_page_text_sha256,
+        next_action: `Recompute pdf_page_text_sha256 from \`pdftotext -layout -f ${page} -l ${page} ${pdfRel} -\` (trim/collapse whitespace per line, drop empty lines, join with \\n)`,
+      });
+    }
+  }
+};
+
 const validateLocks = (
   projectDir: string,
   findings: Finding[],
@@ -814,6 +976,23 @@ const validateLocks = (
             message: '`sha256` must be a non-empty string when present',
           });
         }
+        if (entry.quote !== undefined && !isNonEmptyString(entry.quote)) {
+          findings.push({
+            code: 'LOCK_EVIDENCE_FIELD',
+            severity: 'error',
+            ref: entryRef,
+            message: '`quote` must be a non-empty string when present',
+          });
+        }
+        if (entry.pdf_page_text_sha256 !== undefined && !isNonEmptyString(entry.pdf_page_text_sha256)) {
+          findings.push({
+            code: 'LOCK_EVIDENCE_FIELD',
+            severity: 'error',
+            ref: entryRef,
+            message: '`pdf_page_text_sha256` must be a non-empty string when present',
+          });
+        }
+        let sidecarRecord: Record<string, unknown> | null = null;
         if (entry.sha256_file !== undefined) {
           if (!isNonEmptyString(entry.sha256_file)) {
             findings.push({
@@ -845,6 +1024,7 @@ const validateLocks = (
               });
             } else {
               const sidecar = validateEvidenceSidecar(projectDir, rawPath, abs, lock, entry, entryRef, findings);
+              sidecarRecord = sidecar;
               if (sidecar !== null && lock.status === 'locked') {
                 if (!isNonEmptyString(entry.sha256)) {
                   findings.push({
@@ -920,7 +1100,61 @@ const validateLocks = (
             next_action: 'Reference `datasheets/<MPN>.sha256.json` from the evidence entry',
           });
         }
+        validateEvidenceQuote(projectDir, lock, entry, entryRef, sidecarRecord, findings);
       });
+    }
+    const expectedPinoutHash = pinoutSha256(isRecord(lock.pinout) ? lock.pinout : {});
+    const expectedEvidenceHash = evidenceSha256(Array.isArray(lock.evidence) ? lock.evidence : []);
+    const hasHashKey = (key: 'pinout_sha256' | 'evidence_sha256'): boolean =>
+      Object.prototype.hasOwnProperty.call(lock, key) && lock[key] !== undefined && lock[key] !== null;
+    if (hasHashKey('pinout_sha256')) {
+      const rawHash = lock.pinout_sha256;
+      const actual = typeof rawHash === 'string' ? rawHash.trim().toLowerCase() : String(rawHash);
+      if (typeof rawHash !== 'string' || actual !== expectedPinoutHash) {
+        findings.push({
+          code: 'LOCK_PINOUT_HASH_MISMATCH',
+          severity: 'error',
+          ref,
+          message: 'Lock `pinout_sha256` does not match the canonical pinout serialization',
+          expected: expectedPinoutHash,
+          actual: typeof rawHash === 'string' ? rawHash : String(rawHash),
+          next_action:
+            'Recompute pinout_sha256 from the lock pinout (sorted keys) or re-lock as a human; see docs/conventions/locks.md',
+        });
+      }
+    }
+    if (hasHashKey('evidence_sha256')) {
+      const rawHash = lock.evidence_sha256;
+      const actual = typeof rawHash === 'string' ? rawHash.trim().toLowerCase() : String(rawHash);
+      if (typeof rawHash !== 'string' || actual !== expectedEvidenceHash) {
+        findings.push({
+          code: 'LOCK_EVIDENCE_HASH_MISMATCH',
+          severity: 'error',
+          ref,
+          message: 'Lock `evidence_sha256` does not match the canonical evidence serialization',
+          expected: expectedEvidenceHash,
+          actual: typeof rawHash === 'string' ? rawHash : String(rawHash),
+          next_action:
+            'Recompute evidence_sha256 from the lock evidence entries or re-lock as a human; see docs/conventions/locks.md',
+        });
+      }
+    }
+    if (lock.status === 'locked') {
+      const missingHashes: string[] = [];
+      if (!isNonEmptyString(lock.pinout_sha256)) missingHashes.push('pinout_sha256');
+      if (!isNonEmptyString(lock.evidence_sha256)) missingHashes.push('evidence_sha256');
+      if (missingHashes.length > 0) {
+        findings.push({
+          code: 'LOCK_HASH_UNBOUND',
+          severity: 'warning',
+          ref,
+          message: `Locked lock is missing content-addressed hash field(s): ${missingHashes.join(', ')}`,
+          expected: `pinout_sha256: ${expectedPinoutHash}\nevidence_sha256: ${expectedEvidenceHash}`,
+          actual: missingHashes.join(', '),
+          next_action:
+            'Re-lock as a human (the lock flow writes both hashes) or backfill the reported canonical hashes; see docs/conventions/locks.md',
+        });
+      }
     }
     if (isRecord(lock.pinout) && lock.status === 'locked') {
       for (const [pin, fn] of Object.entries(lock.pinout)) {
@@ -1692,6 +1926,7 @@ export const validateProject = (projectDir: string): { findings: Finding[]; mani
   validateEda(root, manifest, findings);
   validateOrders(root, findings);
   findings.push(...validateDatasheets(root));
+  findings.push(...validateBenchChecklist(root));
 
   return { findings, manifest };
 };

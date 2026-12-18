@@ -1,9 +1,10 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { describe, expect, it } from 'vitest';
 import { makeTempProject } from '../src/harness/project';
+import { sha256Artifact } from '../src/harness/tool-log';
 
 const ROOT = join(import.meta.dirname, '..');
 const prototypeYaml = readFileSync(join(ROOT, 'circuits/tape-echo/prototype-v1.yaml'), 'utf8');
@@ -29,13 +30,28 @@ describe('bredbord MCP stdio round-trip', () => {
     const spillFiles: string[] = [];
     try {
       const tools = await client.listTools();
+      expect(tools.tools).toHaveLength(26);
       expect(tools.tools.map((tool) => tool.name)).toEqual(
-        expect.arrayContaining(['circuits_list', 'circuit_read', 'circuit_write', 'netlist_lvs', 'netlist_compile']),
+        expect.arrayContaining([
+          'circuits_list',
+          'circuit_read',
+          'circuit_write',
+          'netlist_lvs',
+          'netlist_compile',
+          'hwb_log',
+          'hwb_datasheet_extract',
+          'hwb_model_gaps',
+          'hwb_bench_verify',
+        ]),
       );
       expect(tools.tools.find((tool) => tool.name === 'circuits_list')?.annotations?.readOnlyHint).toBe(true);
       expect(tools.tools.find((tool) => tool.name === 'circuit_read')?.annotations?.readOnlyHint).toBe(true);
       expect(tools.tools.find((tool) => tool.name === 'circuit_write')?.annotations?.destructiveHint).toBe(true);
       expect(tools.tools.find((tool) => tool.name === 'circuit_write')?.annotations?.readOnlyHint).toBe(false);
+      expect(tools.tools.find((tool) => tool.name === 'hwb_log')?.annotations?.readOnlyHint).toBe(false);
+      expect(tools.tools.find((tool) => tool.name === 'hwb_model_gaps')?.annotations?.readOnlyHint).toBe(true);
+      expect(tools.tools.find((tool) => tool.name === 'hwb_bench_verify')?.annotations?.readOnlyHint).toBe(true);
+      expect(tools.tools.find((tool) => tool.name === 'hwb_datasheet_extract')?.annotations?.readOnlyHint).toBe(false);
 
       const lvs = await client.callTool({
         name: 'netlist_lvs',
@@ -161,6 +177,9 @@ describe('bredbord MCP stdio round-trip', () => {
         arguments: { projectDir: join(project, 'does-not-exist'), json: true },
       });
       expect(JSON.parse(textOf(missing)).findings[0].code).toBe('PROJECT_DIR_MISSING');
+
+      // Read-only tools must not append tool events.
+      expect(existsSync(join(project, 'events/tool.jsonl'))).toBe(false);
     } finally {
       await client.close();
       await transport.close();
@@ -219,7 +238,14 @@ describe('bredbord MCP stdio round-trip', () => {
         revision: '2026-12-18-b',
       });
       expect(newRev.revision).toBe('2026-12-18-b');
-      expect(textOf(await client.callTool({ name: 'hwb_bom_diff', arguments: { projectDir: project, from: '2026-12-18-a', to: '2026-12-18-b', json: true } }))).toContain('entries');
+      expect(
+        textOf(
+          await client.callTool({
+            name: 'hwb_bom_diff',
+            arguments: { projectDir: project, from: '2026-12-18-a', to: '2026-12-18-b', json: true },
+          }),
+        ),
+      ).toContain('entries');
 
       const exported = await callJson('hwb_bom_export', {
         projectDir: project,
@@ -275,7 +301,9 @@ describe('bredbord MCP stdio round-trip', () => {
       expect((secondAudit as { isError?: boolean }).isError).toBe(true);
       expect(textOf(secondAudit)).toMatch(/already exists|immutable/i);
 
-      expect(textOf(await client.callTool({ name: 'hwb_schematic_plan', arguments: { projectDir: project } }))).toContain('mcp plan');
+      expect(
+        textOf(await client.callTool({ name: 'hwb_schematic_plan', arguments: { projectDir: project } })),
+      ).toContain('mcp plan');
       const emit = await callJson('hwb_schematic_emit', { projectDir: project, json: true });
       expect(emit.adapter).toBe('easyeda-mcp');
       expect(textOf(await client.callTool({ name: 'hwb_adapter_list', arguments: {} }))).toContain('`import-only`');
@@ -328,7 +356,11 @@ describe('bredbord MCP stdio round-trip', () => {
       });
       expect((mappedByPart as { isError?: boolean }).isError).not.toBe(true);
       expect(JSON.parse(textOf(mappedByPart)).unmappedRefs).toEqual([]);
-      expect(textOf(await client.callTool({ name: 'hwb_schematic_explain', arguments: { projectDir: project, net: 'PWR_5V' } }))).toContain('net PWR_5V');
+      expect(
+        textOf(
+          await client.callTool({ name: 'hwb_schematic_explain', arguments: { projectDir: project, net: 'PWR_5V' } }),
+        ),
+      ).toContain('net PWR_5V');
 
       const datasheet = await callJson('hwb_datasheet_fetch', {
         projectDir: project,
@@ -338,13 +370,98 @@ describe('bredbord MCP stdio round-trip', () => {
       });
       expect(datasheet.mpn).toBe('PT2399');
 
-      expect(textOf(await client.callTool({ name: 'hwb_prime', arguments: { projectDir: project } }))).toContain('hardware-workbench');
+      const loggedDecision = await callJson('hwb_log', {
+        projectDir: project,
+        stream: 'decision',
+        topic: 'mcp.logging',
+        decision: 'Log decisions through hwb_log',
+        scene: 4,
+        refs: ['spec/schematic-plan.md'],
+      });
+      expect(loggedDecision).toMatchObject({
+        kind: 'decision',
+        by: 'agent',
+        topic: 'mcp.logging',
+        decision: 'Log decisions through hwb_log',
+        scene: 4,
+        refs: ['spec/schematic-plan.md'],
+      });
+      const loggedSession = await callJson('hwb_log', {
+        projectDir: project,
+        stream: 'session',
+        kind: 'open_question',
+        body: 'MCP open question?',
+        needsYou: true,
+      });
+      expect(loggedSession).toMatchObject({
+        kind: 'open_question',
+        by: 'agent',
+        body: 'MCP open question?',
+        needs_you: true,
+      });
+      expect(
+        JSON.parse(readFileSync(join(project, 'decisions/log.jsonl'), 'utf8').trim().split('\n').at(-1)!),
+      ).toMatchObject({
+        topic: 'mcp.logging',
+        by: 'agent',
+      });
+      expect(
+        JSON.parse(readFileSync(join(project, 'events/session.jsonl'), 'utf8').trim().split('\n').at(-1)!),
+      ).toMatchObject({
+        kind: 'open_question',
+        body: 'MCP open question?',
+        needs_you: true,
+      });
 
+      expect(textOf(await client.callTool({ name: 'hwb_prime', arguments: { projectDir: project } }))).toContain(
+        'hardware-workbench',
+      );
+
+      const toolPath = join(project, 'events/tool.jsonl');
+      const toolEvents = readFileSync(toolPath, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(toolEvents.map((event) => event.tool)).toEqual([
+        'hwb_bom_new_revision',
+        'hwb_bom_export',
+        'hwb_bom_import',
+        'hwb_order_attach',
+        'hwb_bredbord_audit',
+        'hwb_adapter_kicad_import',
+        'hwb_datasheet_fetch',
+      ]);
+      for (const event of toolEvents) {
+        expect(event.kind).toBe('tool.run');
+        expect(event.by).toBe('tool');
+        expect(typeof event.exit).toBe('number');
+        const outputs = event.outputs as {
+          artifact: string;
+          sha256: string;
+          artifacts: { path: string; sha256: string }[];
+        };
+        expect(outputs.artifact).toBeTypeOf('string');
+        expect(outputs.sha256).toBe(sha256Artifact(join(project, outputs.artifact)));
+        expect(
+          outputs.artifacts.some((entry) => entry.path === outputs.artifact && entry.sha256 === outputs.sha256),
+        ).toBe(true);
+      }
+
+      const createdDir = join(project, '..', 'mcp-created');
       const created = await client.callTool({
         name: 'hwb_project_new',
-        arguments: { dir: join(project, '..', 'mcp-created'), name: 'mcp-created' },
+        arguments: { dir: createdDir, name: 'mcp-created' },
       });
       expect(textOf(created)).toContain('Created full HWB project');
+      const createdEvents = readFileSync(join(createdDir, 'events/tool.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(createdEvents).toHaveLength(1);
+      expect(createdEvents[0]).toMatchObject({ tool: 'hwb_project_new', by: 'tool', exit: 0 });
+      expect((createdEvents[0]!.outputs as { sha256: string }).sha256).toBe(
+        sha256Artifact(join(createdDir, 'hwb.yaml')),
+      );
     } finally {
       await client.close();
       await transport.close();

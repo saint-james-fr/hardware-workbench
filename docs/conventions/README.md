@@ -13,6 +13,12 @@ npm run hwb -- context ~/code/hw/tape-echo        # cold-agent resume pack
 npm run hwb -- context ~/code/hw/tape-echo --json
 npm run hwb -- datasheet fetch PT2399 --url <official-url> --project ~/code/hw/tape-echo
 npm run hwb -- datasheet fetch PT2399 --file /path/PT2399.pdf --source <url> --project ~/code/hw/tape-echo
+npm run hwb -- datasheet extract PT2399 --pages 3 --project ~/code/hw/tape-echo
+npm run hwb -- datasheet extract PT2399 --pages 3 --dry-run --json --project ~/code/hw/tape-echo
+npm run hwb -- models gaps --project ~/code/hw/tape-echo [--json]   # 3D + sim model gaps
+npm run hwb -- bench verify --project ~/code/hw/tape-echo [--json]  # advisory typed-bench simulator cross-check
+npm run hwb -- log decision --project ~/code/hw/tape-echo --topic <topic> --decision <text>
+npm run hwb -- log session --project ~/code/hw/tape-echo --kind <kind> --body <text>
 npm run hwb -- status ~/code/hw/tape-echo              # gates + needs-you + next step
 npm run hwb -- prime ~/code/hw/tape-echo               # session primer: skills + project state
 npm run hwb -- bom new-revision --reason "reason" --project ~/code/hw/tape-echo
@@ -44,6 +50,9 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | [locks.md](./locks.md) | One YAML per ref |
 | [eda-storage.md](./eda-storage.md) | `.eprj3` in git vs ignored + `eda/manifest.yaml` + **net-label-only schematic wiring** |
 | [templates/project/](./templates/project/) | Copyable tree |
+| [adapters.md](./adapters.md) | Pluggable EDA adapters (EasyEDA PROOF / KiCad-SKiDL PRODUCT / import-only) |
+| [3d-models.md](./3d-models.md) | Project 3D assets (`assets/parts/*.glb` + manifest), model gaps, `hardware-3d-model` skill |
+| [bench-checklist.md](./bench-checklist.md) | Legacy + typed bench checklist, expected ranges, advisory simulator cross-check |
 
 ## PO decisions (delegated)
 

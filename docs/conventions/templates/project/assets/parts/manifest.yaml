@@ -1,0 +1,22 @@
+# Project 3D model assets under assets/parts/ — provenance + validation.
+# See docs/conventions/3d-models.md and the `hardware-3d-model` skill.
+# Optional: new projects can start with an empty list; add an entry per attached asset.
+assets: []
+
+# Example entry (uncomment and fill with real values; never invent mechanical dimensions):
+# assets:
+#   - id: enclosure-1590b
+#     path: assets/parts/enclosure-1590b.glb
+#     ref: ENCLOSURE.1590B
+#     type: enclosure
+#     source_url: https://www.hammfg.com/electronics/small-case/diecast/1590
+#     license: CC-BY-4.0
+#     dimensions_mm: [112, 60.5, 31]
+#     units: mm
+#     origin: center-bottom
+#     scale: 1.0
+#     sha256: 0000000000000000000000000000000000000000000000000000000000000000
+#     modeler: agent
+#     date: 2026-12-19
+#     validated_by_human: false
+#     notes: simplified shell from manufacturer drawing; human validates fit/drilling

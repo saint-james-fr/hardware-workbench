@@ -1,6 +1,6 @@
 # JSONL events (required fields)
 
-Append-only files under `decisions/` and `events/`. **One JSON object per line.** UTF-8, no trailing commas.
+Append-only files under `decisions/` and `events/` (`events/locks.jsonl` is written by human lock/unlock and is optional for existing projects). **One JSON object per line.** UTF-8, no trailing commas.
 
 **Strictness:** agents must include **required** keys; optional keys encouraged. JSON Schema `$defs` for every stream live in [schemas/jsonl-events.schema.json](./schemas/jsonl-events.schema.json) and match `hwb validate` checks (P2.2).
 
@@ -11,7 +11,7 @@ Append-only files under `decisions/` and `events/`. **One JSON object per line.*
 | `ts` | yes | ISO-8601 UTC | e.g. `2026-12-19T00:49:00Z` |
 | `kind` | yes | string | Event type within stream |
 | `scene` | no | int 1–7 | Product scene |
-| `by` | no | `human` \| `agent` \| `tool` |
+| `by` | no | `human` \| `agent` \| `tool` (`events/locks.jsonl` requires `human`) |
 | `seeded` | no | bool; true for roleplay/seed rows (never claim live) | |
 
 ## `decisions/log.jsonl`
@@ -66,3 +66,28 @@ Example:
 | `note` | no | string |
 
 Example line: `templates/project/decisions/log.example.jsonl` (rename to `log.jsonl` when bootstrapping).
+
+## `events/locks.jsonl`
+
+Append-only lock/unlock provenance, written by the human lock flow (`setProjectLock` in the harness). Never rewrite or delete prior lines; history preserves earlier lock hashes after a file is unlocked. Projects that predate this stream remain valid without the file; when present every line is validated.
+
+| Key | Required | Notes |
+| --- | --- | --- |
+| `ts` | yes | Strict ISO-8601 UTC timestamp (the human lock/unlock time) |
+| `kind` | yes | `lock` \| `unlock` |
+| `ref` | yes | Locked ref, e.g. `U2` |
+| `mpn` | yes | Manufacturer part number, e.g. `PT2399` |
+| `locked` | yes | boolean; must be `true` for `kind: lock`, `false` for `kind: unlock` |
+| `by` | yes | `human` only (agents never lock physical facts) |
+| `pinout_sha256` | no | 64-hex canonical pinout hash (present on lock events; preserved on unlock events when known) |
+| `evidence_sha256` | no | 64-hex canonical evidence hash (present on lock events; preserved on unlock events when known) |
+| `reason` | no | Short reason for lock/unlock when provided |
+| `note` | no | Optional human note |
+| `scene` | no | int 1–7 (common optional field) |
+| `seeded` | no | bool; seed/backfill rows are labeled, never claimed live |
+
+Example:
+
+```json
+{"ts":"2026-12-18T08:56:23Z","kind":"lock","ref":"U2","mpn":"PT2399","locked":true,"pinout_sha256":"<64-hex>","evidence_sha256":"<64-hex>","by":"human","note":"datasheet p.3 pinout confirmed"}
+```

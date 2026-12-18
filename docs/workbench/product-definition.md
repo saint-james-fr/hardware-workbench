@@ -87,10 +87,10 @@ Detail and mock dialogue: [roleplay-product-scenes.md](./roleplay-product-scenes
 | Layer | Expectation |
 | --- | --- |
 | **Functional** | Breadboard/perfboard compile, correct pins/nets — **required** for scene 4 pass. |
-| **Catalog mesh** | Use bredbord parts catalog when MPN maps to existing def. |
-| **Gap signal** | `bredbord audit` reports **missing or approximate** 3D; notifies agent. |
-| **Agent follow-up** | Separate skill/agent may: read datasheet dimensions, adapt CAD/STEP from vendor, simplify mesh for Three.js — **suggested work**, tracked in events. |
-| **Human** | Validate custom model when accuracy matters (enclosure, jack placement); lock or attach `assets/parts/<ref>.glb` in project — UX TBD. |
+| **Catalog mesh** | Use bredbord parts catalog when MPN maps to existing def: detailed/procedural models for mechanical/specific parts (`jack`, `din5-midi`, `tlp-optocoupler` BOB, `pico`, `nano`, pots, switches, displays, etc.) and generic shared models for basic DIP ICs/passives — shared designs need no custom mesh. |
+| **Gap signal** | `hwb bredbord audit` reports **missing or approximate** 3D (`3D_GAP`, info) and unmodelled simulation parts (`SIM_MODEL_GAP`, info; non-blocking), scanning circuit parts + spec/docs/decisions + `assets/parts/` + manifest. High priority: enclosure/mechanical/precision/custom/unknown defs; medium: placeholder jacks/connectors; generic shared ICs/passives are skipped. Attached assets suppress gaps (`3D_ASSET_OK`); manifest problems are non-blocking warnings. |
+| **Agent follow-up** | Separate skill/agent (`hardware-3d-model`) may: research vendor CAD/STEP/photos + datasheet dimensions (record source/license), adapt CAD/STEP, simplify mesh for Three.js, or model procedurally from drawings — **suggested work**, tracked in events. Attach under project `assets/parts/<ref>.glb` / `<type>.glb` / `enclosure-<model>.glb` with `assets/parts/manifest.yaml` provenance (`source_url`, `license`, `dimensions_mm`, `sha256`, `validated_by_human`, …); convention in [3d-models.md](../conventions/3d-models.md). |
+| **Human** | Validate custom model when accuracy/fit matters (enclosure, jack placement); only a human sets `validated_by_human: true` or locks evidence — UX TBD. |
 
 High-level desk fidelity is enough for v0 product story; polish is **optional depth**.
 
@@ -134,7 +134,8 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 - [ ] Per-component attestation + structured findings
 - [x] Human **lock** on physical facts (human-only `locks/*.yaml` + visualizer lock UI; tape-echo `locks/u2-pt2399.yaml` locked by human)
 - [x] `hwb validate` before `netlist_compile` / LVS (policy)
-- [x] 3D gap report → agent task suggestion (not automatic mesh pipeline; audit `3D_GAP` + session suggestion logged on tape-echo)
+- [x] 3D gap report → agent task suggestion (not automatic mesh pipeline; audit `3D_GAP`/`SIM_MODEL_GAP`/`3D_ASSET_OK` + session suggestion logged on tape-echo)
+- [x] 3D modeling workflow skill + conventions (`hardware-3d-model` skill, `docs/conventions/3d-models.md`, `assets/parts/manifest.yaml` provenance/validation, skip generic shared ICs/passives, human validates precision/fit)
 - [ ] Open desk JSON / circuit library URL from project
 
 ### Cross-cutting

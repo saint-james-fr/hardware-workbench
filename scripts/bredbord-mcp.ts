@@ -29,20 +29,13 @@ import {
   importBom,
 } from '../src/harness/bom.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
+import { extractDatasheet } from '../src/harness/datasheet-extract.ts';
+import { analyzeModelGaps } from '../src/harness/model-gaps.ts';
+import { crossCheckBenchAgainstSimulator } from '../src/harness/bench.ts';
 import { attachOrder } from '../src/harness/orders.ts';
-import {
-  buildContext,
-  createProject,
-  formatContextMarkdown,
-  validateProject,
-} from '../src/harness/project.ts';
+import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
-import {
-  buildStatus,
-  formatPrimeMarkdown,
-  formatStatusMarkdown,
-  primeProject,
-} from '../src/harness/status.ts';
+import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 import { compileFromYaml, lvsFromYaml } from '../src/engine/compile/pipeline.ts';
 import {
   resolveProjectInputPath,
@@ -50,21 +43,25 @@ import {
   resolveRepoFilePath,
 } from '../src/harness/safe-path.ts';
 import { listCircuitLibrary } from './circuits-library-fs.js';
+import {
+  appendDecisionEvent,
+  appendSessionEvent,
+  appendToolEvent,
+  sha256Artifact,
+  type EventBy,
+} from '../src/harness/tool-log.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const CIRCUITS_DIR = join(ROOT, 'circuits');
 
-const resolveRepoPath = (rel: string, { write = false } = {}): string =>
-  resolveRepoFilePath(ROOT, rel, { write });
+const resolveRepoPath = (rel: string, { write = false } = {}): string => resolveRepoFilePath(ROOT, rel, { write });
 
 const resolveProjectDir = (dir: string): string => {
-  const expanded =
-    dir === '~' ? homedir() : dir.startsWith('~/') ? join(homedir(), dir.slice(2)) : dir;
+  const expanded = dir === '~' ? homedir() : dir.startsWith('~/') ? join(homedir(), dir.slice(2)) : dir;
   return isAbsolute(expanded) ? resolve(expanded) : resolve(ROOT, expanded);
 };
 
-const resolveProjectPath = (projectDir: string, file: string): string =>
-  resolveProjectInputPath(projectDir, file);
+const resolveProjectPath = (projectDir: string, file: string): string => resolveProjectInputPath(projectDir, file);
 
 const resolveProjectOutput = (projectDir: string, rel: string, allowedDirs: readonly string[]): string =>
   resolveProjOutput(projectDir, rel, { allowedDirs, label: 'Output path' });
@@ -76,6 +73,17 @@ const validatedRevision = (revision: string, label: string): string => {
     throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`);
   }
 };
+
+const displayProjectPath = (projectDir: string, absPath: string): string => {
+  const root = resolve(projectDir);
+  const abs = resolve(absPath);
+  const rel = relative(root, abs).split('\\').join('/');
+  if (rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return abs;
+  return rel;
+};
+
+const fileUriToPath = (source: string): string =>
+  source.startsWith('file://') ? source.slice('file://'.length) : source;
 
 const formatValidateFinding = (finding: ReturnType<typeof validateProject>['findings'][number]): string => {
   const level = finding.severity === 'error' ? 'ERROR' : 'WARN';
@@ -100,11 +108,7 @@ const formatLvs = (findings: readonly { severity: string; code: string; ref: str
 
 const textResult = (text: string) => ({ content: [{ type: 'text' as const, text }] });
 
-const resultWithStructured = (
-  text: string,
-  structuredContent: Record<string, unknown>,
-  isError = false,
-) => ({
+const resultWithStructured = (text: string, structuredContent: Record<string, unknown>, isError = false) => ({
   content: [{ type: 'text' as const, text }],
   structuredContent,
   ...(isError ? { isError: true } : {}),
@@ -142,7 +146,8 @@ Syntax: breadborder holes (e.g. 30f, top+12), parts + nets; optional placement/w
 Read resource bredbord://agents for full agent notes. Example netlist: resource bredbord://circuits/breadboard-debug.netlist.yaml.
 
 Workflow from another repo: circuit_write or edit circuits/*.yaml → netlist_compile → import JSON in app (File → Open) or placeNew via saved .breadboard.json.
-Project-level tools mirror the hwb CLI workflow (pass projectDir, e.g. ~/code/hw/tape-echo): read/analyze (hwb_validate, hwb_status, hwb_context, hwb_prime, hwb_schematic_plan/explain/emit, hwb_bom_diff, hwb_adapter_list) and write actions (hwb_bom_new_revision/export/import, hwb_order_attach, hwb_bredbord_audit, hwb_adapter_kicad_import, hwb_datasheet_fetch, hwb_project_new).
+Project-level tools mirror the hwb CLI workflow (pass projectDir, e.g. ~/code/hw/tape-echo): read/analyze (hwb_validate, hwb_status, hwb_context, hwb_prime, hwb_schematic_plan/explain/emit, hwb_bom_diff, hwb_adapter_list), write actions (hwb_bom_new_revision/export/import, hwb_order_attach, hwb_bredbord_audit, hwb_adapter_kicad_import, hwb_datasheet_fetch, hwb_project_new), and event logging (hwb_log → decisions/log.jsonl or events/session.jsonl; defaults by: agent).
+Auto-logging: successful mutating project write actions append one schema-valid tool.run event to <project>/events/tool.jsonl with inputs, artifact paths + sha256, exit status; dry-runs and read-only tools do not log; hwb_log does not self-log a tool event. 26 tools total.
 Human-only surfaces: physical-fact lock/unlock is NOT exposed as an agent MCP tool (human lock UI/API only); hwb_validate remains read-only.`,
   },
 );
@@ -239,11 +244,7 @@ server.registerTool(
       ref: finding.ref,
       message: finding.message,
     }));
-    return resultWithStructured(
-      formatLvs(findings),
-      { ok: !hasError, findings: structuredFindings },
-      hasError,
-    );
+    return resultWithStructured(formatLvs(findings), { ok: !hasError, findings: structuredFindings }, hasError);
   },
 );
 
@@ -261,7 +262,9 @@ server.registerTool(
       deskJsonPath: z
         .string()
         .optional()
-        .describe('Repo-relative output path for CircuitDoc JSON (circuits/ or agent-out/); default spills to agent-out/'),
+        .describe(
+          'Repo-relative output path for CircuitDoc JSON (circuits/ or agent-out/); default spills to agent-out/',
+        ),
     },
     annotations: WRITE,
   },
@@ -280,12 +283,15 @@ server.registerTool(
     } else {
       const baseName =
         path !== undefined
-          ? path.replaceAll('\\', '/').split('/').pop() ?? ''
+          ? (path.replaceAll('\\', '/').split('/').pop() ?? '')
           : typeof result.doc.name === 'string'
             ? result.doc.name
             : '';
       const slug = slugify(baseName.replace(/\.(ya?ml)$/i, '')) || 'circuit';
-      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[-:]/g, '')
+        .replace(/\.\d+Z$/, 'Z');
       const candidate = `agent-out/${slug}-${stamp}-${randomBytes(3).toString('hex')}.breadboard.json`;
       const abs = resolveRepoPath(candidate, { write: true });
       mkdirSync(dirname(abs), { recursive: true });
@@ -417,6 +423,27 @@ server.registerTool(
       ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(since !== undefined ? { since } : {}),
     });
+    const versionSha = sha256Artifact(join(dir, result.versionPath));
+    const currentSha = sha256Artifact(join(dir, result.currentPath));
+    appendToolEvent(dir, {
+      tool: 'hwb_bom_new_revision',
+      inputs: {
+        from: result.from,
+        ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
+        reason,
+      },
+      outputs: {
+        artifact: result.versionPath,
+        sha256: versionSha,
+        artifacts: [
+          { path: result.versionPath, sha256: versionSha },
+          { path: result.currentPath, sha256: currentSha },
+        ],
+        revision: result.revision,
+        from: result.from,
+      },
+      exit: 0,
+    });
     return textResult(JSON.stringify(result, null, 2));
   },
 );
@@ -460,9 +487,22 @@ server.registerTool(
     },
     annotations: WRITE,
   },
-  async ({ projectDir, vendor, revision, smtAssembly, board, quantity, layers, thicknessMm, copperOz, color, surface }) => {
+  async ({
+    projectDir,
+    vendor,
+    revision,
+    smtAssembly,
+    board,
+    quantity,
+    layers,
+    thicknessMm,
+    copperOz,
+    color,
+    surface,
+  }) => {
     const safeRevision = revision !== undefined ? validatedRevision(revision, 'revision') : undefined;
-    const result = exportBom(resolveProjectDir(projectDir), {
+    const dir = resolveProjectDir(projectDir);
+    const result = exportBom(dir, {
       vendor,
       ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
       ...(smtAssembly !== undefined ? { smtAssembly } : {}),
@@ -473,6 +513,31 @@ server.registerTool(
       ...(copperOz !== undefined ? { copperOz } : {}),
       ...(color !== undefined ? { color } : {}),
       ...(surface !== undefined ? { surface } : {}),
+    });
+    appendToolEvent(dir, {
+      tool: 'hwb_bom_export',
+      inputs: {
+        vendor,
+        revision: result.revision,
+        smt_assembly: smtAssembly ?? false,
+        ...(board !== undefined ? { board } : {}),
+        ...(quantity !== undefined ? { quantity } : {}),
+        ...(layers !== undefined ? { layers } : {}),
+        ...(thicknessMm !== undefined ? { thickness_mm: thicknessMm } : {}),
+        ...(copperOz !== undefined ? { copper_oz: copperOz } : {}),
+        ...(color !== undefined ? { color } : {}),
+        ...(surface !== undefined ? { surface } : {}),
+      },
+      outputs: {
+        artifact: result.artifact,
+        sha256: result.sha256,
+        artifacts: [{ path: result.artifact, sha256: result.sha256 }],
+        vendor: result.vendor,
+        revision: result.revision,
+        rows: result.rows,
+        format: result.format,
+      },
+      exit: 0,
     });
     return textResult(JSON.stringify(result, null, 2));
   },
@@ -502,6 +567,35 @@ server.registerTool(
       ...(since !== undefined ? { since } : {}),
       dryRun: dryRun === true,
     });
+    if (!result.dryRun && result.versionPath !== null && result.currentPath !== null) {
+      const versionSha = sha256Artifact(join(dir, result.versionPath));
+      const currentSha = sha256Artifact(join(dir, result.currentPath));
+      appendToolEvent(dir, {
+        tool: 'hwb_bom_import',
+        inputs: {
+          file: displayProjectPath(dir, fileUriToPath(result.source)),
+          reason,
+          ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
+          ...(result.revision !== null ? { imported_revision: result.revision } : {}),
+          dry_run: false,
+          source_sha256: result.sourceSha256,
+        },
+        outputs: {
+          artifact: result.versionPath,
+          sha256: versionSha,
+          artifacts: [
+            { path: result.versionPath, sha256: versionSha },
+            { path: result.currentPath, sha256: currentSha },
+          ],
+          revision: result.revision,
+          items: result.items.length,
+          warnings: result.warnings.length,
+          warning_codes: result.warnings.map((warning) => warning.code),
+          source_sha256: result.sourceSha256,
+        },
+        exit: 0,
+      });
+    }
     return textResult(JSON.stringify(result, null, 2));
   },
 );
@@ -534,6 +628,38 @@ server.registerTool(
       ...(placed !== undefined ? { placed } : {}),
       ...(note !== undefined ? { note } : {}),
     });
+    const indexSha = sha256Artifact(join(dir, result.indexPath));
+    appendToolEvent(dir, {
+      tool: 'hwb_order_attach',
+      inputs: {
+        vendor,
+        bom_revision: safeBomRevision,
+        ...(kind !== undefined ? { kind } : {}),
+        order_id: result.orderId,
+        ...(placed !== undefined ? { placed } : {}),
+        ...(note !== undefined ? { note } : {}),
+        files: result.files.map((file) => file.path),
+      },
+      outputs: {
+        artifact: result.indexPath,
+        sha256: indexSha,
+        artifacts: [
+          { path: result.indexPath, sha256: indexSha },
+          ...result.files.map((file) => ({
+            path: file.path,
+            sha256: sha256Artifact(join(dir, file.path)),
+          })),
+        ],
+        order_id: result.orderId,
+        order_dir: result.orderDir,
+        mapping_status: result.mappingStatus,
+        lines: result.lines.length,
+        lines_matched: result.lines.filter((line) => line.bom_ref !== null).length,
+        warnings: result.warnings.length,
+        ...(result.warnings.length > 0 ? { warning_messages: result.warnings } : {}),
+      },
+      exit: 0,
+    });
     return textResult(JSON.stringify(result, null, 2));
   },
 );
@@ -556,13 +682,38 @@ server.registerTool(
   async ({ projectDir, bomRevision, netlist, out, dryRun, json, force }) => {
     const dir = resolveProjectDir(projectDir);
     const safeBomRevision = bomRevision !== undefined ? validatedRevision(bomRevision, 'bomRevision') : undefined;
+    const write = dryRun !== true;
     const result = runBredbordAudit(dir, {
       ...(safeBomRevision !== undefined ? { bomRevision: safeBomRevision } : {}),
       ...(netlist !== undefined ? { netlist } : {}),
       ...(out !== undefined ? { out } : {}),
       force: force === true,
-      write: dryRun !== true,
+      write,
     });
+    if (write && result.artifact !== null) {
+      const auditSha = result.sha256 ?? sha256Artifact(join(dir, result.artifact));
+      appendToolEvent(dir, {
+        tool: 'hwb_bredbord_audit',
+        inputs: {
+          ...(safeBomRevision !== undefined ? { bom_revision: safeBomRevision } : {}),
+          ...(netlist !== undefined ? { netlist } : {}),
+          ...(out !== undefined ? { out } : {}),
+          force: force === true,
+        },
+        outputs: {
+          artifact: result.artifact,
+          sha256: auditSha,
+          artifacts: [{ path: result.artifact, sha256: auditSha }],
+          errors: result.report.summary.error,
+          warnings: result.report.summary.warning,
+          infos: result.report.summary.info,
+          findings: result.report.findings.length,
+          bom_revision: result.report.bom_revision,
+          circuit: result.report.circuit,
+        },
+        exit: result.report.summary.error > 0 ? 1 : 0,
+      });
+    }
     if (json === true) return textResult(JSON.stringify(result, null, 2));
     return textResult(
       `Audit ${result.artifact ?? '(dry-run)'} — ${result.report.summary.error} error(s), ${result.report.summary.warning} warning(s), ${result.report.summary.info} info\n` +
@@ -583,7 +734,9 @@ server.registerTool(
   async ({ projectDir, json }) => {
     const result = getSchematicPlan(resolveProjectDir(projectDir));
     if (json === true) return textResult(JSON.stringify(result, null, 2));
-    return textResult(result.exists && result.markdown !== null ? result.markdown : `Schematic plan not found: ${result.path}`);
+    return textResult(
+      result.exists && result.markdown !== null ? result.markdown : `Schematic plan not found: ${result.path}`,
+    );
   },
 );
 
@@ -669,10 +822,10 @@ server.registerTool(
     const dir = resolveProjectDir(projectDir);
     const fileAbs = resolveProjectPath(dir, file);
     const parsed = parseKicadNetlist(readFileSync(fileAbs, 'utf8'));
-    let parsedMapping: ReturnType<typeof parseImportMapping> =
-      mapping !== undefined ? parseImportMapping(mapping) : {};
-    if (mappingFile !== undefined) {
-      parsedMapping = parseImportMapping(readFileSync(resolveProjectPath(dir, mappingFile), 'utf8'));
+    let parsedMapping: ReturnType<typeof parseImportMapping> = mapping !== undefined ? parseImportMapping(mapping) : {};
+    const mappingFileAbs = mappingFile !== undefined ? resolveProjectPath(dir, mappingFile) : undefined;
+    if (mappingFileAbs !== undefined) {
+      parsedMapping = parseImportMapping(readFileSync(mappingFileAbs, 'utf8'));
     }
     const result = kicadNetlistToBredbordDoc(parsed, {
       name: name ?? file.replace(/^.*[\\/]/, '').replace(/\.net$/, ''),
@@ -680,13 +833,42 @@ server.registerTool(
       ...parsedMapping,
     });
     let artifact: string | null = null;
+    let artifactAbs: string | null = null;
     if (out !== undefined) {
       const abs = resolveProjectOutput(dir, out, ['circuits']);
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, stringifyYaml(result.doc), 'utf8');
       artifact = relative(dir, abs).split('\\').join('/');
+      artifactAbs = abs;
     }
     const partialFailure = result.unmappedRefs.length > 0 && allowUnmapped !== true;
+    if (artifact !== null && artifactAbs !== null) {
+      const artifactSha = sha256Artifact(artifactAbs);
+      appendToolEvent(dir, {
+        tool: 'hwb_adapter_kicad_import',
+        inputs: {
+          file: displayProjectPath(dir, fileAbs),
+          ...(mappingFileAbs !== undefined ? { mapping_file: displayProjectPath(dir, mappingFileAbs) } : {}),
+          ...(mapping !== undefined ? { mapping: 'inline' } : {}),
+          name: name ?? file.replace(/^.*[\\/]/, '').replace(/\.net$/, ''),
+          allow_unmapped: allowUnmapped === true,
+        },
+        outputs: {
+          artifact,
+          sha256: artifactSha,
+          artifacts: [{ path: artifact, sha256: artifactSha }],
+          parts: Object.keys(result.doc.parts).length,
+          nets: Object.keys(result.doc.nets).length,
+          unconnected: result.doc.unconnected.length,
+          nc_pins: result.ncPinCount,
+          warnings: result.warnings.length,
+          warning_codes: result.warnings.map((warning) => warning.code),
+          unmapped_refs: result.unmappedRefs,
+        },
+        exit: partialFailure ? 1 : 0,
+        ...(partialFailure ? { note: 'unmapped refs present; pass allowUnmapped: true to accept partial import' } : {}),
+      });
+    }
     const lines: string[] = [
       `Imported ${Object.keys(result.doc.parts).length} parts, ${Object.keys(result.doc.nets).length} nets, ${result.doc.unconnected.length} unconnected (${result.ncPinCount} NC pins)`,
     ];
@@ -729,10 +911,35 @@ server.registerTool(
     const dir = resolveProjectDir(projectDir);
     if ((url === undefined) === (file === undefined)) throw new Error('Provide exactly one of url or file');
     const options = { ...(source !== undefined ? { source } : {}), ...(note !== undefined ? { note } : {}) };
+    const fileAbs = file !== undefined ? resolveProjectPath(dir, file) : undefined;
     const sidecar =
       url !== undefined
         ? await fetchDatasheetUrl(dir, mpn, url, options)
-        : importDatasheetFile(dir, mpn, resolveProjectPath(dir, file!), options);
+        : importDatasheetFile(dir, mpn, fileAbs!, options);
+    const sidecarPath = `datasheets/${mpn}.sha256.json`;
+    const sidecarSha = sha256Artifact(join(dir, sidecarPath));
+    appendToolEvent(dir, {
+      tool: 'hwb_datasheet_fetch',
+      inputs: {
+        mpn,
+        ...(url !== undefined ? { url } : { file: displayProjectPath(dir, fileAbs!) }),
+        ...(source !== undefined ? { source } : {}),
+        ...(note !== undefined ? { note } : {}),
+      },
+      outputs: {
+        artifact: sidecar.file,
+        sha256: sidecar.sha256,
+        artifacts: [
+          { path: sidecar.file, sha256: sidecar.sha256 },
+          { path: sidecarPath, sha256: sidecarSha },
+        ],
+        sidecar: sidecarPath,
+        mpn: sidecar.mpn,
+        bytes: sidecar.bytes,
+        source: sidecar.source,
+      },
+      exit: 0,
+    });
     return textResult(JSON.stringify(sidecar, null, 2));
   },
 );
@@ -754,7 +961,167 @@ server.registerTool(
       ...(name !== undefined ? { name } : {}),
       ...(visualizerRepo !== undefined ? { visualizerRepo } : {}),
     });
+    const hwbYamlSha = sha256Artifact(join(created, 'hwb.yaml'));
+    appendToolEvent(created, {
+      tool: 'hwb_project_new',
+      inputs: {
+        dir: created,
+        ...(name !== undefined ? { name } : {}),
+        ...(visualizerRepo !== undefined ? { visualizer_repo: visualizerRepo } : {}),
+      },
+      outputs: {
+        artifact: 'hwb.yaml',
+        sha256: hwbYamlSha,
+        artifacts: [{ path: 'hwb.yaml', sha256: hwbYamlSha }],
+        project_dir: created,
+      },
+      exit: 0,
+      note: 'scaffolded from project template',
+    });
     return textResult(`Created full HWB project at ${created}`);
+  },
+);
+
+server.registerTool(
+  'hwb_log',
+  {
+    description:
+      'Append a schema-valid decision (stream decision → decisions/log.jsonl) or session event (stream session → events/session.jsonl); defaults by: agent and returns the JSON event (does not self-log a tool event)',
+    inputSchema: {
+      projectDir: z.string(),
+      stream: z.enum(['decision', 'session']),
+      kind: z
+        .string()
+        .optional()
+        .describe('Session event kind (required for session; decision defaults to kind decision)'),
+      topic: z.string().optional().describe('Decision topic (required for decision stream)'),
+      decision: z.string().optional().describe('Decision text (required for decision stream)'),
+      body: z.string().optional().describe('Session body text (required for session stream)'),
+      scene: z.number().int().min(1).max(7).optional(),
+      by: z.enum(['human', 'agent', 'tool']).optional().describe('Defaults to agent'),
+      rejected: z.array(z.string()).optional().describe('Rejected alternatives (decision stream)'),
+      refs: z.array(z.string()).optional().describe('Paths or URLs (decision stream)'),
+      needsYou: z.boolean().optional().describe('Marks an open question needing the PO (session stream)'),
+      needs_you: z.boolean().optional().describe('Alias of needsYou (JSONL field name)'),
+      resolved: z.boolean().optional().describe('Marks a session item resolved'),
+    },
+    annotations: WRITE,
+  },
+  async ({
+    projectDir,
+    stream,
+    kind,
+    topic,
+    decision,
+    body,
+    scene,
+    by,
+    rejected,
+    refs,
+    needsYou,
+    needs_you,
+    resolved,
+  }) => {
+    const dir = resolveProjectDir(projectDir);
+    const eventBy: EventBy | undefined = by;
+    if (stream === 'decision') {
+      if (topic === undefined || decision === undefined) {
+        throw new Error('hwb_log decision stream requires `topic` and `decision`');
+      }
+      const event = appendDecisionEvent(dir, {
+        ...(kind !== undefined ? { kind } : {}),
+        topic,
+        decision,
+        ...(scene !== undefined ? { scene } : {}),
+        ...(eventBy !== undefined ? { by: eventBy } : {}),
+        ...(rejected !== undefined ? { rejected } : {}),
+        ...(refs !== undefined ? { refs } : {}),
+      });
+      return textResult(JSON.stringify(event, null, 2));
+    }
+    if (kind === undefined || body === undefined) {
+      throw new Error('hwb_log session stream requires `kind` and `body`');
+    }
+    const event = appendSessionEvent(dir, {
+      kind,
+      body,
+      ...(scene !== undefined ? { scene } : {}),
+      ...(eventBy !== undefined ? { by: eventBy } : {}),
+      ...(needsYou !== undefined || needs_you !== undefined ? { needs_you: needsYou ?? needs_you } : {}),
+      ...(resolved !== undefined ? { resolved } : {}),
+    });
+    return textResult(JSON.stringify(event, null, 2));
+  },
+);
+
+server.registerTool(
+  'hwb_datasheet_extract',
+  {
+    description:
+      'Extract pin-table candidate rows from a datasheet PDF (pdftotext -layout) into datasheets/extracted/<MPN>.json (drafting aid; human still locks evidence)',
+    inputSchema: {
+      projectDir: z.string(),
+      mpn: z.string(),
+      pages: z.array(z.number().int().min(1)).optional().describe('Optional explicit pages (default: first pages up to 10)'),
+      dryRun: z.boolean().optional().describe('Do not write the extraction artifact'),
+    },
+    annotations: WRITE,
+  },
+  async ({ projectDir, mpn, pages, dryRun }) => {
+    const dir = resolveProjectDir(projectDir);
+    const result = extractDatasheet(dir, mpn, {
+      ...(pages !== undefined ? { pages } : {}),
+      write: dryRun !== true,
+    });
+    if (dryRun !== true) {
+      const outputAbs = join(dir, result.output);
+      appendToolEvent(dir, {
+        tool: 'hwb_datasheet_extract',
+        inputs: { mpn, ...(pages !== undefined ? { pages } : {}), sidecar: result.sidecar, pdf: result.pdf },
+        outputs: {
+          artifact: result.output,
+          sha256: sha256Artifact(outputAbs),
+          rows: result.rows.length,
+          pages: result.pages,
+          warnings: result.warnings,
+        },
+        exit: 0,
+      });
+    }
+    return textResult(JSON.stringify(result, null, 2));
+  },
+);
+
+server.registerTool(
+  'hwb_model_gaps',
+  {
+    description:
+      'Analyze 3D representation gaps (specific/precision/mechanical/enclosure) and unmodelled simulation parts; suggests assets + hardware-3d-model skill (read-only)',
+    inputSchema: {
+      projectDir: z.string(),
+      netlist: z.string().optional().describe('Optional explicit netlist path (absolute or project-relative)'),
+    },
+    annotations: READ_ONLY,
+  },
+  async ({ projectDir, netlist }) => {
+    const analysis = analyzeModelGaps(resolveProjectDir(projectDir), {
+      ...(netlist !== undefined ? { netlist } : {}),
+    });
+    return textResult(JSON.stringify(analysis, null, 2));
+  },
+);
+
+server.registerTool(
+  'hwb_bench_verify',
+  {
+    description:
+      'Advisory typed-bench checklist cross-check against the headless simulator/net rules (returns checks + BENCH_SIM_MISMATCH warnings; physical human results remain authoritative)',
+    inputSchema: { projectDir: z.string() },
+    annotations: READ_ONLY,
+  },
+  async ({ projectDir }) => {
+    const result = crossCheckBenchAgainstSimulator(resolveProjectDir(projectDir));
+    return textResult(JSON.stringify(result, null, 2));
   },
 );
 

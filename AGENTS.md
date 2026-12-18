@@ -75,7 +75,11 @@ under `src/engine/compile/` and a 3D breadboard desk.
   (Clocker commits `ead4958`/`8272272`/`5bfa519`). Post-P2 audit remediation landed: MCP/CLI
   path sandbox, audit immutability + procurement warning, lock evidence digest binding, validation/
   schema/order depth, vendor CSV order mapping, engine sim models + current-flow cache, human-lock
-  dev token channel. BOM rev D is procurement-draft
+  dev token channel; benchmark follow-ups landed: content-addressed lock hashes + `events/locks.jsonl`,
+  auto tool logging + `hwb log`, typed bench checklist + simulator cross-check, datasheet pin-table
+  extraction + quote evidence, 3D/sim model-gap audit + `hardware-3d-model` skill + tape-echo 1590B
+  GLB asset, fuller audit codes; `hwb/proof/v1` re-pointed to final snapshot `d43b344` (tape-echo).
+  BOM rev D is procurement-draft
   (`BOM_PROCUREMENT_UNVERIFIED` audit warning). Do not duplicate or revert another lane's work;
   proof-ledger is the evidence truth (seeds/waivers labeled per DS-2).
 - **Future / background:** upstream Pico TFT/amp/Doom extras (not ported), SQLite index (LATER),
@@ -126,6 +130,11 @@ npm run hwb -- bredbord audit --project <dir> [--dry-run] [--json]
 npm run hwb -- schematic plan|emit|explain --project <dir>
 npm run hwb -- adapter list
 npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--out <yaml>]
+npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--project <dir>]
+npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir>]
+npm run hwb -- models gaps [--project <dir>] [--json]
+npm run hwb -- bench verify [--project <dir>] [--json]
+npm run hwb -- log decision|session --project <dir> ...
 npm run mcp                                   # stdio MCP for agents
 npm run dev                                   # http://localhost:5173/app/ + /workspace/
 ```
@@ -147,8 +156,8 @@ the desk uses the same path via `UI.importYamlText`.
 MCP tools: circuit tools `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`,
 `netlist_compile` (optional `deskJsonPath` under `circuits/` or `agent-out/`), plus writable
 project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_*`,
-`hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch`,
-`hwb_project_new`); human-only locks/gates are not exposed as MCP writes; resources `bredbord://agents`.
+`hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch/extract`,
+`hwb_model_gaps`, `hwb_bench_verify`, `hwb_project_new`, `hwb_log`); human-only locks/gates are not exposed as MCP writes; resources `bredbord://agents`.
 
 **Dev desk:** Menu → **Circuit library** reads `circuits/library.yaml`; deep link
 `http://localhost:5173/app/?circuit=clocker/clocker-breadboard-2x830`.

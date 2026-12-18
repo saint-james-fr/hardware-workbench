@@ -4,7 +4,7 @@
  * Commands: project new, validate, context.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { stringify as stringifyYaml } from 'yaml';
 import {
   ADAPTER_INFO,
@@ -23,11 +23,21 @@ import {
   importBom,
 } from '../src/harness/bom.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
+import { extractDatasheet } from '../src/harness/datasheet-extract.ts';
+import { analyzeModelGaps } from '../src/harness/model-gaps.ts';
+import { crossCheckBenchAgainstSimulator } from '../src/harness/bench.ts';
 import { attachOrder } from '../src/harness/orders.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 import { resolveProjectOutput } from '../src/harness/safe-path.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
+import {
+  appendDecisionEvent,
+  appendSessionEvent,
+  appendToolEvent,
+  sha256Artifact,
+  type EventBy,
+} from '../src/harness/tool-log.ts';
 
 const usage = `Usage:
   npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--visualizer <path>]
@@ -47,8 +57,14 @@ const usage = `Usage:
   npm run hwb -- adapter list [--json]
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
   npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--source <label>] [--note <text>] [--project <dir>]
+  npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir>] [--json]
+  npm run hwb -- models gaps [--project <dir>] [--json]
+  npm run hwb -- bench verify [--project <dir>] [--json]
+  npm run hwb -- log decision --project <dir> --topic <topic> --decision <text> [--scene <1-7>] [--by human|agent|tool] [--rejected a,b] [--refs x,y] [--json]
+  npm run hwb -- log session --project <dir> --kind <kind> --body <text> [--scene <1-7>] [--by human|agent|tool] [--needs-you] [--resolved] [--json]
 
-Defaults: <project-dir> is the current directory.
+Defaults: <project-dir> is the current directory; log events default --by agent (tool events use by: tool).
+Auto-logging: mutating project actions (bom new-revision/export/import non-dry-run, order attach, bredbord audit when writing a report, adapter kicad-import when --out writes a file, datasheet fetch, project new) append one schema-valid event to <project>/events/tool.jsonl with artifact paths + sha256, inputs, and exit status. Dry-run and read-only commands do not append; hwb log appends decisions/log.jsonl or events/session.jsonl and does not self-log a tool event.
 Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, bom/exports/, datasheets/, orders/) and never overwrite hwb.yaml, locks/**, or eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
 `;
 
@@ -103,6 +119,14 @@ const VALUE_FLAGS = [
   '--quantity',
   '--board',
   '--mapping',
+  '--topic',
+  '--decision',
+  '--body',
+  '--scene',
+  '--by',
+  '--rejected',
+  '--refs',
+  '--pages',
 ];
 
 const positionals = (startIndex: number): string[] => {
@@ -132,6 +156,48 @@ const validatedRevision = (value: string, label: string): string => {
 const optionalRevisionFlag = (flag: string): string | undefined => {
   const raw = flagValue(flag);
   return raw === null ? undefined : validatedRevision(raw, flag);
+};
+
+const displayProjectPath = (projectDir: string, absPath: string): string => {
+  const root = resolve(projectDir);
+  const abs = resolve(absPath);
+  const rel = relative(root, abs).split('\\').join('/');
+  if (rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return abs;
+  return rel;
+};
+
+const fileUriToPath = (source: string): string =>
+  source.startsWith('file://') ? source.slice('file://'.length) : source;
+
+const parseSceneFlag = (): number | undefined => {
+  const raw = flagValue('--scene');
+  if (raw === null) return undefined;
+  const scene = Number(raw);
+  if (!Number.isInteger(scene) || scene < 1 || scene > 7) {
+    console.error(`Invalid --scene value: ${raw} (expected integer 1..7)`);
+    process.exit(2);
+  }
+  return scene;
+};
+
+const parseByFlag = (): EventBy | undefined => {
+  const raw = flagValue('--by');
+  if (raw === null) return undefined;
+  if (raw !== 'human' && raw !== 'agent' && raw !== 'tool') {
+    console.error(`Invalid --by value: ${raw} (use human|agent|tool)`);
+    process.exit(2);
+  }
+  return raw;
+};
+
+const parseListFlag = (flag: string): string[] | undefined => {
+  const raw = flagValue(flag);
+  if (raw === null) return undefined;
+  const items = raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return items.length > 0 ? items : undefined;
 };
 
 const formatFinding = (finding: ReturnType<typeof validateProject>['findings'][number]): string => {
@@ -165,9 +231,28 @@ if (command === 'project' && args[1] === 'new') {
     process.exit(2);
   }
   try {
+    const name = flagValue('--name');
+    const visualizer = flagValue('--visualizer');
     const created = createProject(resolve(target), {
-      ...(flagValue('--name') !== null ? { name: flagValue('--name')! } : {}),
-      ...(flagValue('--visualizer') !== null ? { visualizerRepo: resolve(flagValue('--visualizer')!) } : {}),
+      ...(name !== null ? { name } : {}),
+      ...(visualizer !== null ? { visualizerRepo: resolve(visualizer) } : {}),
+    });
+    const hwbYamlSha = sha256Artifact(join(created, 'hwb.yaml'));
+    appendToolEvent(created, {
+      tool: 'hwb project new',
+      inputs: {
+        dir: created,
+        ...(name !== null ? { name } : {}),
+        ...(visualizer !== null ? { visualizer_repo: resolve(visualizer) } : {}),
+      },
+      outputs: {
+        artifact: 'hwb.yaml',
+        sha256: hwbYamlSha,
+        artifacts: [{ path: 'hwb.yaml', sha256: hwbYamlSha }],
+        project_dir: created,
+      },
+      exit: 0,
+      note: 'scaffolded from project template',
     });
     console.log(`Created full HWB project at ${created}`);
   } catch (error) {
@@ -261,17 +346,45 @@ if (command === 'bom' && args[1] === 'export') {
     const layers = parseNum('--layers');
     const thickness = parseNum('--thickness');
     const copperOz = parseNum('--copper-oz');
+    const board = flagValue('--board');
+    const color = flagValue('--color');
+    const surface = flagValue('--surface');
     const result = exportBom(projectDir, {
       vendor,
       ...(revision !== undefined ? { revision } : {}),
       smtAssembly,
-      ...(flagValue('--board') !== null ? { board: flagValue('--board')! } : {}),
+      ...(board !== null ? { board } : {}),
       ...(quantity !== undefined ? { quantity } : {}),
       ...(layers !== undefined ? { layers } : {}),
       ...(thickness !== undefined ? { thicknessMm: thickness } : {}),
       ...(copperOz !== undefined ? { copperOz } : {}),
-      ...(flagValue('--color') !== null ? { color: flagValue('--color')! } : {}),
-      ...(flagValue('--surface') !== null ? { surface: flagValue('--surface')! } : {}),
+      ...(color !== null ? { color } : {}),
+      ...(surface !== null ? { surface } : {}),
+    });
+    appendToolEvent(projectDir, {
+      tool: 'hwb bom export',
+      inputs: {
+        vendor,
+        revision: result.revision,
+        smt_assembly: smtAssembly,
+        ...(board !== null ? { board } : {}),
+        ...(quantity !== undefined ? { quantity } : {}),
+        ...(layers !== undefined ? { layers } : {}),
+        ...(thickness !== undefined ? { thickness_mm: thickness } : {}),
+        ...(copperOz !== undefined ? { copper_oz: copperOz } : {}),
+        ...(color !== null ? { color } : {}),
+        ...(surface !== null ? { surface } : {}),
+      },
+      outputs: {
+        artifact: result.artifact,
+        sha256: result.sha256,
+        artifacts: [{ path: result.artifact, sha256: result.sha256 }],
+        vendor: result.vendor,
+        revision: result.revision,
+        rows: result.rows,
+        format: result.format,
+      },
+      exit: 0,
     });
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
@@ -291,13 +404,43 @@ if (command === 'bom' && args[1] === 'import') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
   const revision = optionalRevisionFlag('--id');
   try {
+    const dryRun = args.includes('--dry-run');
     const result = importBom(projectDir, {
       file,
       reason,
       ...(revision !== undefined ? { revision } : {}),
       ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
-      dryRun: args.includes('--dry-run'),
+      dryRun,
     });
+    if (!result.dryRun && result.versionPath !== null && result.currentPath !== null) {
+      const versionSha = sha256Artifact(join(projectDir, result.versionPath));
+      const currentSha = sha256Artifact(join(projectDir, result.currentPath));
+      appendToolEvent(projectDir, {
+        tool: 'hwb bom import',
+        inputs: {
+          file: displayProjectPath(projectDir, fileUriToPath(result.source)),
+          reason,
+          ...(revision !== undefined ? { revision } : {}),
+          ...(result.revision !== null ? { imported_revision: result.revision } : {}),
+          dry_run: false,
+          source_sha256: result.sourceSha256,
+        },
+        outputs: {
+          artifact: result.versionPath,
+          sha256: versionSha,
+          artifacts: [
+            { path: result.versionPath, sha256: versionSha },
+            { path: result.currentPath, sha256: currentSha },
+          ],
+          revision: result.revision,
+          items: result.items.length,
+          warnings: result.warnings.length,
+          warning_codes: result.warnings.map((warning) => warning.code),
+          source_sha256: result.sourceSha256,
+        },
+        exit: 0,
+      });
+    }
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
@@ -317,14 +460,51 @@ if (command === 'order' && args[1] === 'attach') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
   const safeBomRevision = validatedRevision(bomRevision, '--bom-revision');
   try {
+    const kind = flagValue('--kind');
+    const orderId = flagValue('--order-id');
+    const placed = flagValue('--placed');
+    const note = flagValue('--note');
     const result = attachOrder(projectDir, {
       files,
       vendor,
       bomRevision: safeBomRevision,
-      ...(flagValue('--kind') !== null ? { kind: flagValue('--kind')! } : {}),
-      ...(flagValue('--order-id') !== null ? { orderId: flagValue('--order-id')! } : {}),
-      ...(flagValue('--placed') !== null ? { placed: flagValue('--placed')! } : {}),
-      ...(flagValue('--note') !== null ? { note: flagValue('--note')! } : {}),
+      ...(kind !== null ? { kind } : {}),
+      ...(orderId !== null ? { orderId } : {}),
+      ...(placed !== null ? { placed } : {}),
+      ...(note !== null ? { note } : {}),
+    });
+    const indexSha = sha256Artifact(join(projectDir, result.indexPath));
+    const artifacts = [
+      { path: result.indexPath, sha256: indexSha },
+      ...result.files.map((file) => ({
+        path: file.path,
+        sha256: sha256Artifact(join(projectDir, file.path)),
+      })),
+    ];
+    appendToolEvent(projectDir, {
+      tool: 'hwb order attach',
+      inputs: {
+        vendor,
+        bom_revision: safeBomRevision,
+        ...(kind !== null ? { kind } : {}),
+        order_id: result.orderId,
+        ...(placed !== null ? { placed } : {}),
+        ...(note !== null ? { note } : {}),
+        files: result.files.map((file) => file.path),
+      },
+      outputs: {
+        artifact: result.indexPath,
+        sha256: indexSha,
+        artifacts,
+        order_id: result.orderId,
+        order_dir: result.orderDir,
+        mapping_status: result.mappingStatus,
+        lines: result.lines.length,
+        lines_matched: result.lines.filter((line) => line.bom_ref !== null).length,
+        warnings: result.warnings.length,
+        ...(result.warnings.length > 0 ? { warning_messages: result.warnings } : {}),
+      },
+      exit: 0,
     });
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
@@ -337,14 +517,42 @@ if (command === 'order' && args[1] === 'attach') {
 if (command === 'bredbord' && args[1] === 'audit') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
   const bomRevision = optionalRevisionFlag('--bom-revision');
+  const auditNetlist = flagValue('--netlist');
+  const auditOut = flagValue('--out');
+  const auditForce = args.includes('--force');
+  const auditWrite = !args.includes('--dry-run');
   try {
     const result = runBredbordAudit(projectDir, {
       ...(bomRevision !== undefined ? { bomRevision } : {}),
-      ...(flagValue('--netlist') !== null ? { netlist: flagValue('--netlist')! } : {}),
-      ...(flagValue('--out') !== null ? { out: flagValue('--out')! } : {}),
-      force: args.includes('--force'),
-      write: !args.includes('--dry-run'),
+      ...(auditNetlist !== null ? { netlist: auditNetlist } : {}),
+      ...(auditOut !== null ? { out: auditOut } : {}),
+      force: auditForce,
+      write: auditWrite,
     });
+    if (auditWrite && result.artifact !== null) {
+      const auditSha = result.sha256 ?? sha256Artifact(join(projectDir, result.artifact));
+      appendToolEvent(projectDir, {
+        tool: 'hwb bredbord audit',
+        inputs: {
+          ...(bomRevision !== undefined ? { bom_revision: bomRevision } : {}),
+          ...(auditNetlist !== null ? { netlist: auditNetlist } : {}),
+          ...(auditOut !== null ? { out: auditOut } : {}),
+          force: auditForce,
+        },
+        outputs: {
+          artifact: result.artifact,
+          sha256: auditSha,
+          artifacts: [{ path: result.artifact, sha256: auditSha }],
+          errors: result.report.summary.error,
+          warnings: result.report.summary.warning,
+          infos: result.report.summary.info,
+          findings: result.report.findings.length,
+          bom_revision: result.report.bom_revision,
+          circuit: result.report.circuit,
+        },
+        exit: result.report.summary.error > 0 ? 1 : 0,
+      });
+    }
     if (args.includes('--json')) {
       console.log(JSON.stringify(result, null, 2));
     } else {
@@ -392,7 +600,9 @@ if (command === 'schematic' && args[1] === 'emit') {
       console.log(`Adapter: ${report.adapter ?? '(unconfigured)'}`);
       console.log(`Project: ${report.projectDir ?? '(missing)'}`);
       console.log(`Index: ${report.indexPath ?? '(missing)'} (${report.indexExists ? 'present' : 'missing'})`);
-      console.log(`Schematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}`);
+      console.log(
+        `Schematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}`,
+      );
       console.log(`Exports hashed: ${report.exports}`);
       console.log(`Status: ${report.status}`);
     }
@@ -451,6 +661,7 @@ if (command === 'adapter' && args[1] === 'kicad-import') {
       ...parsedMapping,
     });
     const outRaw = flagValue('--out');
+    const allowUnmapped = args.includes('--allow-unmapped');
     let artifact: string | null = null;
     if (outRaw !== null) {
       const outAbs = resolveProjectOutput(projectDir, outRaw, {
@@ -461,13 +672,42 @@ if (command === 'adapter' && args[1] === 'kicad-import') {
       writeFileSync(outAbs, stringifyYaml(result.doc), 'utf8');
       artifact = outAbs;
     }
+    if (artifact !== null) {
+      const artifactRel = displayProjectPath(projectDir, artifact);
+      const artifactSha = sha256Artifact(artifact);
+      const partialFailure = result.unmappedRefs.length > 0 && !allowUnmapped;
+      appendToolEvent(projectDir, {
+        tool: 'hwb adapter kicad-import',
+        inputs: {
+          file: displayProjectPath(projectDir, resolve(file)),
+          ...(mappingFile !== null ? { mapping_file: displayProjectPath(projectDir, resolve(mappingFile)) } : {}),
+          name,
+          allow_unmapped: allowUnmapped,
+        },
+        outputs: {
+          artifact: artifactRel,
+          sha256: artifactSha,
+          artifacts: [{ path: artifactRel, sha256: artifactSha }],
+          parts: Object.keys(result.doc.parts).length,
+          nets: Object.keys(result.doc.nets).length,
+          unconnected: result.doc.unconnected.length,
+          nc_pins: result.ncPinCount,
+          warnings: result.warnings.length,
+          warning_codes: result.warnings.map((warning) => warning.code),
+          unmapped_refs: result.unmappedRefs,
+        },
+        exit: partialFailure ? 1 : 0,
+        ...(partialFailure ? { note: 'unmapped refs present; pass --allow-unmapped to accept partial import' } : {}),
+      });
+    }
     if (args.includes('--json')) {
       console.log(JSON.stringify({ ...result, artifact }, null, 2));
     } else {
       console.log(
         `Imported ${Object.keys(result.doc.parts).length} parts, ${Object.keys(result.doc.nets).length} nets, ${result.doc.unconnected.length} unconnected (${result.ncPinCount} NC pins)`,
       );
-      for (const warning of result.warnings) console.log(`  ${warning.severity.toUpperCase()} [${warning.code}] ${warning.message}`);
+      for (const warning of result.warnings)
+        console.log(`  ${warning.severity.toUpperCase()} [${warning.code}] ${warning.message}`);
       if (result.unmappedRefs.length > 0) {
         console.log(
           `  Unmapped refs (skipped): ${result.unmappedRefs.join(', ')}${
@@ -499,6 +739,27 @@ if (command === 'bom' && args[1] === 'new-revision') {
       ...(from !== undefined ? { from } : {}),
       ...(revision !== undefined ? { revision } : {}),
       ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
+    });
+    const versionSha = sha256Artifact(join(projectDir, result.versionPath));
+    const currentSha = sha256Artifact(join(projectDir, result.currentPath));
+    appendToolEvent(projectDir, {
+      tool: 'hwb bom new-revision',
+      inputs: {
+        from: result.from,
+        ...(revision !== undefined ? { revision } : {}),
+        reason,
+      },
+      outputs: {
+        artifact: result.versionPath,
+        sha256: versionSha,
+        artifacts: [
+          { path: result.versionPath, sha256: versionSha },
+          { path: result.currentPath, sha256: currentSha },
+        ],
+        revision: result.revision,
+        from: result.from,
+      },
+      exit: 0,
     });
     console.log(`Created BOM revision ${result.revision} from ${result.from}`);
     console.log(`  ${result.versionPath}`);
@@ -539,17 +800,205 @@ if (command === 'datasheet' && args[1] === 'fetch') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
   const note = flagValue('--note') ?? undefined;
   try {
+    const sourceLabel = flagValue('--source');
     const sidecar =
       url !== null
         ? await fetchDatasheetUrl(projectDir, mpn, url, {
             ...(note !== undefined ? { note } : {}),
-            ...(flagValue('--source') !== null ? { source: flagValue('--source')! } : {}),
+            ...(sourceLabel !== null ? { source: sourceLabel } : {}),
           })
         : importDatasheetFile(projectDir, mpn, file!, {
             ...(note !== undefined ? { note } : {}),
-            ...(flagValue('--source') !== null ? { source: flagValue('--source')! } : {}),
+            ...(sourceLabel !== null ? { source: sourceLabel } : {}),
           });
+    const sidecarPath = `datasheets/${mpn}.sha256.json`;
+    const sidecarSha = sha256Artifact(join(projectDir, sidecarPath));
+    appendToolEvent(projectDir, {
+      tool: 'hwb datasheet fetch',
+      inputs: {
+        mpn,
+        ...(url !== null ? { url } : { file: displayProjectPath(projectDir, resolve(file!)) }),
+        ...(sourceLabel !== null ? { source: sourceLabel } : {}),
+        ...(note !== undefined ? { note } : {}),
+      },
+      outputs: {
+        artifact: sidecar.file,
+        sha256: sidecar.sha256,
+        artifacts: [
+          { path: sidecar.file, sha256: sidecar.sha256 },
+          { path: sidecarPath, sha256: sidecarSha },
+        ],
+        sidecar: sidecarPath,
+        mpn: sidecar.mpn,
+        bytes: sidecar.bytes,
+        source: sidecar.source,
+      },
+      exit: 0,
+    });
     console.log(JSON.stringify(sidecar, null, 2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'log' && (args[1] === 'decision' || args[1] === 'session')) {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const scene = parseSceneFlag();
+  const by = parseByFlag();
+  try {
+    if (args[1] === 'decision') {
+      const topic = flagValue('--topic');
+      const decision = flagValue('--decision');
+      if (topic === null || decision === null) {
+        console.error(usage);
+        process.exit(2);
+      }
+      const rejected = parseListFlag('--rejected');
+      const refs = parseListFlag('--refs');
+      const event = appendDecisionEvent(projectDir, {
+        topic,
+        decision,
+        ...(scene !== undefined ? { scene } : {}),
+        ...(by !== undefined ? { by } : {}),
+        ...(rejected !== undefined ? { rejected } : {}),
+        ...(refs !== undefined ? { refs } : {}),
+      });
+      if (args.includes('--json')) {
+        console.log(JSON.stringify(event, null, 2));
+      } else {
+        console.log(`Logged decision ${event.topic} → decisions/log.jsonl`);
+      }
+    } else {
+      const kind = flagValue('--kind');
+      const body = flagValue('--body');
+      if (kind === null || body === null) {
+        console.error(usage);
+        process.exit(2);
+      }
+      const event = appendSessionEvent(projectDir, {
+        kind,
+        body,
+        ...(scene !== undefined ? { scene } : {}),
+        ...(by !== undefined ? { by } : {}),
+        ...(args.includes('--needs-you') ? { needs_you: true } : {}),
+        ...(args.includes('--resolved') ? { resolved: true } : {}),
+      });
+      if (args.includes('--json')) {
+        console.log(JSON.stringify(event, null, 2));
+      } else {
+        console.log(`Logged session ${event.kind} → events/session.jsonl`);
+      }
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'datasheet' && args[1] === 'extract') {
+  const mpn = positional(2);
+  if (mpn === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const pagesRaw = flagValue('--pages');
+  let pages: number[] | undefined;
+  if (pagesRaw !== null) {
+    const parsedPages = pagesRaw.split(',').map((s) => Number(s.trim()));
+    if (parsedPages.some((n) => !Number.isInteger(n) || n < 1)) {
+      console.error(`Invalid --pages value: ${pagesRaw} (expected comma-separated positive integers)`);
+      process.exit(2);
+    }
+    pages = parsedPages;
+  }
+  const dryRun = args.includes('--dry-run');
+  try {
+    const result = extractDatasheet(projectDir, mpn, {
+      ...(pages !== undefined ? { pages } : {}),
+      write: !dryRun,
+    });
+    if (!dryRun) {
+      const outputAbs = join(projectDir, result.output);
+      appendToolEvent(projectDir, {
+        tool: 'hwb datasheet extract',
+        inputs: { mpn, ...(pages !== undefined ? { pages } : {}), sidecar: result.sidecar, pdf: result.pdf },
+        outputs: {
+          artifact: result.output,
+          sha256: sha256Artifact(outputAbs),
+          rows: result.rows.length,
+          pages: result.pages,
+          warnings: result.warnings,
+        },
+        exit: 0,
+      });
+    }
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(`Extracted ${result.rows.length} pin-row candidate(s) from ${result.pdf} (pages: ${result.pages.join(', ') || 'none'})`);
+      for (const row of result.rows) console.log(`  p.${row.page} pin ${row.pin}: ${row.name}${row.description ? ` — ${row.description}` : ''}`);
+      for (const warning of result.warnings) console.log(`  WARN: ${warning}`);
+      console.log(dryRun ? 'Dry run — no file written' : `Wrote ${result.output}`);
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'models') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const netlist = flagValue('--netlist');
+  try {
+    const analysis = analyzeModelGaps(projectDir, {
+      ...(netlist !== null ? { netlist } : {}),
+    });
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(analysis, null, 2));
+    } else {
+      const s = analysis.summary;
+      console.log(
+        `Model gaps — ${s.circuit_parts} parts, ${s.project_assets} project asset(s), ${s.gaps_3d} 3D gap(s), ${s.gaps_sim} sim gap(s), ${s.findings} manifest warning(s)`,
+      );
+      if (analysis.enclosure !== null) {
+        console.log(`Enclosure: ${analysis.enclosure.model} (${analysis.enclosure.source}) asset=${analysis.enclosure.asset ?? 'missing'}`);
+      }
+      for (const gap of analysis.gaps) {
+        console.log(`  [${gap.priority}] ${gap.code} ${gap.ref}: ${gap.actual} → ${gap.next_action}`);
+      }
+      for (const finding of analysis.findings) {
+        console.log(`  ${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.actual}`);
+      }
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'bench' && args[1] === 'verify') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const result = crossCheckBenchAgainstSimulator(projectDir);
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log('Bench simulator cross-check — advisory only; physical human measurements remain authoritative');
+      for (const check of result.checks) {
+        const sim = check.simulated !== undefined ? ` (${check.simulated.value}${check.simulated.unit} via ${check.simulated.source})` : '';
+        console.log(`  ${check.status.toUpperCase()} ${check.checklist} #${String(check.step)}: ${check.message}${sim}`);
+      }
+      for (const finding of result.findings) {
+        console.log(`  ${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.message}`);
+      }
+      if (result.checks.length === 0) console.log('  (no typed checklist steps)');
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

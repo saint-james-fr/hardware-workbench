@@ -60,7 +60,11 @@ procurement-draft (generic MPNs warning). **Post-P2 audit remediation landed:** 
 sandbox + protected outputs, audit immutability/procurement warning, lock evidence digest
 binding, validation/schema/order depth, vendor CSV order mapping, adapter/schematic honesty,
 engine sim models + current-flow cache/overlay, human-lock dev token channel, docs/dead-code
-cleanup, and tape-echo evidence/doc sync (`052dd58`).
+cleanup, and tape-echo evidence/doc sync (`052dd58`). **Benchmark follow-ups:** content-addressed
+lock hashes + append-only `events/locks.jsonl`, automatic CLI/MCP tool logging + `hwb log`, typed
+bench checklist + advisory simulator cross-check, datasheet pin-table extraction + quote evidence,
+fuller audit codes, and 3D/simulation model-gap reporting + `hardware-3d-model` skill (tape-echo
+1590B GLB asset attached; `hwb/proof/v1` final snapshot `d43b344`).
 
 The **visualizer** rework
 ([../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md))

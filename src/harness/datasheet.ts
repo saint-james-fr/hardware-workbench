@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -261,3 +262,77 @@ export const validateDatasheets = (projectDir: string): Finding[] => {
   }
   return findings;
 };
+
+
+/** Normalize whitespace/case for evidence quote substring matching. */
+export const normalizeQuoteForMatch = (text: string): string =>
+  text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** True when `quote` appears in `pageText` after whitespace/case normalization. */
+export const quoteMatchesPageText = (quote: string, pageText: string): boolean => {
+  const normalizedQuote = normalizeQuoteForMatch(quote);
+  if (normalizedQuote.length === 0) return false;
+  return normalizeQuoteForMatch(pageText).includes(normalizedQuote);
+};
+
+/**
+ * Canonical page-text serialization for `pdf_page_text_sha256`:
+ * normalize line endings, trim and collapse whitespace on each line, drop
+ * blank lines, and join with `\n`.
+ */
+export const canonicalizePdfPageText = (text: string): string =>
+  text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line.length > 0)
+    .join('\n');
+
+/** SHA-256 hex (lowercase) of canonicalized page text. */
+export const pdfPageTextSha256 = (text: string): string =>
+  sha256Hex(Buffer.from(canonicalizePdfPageText(text), 'utf8'));
+
+/** Explicit field-name alias matching the lock evidence YAML heading. */
+export const pdf_page_text_sha256 = pdfPageTextSha256;
+export const canonicalPageText = canonicalizePdfPageText;
+export const canonicalPageTextSha256 = pdfPageTextSha256;
+
+export type PdfPageTextResult =
+  | { ok: true; text: string }
+  | { ok: false; code: 'PDF_MISSING' | 'PDFTOTEXT_UNAVAILABLE' | 'PDFTOTEXT_FAILED'; message: string };
+
+/** Extract one PDF page as layout text with `pdftotext -layout -f page -l page`. */
+export const readPdfPageText = (pdfPath: string, page: number): PdfPageTextResult => {
+  if (!Number.isInteger(page) || page < 1) {
+    return { ok: false, code: 'PDFTOTEXT_FAILED', message: `Invalid PDF page number: ${String(page)}` };
+  }
+  if (!existsSync(pdfPath)) {
+    return { ok: false, code: 'PDF_MISSING', message: `Datasheet PDF not found on disk: ${pdfPath}` };
+  }
+  try {
+    const text = execFileSync(
+      'pdftotext',
+      ['-layout', '-f', String(page), '-l', String(page), pdfPath, '-'],
+      { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    return { ok: true, text };
+  } catch (error) {
+    const err = error as NodeJS.ErrnoException & { stderr?: string | Buffer };
+    if (err.code === 'ENOENT') {
+      return {
+        ok: false,
+        code: 'PDFTOTEXT_UNAVAILABLE',
+        message: 'pdftotext is not installed or not on PATH (install poppler-utils)',
+      };
+    }
+    const stderr = err.stderr === undefined ? '' : String(err.stderr).trim();
+    return {
+      ok: false,
+      code: 'PDFTOTEXT_FAILED',
+      message: `pdftotext failed for page ${page}: ${stderr || err.message}`,
+    };
+  }
+};
+
+/** Alias for callers that name the helper by its action. */
+export const extractPdfPageText = readPdfPageText;

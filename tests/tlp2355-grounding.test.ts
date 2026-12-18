@@ -8,6 +8,7 @@ import {
   parseKicadNetlist,
   type ImportPartMapping,
 } from '../src/harness/adapters';
+import { evidenceSha256, pinoutSha256 } from '../src/harness/lock-hashes';
 import { makeTempProject, validateProject } from '../src/harness/project';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
@@ -143,6 +144,16 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
     const project = track(makeTempProject({ name: 'tlp2355-locked' }));
     writeFileSync(join(project, 'circuits/clocker-optos.yaml'), stringifyYaml(converted.doc));
     const sha = seedDatasheet(project, 'TLP2355');
+    const evidence = [
+      {
+        type: 'datasheet',
+        mpn: 'TLP2355',
+        page: 1,
+        section: 'BOB-13655 pin mapping',
+        sha256_file: 'datasheets/TLP2355.sha256.json',
+        sha256: sha,
+      },
+    ];
     writeFileSync(
       join(project, 'locks/u3-tlp2355.yaml'),
       stringifyYaml({
@@ -151,16 +162,9 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
         package: 'BOB-13655 (SO-6 on DIP-8)',
         status: 'locked',
         pinout: FULL_PINOUT,
-        evidence: [
-          {
-            type: 'datasheet',
-            mpn: 'TLP2355',
-            page: 1,
-            section: 'BOB-13655 pin mapping',
-            sha256_file: 'datasheets/TLP2355.sha256.json',
-            sha256: sha,
-          },
-        ],
+        evidence,
+        pinout_sha256: pinoutSha256(FULL_PINOUT),
+        evidence_sha256: evidenceSha256(evidence),
         locked_at: '2026-12-19T10:00:00Z',
         locked_by: 'human',
       }),
@@ -172,6 +176,16 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
 
     // Residual limitation: validate checks coverage/MPN/package, not function labels — swapping
     // functions between two already-covered pins would still pass and remains a human/datasheet risk.
+    const swappedPinout = { ...FULL_PINOUT, '1': 'K (swapped)', '3': 'A (swapped)' };
+    const swappedEvidence = [
+      {
+        type: 'datasheet',
+        mpn: 'TLP2355',
+        page: 1,
+        sha256_file: 'datasheets/TLP2355.sha256.json',
+        sha256: sha,
+      },
+    ];
     writeFileSync(
       join(project, 'locks/u3-tlp2355.yaml'),
       stringifyYaml({
@@ -179,16 +193,10 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
         mpn: 'TLP2355',
         package: 'BOB-13655 (SO-6 on DIP-8)',
         status: 'locked',
-        pinout: { ...FULL_PINOUT, '1': 'K (swapped)', '3': 'A (swapped)' },
-        evidence: [
-          {
-            type: 'datasheet',
-            mpn: 'TLP2355',
-            page: 1,
-            sha256_file: 'datasheets/TLP2355.sha256.json',
-            sha256: sha,
-          },
-        ],
+        pinout: swappedPinout,
+        evidence: swappedEvidence,
+        pinout_sha256: pinoutSha256(swappedPinout),
+        evidence_sha256: evidenceSha256(swappedEvidence),
         locked_at: '2026-12-19T10:00:00Z',
         locked_by: 'human',
       }),
@@ -217,6 +225,15 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
     };
     writeFileSync(join(project, 'circuits/clocker-optos.yaml'), stringifyYaml(mismatchedDoc));
     const sha = seedDatasheet(project, 'TLP2355');
+    const packageEvidence = [
+      {
+        type: 'datasheet',
+        mpn: 'TLP2355',
+        page: 1,
+        sha256_file: 'datasheets/TLP2355.sha256.json',
+        sha256: sha,
+      },
+    ];
     writeFileSync(
       join(project, 'locks/u3-tlp2355.yaml'),
       stringifyYaml({
@@ -225,15 +242,9 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
         package: 'BOB-13655 (SO-6 on DIP-8)',
         status: 'locked',
         pinout: FULL_PINOUT,
-        evidence: [
-          {
-            type: 'datasheet',
-            mpn: 'TLP2355',
-            page: 1,
-            sha256_file: 'datasheets/TLP2355.sha256.json',
-            sha256: sha,
-          },
-        ],
+        evidence: packageEvidence,
+        pinout_sha256: pinoutSha256(FULL_PINOUT),
+        evidence_sha256: evidenceSha256(packageEvidence),
         locked_at: '2026-12-19T10:00:00Z',
         locked_by: 'human',
       }),

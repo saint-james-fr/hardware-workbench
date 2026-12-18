@@ -3,6 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { importDatasheetFile } from '../src/harness/datasheet';
+import { evidenceSha256, pinoutSha256 } from '../src/harness/lock-hashes';
 import { makeTempProject, validateProject } from '../src/harness/project';
 
 const temps: string[] = [];
@@ -46,6 +47,10 @@ const writeLock = (project: string, overrides: Record<string, string> = {}): voi
   } catch {
     /* missing sidecar case keeps a placeholder digest */
   }
+  const defaultPinout = { '1': 'VCC', '2': 'REF' };
+  const defaultEvidence = [
+    { type: 'datasheet', page: 3, sha256_file: shaFile, sha256: sidecarSha },
+  ];
   writeFileSync(
     join(project, 'locks/u2-pt2399.yaml'),
     body ??
@@ -62,6 +67,8 @@ const writeLock = (project: string, overrides: Record<string, string> = {}): voi
         '    page: 3',
         `    sha256_file: ${shaFile}`,
         `    sha256: "${sidecarSha}"`,
+        `pinout_sha256: ${pinoutSha256(defaultPinout)}`,
+        `evidence_sha256: ${evidenceSha256(defaultEvidence)}`,
         'locked_at: "2099-01-01T00:00:00Z"',
         'locked_by: human',
         '',

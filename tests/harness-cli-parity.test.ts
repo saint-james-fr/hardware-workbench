@@ -314,15 +314,7 @@ describe('P2.1 harness CLI parity', () => {
     );
     writeFileSync(
       join(project, 'locks/u2-pt2399.yaml'),
-      [
-        'ref: U2',
-        'mpn: PT2399',
-        'status: draft',
-        'pinout:',
-        '  "5": CLK_O',
-        'evidence: []',
-        '',
-      ].join('\n'),
+      ['ref: U2', 'mpn: PT2399', 'status: draft', 'pinout:', '  "5": CLK_O', 'evidence: []', ''].join('\n'),
     );
     writeFileSync(
       join(project, 'events/bench.jsonl'),
@@ -351,13 +343,7 @@ describe('P2.1 harness CLI parity', () => {
     const project = track(makeTempProject({ name: 'bredbord-audit-immutable' }));
     writeFileSync(
       join(project, 'circuits/prototype.yaml'),
-      [
-        'name: audit-mpn-fallback',
-        'parts:',
-        '  U1: { type: dip, mpn: TL072CP }',
-        'nets: {}',
-        '',
-      ].join('\n'),
+      ['name: audit-mpn-fallback', 'parts:', '  U1: { type: dip, mpn: TL072CP }', 'nets: {}', ''].join('\n'),
     );
     writeFileSync(
       join(project, 'bom/versions/2026-12-18-a.yaml'),
@@ -396,6 +382,14 @@ describe('P2.1 harness CLI parity', () => {
       /relative|escapes|stay under|\.\./i,
     );
     expect(() => runBredbordAudit(project, { now: '2026-12-19T00:00:00Z', out: 'hwb.yaml' })).toThrow(/protected/i);
+  });
+
+  it('does not auto-log direct harness module calls (CLI/MCP wrappers own tool events)', () => {
+    const project = track(makeTempProject({ name: 'harness-no-tool-log' }));
+    seedBom(project);
+    exportBom(project, { vendor: 'digikey', now: '2026-12-18T09:00:00Z' });
+    runBredbordAudit(project, { now: '2026-12-18T10:00:00Z', write: false });
+    expect(existsSync(join(project, 'events/tool.jsonl'))).toBe(false);
   });
 
   it('emits findings for missing netlist and BOM revision inputs', () => {

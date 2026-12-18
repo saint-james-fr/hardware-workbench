@@ -9,6 +9,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isContainedPath, parseStrictIsoTimestamp } from './datasheet.js';
+import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { buildContext, type HwbContext } from './project.js';
 
 export type ProjectVariant = {
@@ -42,6 +43,8 @@ export type ProjectLock = {
   evidence: Record<string, unknown>[];
   locked_by: string | null;
   locked_at: string | null;
+  pinout_sha256: string | null;
+  evidence_sha256: string | null;
   note: string | null;
 };
 
@@ -212,6 +215,12 @@ export const staleReasonForLock = (projectDir: string, lock: ProjectLock): strin
   if (lock.status !== 'locked') return null;
   const invalid = lockedLockInvalidReason(lock);
   if (invalid !== null) return invalid;
+  if (lock.pinout_sha256 !== null && normalizeHash(lock.pinout_sha256) !== pinoutSha256(lock.pinout)) {
+    return 'Lock pinout_sha256 differs from the canonical pinout — human re-lock needed';
+  }
+  if (lock.evidence_sha256 !== null && normalizeHash(lock.evidence_sha256) !== evidenceSha256(lock.evidence)) {
+    return 'Lock evidence_sha256 differs from the canonical evidence — human re-lock needed';
+  }
   for (const ev of lock.evidence) {
     const shaFile = typeof ev.sha256_file === 'string' ? ev.sha256_file : null;
     if (!shaFile) return 'Invalid locked lock: evidence lacks `sha256_file` datasheet sidecar';
@@ -297,6 +306,8 @@ export const readProjectLocks = (projectDir: string): ProjectLock[] => {
       evidence,
       locked_by: typeof raw.locked_by === 'string' ? raw.locked_by : null,
       locked_at: typeof raw.locked_at === 'string' ? raw.locked_at : null,
+      pinout_sha256: typeof raw.pinout_sha256 === 'string' ? raw.pinout_sha256 : null,
+      evidence_sha256: typeof raw.evidence_sha256 === 'string' ? raw.evidence_sha256 : null,
       note: typeof raw.note === 'string' ? raw.note : null,
     };
     const stale = staleReasonForLock(projectDir, lock);
@@ -611,14 +622,55 @@ export const readProjectFile = (projectDir: string, rel: string): Buffer => {
   return readFileSync(abs);
 };
 
+export type LockEventInput = {
+  kind: 'lock' | 'unlock';
+  ref: string;
+  mpn: string;
+  locked: boolean;
+  pinout_sha256?: string;
+  evidence_sha256?: string;
+  reason?: string;
+  note?: string;
+  ts?: string;
+};
+
+/** Append one lock/unlock event to `events/locks.jsonl` (append-only provenance trace). */
+export const appendLockEvent = (projectDir: string, input: LockEventInput): Record<string, unknown> => {
+  const record: Record<string, unknown> = {
+    ts: input.ts ?? new Date().toISOString(),
+    kind: input.kind,
+    ref: input.ref,
+    mpn: input.mpn,
+    locked: input.locked,
+    by: 'human',
+  };
+  if (input.pinout_sha256) record.pinout_sha256 = input.pinout_sha256;
+  if (input.evidence_sha256) record.evidence_sha256 = input.evidence_sha256;
+  if (typeof input.reason === 'string' && input.reason.trim()) record.reason = input.reason.trim();
+  if (typeof input.note === 'string' && input.note.trim()) record.note = input.note.trim();
+  const dir = path.join(projectDir, 'events');
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'locks.jsonl');
+  let prefix = '';
+  if (existsSync(file)) {
+    const existing = readFileSync(file, 'utf8');
+    if (existing.length && !existing.endsWith('\n')) prefix = '\n';
+  }
+  appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
+  return record;
+};
+
 /**
  * Human-only lock/unlock write: rewrites `locks/<file>.yaml` with status, locked_by=human,
- * locked_at. Callers must pass actor='human'; agents cannot lock physical facts.
+ * locked_at, and content-addressed `pinout_sha256` / `evidence_sha256` on lock. Every lock and
+ * unlock appends a provenance event to `events/locks.jsonl`. Unlocking returns the file to a
+ * clean draft (human/hash fields removed); prior hashes remain in the append-only event stream.
+ * Callers must pass actor='human'; agents cannot lock physical facts.
  */
 export const setProjectLock = (
   projectDir: string,
   rel: string,
-  input: { locked: boolean; actor: string; now?: string },
+  input: { locked: boolean; actor: string; now?: string; reason?: string; note?: string },
 ): ProjectLock => {
   if (input.actor !== 'human') throw new Error('Only a human can lock or unlock physical facts');
   const abs = resolveProjectPath(projectDir, rel, 'lock');
@@ -626,15 +678,38 @@ export const setProjectLock = (
   const raw = readYamlObject(abs);
   if (!raw) throw new Error(`Cannot parse ${rel}`);
   const now = input.now ?? new Date().toISOString();
-  raw.status = input.locked ? 'locked' : 'draft';
+  const previousPinoutSha = typeof raw.pinout_sha256 === 'string' ? raw.pinout_sha256 : undefined;
+  const previousEvidenceSha = typeof raw.evidence_sha256 === 'string' ? raw.evidence_sha256 : undefined;
+  let nextPinoutSha: string | undefined;
+  let nextEvidenceSha: string | undefined;
   if (input.locked) {
+    nextPinoutSha = pinoutSha256(isRecord(raw.pinout) ? raw.pinout : {});
+    nextEvidenceSha = evidenceSha256(Array.isArray(raw.evidence) ? raw.evidence : []);
+    raw.status = 'locked';
     raw.locked_by = 'human';
     raw.locked_at = now;
+    raw.pinout_sha256 = nextPinoutSha;
+    raw.evidence_sha256 = nextEvidenceSha;
   } else {
+    raw.status = 'draft';
     delete raw.locked_by;
     delete raw.locked_at;
+    delete raw.pinout_sha256;
+    delete raw.evidence_sha256;
   }
   writeFileSync(abs, stringifyYaml(raw), 'utf8');
+  appendLockEvent(projectDir, {
+    ts: now,
+    kind: input.locked ? 'lock' : 'unlock',
+    ref: typeof raw.ref === 'string' ? raw.ref : '',
+    mpn: typeof raw.mpn === 'string' ? raw.mpn : '',
+    locked: input.locked,
+    ...(input.locked
+      ? { pinout_sha256: nextPinoutSha, evidence_sha256: nextEvidenceSha }
+      : { pinout_sha256: previousPinoutSha, evidence_sha256: previousEvidenceSha }),
+    ...(input.reason !== undefined ? { reason: input.reason } : {}),
+    ...(input.note !== undefined ? { note: input.note } : {}),
+  });
   const lock = readProjectLocks(projectDir).find((l) => l.path === rel);
   if (!lock) throw new Error(`Lock not found after write: ${rel}`);
   return lock;
