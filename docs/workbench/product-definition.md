@@ -139,7 +139,7 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 ### Cross-cutting
 
-- [x] MCP + CLI parity for read/write classes
+- [ ] MCP + CLI parity for read/write classes (partial: circuit MCP includes `circuit_write`; project-level MCP tools are read-only `hwb_validate`/`hwb_status`/`hwb_context`, mutations stay CLI by design)
 - [x] Skills package (`hardware-workbench`, datasheet, BOM, bredbord viz, …)
 - [ ] No in-app agent pipelines (orchestration outside visualizer)
 - [ ] Optional SQLite index rebuilt from JSONL + git

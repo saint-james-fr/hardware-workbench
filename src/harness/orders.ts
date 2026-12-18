@@ -1,6 +1,6 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { stringify as stringifyYaml } from 'yaml';
 
 export type OrderAttachOptions = {
   files: string[];
@@ -26,8 +26,6 @@ export type OrderAttachResult = {
   mappingStatus: string;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const ensureProjectRoot = (projectDir: string): string => {
@@ -44,16 +42,6 @@ const roleForFile = (fileName: string): string => {
   if (lower.endsWith('.csv') || lower.endsWith('.tsv')) return 'vendor-csv';
   if (lower.endsWith('.json')) return 'vendor-json';
   return 'file';
-};
-
-const readOrderIndexIfExists = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 };
 
 /** Attach order blobs under orders/<order-id>/ and write a traceable index.yaml (BOM revision + refs). */
@@ -97,16 +85,14 @@ export const attachOrder = (projectDir: string, options: OrderAttachOptions): Or
     if (resolve(dest) !== source) copyFileSync(source, dest);
     attached.push({ path: `${orderDirRel}/${name}`, role: roleForFile(name), in_git: false });
   }
-  const existing = readOrderIndexIfExists(indexAbs);
   const index: Record<string, unknown> = {
     order_id: orderId,
     vendor: options.vendor,
     kind: options.kind ?? 'parts',
     placed,
     bom_revision: options.bomRevision,
-    ...(existing ?? {}),
-    files: [...(Array.isArray(existing?.files) ? existing.files : []), ...attached],
-    lines: Array.isArray(existing?.lines) ? existing.lines : [],
+    files: attached,
+    lines: [],
     mapping: {
       status: 'needs-human-check',
       note:

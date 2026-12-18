@@ -112,7 +112,16 @@ npm run lvs -- circuits/breadboard-debug.yaml
 npm run compile -- circuits/foo.yaml -o out.json
 npm run hwb -- validate ~/code/hw/tape-echo   # project conventions check
 npm run hwb -- context ~/code/hw/tape-echo    # cold-agent resume pack
+npm run hwb -- status ~/code/hw/tape-echo     # gates / needs-you / next
+npm run hwb -- prime ~/code/hw/tape-echo      # skills + project state primer
 npm run hwb -- project new <dir> --full       # scaffold from template
+npm run hwb -- bom export --vendor digikey --revision <rev> --project <dir>
+npm run hwb -- bom import --file <csv|json> --reason "..." --project <dir> [--dry-run]
+npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> --project <dir>
+npm run hwb -- bredbord audit --project <dir> [--dry-run] [--json]
+npm run hwb -- schematic plan|emit|explain --project <dir>
+npm run hwb -- adapter list
+npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--out <yaml>]
 npm run mcp                                   # stdio MCP for agents
 npm run dev                                   # http://localhost:5173/app/
 ```

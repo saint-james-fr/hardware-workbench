@@ -214,6 +214,9 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
   }
   if (net !== null && !foundNet) throw new Error(`Net not found in circuits: ${net}`);
   if (ref !== null && !foundRef) throw new Error(`Ref not found in circuits: ${ref}`);
+  if (net !== null && ref !== null && pins.length === 0) {
+    throw new Error(`Ref ${ref} has no pins on net ${net}`);
+  }
   if (ref !== null) {
     for (const lock of locks) {
       if (lock.data.ref !== ref) continue;

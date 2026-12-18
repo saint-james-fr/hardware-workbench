@@ -74,6 +74,12 @@ Local project skills under `.cursor/skills/` are the reviewed source: `hardware-
 
 See [agent-loop.md](./agent-loop.md): write YAML → `hwb validate` / LVS → compile → open desk URL or project variant → `hwb status` / `hwb context` for handoff.
 
+## Why project tools are read-only (MCP vs CLI)
+
+- The circuit MCP tools include `circuit_write` (path-sandboxed to `circuits/` and `agent-out/`) because authoring netlist YAML is the daily circuit loop.
+- Project-level tools are **read-only analysis**: `hwb_validate`, `hwb_status`, `hwb_context`. This was the P2.3 scope (`hwb validate/status`) and avoids letting a chat tool silently mutate audit-trail files (`decisions/`, `events/`, `bom/versions/`, `orders/`, locks).
+- Mutations stay explicit CLI commands (`hwb bom export/import`, `hwb order attach`, `hwb bredbord audit`, `hwb schematic ...`, adapter CLI/MCP) with human review/logging and human-only lock rules; they are not hidden behind an agent MCP call. If project write tools are added later, they should mirror the CLI workflows plus explicit write guards and human-gate checks.
+
 ## What is not proved / still user-side
 
 | Gap | Status |

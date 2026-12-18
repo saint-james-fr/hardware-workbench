@@ -176,6 +176,12 @@ const scanVariants = (dir: string, projectId: string, repoRoot: string | null, c
   return out.sort((a, b) => a.id.localeCompare(b.id));
 };
 
+const isTimestampAfter = (left: string, right: string): boolean => {
+  const a = Date.parse(left);
+  const b = Date.parse(right);
+  return Number.isFinite(a) && Number.isFinite(b) ? a > b : left > right;
+};
+
 const sha256File = (file: string): string => {
   const hash = createHash('sha256');
   hash.update(readFileSync(file));
@@ -202,7 +208,7 @@ export const staleReasonForLock = (projectDir: string, lock: ProjectLock): strin
     const expected = typeof sidecar?.sha256 === 'string' ? sidecar.sha256 : null;
     if (!pdfRel || !expected) return `Evidence sidecar incomplete: ${shaFile}`;
     const fetchedAt = typeof sidecar?.fetched_at === 'string' ? sidecar.fetched_at : null;
-    if (fetchedAt !== null && lock.locked_at !== null && fetchedAt > lock.locked_at) {
+    if (fetchedAt !== null && lock.locked_at !== null && isTimestampAfter(fetchedAt, lock.locked_at)) {
       return `Datasheet sidecar ${shaFile} was fetched after lock timestamp`;
     }
     const evidenceDigest = typeof ev.sha256 === 'string' ? ev.sha256 : null;

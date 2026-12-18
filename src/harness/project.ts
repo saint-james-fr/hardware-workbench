@@ -356,6 +356,12 @@ const deriveCircuitPackage = (spec: Record<string, unknown>): string | null => {
   return null;
 };
 
+const isTimestampAfter = (left: string, right: string): boolean => {
+  const a = Date.parse(left);
+  const b = Date.parse(right);
+  return Number.isFinite(a) && Number.isFinite(b) ? a > b : left > right;
+};
+
 const collectCircuitParts = (projectDir: string): Map<string, CircuitPartUse[]> | null => {
   const circuitsDir = join(projectDir, 'circuits');
   if (!existsSync(circuitsDir)) return null;
@@ -529,7 +535,7 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
                 if (
                   typeof sidecar.fetched_at === 'string' &&
                   isNonEmptyString(lock.locked_at) &&
-                  sidecar.fetched_at > lock.locked_at
+                  isTimestampAfter(sidecar.fetched_at, lock.locked_at)
                 ) {
                   findings.push({
                     code: 'LOCK_STALE_DATASHEET',

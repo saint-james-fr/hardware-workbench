@@ -222,6 +222,7 @@ describe('P2.1 harness CLI parity', () => {
     expect(result.markdown).toContain('p.3');
     expect(explainSchematic(project, { ref: 'U1' }).refs).toEqual(['U1']);
     expect(() => explainSchematic(project, { net: 'NOPE' })).toThrow(/Net not found/);
+    expect(() => explainSchematic(project, { net: 'CLK_O', ref: 'U1' })).toThrow(/no pins on net CLK_O/);
 
     const plan = getSchematicPlan(project);
     expect(plan.exists).toBe(true);

@@ -124,7 +124,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Layer | PROOF requirement | State |
 | --- | --- | --- |
-| Harness (`hwb`, conventions, project tree, logs) | `hwb project new --full`, `hwb validate` (conventions + DS-3 lock↔circuit gate + EDA export hashes), `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`, `hwb bom diff`, `hwb status`, `hwb prime`, `bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`; all implemented/tested (P2.1 parity in `tests/harness-cli-parity.test.ts`) and core commands exercised live on tape-echo | **live** |
+| Harness (`hwb`, conventions, project tree, logs) | `hwb project new --full`, `hwb validate` (conventions + DS-3 lock↔circuit gate + EDA export hashes), `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`, `hwb bom diff`, `hwb status`, `hwb prime`, `bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `adapter list/kicad-import`; all implemented/tested (P2.1 parity in `tests/harness-cli-parity.test.ts`, adapters in `tests/harness-adapters.test.ts`) and core commands exercised live on tape-echo; `hwb validate` P2.2 depth includes JSON schemas, stale-lock detection, and circuit netlist sanity; MCP project tools read-only (`hwb_validate`/`hwb_status`/`hwb_context`, `tests/mcp-roundtrip.test.ts`) + circuit write path | **live** |
 | Visualizer (`bredbord-compile`) | LVS, compile, desk, selection for bench | **live** for tape-echo prototype (PT2399/TL072CP/regulator/1/4 in jacks, compile 28 parts/55 wires 0 findings, LVS clean); project registry + bench selection/checklist UI/API verified against tape-echo (DS-2a waives live physical bench) |
 
 ---

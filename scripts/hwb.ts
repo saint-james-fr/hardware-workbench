@@ -221,15 +221,19 @@ if (command === 'bom' && args[1] === 'export') {
     return num;
   };
   try {
+    const quantity = parseNum('--quantity');
+    const layers = parseNum('--layers');
+    const thickness = parseNum('--thickness');
+    const copperOz = parseNum('--copper-oz');
     const result = exportBom(projectDir, {
       vendor,
       ...(flagValue('--revision') !== null ? { revision: flagValue('--revision')! } : {}),
       smtAssembly,
       ...(flagValue('--board') !== null ? { board: flagValue('--board')! } : {}),
-      ...(parseNum('--quantity') !== undefined ? { quantity: parseNum('--quantity')! } : {}),
-      ...(parseNum('--layers') !== undefined ? { layers: parseNum('--layers')! } : {}),
-      ...(parseNum('--thickness') !== undefined ? { thicknessMm: parseNum('--thickness')! } : {}),
-      ...(parseNum('--copper-oz') !== undefined ? { copperOz: parseNum('--copper-oz')! } : {}),
+      ...(quantity !== undefined ? { quantity } : {}),
+      ...(layers !== undefined ? { layers } : {}),
+      ...(thickness !== undefined ? { thicknessMm: thickness } : {}),
+      ...(copperOz !== undefined ? { copperOz } : {}),
       ...(flagValue('--color') !== null ? { color: flagValue('--color')! } : {}),
       ...(flagValue('--surface') !== null ? { surface: flagValue('--surface')! } : {}),
     });
