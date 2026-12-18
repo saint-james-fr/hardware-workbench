@@ -1,8 +1,9 @@
 // Schematic / EDA handoff: adapter + manifest summary, emitted artifacts, Data sources
-// (datasheets/spec/reports), and the external EasyEDA handoff. Rendering stays in EasyEDA.
+// (datasheets/spec/reports), and direct local EDA project file/folder links.
 
 import type { ArtifactEntry, SchematicSummary, WorkspaceOverview } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import { resolveEdaProjectTarget } from '../eda-target';
 import {
   copyWithToast,
   el,
@@ -18,7 +19,6 @@ import {
   metaCell,
   pageHead,
   quoteCliArg,
-  safeHttpUrl,
   sectionTitle,
   stageToken,
   statusChip,
@@ -28,13 +28,7 @@ let alive = false;
 let mountSeq = 0;
 
 const PAGE_LEAD =
-  'The schematic and netlist artifacts are emitted and parity-checked here; editing and final schematic work happen in EasyEDA. The 3D desk lives on Bredbord.';
-
-const EASYEDA_FALLBACK = 'https://easyeda.com';
-
-function easyedaUrl(summary: SchematicSummary | null): string {
-  return safeHttpUrl(summary?.easyedaUrl) ?? EASYEDA_FALLBACK;
-}
+  'The schematic and netlist artifacts are emitted and parity-checked here; editing and final schematic work happen in the adapter-native EDA project. The 3D desk lives on Bredbord.';
 
 function combinedArtifacts(
   summary: SchematicSummary | null,
@@ -63,21 +57,56 @@ function statusChipFor(status: string | null | undefined): HTMLElement | null {
 
 function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HTMLElement {
   const summary = overview?.schematic ?? null;
+  const projectId = overview?.projectId ?? ctx.projectId ?? '';
   const dir = overview?.project.dir ?? ctx.project?.dir ?? '';
-  const easyeda = easyedaUrl(summary);
   const emitCmd = `hwb schematic emit --project ${quoteCliArg(dir)}`;
-  const openLink = el(
-    'a',
-    {
-      class: 'btn primary',
-      href: easyeda,
-      target: '_blank',
-      rel: 'noopener',
-      'aria-label': 'Open in EasyEDA (opens in a new tab)',
-      'data-testid': 'open-easyeda',
-    },
-    'Open in EasyEDA ↗',
-  );
+  const target = overview
+    ? resolveEdaProjectTarget(overview, summary, projectId, ctx)
+    : { folder: null, primaryPath: null, primaryLabel: 'EDA project', primaryUrl: null, kind: 'none' as const };
+  const actions: HTMLElement[] = [];
+  if (target.primaryUrl) {
+    actions.push(
+      el(
+        'a',
+        {
+          class: 'btn primary',
+          href: target.primaryUrl,
+          target: '_blank',
+          rel: 'noopener',
+          'aria-label': `${target.primaryLabel}${target.primaryPath ? ` (${target.primaryPath})` : ''} — opens the real project file, not the EasyEDA website`,
+          title: target.primaryPath ?? 'Open the local EDA project',
+          'data-testid': 'open-easyeda',
+          'data-eda-kind': target.kind,
+        },
+        `${target.primaryLabel} ↗`,
+      ),
+    );
+  }
+  if (target.folder) {
+    const revealBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'btn',
+        'data-testid': 'reveal-eda-folder',
+        title: `Reveal ${target.folder} in Finder`,
+      },
+      'Reveal EDA folder',
+    );
+    revealBtn.addEventListener('click', () => {
+      void ctx.api
+        .revealPath(projectId, target.folder!)
+        .then(() => ctx.toast(`Opened ${target.folder} in Finder`, 'ok'))
+        .catch((error: unknown) => {
+          ctx.toast(
+            `Could not open folder: ${error instanceof Error ? error.message : String(error)}`,
+            'warn',
+          );
+          void ctx.copy(target.folder!);
+        });
+    });
+    actions.push(revealBtn);
+  }
   const copyEmit = el(
     'button',
     { type: 'button', class: 'btn', 'data-testid': 'schematic-copy-emit-cmd' },
@@ -86,11 +115,12 @@ function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HT
   copyEmit.addEventListener('click', () => {
     void copyWithToast(ctx, emitCmd, 'Emit command copied');
   });
+  actions.push(copyEmit);
   return pageHead({
     eyebrow: 'WORKFLOW · SCHEMATIC / EDA',
     title: 'Schematic & EDA',
     lead: PAGE_LEAD,
-    actions: [openLink, copyEmit],
+    actions,
   });
 }
 
@@ -103,7 +133,7 @@ function renderSchematic(
   const summary = overview.schematic;
   const artifacts = overview.artifacts ?? [];
   const adapter = summary?.adapter ?? overview.project.adapters?.schematic ?? null;
-  const easyeda = easyedaUrl(summary);
+  const target = resolveEdaProjectTarget(overview, summary, projectId, ctx);
   const status = statusChipFor(summary?.status ?? null);
 
   // ---- Left column ----
@@ -124,7 +154,7 @@ function renderSchematic(
       el(
         'p',
         { class: 'small mut' },
-        'No schematic/EDA handoff summary has been recorded for this project yet. Emit the schematic from the project with the command in the page header or open the EDA project in EasyEDA.',
+        'No schematic/EDA handoff summary has been recorded for this project yet. Emit the schematic from the project with the command in the page header or open the local EDA project files once they exist.',
       ),
     );
   } else {
@@ -144,14 +174,13 @@ function renderSchematic(
   }
 
   const info = el('div', { class: 'callout info' });
-  info.appendChild(
-    el(
-      'div',
-      {},
-      el('strong', {}, 'Schematic rendering lives in EasyEDA. '),
-      'This page owns the emitted artifact, netlist parity, DRC and adapter handoff. Opening in EasyEDA opens the real project for inspection or edits.',
-    ),
-  );
+  const infoText =
+    target.kind === 'easyeda'
+      ? `This page owns the emitted artifact, netlist parity, DRC and adapter handoff. The local project file ${target.primaryPath} is linked above; Reveal EDA folder opens its directory in Finder so you can open it with the EasyEDA desktop app.`
+      : target.kind === 'kicad'
+        ? `This page owns the emitted artifact, netlist parity, ERC and adapter handoff. The local KiCad file ${target.primaryPath} is linked above; Reveal EDA folder opens its directory in Finder so you can open it with KiCad.`
+        : 'This page owns the emitted artifact, netlist parity, DRC and adapter handoff. Local EDA project files are linked directly from this project — no generic EasyEDA website is opened.';
+  info.appendChild(el('div', {}, el('strong', {}, 'Local EDA handoff. '), infoText));
   handoffBody.appendChild(info);
 
   // Schematic artifact rows (from summary + eda-stage artifacts).
@@ -243,23 +272,45 @@ function renderSchematic(
     adapterCard.appendChild(el('p', { class: 'meta-line' }, 'No manifest entries recorded yet.'));
   }
   const openRow = el('div', { class: 'kv' });
-  openRow.appendChild(
-    kvRow(
-      'Open',
-      el(
-        'a',
-        {
-          class: 'datasheet-link',
-          href: easyeda,
-          target: '_blank',
-          rel: 'noopener',
-          'aria-label': 'Open EasyEDA in a new tab',
-        },
-        'Open EasyEDA ↗',
+  if (target.primaryUrl) {
+    openRow.appendChild(
+      kvRow(
+        'Open',
+        el(
+          'a',
+          {
+            class: 'datasheet-link',
+            href: target.primaryUrl,
+            target: '_blank',
+            rel: 'noopener',
+            'aria-label': `${target.primaryLabel}${target.primaryPath ? ` (${target.primaryPath})` : ''}`,
+          },
+          `${target.primaryLabel} ↗`,
+        ),
       ),
-    ),
-  );
+    );
+  } else {
+    openRow.appendChild(kvRow('Open', el('span', { class: 'mut' }, 'No local project file found yet')));
+  }
   adapterCard.appendChild(openRow);
+  if (target.folder) {
+    const folderRow = el('div', { class: 'kv' });
+    const reveal = el(
+      'button',
+      { type: 'button', class: 'datasheet-link', style: 'background:none;border:0;padding:0;cursor:pointer;font:inherit;' },
+      `${target.folder} · Reveal in Finder`,
+    );
+    reveal.addEventListener('click', () => {
+      void ctx.api
+        .revealPath(projectId, target.folder!)
+        .then(() => ctx.toast(`Opened ${target.folder} in Finder`, 'ok'))
+        .catch((error: unknown) =>
+          ctx.toast(`Could not open folder: ${error instanceof Error ? error.message : String(error)}`, 'warn'),
+        );
+    });
+    folderRow.appendChild(kvRow('Project folder', reveal));
+    adapterCard.appendChild(folderRow);
+  }
   adapterCard.appendChild(
     el(
       'p',

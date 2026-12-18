@@ -3,6 +3,7 @@
 
 import type { ArtifactEntry, PcbSummary, WorkspaceOverview } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import { resolveEdaProjectTarget } from '../eda-target';
 import {
   el,
   errorBlock,
@@ -14,7 +15,6 @@ import {
   manifestRows,
   metaCell,
   pageHead,
-  safeHttpUrl,
   sectionTitle,
   stageToken,
   statusChip,
@@ -25,8 +25,6 @@ let mountSeq = 0;
 
 const PAGE_LEAD =
   'PCB artifacts are versioned in the project tree via the chosen adapter; fabrication exports and orders attach back to an explicit BOM revision.';
-
-const EASYEDA_FALLBACK = 'https://easyeda.com';
 
 function combinedArtifacts(summary: PcbSummary | null, overview: WorkspaceOverview): string[] {
   const out: string[] = [];
@@ -72,7 +70,7 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
   const artifacts = overview.artifacts ?? [];
   const adapter =
     overview.project.adapters?.pcb ?? overview.project.adapters?.schematic ?? null;
-  const easyeda = safeHttpUrl(overview.schematic?.easyedaUrl) ?? EASYEDA_FALLBACK;
+  const target = resolveEdaProjectTarget(overview, overview.schematic, projectId, ctx);
 
   // ---- Left column ----
   const left = el('div', { class: 'stack' });
@@ -277,23 +275,50 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
     manifestCard.appendChild(el('p', { class: 'meta-line' }, 'No manifest entries recorded yet.'));
   }
   const openKv = el('div', { class: 'kv' });
-  openKv.appendChild(
-    kvRow(
-      'Open',
-      el(
-        'a',
-        {
-          class: 'datasheet-link',
-          href: easyeda,
-          target: '_blank',
-          rel: 'noopener',
-          'aria-label': 'Open EasyEDA in a new tab',
-        },
-        'Open EasyEDA ↗',
+  if (target.primaryUrl) {
+    openKv.appendChild(
+      kvRow(
+        'Open',
+        el(
+          'a',
+          {
+            class: 'datasheet-link',
+            href: target.primaryUrl,
+            target: '_blank',
+            rel: 'noopener',
+            'aria-label': `${target.primaryLabel}${target.primaryPath ? ` (${target.primaryPath})` : ''}`,
+          },
+          `${target.primaryLabel} ↗`,
+        ),
       ),
-    ),
-  );
+    );
+  } else {
+    openKv.appendChild(kvRow('Open', el('span', { class: 'mut' }, 'No local project file found yet')));
+  }
   manifestCard.appendChild(openKv);
+  if (target.folder) {
+    const folderRow = el('div', { class: 'kv' });
+    const reveal = el(
+      'button',
+      {
+        type: 'button',
+        class: 'datasheet-link',
+        style: 'background:none;border:0;padding:0;cursor:pointer;font:inherit;',
+        'data-testid': 'pcb-reveal-eda-folder',
+      },
+      `${target.folder} · Reveal in Finder`,
+    );
+    reveal.addEventListener('click', () => {
+      void ctx.api
+        .revealPath(projectId, target.folder!)
+        .then(() => ctx.toast(`Opened ${target.folder} in Finder`, 'ok'))
+        .catch((error: unknown) =>
+          ctx.toast(`Could not open folder: ${error instanceof Error ? error.message : String(error)}`, 'warn'),
+        );
+    });
+    folderRow.appendChild(kvRow('Project folder', reveal));
+    manifestCard.appendChild(folderRow);
+  }
   manifestCard.appendChild(
     el(
       'p',

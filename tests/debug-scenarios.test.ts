@@ -58,6 +58,32 @@ describe('debug scenario parser', () => {
     });
   });
 
+  it('parses multimeter instrument settings and rejects unknown modes/fields', () => {
+    const step = parseDebugStep({
+      step: 1,
+      title: 'Check isolated rail',
+      probes: { red: { ref: 'U9', pin: 4 }, black: { ref: 'U9', pin: 3 } },
+      instrument: { kind: 'multimeter', mode: 'dcv' },
+    }, 0);
+    expect(step.instrument).toEqual({ kind: 'multimeter', mode: 'dcv' });
+
+    const errors = (() => {
+      try {
+        parseDebugStep({
+          step: 1,
+          title: 'Bad',
+          instrument: { kind: 'scope', mode: 'bogus', extra: true },
+        }, 0);
+        return null;
+      } catch (error) {
+        return error as DebugScenarioError;
+      }
+    })();
+    expect(errors?.errors.some((e) => e.includes('unknown field `extra`'))).toBe(true);
+    expect(errors?.errors.some((e) => e.includes('`kind` must be `multimeter`'))).toBe(true);
+    expect(errors?.errors.some((e) => e.includes('`mode` must be one of'))).toBe(true);
+  });
+
   it('accepts probe point shapes and rejects malformed/mixed ones', () => {
     expect(parseProbePoint({ ref: 'J2', pin: 1, hole: 'f30' })).toEqual({
       ref: 'J2',

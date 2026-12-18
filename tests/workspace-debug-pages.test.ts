@@ -167,7 +167,7 @@ describe('probe target mapping and step focus', () => {
     expect(buildDeskFocusForStep(null)).toEqual({ kind: 'clear' });
   });
 
-  it('frames the step ref (or probe ref) with an optional ref', () => {
+  it('frames probe steps on the tight probe box and part steps on a ref', () => {
     expect(buildFrameMessageForStep({ step: 1, title: 'A', refs: ['U4', 'J2'] })).toEqual({
       type: 'hwb:frame',
       ref: 'U4',
@@ -178,9 +178,34 @@ describe('probe target mapping and step focus', () => {
         title: 'B',
         probes: { red: { ref: 'J2', pin: 'tip' } },
       }),
-    ).toEqual({ type: 'hwb:frame', ref: 'J2' });
+    ).toEqual({ type: 'hwb:frame' });
     expect(buildFrameMessageForStep({ step: 3, title: 'C' })).toEqual({ type: 'hwb:frame' });
   });
+
+  it('carries multimeter mode into the probe focus without changing the probe targets', () => {
+    expect(
+      buildDeskFocusForStep({
+        step: 2,
+        title: 'Check isolated rail',
+        probes: { red: { ref: 'U9', pin: 4 }, black: { ref: 'U9', pin: 3 } },
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+      }),
+    ).toEqual({
+      kind: 'probes',
+      red: { ref: 'U9', pin: 4 },
+      black: { ref: 'U9', pin: 3 },
+      instrument: { kind: 'multimeter', mode: 'dcv' },
+    });
+    expect(
+      buildDeskFocusForStep({
+        step: 2,
+        title: 'Bad mode ignored',
+        probes: { red: { ref: 'U9', pin: 4 } },
+        instrument: { kind: 'multimeter', mode: 'not-a-mode' },
+      }),
+    ).toEqual({ kind: 'probes', red: { ref: 'U9', pin: 4 } });
+  });
+
 
   it('describes focus states for the subtle desk status', () => {
     expect(describeDeskFocus({ kind: 'clear' })).toBe('cleared');

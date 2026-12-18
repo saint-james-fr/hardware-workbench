@@ -15,6 +15,7 @@ import {
   metaCell,
   pageHead,
   quoteCliArg,
+  safeHttpUrl,
   sectionTitle,
   stageToken,
 } from '../ui';
@@ -120,6 +121,26 @@ function head(
       el('a', { class: 'btn', href: ctx.hrefFor('artifacts') }, 'Artifacts'),
     ],
   });
+}
+
+/** Static fallback glyph when a BOM item has no project photo (selected by ref prefix only). */
+function bomFallbackThumb(ref: string): HTMLElement {
+  const prefix = (ref.match(/^[A-Za-z]+/)?.[0] ?? ref.slice(0, 1) ?? '?').toUpperCase();
+  const glyphs: Record<string, string> = {
+    R: '<path d="M4 20h5l2-6 4 12 4-12 4 12 2-6h11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    C: '<path d="M5 20h11M24 20h11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M16 9v22M24 9v22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
+    U: '<rect x="11" y="11" width="18" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 6v5M20 6v5M25 6v5M6 15h5M6 20h5M6 25h5M15 29v5M20 29v5M25 29v5M29 15h5M29 20h5M29 25h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    J: '<circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="20" cy="20" r="3" fill="currentColor"/><path d="M20 11V5M20 35v-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    D: '<path d="M11 12l18 8-18 8z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M7 20h4M29 20h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    Q: '<circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 20h16M20 11v5M20 24v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    L: '<circle cx="20" cy="20" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 12V6M20 34v-6M12 20H6M34 20h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  };
+  const body =
+    glyphs[prefix] ??
+    '<rect x="9" y="9" width="22" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 20h10M20 15v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  const wrap = el('span', { class: 'bom-thumb bom-thumb--glyph', 'aria-hidden': 'true' });
+  wrap.innerHTML = `<svg viewBox="0 0 40 40" focusable="false">${body}</svg>`;
+  return wrap;
 }
 
 function listCard(
@@ -259,16 +280,6 @@ function renderBom(
     metaCell('Orders', String(summary.orders?.length ?? 0)),
   );
   metaBody.appendChild(grid);
-  const info = el('div', { class: 'callout info' });
-  info.appendChild(
-    el(
-      'div',
-      {},
-      el('strong', {}, 'Versioned, never silent overwrite. '),
-      'A new revision is created when spec/schematic changes; exports are immutable files of one revision.',
-    ),
-  );
-  metaBody.appendChild(info);
   metaCard.appendChild(metaBody);
 
   // Items table or empty state.
@@ -283,29 +294,122 @@ function renderBom(
     );
     tableCard.appendChild(tableHead);
     const wrap = el('div', { class: 'table-wrap' });
-    const table = el('table', { class: 'data', 'aria-label': 'BOM items' });
+    const table = el('table', { class: 'data bom-table', 'aria-label': 'BOM items' });
     const thead = el('thead');
     const headerRow = el('tr');
     for (const [label, cls] of [
+      ['', 'bom-thumb-col'],
       ['Ref', ''],
       ['MPN', ''],
       ['Description', ''],
       ['Qty', 'num'],
       ['Footprint', ''],
+      ['Links', ''],
       ['Note', ''],
     ] as Array<[string, string]>) {
-      headerRow.appendChild(el('th', { class: cls }, label));
+      const th = el('th', { class: cls }, label);
+      if (!label) th.appendChild(el('span', { class: 'sr-only' }, 'Part image'));
+      headerRow.appendChild(th);
     }
     thead.appendChild(headerRow);
     table.appendChild(thead);
     const tbody = el('tbody');
     for (const item of items) {
       const row = el('tr');
+      const primaryHref =
+        safeHttpUrl(item.datasheetUrl) ??
+        safeHttpUrl(item.sourceUrl) ??
+        safeHttpUrl(item.searchUrl) ??
+        item.datasheetUrl ??
+        null;
+      const linkTarget = primaryHref
+        ? { target: '_blank', rel: 'noopener' }
+        : {};
+      const thumbUrl = item.imageUrl ?? null;
+      const thumbAnchor = el(
+        'a',
+        {
+          class: 'bom-thumb-link',
+          href: primaryHref ?? '#',
+          'aria-label': `Open details for ${item.ref} ${item.mpn}`.trim(),
+          ...linkTarget,
+        },
+      );
+      if (thumbUrl) {
+        const img = el('img', {
+          class: 'bom-thumb',
+          src: thumbUrl,
+          alt: item.imageAlt ?? `${item.mpn || item.ref} part photo`,
+          loading: 'lazy',
+          decoding: 'async',
+        });
+        thumbAnchor.appendChild(img);
+      } else {
+        thumbAnchor.appendChild(bomFallbackThumb(item.ref));
+      }
+      if (!primaryHref) thumbAnchor.removeAttribute('href');
+      row.appendChild(el('td', { class: 'bom-thumb-col' }, thumbAnchor));
+
       row.appendChild(el('td', { class: 'mono' }, el('strong', {}, item.ref || '—')));
-      row.appendChild(el('td', {}, el('code', {}, item.mpn || '—')));
+
+      const mpnCell = el('td', {});
+      if (item.mpn) {
+        const mpnNode = primaryHref
+          ? el(
+              'a',
+              {
+                class: 'bom-mpn-link',
+                href: primaryHref,
+                ...linkTarget,
+              },
+              item.mpn,
+            )
+          : el('code', {}, item.mpn);
+        mpnCell.appendChild(mpnNode);
+      } else {
+        mpnCell.appendChild(el('code', {}, '—'));
+      }
+      row.appendChild(mpnCell);
+
       row.appendChild(el('td', {}, item.description || '—'));
       row.appendChild(el('td', { class: 'num' }, String(item.qty ?? '')));
       row.appendChild(el('td', {}, item.footprint || '—'));
+
+      const linksCell = el('td', { class: 'bom-links' });
+      if (item.datasheetUrl) {
+        const href = safeHttpUrl(item.datasheetUrl) ?? item.datasheetUrl;
+        linksCell.appendChild(
+          el(
+            'a',
+            {
+              class: 'datasheet-link bom-link',
+              href,
+              ...linkTarget,
+            },
+            item.datasheetLabel ? `Datasheet · ${item.datasheetLabel}` : 'Datasheet',
+          ),
+        );
+      }
+      if (item.sourceUrl) {
+        linksCell.appendChild(
+          el(
+            'a',
+            { class: 'datasheet-link bom-link', href: item.sourceUrl, ...linkTarget },
+            item.sourceLabel ?? 'Source',
+          ),
+        );
+      }
+      if (item.searchUrl) {
+        linksCell.appendChild(
+          el(
+            'a',
+            { class: 'datasheet-link bom-link', href: item.searchUrl, ...linkTarget },
+            'Search MPN',
+          ),
+        );
+      }
+      if (!linksCell.childElementCount) linksCell.appendChild(el('span', { class: 'mut' }, '—'));
+      row.appendChild(linksCell);
       row.appendChild(el('td', { class: 'mut' }, item.note || '—'));
       tbody.appendChild(row);
     }

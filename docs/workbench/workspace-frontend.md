@@ -26,10 +26,10 @@ Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
 | `kickoff` | directory path + scaffold preview + agent kickoff prompt + create project |
 | `home` | seven-stage status table, Needs you, project card, compact activity |
 | `spec` | spec file editor + comments + Edited/locked doc freeze + central decisions |
-| `bom` | revision, items, versions/exports/orders |
+| `bom` | revision, items with thumbnails + datasheet/source/search links, versions/exports/orders |
 | `schematic` | EDA manifest/handoff, artifacts, data sources |
 | `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards) |
-| `bench` | **debugging bench**: agent-authored scenarios/steps/probes + logged results + live 3D desk |
+| `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk |
 | `pcb` | PCB revision/manifest/artifacts/exports |
 | `history` | compact timeline + Copy resume prompt + Observability files tab |
 | `artifacts` | file index with search/stage filter/sort and open links |
@@ -51,7 +51,12 @@ Everything the UI writes is a plain project file documented in
 - **Decisions**: append-only `decisions/log.jsonl` (UI append form or agent direct append).
 - **Debug scenarios**: `reports/debug-scenarios/<id>.yaml` (strict schema/parser in
   `src/shared/debug-scenarios.ts`); malformed files surface as errors and are never silently run.
-  Legacy `reports/bench-checklist-*.md` still works as `legacy-bench` with simple probe inference.
+  Steps may carry `instrument: { kind: multimeter, mode: dcv|acv|hz|ohm|diode|cont|ma|a }` so the
+  Bench page drives the real desk multimeter dial, jack highlights and lead guides. Legacy
+  `reports/bench-checklist-*.md` still works as `legacy-bench` with simple probe inference.
+- **BOM assets**: `assets/bom/manifest.yaml` maps refs/prefixes/MPNs to project-relative part
+  photos and datasheet/source links (see `docs/conventions/workspace-files.md`); items without a
+  photo get a component-symbol SVG fallback, and every MPN gets a vendor search link.
 - **Bench results**: `events/bench.jsonl` (`scenario?`, `step`, `result`, `measurement?`,
   `probes?`, `selection?`, `note?`; human-only writes via token).
 - **Physical locks** stay human-only (`locks/*.yaml`), never exposed as agent MCP writes.
@@ -64,12 +69,20 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
 
 - **Bredbord** (`page=bredbord`) is the desk only: same-origin iframe
   `/app/?project=<id>&variant=<id>&embed=breadboard`, full-bleed, minimal overlay controls
-  (fullscreen button + open-in-new-tab), no guide/text cards. Desk info stays inside the Three.js
-  app (inspector/selection card/parts/probes/settings/shortcuts).
-- **Bench** (`page=bench`) is the debugging experience: scenario picker, step list with statuses,
-  current step instructions/expected/reading/note, pass/fail/skip logging, mismatch diagnosis
-  prompt, selection context; right pane is the live 3D desk `/app/?...&embed=bench` driven by the
-  bridge so the real Three.js scene selects/frames parts and shows real red/black probe markers.
+  (fullscreen + open-in-new-tab) placed top-left in the embed's blank header strip so they never
+  overlap the app's run/power/menu/tools/parts controls; no guide/text cards. Desk info stays
+  inside the Three.js app (inspector/selection card/parts/probes/settings/shortcuts).
+- **Bench** (`page=bench`) is the debugging experience: a always-visible **Scenarios** navigator
+  lists every scenario with progress counts, then the active scenario's step list, current step
+  instructions/expected/reading/note, pass/fail/skip logging, mismatch diagnosis prompt, selection
+  context; right pane is the live 3D desk `/app/?...&embed=bench` driven by the bridge so the real
+  scene selects/frames parts and shows big red/black target markers centered in view. Steps with
+  `instrument: multimeter` show a **Desk multimeter** panel (dial mode, red/black jack → target
+  wiring, Focus probe target / Show multimeter buttons); the bridge auto-adds/sets the real meter,
+  highlights its jacks and draws glowing lead guides to the probe targets.
+- **EDA page**: "Open ..." links to the real local project file (`.eprj3`/`.kicad_sch`/etc.) and a
+  **Reveal EDA folder** action uses token-protected `POST /api/workspace/projects/:id/reveal` to
+  open the folder in Finder/Explorer; it never falls back to `https://easyeda.com`.
 - **Fullscreen**: both pages request fullscreen on the desk surface wrapper (not the shell);
   Esc/exit button work; `aria-pressed`/labels update.
 - **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/
@@ -83,11 +96,11 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
 See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In short:
 
 - Same-origin `postMessage` types (`src/shared/desk-bridge.ts`):
-  workspace → desk: `hwb:focus` (`{kind:'part',ref}` or `{kind:'probes',red,black}`),
-  `hwb:clear`, `hwb:frame`, `hwb:ping`; desk → workspace: `hwb:ready`, `hwb:selection`,
-  `hwb:focus-applied`, `hwb:error`.
-- `window.hwbDesk` in the iframe: `focus`, `clear`, `frame`, `selectPart`, `getState`,
-  `onSelection`; `window.hwbDesk.getState()` is JSON-serializable (agents/devtools/tests).
+  workspace → desk: `hwb:focus` (`{kind:'part',ref}` or `{kind:'probes',red,black?,instrument?}`),
+  `hwb:clear`, `hwb:frame`, `hwb:frame-instrument`, `hwb:ping`; desk → workspace: `hwb:ready`,
+  `hwb:selection`, `hwb:focus-applied`, `hwb:instrument-applied`, `hwb:error`.
+- `window.hwbDesk` in the iframe: `focus`, `clear`, `frame`, `frameInstrument`, `selectPart`,
+  `getState`, `onSelection`; `window.hwbDesk.getState()` is JSON-serializable (agents/devtools/tests).
 - Focus uses **real Three.js scene objects** (`src/view/debug-overlay.ts`): glowing part boxes,
   red/black probe rings + pins at resolved holes/parts/nets, `tools.select`, `view.fit`; no HTML
   spot circles. Probe points accept `{ref, pin?}`, `{hole}`, `{net}`, and shorthand `{ref:'GND'}`.

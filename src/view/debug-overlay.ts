@@ -4,7 +4,8 @@
 
 import * as THREE from 'three';
 import { BOARD_HEIGHT as H } from '../engine/breadboard';
-import type { DeskFocus } from '../shared/desk-bridge';
+import { MODE_JACK, meterTerminalPos, type MeterMode, type MeterTerminalName } from '../engine/meter';
+import type { DeskFocus, DeskInstrument } from '../shared/desk-bridge';
 import { findPartByRef, resolveProbePoint, type ResolvedProbe } from '../embed/resolve';
 import { partRef } from '../ui/refs';
 import type { SceneSync } from '../app/scene-sync';
@@ -99,7 +100,11 @@ function makePartHighlight(box: THREE.Box3): THREE.Group {
   return group;
 }
 
-/** A flat ring/disc on the hole plus a vertical probe pin, coloured red or black. */
+/**
+ * A big, readable flat target ring/disc on the hole plus a taller vertical probe pin, coloured red
+ * or black. Deliberately much larger than a hole (and larger than the old 0.95–1.65 mm ring) so the
+ * point to touch stays obvious once the camera frames the probe target.
+ */
 function makeProbeMarker(world: THREE.Vector3, color: number): THREE.Group {
   const group = new THREE.Group();
   group.position.set(world.x, world.y, world.z);
@@ -107,49 +112,114 @@ function makeProbeMarker(world: THREE.Vector3, color: number): THREE.Group {
   const ringMaterial = new THREE.MeshBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.96,
+    opacity: 0.98,
     side: THREE.DoubleSide,
     depthTest: false,
     depthWrite: false,
   });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.65, 32).rotateX(-Math.PI / 2), ringMaterial);
-  ring.position.y = 0.09;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 2.45, 48).rotateX(-Math.PI / 2), ringMaterial);
+  ring.position.y = 0.14;
   ring.renderOrder = 20;
 
   const haloMaterial = new THREE.MeshBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.35,
+    opacity: 0.4,
     side: THREE.DoubleSide,
     depthTest: false,
     depthWrite: false,
   });
-  const halo = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.05, 32).rotateX(-Math.PI / 2), haloMaterial);
-  halo.position.y = 0.085;
+  const halo = new THREE.Mesh(new THREE.RingGeometry(2.7, 3.1, 48).rotateX(-Math.PI / 2), haloMaterial);
+  halo.position.y = 0.12;
   halo.renderOrder = 19;
 
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24).rotateX(-Math.PI / 2), ringMaterial);
-  disc.position.y = 0.095;
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.82, 28).rotateX(-Math.PI / 2), ringMaterial);
+  disc.position.y = 0.16;
   disc.renderOrder = 21;
 
   const pinMaterial = new THREE.MeshStandardMaterial({
     color,
     emissive: color,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.35,
     roughness: 0.4,
     metalness: 0.1,
   });
   const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.15, 5.4, 12).translate(0, 2.7, 0),
+    new THREE.CylinderGeometry(0.3, 0.2, 7.2, 12).translate(0, 3.6, 0),
     pinMaterial,
   );
-  const head = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.6, 16).translate(0, 6.2, 0), pinMaterial);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.9, 16).translate(0, 8.1, 0), pinMaterial);
   stem.renderOrder = 17;
   head.renderOrder = 17;
 
   group.add(halo, ring, disc, stem, head);
   return group;
 }
+
+/** Highlight one of the multimeter's jacks where the probe lead belongs. */
+function makeJackHighlight(world: THREE.Vector3, color: number): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(world.x, world.y + 0.3, world.z);
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.98,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 4.1, 40).rotateX(-Math.PI / 2), ringMaterial);
+  ring.renderOrder = 24;
+  const haloMaterial = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const halo = new THREE.Mesh(new THREE.RingGeometry(4.5, 5.1, 40).rotateX(-Math.PI / 2), haloMaterial);
+  halo.renderOrder = 23;
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.7, 28).rotateX(-Math.PI / 2), ringMaterial);
+  disc.position.y = 0.05;
+  disc.renderOrder = 25;
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.18, 8.5, 12).translate(0, 4.25, 0),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.4 }),
+  );
+  stem.renderOrder = 24;
+  group.add(halo, ring, disc, stem);
+  return group;
+}
+
+/** A bright curved lead guide from a meter jack to the probe target (visual guidance, not a wire). */
+function makeLeadGuide(from: THREE.Vector3, to: THREE.Vector3, color: number): THREE.Mesh {
+  const start = from.clone();
+  start.y += 1;
+  const end = to.clone();
+  end.y += 0.4;
+  const span = start.distanceTo(end);
+  const mid = start.clone().add(end).multiplyScalar(0.5);
+  mid.y = Math.max(start.y, end.y) + Math.min(28, Math.max(10, span * 0.35));
+  const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+  const mesh = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 40, 0.24, 8, false),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.78,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  mesh.renderOrder = 18;
+  return mesh;
+}
+
+const instrumentMode = (instrument: DeskInstrument | undefined): MeterMode | null => {
+  if (!instrument || instrument.kind !== 'multimeter') return null;
+  return instrument.mode as MeterMode;
+};
 
 export class DebugOverlay {
   readonly group = new THREE.Group();
@@ -196,6 +266,7 @@ export class DebugOverlay {
     const partRefs: string[] = [];
     const probePoints: DebugOverlayProbe[] = [];
     const frameBox = new THREE.Box3();
+    const probeFrameBox = new THREE.Box3();
     const highlighted = new Set<string>();
 
     const addPartHighlight = (ref: string): boolean => {
@@ -254,6 +325,27 @@ export class DebugOverlay {
           probePoints.push({ role, point: world.clone(), label: target.label });
           frameBox.expandByPoint(world);
           frameBox.expandByPoint(world.clone().setY(world.y + 7));
+          probeFrameBox.expandByPoint(world);
+        }
+        // Meter instrument guidance: highlight the active jacks + draw probe lead guides.
+        const mode = instrumentMode(focus.instrument);
+        if (mode) {
+          const meter = doc.meters?.[0];
+          if (meter) {
+            const redJack = MODE_JACK[mode] as MeterTerminalName;
+            const blackJack: MeterTerminalName = 'COM';
+            const addJack = (side: 'red' | 'black', jack: MeterTerminalName) => {
+              const pos = meterTerminalPos(meter, jack);
+              const world = new THREE.Vector3(pos.x, pos.y, pos.z);
+              this.group.add(makeJackHighlight(world, side === 'red' ? PROBE_RED : PROBE_BLACK));
+              const probe = probePoints.find((p) => p.role === side);
+              if (probe) {
+                this.group.add(makeLeadGuide(world, probe.point, side === 'red' ? PROBE_RED : PROBE_BLACK));
+              }
+            };
+            if (probePoints.some((p) => p.role === 'red')) addJack('red', redJack);
+            if (probePoints.some((p) => p.role === 'black')) addJack('black', blackJack);
+          }
         }
         // Highlight parts referenced explicitly by probe points (not net/board-hole targets).
         const explicitRefs: string[] = [];
@@ -273,7 +365,16 @@ export class DebugOverlay {
       return fail(`Could not apply focus: ${error instanceof Error ? error.message : String(error)}`);
     }
 
-    const box = frameBox.isEmpty() ? null : frameBox.clone();
+    // Probe focus frames the probe points themselves so the camera centers on the point to touch;
+    // part focus keeps framing the part outline box.
+    const box =
+      focus.kind === 'probes'
+        ? probeFrameBox.isEmpty()
+          ? null
+          : probeFrameBox.clone().expandByScalar(8.0)
+        : frameBox.isEmpty()
+          ? null
+          : frameBox.clone();
     this.result = { ok: true, focus, partRefs, probePoints, box };
     this.view.invalidate();
     return this.result;

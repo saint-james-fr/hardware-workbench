@@ -1,4 +1,7 @@
+import { spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
 import { findProject, projectRoots } from '../src/harness/project-registry.js';
@@ -30,6 +33,17 @@ export const WORKSPACE_TOKEN_HEADER = 'x-hwb-workspace-token';
 export type WorkspaceApiOptions = {
   /** Override token for tests; production generates a fresh random token per dev server process. */
   humanToken?: string;
+  /** Override how a local project folder is revealed (tests inject a spy). */
+  reveal?: (absPath: string) => void;
+};
+
+const revealInFinder = (absPath: string): void => {
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+  const child = spawn(cmd, [absPath], { detached: true, stdio: 'ignore' });
+  child.on('error', () => {
+    /* the API still reports the path; the user can open it manually */
+  });
+  child.unref();
 };
 
 const readBody = (req: IncomingMessage): Promise<string> =>
@@ -62,6 +76,7 @@ const tokenMatches = (expected: string, actual: string | string[] | undefined): 
 /** Dev-only workspace API (`/api/workspace/*`): reads + token-protected human-channel writes. */
 export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): Plugin => {
   const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
+  const reveal = options.reveal ?? revealInFinder;
 
   const json = (res: ServerResponse, status: number, body: unknown): void => {
     res.statusCode = status;
@@ -121,7 +136,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             return;
           }
 
-          const projectMatch = /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|comments|doc-lock|decisions|content))?$/.exec(
+          const projectMatch = /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|comments|doc-lock|decisions|content|reveal))?$/.exec(
             url.pathname,
           );
           if (!projectMatch) {
@@ -140,6 +155,54 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             }
             return project;
           };
+
+          if (action === 'reveal' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const rawPath = typeof body.path === 'string' ? body.path.trim().replaceAll('\\', '/') : '';
+            if (!rawPath || rawPath.startsWith('/') || rawPath.split('/').includes('..')) {
+              json(res, 400, { error: 'Invalid path' });
+              return;
+            }
+            const rel = rawPath.replace(/\/+$/, '');
+            if (rel !== 'eda' && !rel.startsWith('eda/')) {
+              json(res, 400, { error: 'Only EDA project paths can be revealed' });
+              return;
+            }
+            const projectRoot = path.resolve(project.dir);
+            const rootReal = realpathSync(projectRoot);
+            const abs = path.resolve(projectRoot, rel);
+            if (!abs.startsWith(projectRoot + path.sep) && abs !== projectRoot) {
+              json(res, 400, { error: 'Path escapes project root' });
+              return;
+            }
+            if (!existsSync(abs)) {
+              json(res, 404, { error: `Not found: ${rel}` });
+              return;
+            }
+            const real = realpathSync(abs);
+            if (!real.startsWith(rootReal + path.sep) && real !== rootReal) {
+              json(res, 400, { error: 'Path escapes project root' });
+              return;
+            }
+            const target = statSync(real).isDirectory() ? real : path.dirname(real);
+            try {
+              reveal(target);
+            } catch (error) {
+              json(res, 500, {
+                error: error instanceof Error ? error.message : 'Could not reveal folder',
+              });
+              return;
+            }
+            json(res, 200, { ok: true, path: rel });
+            return;
+          }
 
           if (action === 'content' && method === 'GET') {
             const project = loadProject();

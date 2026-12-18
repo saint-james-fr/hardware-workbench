@@ -9,10 +9,13 @@ import {
   isDeskFocus,
   isWorkspaceToDeskMessage,
   type DeskFocus,
+  type DeskInstrument,
   type DeskSelection,
   type DeskState,
   type DeskToWorkspaceMessage,
 } from '../shared/desk-bridge';
+import { isMeterMode } from '../engine/meter';
+import { addDeskItem } from '../app/tools/edits';
 import { benchSelectionContext } from '../ui/bench-context';
 import { partRef } from '../ui/refs';
 import type { DebugOverlay } from '../view/debug-overlay';
@@ -30,6 +33,8 @@ export interface HwbDeskApi {
   clear(): DeskActionResult;
   /** Frame a part ref, the current focus, or the whole boards box. */
   frame(ref?: string): DeskActionResult;
+  /** Frame the desk multimeter (used by Bench instrument guidance). */
+  frameInstrument(): DeskActionResult;
   /** Select a part by ref in the desk (updates selection sync). */
   selectPart(ref: string): DeskActionResult;
   /** Snapshot of bridge state. */
@@ -177,6 +182,37 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     return { ok: false, error: message };
   };
 
+  /** Ensure the desk has a multimeter and put its dial on the focused instrument mode. */
+  const ensureInstrument = (
+    focus: DeskFocus,
+  ): { instrument: DeskInstrument; meterId: string; created: boolean } | null => {
+    if (focus.kind !== 'probes' || !focus.instrument) return null;
+    const instrument = focus.instrument;
+    if (instrument.kind !== 'multimeter' || !isMeterMode(instrument.mode)) return null;
+    let meter = store.doc.meters?.[0];
+    let created = false;
+    if (!meter) {
+      const box = sync.boardsBox();
+      const at = box.isEmpty()
+        ? { x: -95, z: 0 }
+        : { x: box.min.x - 56, z: (box.min.z + box.max.z) / 2 };
+      store.update((doc) => {
+        const item = addDeskItem(doc, 'meter', at);
+        if (item && item.kind === 'meter') {
+          const added = doc.meters?.find((m) => m.id === item.id);
+          if (added) added.mode = instrument.mode;
+        }
+      });
+      meter = store.doc.meters?.[0];
+      created = true;
+    } else if (meter.mode !== instrument.mode) {
+      tools.setMeter(meter.id, instrument.mode);
+    }
+    const finalMeter = store.doc.meters?.[0];
+    if (!finalMeter) return null;
+    return { instrument, meterId: finalMeter.id, created };
+  };
+
   const applyFocus = (focus: DeskFocus): DeskActionResult => {
     if (!isDeskFocus(focus)) {
       const message = 'Invalid focus payload';
@@ -197,11 +233,31 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
       return { ok: true };
     }
 
+    const instrumentInfo = ensureInstrument(focus);
     const applied = overlay.apply(focus);
     if (!applied.ok) return focusError(applied.error ?? 'Could not apply probe focus');
     state.focus = focus;
     notifyFocusApplied(focus);
+    if (instrumentInfo) {
+      post({
+        type: 'hwb:instrument-applied',
+        instrument: instrumentInfo.instrument,
+        meterId: instrumentInfo.meterId,
+        created: instrumentInfo.created,
+      });
+    }
     fitBox(overlay.currentBox());
+    return { ok: true };
+  };
+
+  const frameInstrumentNow = (): DeskActionResult => {
+    const meter = store.doc.meters?.[0];
+    if (!meter) {
+      const message = 'No multimeter on the desk yet';
+      sendError(message);
+      return { ok: false, error: message };
+    }
+    fitBox(sync.meterBounds(meter.id));
     return { ok: true };
   };
 
@@ -253,6 +309,10 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
         return { ok: true, queued: true };
       }
       return frameNow(ref);
+    },
+    frameInstrument(): DeskActionResult {
+      if (!state.ready) return { ok: true, queued: true };
+      return frameInstrumentNow();
     },
     selectPart(ref: string): DeskActionResult {
       if (typeof ref !== 'string' || !ref.trim()) {
@@ -335,6 +395,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     if (message.type === 'hwb:focus') api.focus(message.focus);
     else if (message.type === 'hwb:clear') api.clear();
     else if (message.type === 'hwb:frame') api.frame(message.ref);
+    else if (message.type === 'hwb:frame-instrument') api.frameInstrument();
     else if (message.type === 'hwb:ping') sendReady();
   };
   window.addEventListener('message', onMessage);

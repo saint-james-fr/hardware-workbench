@@ -58,6 +58,7 @@ export const workspaceUrls = {
     `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/decisions`,
   benchEvents: (projectId: string): string =>
     `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/bench`,
+  reveal: (projectId: string): string => `${WORKSPACE_API_BASE}/projects/${enc(projectId)}/reveal`,
   scaffold: (): string => `${WORKSPACE_API_BASE}/scaffold`,
 } as const;
 
@@ -214,6 +215,14 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
         workspaceUrls.spec(projectId),
         undefined,
         'Could not load spec workspace',
+      );
+    },
+
+    async revealPath(projectId: string, path: string): Promise<{ ok: boolean; path: string }> {
+      return requestJson<{ ok: boolean; path: string }>(
+        workspaceUrls.reveal(projectId),
+        mutation('POST', { path }),
+        'Could not reveal project folder',
       );
     },
 

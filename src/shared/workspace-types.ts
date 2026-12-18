@@ -43,6 +43,17 @@ export type BomItem = {
   qty: number | string;
   footprint?: string;
   note?: string;
+  /** Project-relative thumbnail served through the workspace content route, when mapped in assets/bom/manifest.yaml. */
+  imageUrl?: string;
+  imageAlt?: string;
+  /** Datasheet artifact URL (local project PDF or external HTTP(S) URL). */
+  datasheetUrl?: string;
+  datasheetLabel?: string;
+  /** Manufacturer/product/source URL from the BOM asset manifest. */
+  sourceUrl?: string;
+  sourceLabel?: string;
+  /** Vendor search URL derived from the MPN (always present for a non-empty MPN). */
+  searchUrl?: string;
 };
 
 export type BomSummary = {
@@ -125,6 +136,12 @@ export type DebugProbePoint = {
   net?: string;
 };
 
+export type DebugInstrument = {
+  kind: 'multimeter';
+  /** Engine meter mode: off/dcv/acv/hz/ohm/diode/cont/ma/a. */
+  mode: string;
+};
+
 export type DebugStep = {
   step: number | string;
   title: string;
@@ -132,6 +149,7 @@ export type DebugStep = {
   explain?: string;
   refs?: string[];
   probes?: { red?: DebugProbePoint; black?: DebugProbePoint };
+  instrument?: DebugInstrument;
   expected?: string;
 };
 

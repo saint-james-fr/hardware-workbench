@@ -157,8 +157,22 @@ describe('workspace overview aggregation', () => {
     expect(overview.bom!.reason).toBe('initial BOM');
     expect(overview.bom!.currentFile).toBe('bom/versions/2026-12-19-a.yaml');
     expect(overview.bom!.items).toEqual([
-      { ref: 'R1', mpn: '10k', description: 'resistor', qty: 1, footprint: 'axial', note: '1%' },
-      { ref: 'U1', mpn: 'TL072CP', description: 'dual op-amp', qty: 2 },
+      {
+        ref: 'R1',
+        mpn: '10k',
+        description: 'resistor',
+        qty: 1,
+        footprint: 'axial',
+        note: '1%',
+        searchUrl: 'https://www.digikey.com/en/products/result?keywords=10k',
+      },
+      {
+        ref: 'U1',
+        mpn: 'TL072CP',
+        description: 'dual op-amp',
+        qty: 2,
+        searchUrl: 'https://www.digikey.com/en/products/result?keywords=TL072CP',
+      },
     ]);
     expect(overview.bom!.versions).toEqual(['2026-12-19-a']);
     expect(overview.bom!.exports).toEqual(['bom/exports/digikey-2026-12-19-a.csv']);
@@ -207,6 +221,66 @@ describe('workspace overview aggregation', () => {
     expect(overview.artifacts.some((a) => a.path === 'doc-locks.json' && a.group === 'docs')).toBe(true);
     expect(overview.artifacts.some((a) => a.path === 'events/comments.jsonl' && a.stage === 'spec')).toBe(true);
     expect(overview.artifacts.some((a) => a.path === 'pcb/versions/2026-12-19-pcb/board.zip' && a.stage === 'pcb')).toBe(true);
+  });
+
+  it('enriches BOM items with thumbnails, datasheet links, source links and search links', () => {
+    const project = tempProject('ws-bom-assets');
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      [
+        'revision: 2026-12-19-a',
+        'reason: "assets"',
+        'items:',
+        '  - { ref: A1, mpn: SC0917, qty: 1, description: "Pico H" }',
+        '  - { ref: R1, mpn: "CFR-25JR-52-10K", qty: 1, description: "resistor" }',
+        '  - { ref: U9, mpn: B0505S-1WR3, qty: 1, description: "isolated DC-DC" }',
+        '  - { ref: X1, mpn: XYZ999, qty: 1, description: "unmapped part" }',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-a\n', 'utf8');
+    mkdirSync(join(project, 'datasheets'), { recursive: true });
+    writeFileSync(join(project, 'datasheets/B0505S-1WR3.pdf'), '%PDF-1.4\n', 'utf8');
+    mkdirSync(join(project, 'assets/bom'), { recursive: true });
+    writeFileSync(join(project, 'assets/bom/pico.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    writeFileSync(
+      join(project, 'assets/bom/manifest.yaml'),
+      [
+        'entries:',
+        '  - refs: [A1]',
+        '    image: assets/bom/pico.png',
+        '    image_alt: Pico H photo',
+        '    datasheet: https://example.com/pico.pdf',
+        '    datasheet_label: Pico datasheet',
+        '    url: https://example.com/pico',
+        '    label: Product page',
+        '  - prefixes: [R]',
+        '    image: assets/bom/pico.png',
+        '',
+      ].join('\n'),
+    );
+    const overview = readWorkspaceOverview(summaryFor(project));
+    const byRef = Object.fromEntries(overview.bom!.items.map((item) => [item.ref, item]));
+    expect(byRef.A1).toMatchObject({
+      imageUrl: '/api/workspace/projects/ws-bom-assets/content?path=assets%2Fbom%2Fpico.png',
+      imageAlt: 'Pico H photo',
+      datasheetUrl: 'https://example.com/pico.pdf',
+      datasheetLabel: 'Pico datasheet',
+      sourceUrl: 'https://example.com/pico',
+      sourceLabel: 'Product page',
+      searchUrl: 'https://www.digikey.com/en/products/result?keywords=SC0917',
+    });
+    expect(byRef.R1!.imageUrl).toContain('assets%2Fbom%2Fpico.png');
+    expect(byRef.U9!.datasheetUrl).toContain('datasheets%2FB0505S-1WR3.pdf');
+    expect(byRef.U9!.datasheetLabel).toBe('B0505S-1WR3');
+    expect(byRef.X1).toMatchObject({
+      searchUrl: 'https://www.digikey.com/en/products/result?keywords=XYZ999',
+    });
+    expect(byRef.X1!.imageUrl).toBeUndefined();
+    expect(byRef.X1!.datasheetUrl).toBeUndefined();
+    const asset = readWorkspaceContent(project, 'assets/bom/pico.png');
+    expect(asset.contentType).toBe('image/png');
+    expect(asset.data.length).toBe(4);
   });
 
   it('handles a fresh template project gracefully (empty summaries, seven stages)', () => {

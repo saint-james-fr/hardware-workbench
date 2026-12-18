@@ -151,6 +151,27 @@ describe('desk bridge protocol validation', () => {
     expect(isDeskProbePoint({})).toBe(false);
     expect(isDeskFocus({ kind: 'part', ref: 'U4' })).toBe(true);
     expect(isDeskFocus({ kind: 'probes', red: { ref: 'J2', pin: 'tip' }, black: { ref: 'GND' } })).toBe(true);
+    expect(
+      isDeskFocus({
+        kind: 'probes',
+        red: { ref: 'U9', pin: 4 },
+        instrument: { kind: 'multimeter', mode: 'cont' },
+      }),
+    ).toBe(true);
+    expect(
+      isDeskFocus({
+        kind: 'probes',
+        red: { ref: 'U9', pin: 4 },
+        instrument: { kind: 'multimeter', mode: 'nope' },
+      }),
+    ).toBe(false);
+    expect(
+      isDeskFocus({
+        kind: 'probes',
+        red: { ref: 'U9', pin: 4 },
+        instrument: { kind: 'scope', mode: 'dcv' },
+      }),
+    ).toBe(false);
     expect(isDeskFocus({ kind: 'clear' })).toBe(true);
     expect(isDeskFocus({ kind: 'part', ref: '' })).toBe(false);
     expect(isDeskFocus({ kind: 'probes', red: { nope: 1 } })).toBe(false);
@@ -162,6 +183,7 @@ describe('desk bridge protocol validation', () => {
     expect(isWorkspaceToDeskMessage({ type: 'hwb:clear' })).toBe(true);
     expect(isWorkspaceToDeskMessage({ type: 'hwb:frame' })).toBe(true);
     expect(isWorkspaceToDeskMessage({ type: 'hwb:frame', ref: 'J2' })).toBe(true);
+    expect(isWorkspaceToDeskMessage({ type: 'hwb:frame-instrument' })).toBe(true);
     expect(isWorkspaceToDeskMessage({ type: 'hwb:ping' })).toBe(true);
     expect(isWorkspaceToDeskMessage({ type: 'hwb:frame', ref: 4 })).toBe(false);
     expect(isWorkspaceToDeskMessage({ type: 'hwb:focus', focus: { kind: 'part' } })).toBe(false);
@@ -186,6 +208,22 @@ describe('desk bridge protocol validation', () => {
       }),
     ).toBe(false);
     expect(isDeskToWorkspaceMessage({ type: 'hwb:focus-applied', focus: { kind: 'clear' } })).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:instrument-applied',
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+        meterId: 'm1',
+        created: true,
+      }),
+    ).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:instrument-applied',
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+        meterId: '',
+        created: true,
+      }),
+    ).toBe(false);
     expect(isDeskToWorkspaceMessage({ type: 'hwb:error', message: 'Unknown part ref "X"' })).toBe(true);
     expect(isDeskToWorkspaceMessage({ type: 'hwb:error', message: 3 })).toBe(false);
   });

@@ -31,9 +31,11 @@ export type DebugScenarioParseOptions = {
 };
 
 const PROBE_KEYS = new Set(['ref', 'pin', 'hole', 'net']);
-const STEP_KEYS = new Set(['step', 'title', 'detail', 'explain', 'refs', 'probes', 'expected']);
+const STEP_KEYS = new Set(['step', 'title', 'detail', 'explain', 'refs', 'probes', 'instrument', 'expected']);
 const SCENARIO_KEYS = new Set(['id', 'title', 'created_by', 'goal', 'selection', 'steps']);
 const PROBES_KEYS = new Set(['red', 'black']);
+const INSTRUMENT_KEYS = new Set(['kind', 'mode']);
+const METER_MODES = new Set(['off', 'dcv', 'acv', 'hz', 'ohm', 'diode', 'cont', 'ma', 'a']);
 const SCENARIO_ID_PATTERN = /^[A-Za-z0-9][\w.-]*$/;
 const BENCH_RESULTS = new Set(['pass', 'fail', 'skip']);
 
@@ -170,6 +172,30 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
     }
   }
 
+  let instrument: DebugStep['instrument'];
+  if ('instrument' in value && value.instrument !== undefined) {
+    if (!isRecord(value.instrument)) {
+      errors.push(`${label}: \`instrument\` must be an object with \`kind\` and \`mode\``);
+    } else {
+      const instrumentErrors: string[] = [];
+      for (const key of unknownKeys(value.instrument, INSTRUMENT_KEYS)) {
+        instrumentErrors.push(`${label}.instrument: unknown field \`${key}\` (allowed: kind, mode)`);
+      }
+      if (value.instrument.kind !== 'multimeter') {
+        instrumentErrors.push(`${label}.instrument: \`kind\` must be \`multimeter\``);
+      }
+      if (!isNonEmptyString(value.instrument.mode) || !METER_MODES.has(value.instrument.mode)) {
+        instrumentErrors.push(
+          `${label}.instrument: \`mode\` must be one of ${[...METER_MODES].join(', ')}`,
+        );
+      }
+      errors.push(...instrumentErrors);
+      if (instrumentErrors.length === 0) {
+        instrument = { kind: 'multimeter', mode: value.instrument.mode as string };
+      }
+    }
+  }
+
   if (errors.length > 0) throw new DebugScenarioError(errors);
 
   const out: DebugStep = {
@@ -181,6 +207,7 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
   if (typeof value.expected === 'string') out.expected = value.expected;
   if (refs !== undefined) out.refs = refs;
   if (probes !== undefined) out.probes = probes;
+  if (instrument !== undefined) out.instrument = instrument;
   return out;
 };
 

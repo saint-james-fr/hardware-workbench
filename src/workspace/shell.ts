@@ -371,12 +371,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       sidebar.appendChild(nav);
     }
 
-    const foot = el('div', { class: 'sidebar-foot' });
-    foot.appendChild(el('div', { class: 'path' }, 'Files are the source of truth · events/*.jsonl'));
-    if (state.roots.length) {
-      foot.appendChild(el('div', { class: 'path' }, `Roots: ${state.roots.join(' · ')}`));
-    }
-    sidebar.appendChild(foot);
   }
 
   function renderTopbar(): void {

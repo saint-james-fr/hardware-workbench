@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -23,8 +23,12 @@ afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const getMiddleware = (root: string, token: string): Middleware => {
-  const plugin = workspaceApi(root, { humanToken: token });
+const getMiddleware = (
+  root: string,
+  token: string,
+  options: { reveal?: (absPath: string) => void } = {},
+): Middleware => {
+  const plugin = workspaceApi(root, { humanToken: token, ...options });
   const configure = plugin.configureServer as unknown as ConfigureHook | undefined;
   const handler = typeof configure === 'function' ? configure : configure?.handler;
   if (handler === undefined) throw new Error('workspaceApi did not register configureServer');
@@ -454,6 +458,35 @@ describe('workspaceApi mutation auth + writes', () => {
     expect(wrongMethod.status).toBe(405);
     expect(existsSync(join(project, 'events/comments.jsonl'))).toBe(false);
     expect(existsSync(join(project, 'doc-locks.json'))).toBe(false);
+  });
+});
+
+describe('workspaceApi reveal EDA folder', () => {
+  it('reveals only contained EDA paths and requires the workspace token', async () => {
+    const project = makeTempProject({ name: 'ws-reveal' });
+    const root = join(project, '..');
+    temps.push(root);
+    process.env.HWB_PROJECT_ROOTS = root;
+    mkdirSync(join(project, 'eda/demo'), { recursive: true });
+    const revealed: string[] = [];
+    const middleware = getMiddleware(ROOT, TOKEN, { reveal: (abs) => revealed.push(abs) });
+    const call = (body: unknown, headers = jsonHeaders(TOKEN)) =>
+      invoke(middleware, {
+        method: 'POST',
+        url: '/api/workspace/projects/ws-reveal/reveal',
+        headers,
+        body: JSON.stringify(body),
+      });
+
+    expect((await call({ path: 'eda/demo' }, jsonHeaders())).status).toBe(403);
+    expect((await call({ path: '../outside' })).status).toBe(400);
+    expect((await call({ path: 'spec' })).status).toBe(400);
+    expect((await call({ path: 'eda/../spec' })).status).toBe(400);
+    expect((await call({ path: 'eda/missing' })).status).toBe(404);
+    const ok = await call({ path: 'eda/demo' });
+    expect(ok.status).toBe(200);
+    expect(parse<{ ok: boolean; path: string }>(ok.body)).toEqual({ ok: true, path: 'eda/demo' });
+    expect(revealed).toEqual([realpathSync(join(project, 'eda/demo'))]);
   });
 });
 

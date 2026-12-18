@@ -39,7 +39,9 @@ import {
   historyEventsForTab,
   isObservabilityArtifact,
 } from '../src/workspace/pages/history';
-import type { ArtifactEntry, HistoryEvent } from '../src/shared/workspace-types';
+import type { ArtifactEntry, HistoryEvent, SchematicSummary, WorkspaceOverview } from '../src/shared/workspace-types';
+import type { WorkspacePageContext } from '../src/workspace/types';
+import { resolveEdaProjectTarget } from '../src/workspace/eda-target';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -454,5 +456,116 @@ describe('workspace entry HTML', () => {
 
   it('contains no retired mock/desk-experiment terminology', () => {
     expect(html).not.toMatch(/circuit[- ]library|desk experiments?|guided interview|experiments?\.html|circuit-library/i);
+  });
+});
+
+describe('EDA project target resolver', () => {
+  const ctx = {
+    api: {
+      contentUrl: (projectId: string, path: string) => `/content/${projectId}/${path}`,
+    },
+  } as unknown as WorkspacePageContext;
+
+  const overview = (
+    docs: Array<{ path: string; group: string }>,
+    schematic: Partial<SchematicSummary> = {},
+  ): WorkspaceOverview =>
+    ({
+      projectId: 'demo',
+      artifacts: [],
+      project: { docs },
+      schematic: {
+        adapter: 'easyeda-mcp',
+        projectPath: null,
+        manifest: null,
+        artifacts: [],
+        status: null,
+        easyedaUrl: null,
+        ...schematic,
+      },
+    }) as unknown as WorkspaceOverview;
+
+  it('opens the local EasyEDA project file + folder instead of the generic website', () => {
+    const target = resolveEdaProjectTarget(
+      overview([
+        { path: 'eda/manifest.yaml', group: 'eda' },
+        { path: 'eda/demo/demo.eprj3', group: 'eda' },
+        { path: 'eda/demo/sch/P1.esch2', group: 'eda' },
+      ], { projectPath: 'eda/demo', easyedaUrl: 'https://easyeda.com' }),
+      {
+        adapter: 'easyeda-mcp',
+        projectPath: 'eda/demo',
+        manifest: null,
+        artifacts: [],
+        status: null,
+        easyedaUrl: 'https://easyeda.com',
+      },
+      'demo',
+      ctx,
+    );
+    expect(target).toEqual({
+      folder: 'eda/demo',
+      primaryPath: 'eda/demo/demo.eprj3',
+      primaryLabel: 'Open EasyEDA project',
+      primaryUrl: '/content/demo/eda/demo/demo.eprj3',
+      kind: 'easyeda',
+    });
+  });
+
+  it('opens a local KiCad schematic when there is no EasyEDA project', () => {
+    const target = resolveEdaProjectTarget(
+      overview([
+        { path: 'eda/clocker/clocker.kicad_sch', group: 'eda' },
+        { path: 'eda/manifest.yaml', group: 'eda' },
+      ], { projectPath: 'eda/clocker' }),
+      {
+        adapter: 'skidl',
+        projectPath: 'eda/clocker',
+        manifest: null,
+        artifacts: [],
+        status: null,
+        easyedaUrl: null,
+      },
+      'clocker',
+      ctx,
+    );
+    expect(target.primaryPath).toBe('eda/clocker/clocker.kicad_sch');
+    expect(target.primaryLabel).toBe('Open KiCad schematic');
+    expect(target.kind).toBe('kicad');
+  });
+
+  it('never falls back to easyeda.com and keeps an explicit non-generic project URL', () => {
+    const generic = resolveEdaProjectTarget(
+      overview([], { projectPath: 'eda/demo', easyedaUrl: 'https://easyeda.com' }),
+      {
+        adapter: 'easyeda-mcp',
+        projectPath: 'eda/demo',
+        manifest: null,
+        artifacts: [],
+        status: null,
+        easyedaUrl: 'https://easyeda.com',
+      },
+      'demo',
+      ctx,
+    );
+    expect(generic.primaryUrl).toBeNull();
+    expect(generic.kind).toBe('none');
+    expect(generic.folder).toBe('eda/demo');
+
+    const explicit = resolveEdaProjectTarget(
+      overview([], { projectPath: 'eda/demo', easyedaUrl: 'https://example.com/project/demo' }),
+      {
+        adapter: 'easyeda-mcp',
+        projectPath: 'eda/demo',
+        manifest: null,
+        artifacts: [],
+        status: null,
+        easyedaUrl: 'https://example.com/project/demo',
+      },
+      'demo',
+      ctx,
+    );
+    expect(explicit.primaryUrl).toBe('https://example.com/project/demo');
+    expect(explicit.kind).toBe('url');
   });
 });

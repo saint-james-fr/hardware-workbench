@@ -50,6 +50,7 @@ export type WorkspaceApi = {
   scaffoldProject(input: ScaffoldRequest): Promise<ScaffoldResult>;
   fetchText(projectId: string, path: string): Promise<string>;
   contentUrl(projectId: string, path: string): string;
+  revealPath(projectId: string, path: string): Promise<{ ok: boolean; path: string }>;
 };
 
 export type ToastTone = 'info' | 'ok' | 'warn' | 'bad';

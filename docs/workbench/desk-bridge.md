@@ -70,6 +70,7 @@ interface HwbDeskApi {
   focus(focus: DeskFocus): DeskActionResult;
   clear(): DeskActionResult;
   frame(ref?: string): DeskActionResult;
+  frameInstrument(): DeskActionResult;
   selectPart(ref: string): DeskActionResult;
   getState(): DeskState;
   onSelection(callback: (selection: DeskSelection) => void): () => void;
@@ -83,8 +84,10 @@ interface HwbDeskApi {
 - `clear()` — clears queued focus, removes debug overlay geometry, deselects the desk, clears
   focus state, sends `hwb:focus-applied` with `{ kind: 'clear' }`.
 - `frame(ref?)` — frames a part ref (`sync.partBounds`), the current focus box (highlighted part(s)
-  or probe points), or `sync.boardsBox()` when nothing is focused; calls `view.fit(box, true)` and
-  invalidates. Unknown ref returns `{ ok: false, error }` and posts `hwb:error`.
+  or tight probe points), or `sync.boardsBox()` when nothing is focused; calls `view.fit(box, true)`
+  and invalidates. Probe focus frames the probe points themselves (camera centers on the point to
+  touch). Unknown ref returns `{ ok: false, error }` and posts `hwb:error`.
+- `frameInstrument()` — frames the desk multimeter's bounds; returns an error if no meter exists yet.
 - `selectPart(ref)` — resolves a part by YAML/desk ref and calls `tools.select({ kind: 'part', id })`;
   selection sync posts `hwb:selection`. Unknown ref posts `hwb:error`.
 - `getState(): DeskState` — snapshot: `ready`, `projectId`, `variantId`, `embed`, `selection`
@@ -110,6 +113,7 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
 { type: 'hwb:focus', focus: DeskFocus }
 { type: 'hwb:clear' }
 { type: 'hwb:frame', ref?: string }
+{ type: 'hwb:frame-instrument' }
 { type: 'hwb:ping' }
 ```
 
@@ -119,6 +123,7 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
 { type: 'hwb:ready', projectId: string | null, variantId: string | null }
 { type: 'hwb:selection', selection: { refs: string[]; nets: string[]; holes: string[]; summary?: string } }
 { type: 'hwb:focus-applied', focus: DeskFocus }
+{ type: 'hwb:instrument-applied', instrument: DeskInstrument, meterId: string, created: boolean }
 { type: 'hwb:error', message: string }
 ```
 
@@ -160,9 +165,11 @@ type DeskProbePoint =
   | { ref?: string; hole: string }
   | { net: string };
 
+type DeskInstrument = { kind: 'multimeter'; mode: 'off'|'dcv'|'acv'|'hz'|'ohm'|'diode'|'cont'|'ma'|'a' };
+
 type DeskFocus =
   | { kind: 'part'; ref: string }
-  | { kind: 'probes'; red: DeskProbePoint; black?: DeskProbePoint }
+  | { kind: 'probes'; red: DeskProbePoint; black?: DeskProbePoint; instrument?: DeskInstrument }
   | { kind: 'clear' };
 ```
 
@@ -211,13 +218,20 @@ point.
   - `tools.select({ kind: 'part', id })` selects it (inspector + selection box + selection sync);
   - frames the part with `view.fit(box, true)`;
   - stores focus and posts `hwb:focus-applied`.
-- `focus({ kind: 'probes', red, black? })`:
+- `focus({ kind: 'probes', red, black?, instrument? })`:
   - resolves both points; if either fails, nothing partial is left drawn and `hwb:error` is posted;
-  - draws red/black real 3D probe markers (flat ring + halo + disc at the hole, vertical probe pin)
-    at the exact world coordinates;
+  - if `instrument.kind === 'multimeter'`: ensures a desk multimeter exists (auto-places one left of
+    the boards if the desk has none), sets its dial to `instrument.mode`, highlights the active red
+    jack (`MODE_JACK[mode]`: V Ω / mA / 10 A) and COM jack, and draws curved red/black guide leads
+    from those jacks to the resolved probe targets; posts `hwb:instrument-applied` with
+    `meterId` and whether the meter was `created`;
+  - draws oversized red/black real 3D probe markers (flat ring + halo + disc at the hole, vertical
+    probe pin) at the exact world coordinates;
   - highlights any parts explicitly referenced by probes that resolved to parts (not net/board-hole
     targets);
-  - frames the probe points + highlighted part boxes;
+  - frames **only the probe points** tightly (not the whole highlighted part) so the camera centers
+    on the point to test and the target stays large/readable; the Bench desk status reflects the
+    meter mode and whether it was added;
   - stores focus and posts `hwb:focus-applied`.
 - `focus({ kind: 'clear' })` behaves like `clear()`.
 - On store/layout changes the overlay refreshes (`DebugOverlay.refresh()`): part boxes and probe
@@ -237,10 +251,15 @@ DOM elements.
   `depthTest: false` and a high `renderOrder`, so the highlight stays visible through/around the
   part while orbiting.
 - **Probe markers**: per role red (`#e2362a`) / black (`#1f1d1a`):
-  - `RingGeometry` + halo ring + `CircleGeometry` disc placed at the hole (`world.y + 0.09`) with
-    `depthTest: false` and render orders 19–21, so the ring stays visible above the board/part;
+  - oversized `RingGeometry` (1.35–2.45 mm radius) + halo ring (2.7–3.1 mm) + `CircleGeometry` disc
+    placed at the hole with `depthTest: false` and render orders 19–21, so the target stays visible
+    above the board/part even when two probes are on adjacent pins;
   - vertical `CylinderGeometry` stem + `ConeGeometry` head in a `MeshStandardMaterial` with emissive
-    tint (depth-tested) rising 7 mm above the hole.
+    tint rising ~9 mm above the hole.
+- **Multimeter instrument overlay**: when a probe focus carries `instrument.kind === 'multimeter'`
+  and a meter exists, adds large ring/disc/studio highlights over the selected jack and COM plus
+  curved `TubeGeometry` guide leads from those jack terminals to the probe targets (visual guidance;
+  the meter dial itself is set through the real `meter.mode`).
 - **Lifecycle**: rebuilt when focus or `sync.layoutVersion` changes; old geometry/materials are
   disposed and removed from the group (`dispose` shared materials once). `clear()`/`dispose()` leave
   no scene objects behind. `view.invalidate()` requests a redraw after every change. Because these

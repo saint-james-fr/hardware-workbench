@@ -40,7 +40,7 @@ Existing read APIs still serve project summaries/details/content:
 
 | Method | Path | Auth | Body / query | Response |
 | --- | --- | --- | --- | --- |
-| GET | `/api/workspace/projects/:id/content?path=<rel>` | public | project-relative path (known groups + `pcb/`, `hwb.yaml`, `doc-locks.json`) | raw file bytes + content type |
+| GET | `/api/workspace/projects/:id/content?path=<rel>` | public | project-relative path (known groups + `assets/`, `pcb/`, `hwb.yaml`, `doc-locks.json`) | raw file bytes + content type |
 | GET | `/api/workspace/projects/:id/overview` | public | — | `WorkspaceOverview` |
 | GET | `/api/workspace/projects/:id/spec` | public | — | `SpecWorkspaceView` |
 | GET | `/api/workspace/projects/:id/bench` | public | — | `BenchWorkspaceView` |
@@ -50,6 +50,7 @@ Existing read APIs still serve project summaries/details/content:
 | PUT | `/api/workspace/projects/:id/doc-lock?path=<doc>` | token | `{ locked, note? }` | `{ lock: DocLock, docLocks }` |
 | POST | `/api/workspace/projects/:id/decisions` | token | `{ topic, decision, rejected?, refs?, scene?, supersedes?, note? }` | `{ decision: DecisionEntry }` |
 | POST | `/api/workspace/projects/:id/bench` | token | `WorkspaceBenchEventInput` | `{ event }` |
+| POST | `/api/workspace/projects/:id/reveal` | token | `{ path: "eda/..." }` | reveals the local EDA file's folder in Finder/Explorer (token-protected dev helper; `{ ok, path }`) |
 
 Shared TypeScript contracts live in `src/shared/workspace-types.ts` (client-safe). Server
 aggregation/writes live in `src/harness/workspace-data.ts`.
@@ -63,6 +64,10 @@ aggregation/writes live in `src/harness/workspace-data.ts`.
   `/api/workspace/projects/:id/content?path=...`, `editable` for unlocked spec markdown), `bom` (current
   revision + parsed version items + versions/exports/orders), `schematic` & `pcb` (from
   `eda/manifest.yaml`), `docLocks`, `needsYou`.
+- Parsed `BomItem` fields: `ref, mpn, description, qty, footprint?, note?` plus optional
+  `imageUrl`, `imageAlt`, `datasheetUrl`, `datasheetLabel`, `sourceUrl`, `sourceLabel`, and
+  `searchUrl` (vendor search link). Images/datasheets come from the optional BOM asset manifest
+  below or datasheet filename fallback; `searchUrl` is derived from the MPN.
 - `SpecWorkspaceView`: `docs` (`SpecDocView[]` with first-H1 title, content, stat `updatedAt`,
   `edited` = doc.edit event or doc-lock entry present, `locked`, `lock`), `decisions`, `comments`,
   `docLocks`, `openQuestions` (from `hwb context`).
@@ -75,13 +80,36 @@ aggregation/writes live in `src/harness/workspace-data.ts`.
 `POST /api/workspace/scaffold` calls `createProject()` from `src/harness/project.ts`.
 
 - `dir` may be absolute, `~/…`, or relative (resolved under the first configured root).
-- Roots come from `HWB_PROJECT_ROOTS` (`path.delimiter`-separated; default `~/code/hw`).
+- Roots come from `HWB_PROJECT_ROOTS` (`path.delimiter`-separated; default `~/code/hw` + `~/code/micro`; Clocker is discovered at `~/code/micro/clocker`).
 - Target must resolve **strictly inside** a root and must not exist or be an empty directory.
 - `name` defaults to the target basename; must be kebab-case (`^[a-z0-9][a-z0-9-]*$`).
 - Returns `{ id, dir: <absolute>, name }` (`id` = manifest name = `name`).
 - Errors: `400 OUTSIDE_ROOTS` / `INVALID_DIR` / `INVALID_NAME`, `409 TARGET_NOT_EMPTY`.
 
 ## File contracts
+
+### BOM thumbnails & links — `assets/bom/manifest.yaml` (optional)
+
+Maps BOM items to project-relative part photos and datasheet/source links. Images are served from
+the workspace content route (add `assets/` to the project; JPG/PNG/WebP/GIF/SVG content types are
+supported). First matching entry wins; unknown/missing files are ignored and the UI falls back to a
+component-symbol thumbnail.
+
+```yaml
+entries:
+  - refs: [A1, U9]                 # exact ref matches (optional)
+    prefixes: [R]                  # ref prefix matches (optional, e.g. resistors)
+    mpns: [B0505S-1WR3]            # MPN match (optional, normalized contains/exact)
+    image: assets/bom/b0505s.jpg   # optional, must stay inside project
+    image_alt: B0505S-1WR3 isolated DC-DC converter
+    datasheet: datasheets/B0505S-1WR3.pdf   # project-relative PDF or http(s) URL
+    datasheet_label: B0505S datasheet
+    url: https://www.mornsun-power.com/...  # optional source/product URL
+    label: Mornsun B0505S-1WR3
+```
+
+If an item has no manifest match, the server still links a `datasheets/**/*.pdf` whose filename
+matches its MPN, and every non-empty MPN gets a DigiKey search link.
 
 ### Debug scenarios — `reports/debug-scenarios/<id>.yaml` (or `.yml`)
 
@@ -104,8 +132,16 @@ steps:                           # required, non-empty
     probes:                          # optional; red and/or black required if present
       red: { ref: J2, pin: tip }     # {ref, pin?, hole?}
       black: { ref: GND }            # or { net: GND } or { hole: f30 }
+    instrument:                      # optional; multimeter guidance on the 3D desk
+      kind: multimeter               # currently only multimeter
+      mode: cont                     # off | dcv | acv | hz | ohm | diode | cont | ma | a
     expected: beep / < 50 Ω          # optional
 ```
+
+`instrument.mode` selects the desk multimeter dial position; the 3D bridge ensures a meter exists
+(auto-placing one if needed), sets its dial, highlights the matching jack (V Ω / mA / 10 A) plus
+COM, and draws glowing lead guides from those jacks to the resolved probe targets. Steps without
+`instrument` behave as before.
 
 Probe point shapes (no mixing `net` with `ref`/`pin`/`hole`; no unknown keys):
 

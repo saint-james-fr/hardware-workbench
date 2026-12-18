@@ -81,12 +81,19 @@ const WORKSPACE_READ_GROUPS = new Set([
   'eda',
   'circuits',
   'pcb',
+  'assets',
 ]);
 const WORKSPACE_READ_ROOT_FILES = new Set(['hwb.yaml', 'doc-locks.json']);
 
 const workspaceContentType = (rel: string): string => {
   if (/\.zip$/i.test(rel)) return 'application/zip';
   if (/\.tsv$/i.test(rel)) return 'text/tab-separated-values; charset=utf-8';
+  if (/\.(jpe?g)$/i.test(rel)) return 'image/jpeg';
+  if (/\.png$/i.test(rel)) return 'image/png';
+  if (/\.webp$/i.test(rel)) return 'image/webp';
+  if (/\.gif$/i.test(rel)) return 'image/gif';
+  if (/\.svg$/i.test(rel)) return 'image/svg+xml; charset=utf-8';
+  if (/\.(eprj3?|epcb2?|epro)$/i.test(rel)) return 'application/octet-stream';
   return projectContentType(rel);
 };
 
@@ -547,7 +554,119 @@ const collectHistory = (
 
 // --- BOM / EDA summaries -------------------------------------------------
 
-const readBomSummary = (projectDir: string): BomSummary | null => {
+type BomAssetRule = {
+  refs: string[];
+  prefixes: string[];
+  mpns: string[];
+  image: string | null;
+  imageAlt: string | null;
+  datasheet: string | null;
+  datasheetLabel: string | null;
+  url: string | null;
+  sourceLabel: string | null;
+};
+
+const relInsideProject = (projectDir: string, value: string): boolean => {
+  const clean = value.replaceAll('\\', '/').trim();
+  if (!clean || clean.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(clean)) return false;
+  if (clean.split('/').includes('..')) return false;
+  const abs = path.resolve(projectDir, clean);
+  return isContainedPath(projectDir, abs) && existsSync(abs);
+};
+
+const normalizeMpnKey = (value: string): string => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+const readBomAssetRules = (projectDir: string): BomAssetRule[] => {
+  const manifests = ['assets/bom/manifest.yaml', 'assets/bom/manifest.yml', 'assets/parts/bom.yaml'];
+  let raw: Record<string, unknown> | null = null;
+  for (const rel of manifests) {
+    const abs = path.join(projectDir, rel);
+    if (!existsSync(abs)) continue;
+    raw = readYamlObject(abs);
+    if (raw !== null) break;
+  }
+  if (!raw) return [];
+  const list = Array.isArray(raw.entries)
+    ? raw.entries
+    : Array.isArray(raw.items)
+      ? raw.items
+      : Array.isArray(raw.assets)
+        ? raw.assets
+        : [];
+  const stringList = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean)
+      : typeof value === 'string' && value.trim()
+        ? [value.trim()]
+        : [];
+  const out: BomAssetRule[] = [];
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const icon = typeof entry.image === 'string' && relInsideProject(projectDir, entry.image) ? entry.image.trim() : null;
+    const datasheet =
+      typeof entry.datasheet === 'string'
+        ? /^https?:\/\//i.test(entry.datasheet.trim()) || relInsideProject(projectDir, entry.datasheet)
+          ? entry.datasheet.trim()
+          : null
+        : null;
+    const url = typeof entry.url === 'string' && /^https?:\/\//i.test(entry.url.trim()) ? entry.url.trim() : null;
+    if (!icon && !datasheet && !url) continue;
+    out.push({
+      refs: stringList(entry.refs ?? entry.ref),
+      prefixes: stringList(entry.prefixes ?? entry.prefix),
+      mpns: stringList(entry.mpns ?? entry.mpn),
+      image: icon,
+      imageAlt: typeof entry.image_alt === 'string' && entry.image_alt.trim() ? entry.image_alt.trim() : null,
+      datasheet,
+      datasheetLabel:
+        typeof entry.datasheet_label === 'string' && entry.datasheet_label.trim()
+          ? entry.datasheet_label.trim()
+          : null,
+      url,
+      sourceLabel: typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : null,
+    });
+  }
+  return out;
+};
+
+const bomRuleMatches = (rule: BomAssetRule, item: BomItem): boolean => {
+  const ref = item.ref.trim().toUpperCase();
+  const mpn = item.mpn.trim();
+  const mpnKey = normalizeMpnKey(mpn);
+  if (rule.refs.some((candidate) => candidate.toUpperCase() === ref)) return true;
+  if (rule.prefixes.some((prefix) => ref.startsWith(prefix.toUpperCase()))) return true;
+  if (mpnKey) {
+    for (const candidate of rule.mpns) {
+      const candidateKey = normalizeMpnKey(candidate);
+      if (!candidateKey) continue;
+      if (candidateKey === mpnKey || candidateKey.includes(mpnKey) || mpnKey.includes(candidateKey)) return true;
+    }
+  }
+  return false;
+};
+
+const bomDatasheetFallback = (
+  projectDir: string,
+  projectId: string,
+  item: BomItem,
+  docs: ProjectDocEntry[],
+): { url: string; label: string } | null => {
+  const key = normalizeMpnKey(item.mpn);
+  if (!key) return null;
+  const candidates = docs.filter((doc) => doc.group === 'datasheets' && /\.pdf$/i.test(doc.path));
+  for (const doc of candidates) {
+    const stem = doc.path.split('/').pop()!.replace(/\.pdf$/i, '');
+    const stemKey = normalizeMpnKey(stem);
+    if (!stemKey) continue;
+    if (stemKey === key || stemKey.includes(key) || key.includes(stemKey)) {
+      if (!relInsideProject(projectDir, doc.path)) continue;
+      return { url: workspaceContentUrl(projectId, doc.path), label: stem };
+    }
+  }
+  return null;
+};
+
+const readBomSummary = (projectDir: string, projectId: string, docs: ProjectDocEntry[] = []): BomSummary | null => {
   const currentPath = path.join(projectDir, 'bom/current.yaml');
   const current = readYamlObject(currentPath);
   const revision = current && isNonEmptyString(current.revision) ? current.revision.trim() : null;
@@ -570,6 +689,7 @@ const readBomSummary = (projectDir: string): BomSummary | null => {
 
   const rawItems =
     versionObj && Array.isArray(versionObj.items) ? (versionObj.items as unknown[]) : [];
+  const assetRules = readBomAssetRules(projectDir);
   const items: BomItem[] = [];
   for (const raw of rawItems) {
     if (!isRecord(raw)) continue;
@@ -587,6 +707,31 @@ const readBomSummary = (projectDir: string): BomSummary | null => {
     };
     if (typeof raw.footprint === 'string' && raw.footprint.trim()) item.footprint = raw.footprint;
     if (typeof raw.note === 'string' && raw.note.trim()) item.note = raw.note;
+    const rule = assetRules.find((candidate) => bomRuleMatches(candidate, item));
+    if (rule?.image) {
+      item.imageUrl = workspaceContentUrl(projectId, rule.image);
+      item.imageAlt = rule.imageAlt ?? `${item.mpn || item.ref} — ${item.description}`;
+    }
+    if (rule?.datasheet) {
+      item.datasheetUrl = /^https?:\/\//i.test(rule.datasheet)
+        ? rule.datasheet
+        : workspaceContentUrl(projectId, rule.datasheet);
+      const fileLabel = rule.datasheet.split('/').pop() ?? 'Datasheet';
+      item.datasheetLabel = rule.datasheetLabel ?? fileLabel.replace(/\.pdf$/i, '');
+    } else {
+      const fallback = bomDatasheetFallback(projectDir, projectId, item, docs);
+      if (fallback) {
+        item.datasheetUrl = fallback.url;
+        item.datasheetLabel = fallback.label;
+      }
+    }
+    if (rule?.url) {
+      item.sourceUrl = rule.url;
+      item.sourceLabel = rule.sourceLabel ?? 'Source';
+    }
+    if (item.mpn.trim()) {
+      item.searchUrl = `https://www.digikey.com/en/products/result?keywords=${encodeURIComponent(item.mpn.trim())}`;
+    }
     items.push(item);
   }
 
@@ -957,7 +1102,7 @@ export const readWorkspaceOverview = (
   const variantId = options.variantId ?? detail.variants[0]?.id ?? null;
   const docLocks = readDocLocks(projectDir);
   const history = collectHistory(projectDir, detail, docLocks);
-  const bom = readBomSummary(projectDir);
+  const bom = readBomSummary(projectDir, detail.id, detail.docs);
   const edaManifest = detail.edaManifest;
   const schematic = readSchematicSummary(detail, edaManifest);
   const pcb = readPcbSummary(edaManifest);

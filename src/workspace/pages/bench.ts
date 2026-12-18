@@ -20,7 +20,7 @@ import type {
   DeskToWorkspaceMessage,
   WorkspaceToDeskMessage,
 } from '../../shared/desk-bridge';
-import { isDeskProbePoint, isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
+import { isDeskMeterMode, isDeskProbePoint, isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
 import { parseMeasurementInput } from '../../shared/bench-checklist';
 import {
   buildDeskUrl,
@@ -44,6 +44,71 @@ export type ProbeLabelInput = {
   pin?: string | number | null;
   hole?: string | null;
   net?: string | null;
+};
+
+export type MeterModeDetail = {
+  label: string;
+  jack: 'V' | 'mA' | 'A' | null;
+  jackLabel: string;
+  hint: string;
+};
+
+/** Human guidance for every multimeter dial position modeled by the 3D desk. */
+export const METER_MODE_DETAILS: Record<string, MeterModeDetail> = {
+  off: {
+    label: 'Off',
+    jack: null,
+    jackLabel: '—',
+    hint: 'The multimeter is switched off; select an active mode to take a reading.',
+  },
+  dcv: {
+    label: 'DC volts',
+    jack: 'V',
+    jackLabel: 'V Ω',
+    hint: 'DC voltage: red lead in the V Ω jack, black in COM. Place the meter across (in parallel with) the two points.',
+  },
+  acv: {
+    label: 'AC volts',
+    jack: 'V',
+    jackLabel: 'V Ω',
+    hint: 'AC voltage: red lead in V Ω, black in COM — measure across the two points.',
+  },
+  hz: {
+    label: 'Frequency',
+    jack: 'V',
+    jackLabel: 'V Ω',
+    hint: 'Frequency: red lead in V Ω, black in COM — measure the clock signal across the two points.',
+  },
+  ohm: {
+    label: 'Resistance',
+    jack: 'V',
+    jackLabel: 'V Ω',
+    hint: 'Resistance: power off, red lead in V Ω, black in COM — the meter injects a small test current, so measure in circuit only when unpowered.',
+  },
+  diode: {
+    label: 'Diode test',
+    jack: 'V',
+    jackLabel: 'V Ω',
+    hint: 'Diode test: power off, red lead in V Ω, black in COM — red on the anode, black on the cathode for a forward drop.',
+  },
+  cont: {
+    label: 'Continuity',
+    jack: 'V',
+    jackLabel: 'V Ω',
+    hint: 'Continuity: power off, red lead in V Ω, black in COM — a steady beep below 50 Ω; caps may beep briefly.',
+  },
+  ma: {
+    label: 'Milliamps',
+    jack: 'mA',
+    jackLabel: 'mA',
+    hint: 'Current in series: red lead in the mA jack, black in COM. Never put the leads across a supply in current mode.',
+  },
+  a: {
+    label: 'Amps',
+    jack: 'A',
+    jackLabel: '10 A',
+    hint: 'Current in series: red lead in the 10 A jack, black in COM. Never put the leads across a supply in current mode.',
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -107,7 +172,12 @@ export function buildDeskFocusForStep(
   const red = mapDebugProbeToDesk(step.probes?.red);
   if (red) {
     const black = mapDebugProbeToDesk(step.probes?.black);
-    return black ? { kind: 'probes', red, black } : { kind: 'probes', red };
+    const instrument =
+      step.instrument?.kind === 'multimeter' && isDeskMeterMode(step.instrument.mode)
+        ? ({ kind: 'multimeter', mode: step.instrument.mode } as const)
+        : undefined;
+    const base = black ? { kind: 'probes' as const, red, black } : { kind: 'probes' as const, red };
+    return instrument ? { ...base, instrument } : base;
   }
   const refs = Array.isArray(step.refs) ? step.refs : [];
   const ref = refs.find((r): r is string => typeof r === 'string' && r.trim().length > 0);
@@ -119,14 +189,12 @@ export function buildDeskFocusForStep(
 
 /** Frame message for the step (targets its first ref, else its red probe ref). */
 export function buildFrameMessageForStep(step: DebugStep | null | undefined): WorkspaceToDeskMessage {
+  // Probe steps frame the tight probe overlay box (centered on the point to touch); only
+  // part-only steps frame a named ref.
+  if (step?.probes?.red || step?.probes?.black) return { type: 'hwb:frame' };
   const refs = step && Array.isArray(step.refs) ? step.refs : [];
   const firstRef = refs.find((r): r is string => typeof r === 'string' && r.trim().length > 0);
-  const probeRef =
-    typeof step?.probes?.red?.ref === 'string' && step.probes.red.ref.trim()
-      ? step.probes.red.ref.trim()
-      : '';
-  const ref = firstRef ? firstRef.trim() : probeRef;
-  return ref ? { type: 'hwb:frame', ref } : { type: 'hwb:frame' };
+  return firstRef ? { type: 'hwb:frame', ref: firstRef.trim() } : { type: 'hwb:frame' };
 }
 
 /** Short human-readable description of an applied desk focus (used in subtle desk status). */
@@ -828,6 +896,134 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     guide.append(header);
   }
 
+  function renderScenarioNav(
+    scenarios: DebugScenarioView[],
+    activeId: string,
+  ): HTMLElement {
+    const nav = el('nav', 'bench-scenarios');
+    nav.setAttribute('aria-label', 'Bench scenarios');
+    const head = el('div', 'bench-section-head');
+    head.append(
+      el('h2', 'bench-section-title', 'Scenarios'),
+      el('span', 'meta-pill', `${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'}`),
+    );
+    nav.append(head);
+    const list = el('div', 'bench-scenario-list');
+    for (const entry of scenarios) {
+      const steps = scenarioSteps(entry);
+      const statuses = deriveStepStatuses(steps);
+      const passed = statuses.filter((st) => st === 'pass').length;
+      const failed = statuses.filter((st) => st === 'fail').length;
+      const active = entry.id === activeId;
+      const btn = el(
+        'button',
+        `bench-scenario-btn${active ? ' is-active' : ''}`,
+      );
+      btn.type = 'button';
+      btn.dataset.scenarioId = entry.id;
+      if (active) btn.setAttribute('aria-current', 'true');
+      btn.setAttribute(
+        'aria-label',
+        `Open scenario ${entry.title || entry.id} (${entry.id}) — ${passed}/${steps.length} passed${
+          active ? ', current scenario' : ''
+        }`,
+      );
+      const title = el('span', 'bench-scenario-btn-title', entry.title || entry.id);
+      const meta = el('span', 'bench-scenario-btn-meta');
+      meta.append(
+        el('span', 'mono', entry.id),
+        el(
+          'span',
+          `bench-scenario-count${failed ? ' is-fail' : passed === steps.length && steps.length ? ' is-done' : ''}`,
+          `${passed}/${steps.length}${failed ? ` · ${failed} fail` : ''}`,
+        ),
+      );
+      btn.append(title, meta);
+      btn.addEventListener('click', () => selectScenario(entry.id));
+      list.append(btn);
+    }
+    nav.append(list);
+    return nav;
+  }
+
+  function buildInstrumentPanel(step: BenchScenarioStep): HTMLElement | null {
+    const instrument = step.instrument;
+    if (!instrument || instrument.kind !== 'multimeter') return null;
+    const info = METER_MODE_DETAILS[instrument.mode] ?? METER_MODE_DETAILS.off!;
+    const probes = step.probes ?? {};
+    const redJack = info.jack === 'mA' ? 'mA jack' : info.jack === 'A' ? '10 A jack' : 'V Ω jack';
+    const panel = el('section', 'bench-instrument');
+    panel.setAttribute('aria-label', 'Multimeter instrument setup');
+    const top = el('div', 'bench-instrument-top');
+    top.append(
+      el('span', 'bench-instrument-glyph', 'M'),
+      (() => {
+        const title = el('div', 'bench-instrument-title');
+        title.append(
+          el('span', 'bench-field-label', 'Desk multimeter'),
+          el('strong', '', info.label),
+        );
+        return title;
+      })(),
+      el('span', 'bench-instrument-mode', `dial · ${info.label}`),
+    );
+    panel.append(top);
+
+    const wiring = el('div', 'bench-instrument-wiring');
+    const jackRow = (
+      tone: 'red' | 'black',
+      lead: string,
+      jack: string,
+      point?: DebugProbePoint,
+    ): HTMLElement => {
+      const row = el('div', `bench-jack-row bench-jack-row--${tone}`);
+      row.append(
+        el('span', 'bench-probe-dot'),
+        el('span', 'bench-jack-lead', lead),
+        el('code', 'bench-jack-name', jack),
+        el('span', 'bench-jack-arrow', '→'),
+        el('span', 'bench-jack-target', point ? formatProbeLabel(point) : 'not set'),
+      );
+      return row;
+    };
+    wiring.append(
+      jackRow('red', 'Red probe', redJack, probes.red),
+      jackRow('black', 'Black probe', 'COM jack', probes.black),
+    );
+    panel.append(wiring);
+
+    const hint = el('p', 'bench-instrument-hint', info.hint);
+    panel.append(hint);
+    panel.append(
+      el(
+        'p',
+        'bench-instrument-note',
+        'The dial, jack highlights and glowing lead guides are configured on the 3D desk automatically for this step.',
+      ),
+    );
+
+    const actions = el('div', 'bench-actions bench-instrument-actions');
+    const focusBtn = el('button', 'bench-btn bench-btn-sm', 'Focus probe target');
+    focusBtn.type = 'button';
+    focusBtn.addEventListener('click', () => {
+      const current = currentStep();
+      if (!current) return;
+      state.currentFocus = buildDeskFocusForStep(current);
+      sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
+      sendDesk({ type: 'hwb:frame' });
+      setDeskStatus('Probe target focused');
+    });
+    const meterBtn = el('button', 'bench-btn bench-btn-sm', 'Show multimeter');
+    meterBtn.type = 'button';
+    meterBtn.addEventListener('click', () => {
+      sendDesk({ type: 'hwb:frame-instrument' });
+      setDeskStatus('Showing multimeter on desk');
+    });
+    actions.append(focusBtn, meterBtn);
+    panel.append(actions);
+    return panel;
+  }
+
   function renderGuide(opts: { focusTarget?: 'step' | 'diagnosis' | 'none' } = {}): void {
     const focusTarget = opts.focusTarget ?? 'none';
     guide.replaceChildren();
@@ -865,6 +1061,9 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const activeKey = state.activeStepKey;
     const scenarios = state.view?.scenarios ?? [];
 
+    // Visible scenario navigator (even with a single scenario).
+    guide.append(renderScenarioNav(scenarios, scenario.id));
+
     // Header
     const header = el('header', 'bench-guide-header');
     const top = el('div', 'bench-top-row');
@@ -878,23 +1077,6 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     refresh.addEventListener('click', () => void reload({ focusTarget: 'step' }));
     top.append(refresh);
     header.append(top);
-
-    if (scenarios.length > 1) {
-      const picker = el('div', 'bench-field');
-      const pickerLabel = el('label', 'bench-field-label', 'Scenario');
-      pickerLabel.htmlFor = 'bench-scenario-picker';
-      const select = el('select', 'bench-select');
-      select.id = 'bench-scenario-picker';
-      for (const entry of scenarios) {
-        const option = el('option', '', entry.title ? `${entry.title} (${entry.id})` : entry.id);
-        option.value = entry.id;
-        if (entry.id === scenario.id) option.selected = true;
-        select.append(option);
-      }
-      select.addEventListener('change', () => selectScenario(select.value));
-      picker.append(pickerLabel, select);
-      header.append(picker);
-    }
 
     header.append(el('h1', 'bench-scenario-title', scenario.title || scenario.id));
     const metaParts: string[] = [`id: ${scenario.id}`];
@@ -985,9 +1167,22 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         detail.append(el('p', 'bench-detail-text', activeStep.detail.trim()));
       }
 
+      const instrumentPanel = buildInstrumentPanel(activeStep);
+      if (instrumentPanel) detail.append(instrumentPanel);
+
       const probes = activeStep.probes ?? {};
       if (probes.red || probes.black) {
         const probeWrap = el('div', 'bench-probes');
+        const modeInfo = activeStep.instrument?.kind === 'multimeter'
+          ? METER_MODE_DETAILS[activeStep.instrument.mode] ?? null
+          : null;
+        const redLabel = modeInfo?.jack === 'mA'
+          ? 'Red probe · mA jack'
+          : modeInfo?.jack === 'A'
+            ? 'Red probe · 10 A jack'
+            : modeInfo?.jack === 'V'
+              ? 'Red probe · V Ω jack'
+              : 'Red probe';
         const probeRow = (tone: 'red' | 'black', role: string, point?: DebugProbePoint): HTMLElement => {
           const row = el('div', `bench-probe bench-probe--${tone}${point ? '' : ' is-missing'}`);
           const dot = el('span', 'bench-probe-dot');
@@ -996,7 +1191,10 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
           row.append(el('strong', 'bench-probe-target', formatProbeLabel(point)));
           return row;
         };
-        probeWrap.append(probeRow('red', 'Red probe', probes.red), probeRow('black', 'Black probe', probes.black));
+        probeWrap.append(
+          probeRow('red', redLabel, probes.red),
+          probeRow('black', modeInfo ? 'Black probe · COM jack' : 'Black probe', probes.black),
+        );
         detail.append(probeWrap);
       } else {
         detail.append(el('p', 'bench-muted', 'No probe targets defined for this step.'));
@@ -1163,6 +1361,12 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         ...(typeof msg.selection.summary === 'string' ? { summary: msg.selection.summary } : {}),
       };
       renderSelectionSection();
+    } else if (msg.type === 'hwb:instrument-applied') {
+      const modeLabel = METER_MODE_DETAILS[msg.instrument.mode]?.label ?? msg.instrument.mode;
+      setDeskStatus(
+        `Multimeter ${msg.created ? 'added to desk · ' : ''}${modeLabel}`,
+        'ok',
+      );
     } else if (msg.type === 'hwb:focus-applied') {
       state.deskReady = true;
       clearRetry();
