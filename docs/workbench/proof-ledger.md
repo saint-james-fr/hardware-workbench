@@ -86,7 +86,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 | Structured findings schema | `reports/bredbord-audit-2026-12-18.json` findings use `code`, `ref`, `expected`, `actual`, `next_action` | **seeded** |
 | Human lock | `locks/u2-pt2399.yaml` — `status: draft` (pinout from datasheet p.3, evidence sidecar linked); human gate G2 still open | **partial** |
 | `validate` before compile/LVS | `hwb validate` enforces conventions (manifest, dirs, JSONL, BOM pointer, lock fields, EDA manifest); pin/lock-vs-netlist gate still **open** | **implemented** (partial) |
-| `netlist_lvs` + `netlist_compile` (MCP) | tape-echo `circuits/prototype-v1.yaml` (mirrored in visualizer) compiles with 0 findings: `npm run compile -- circuits/tape-echo/prototype-v1.yaml`; test in `tests/tape-echo-prototype.test.ts` | **live** |
+| `netlist_lvs` + `netlist_compile` (MCP) | tape-echo `circuits/prototype-v1.yaml` (mirrored in visualizer) compiles with 0 findings via CLI and **stdio MCP round-trip**: `tests/mcp-roundtrip.test.ts` calls `netlist_lvs`/`netlist_compile`; real run logged in `events/tool.jsonl` | **live** |
 | Project `circuits/` + desk URL `?circuit=tape-echo/...` | `circuits/prototype-v1.yaml` in tape-echo; visualizer mirror `circuits/tape-echo/prototype-v1.yaml` + `circuits/library.yaml` entry; PT2399/OPA2134PA/TL072CP/LM78L05/`jack-6.35mm` support added | **live** (visualizer mirror is a copy; keep in sync) |
 
 ---
@@ -137,8 +137,8 @@ No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard sess
 4. **Live bench pass** — replay scene 5 against the real breadboard (or deliberately accept role-play mock), replacing seeded `events/bench.jsonl` and checklist values.
 5. **Real BOM/order values** — replace mock MPNs/order lines with actual vendor data, keep exports immutable, resolve `mapping.status`.
 6. **Cold-agent resume test** — fresh agent runs `npm run hwb -- context ~/code/hw/tape-echo`, continues from files only; record `session.scene_complete` for validation.
-7. **Skills packaging** — `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync` are referenced in routing but not present in the repo yet.
-8. **MCP round-trip** — the CLI compile path is live (0 findings); smoke-test the stdio MCP `netlist_lvs`/`netlist_compile` call against the same YAML text and log the call.
+7. ~~**Skills packaging**~~ — **live**: `.cursor/skills/hardware-{workbench,datasheet,pin-bridge,bom-order,eda-sync}/SKILL.md` added alongside `bredbord-visualization`; review/install into the user's Cursor global skill path if desired.
+8. ~~**MCP round-trip**~~ — **live**: `tests/mcp-roundtrip.test.ts` spawns `scripts/bredbord-mcp.ts` over stdio and calls `netlist_lvs` + `netlist_compile` on the tape-echo prototype (both LVS OK); logged in `events/tool.jsonl`.
 
 ## Known mock corrections to carry into the live run
 

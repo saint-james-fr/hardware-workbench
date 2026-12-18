@@ -1,0 +1,37 @@
+---
+name: hardware-eda-sync
+description: >-
+  Drive pluggable EDA adapters from a hardware project: EasyEDA Pro MCP/CLI (PROOF) and
+  KiCad/SKiDL alternates. Use for opening/creating .eprj3 projects, recording evidence,
+  validating formats, syncing EDA artifacts, and respecting git policy.
+---
+
+# EDA sync & PROOF adapter
+
+`hwb.yaml` names the adapters (`adapters.schematic`, `adapters.pcb`). For **tape-echo PROOF** the adapter is **`easyeda-mcp`**; KiCad/SKiDL are PRODUCT alternates. Bredbord/LVS stays YAML-first regardless of EDA editor.
+
+## EasyEDA Pro CLI/MCP (this Mac)
+
+- Binary: `/Applications/EasyEDA-Pro.app/Contents/MacOS/EasyEDA-Pro` (v4.1.128.eafc08c8 tested).
+- If the shell sets `ELECTRON_RUN_AS_NODE=1` (some agent harnesses do), **unset it** for EasyEDA CLI calls: `env -u ELECTRON_RUN_AS_NODE "$CLI" doctor`.
+- Check bridge first: `doctor` → `{"ok":true,"value":{"connected":true,"bridgeVersion":...}}`.
+- Discover commands/API from the installed client, don't assume:
+  `--help`, `open --help`, `doc api --class-name DMT_Project ...`, `doc format`.
+- **Folder project layout:** project root `eda/<name>/` containing index `<name>.eprj3` + `sch/` + `pcb/` (and optional `panel/`).
+  - Open: `--path eda/tape-echo/tape-echo.eprj3` with `--headless true` for CLI work.
+  - `hwb.yaml` / `eda/manifest.yaml` use `project_dir: eda/tape-echo`; `.gitignore` ignores `eda/*/` under `git_policy: ignore` while manifest stays tracked.
+- Use documented editor APIs via `invoke --session <id> --code-file <file>` (e.g. `eda.dmt_Project.createProject`, `createBoard`, `modifyBoardName`, `dmt_Schematic`, `dmt_Pcb`, `dmt_Panel`).
+- **Close the headless sessions you opened** (`session close --session <id>`), leave the user's GUI session untouched.
+- Validate generated source files: `EasyEDA-Pro format validate --file eda/.../P1.esch2` and `.epcb2`; warnings like missing CANVAS are expected for minimal generated docs, errors are not.
+- Log every meaningful command/response (`doctor`, create/open, format validate, exports) in `events/tool.jsonl` and update `eda/manifest.yaml` (`last_opened_session`, `bridge_version`, exports hashes).
+- Do not edit `.eprj3` files on disk while the editor has the project open unless using its sync-aware API/CLI.
+
+## Schematic/PCB evidence status (tape-echo)
+
+- Done: EasyEDA folder scaffold created (`tape-echo` board, `tape-echo-schematic` P1, `tape-echo-pcb`), copied to repo, reopened headless, format validated; empty docs only.
+- Still open: place/wire schematic circuit, DRC, export hashes, optional tagged `git_policy: track` snapshot. Document limits rather than faking placed schematics.
+
+## KiCad / SKiDL alternates
+
+- Keep them adapter-driven (PRODUCT: Clocker-style). Don't force KiCad on EasyEDA-first projects or vice versa.
+- Commit exports/artifacts per platform conventions; keep human gates on order URLs and DRC/sign-off.

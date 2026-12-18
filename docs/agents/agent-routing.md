@@ -47,4 +47,13 @@ GitHub Issues for **tape-echo** track project work; Issues on **hardware-workben
 
 ## D. Cursor / global skills
 
+Project skill files live under `.cursor/skills/`:
+
+- `hardware-workbench` — project repos: scenes/gates, benchmark rule, observability, `hwb validate/context`
+- `hardware-datasheet` — primary PDF fetch, sha256 sidecar, pin table, draft lock evidence
+- `hardware-pin-bridge` — three-layer grounding: chip pinout ≠ breakout map ≠ netlist
+- `hardware-bom-order` — BOM revisions, exports, orders, reference benchmark before parts
+- `hardware-eda-sync` — EasyEDA Pro folder `.eprj3` CLI/API workflow + KiCad/SKiDL alternates
+- `bredbord-visualization` — this repo's YAML netlist → desk/LVS loop
+
 Matt Pocock skills are installed in the user’s Cursor skill path; routing above tells agents **when** to prefer hardware-* vs engineering triage.

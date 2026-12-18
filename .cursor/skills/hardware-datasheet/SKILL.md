@@ -1,0 +1,44 @@
+---
+name: hardware-datasheet
+description: >-
+  Fetch primary component datasheets into a hardware project, hash them, extract pin
+  tables/page references, and prepare lock evidence. Use when verifying pinouts, creating
+  datasheet sidecars, or auditing stale/unsupported parts before schematic/breadboard work.
+---
+
+# Hardware datasheet & pin evidence
+
+Always get the **manufacturer's own datasheet** (PDF) when possible; vendor product pages are a fallback. Do not invent pinouts from memory or a cheap module's silkscreen.
+
+## Workflow
+
+1. **Confirm MPN/package** from `bom/current.yaml` → `bom/versions/<rev>.yaml` and `hwb.yaml`.
+2. **Download** to `datasheets/<MPN>.pdf` (gitignored in templates; keep the file on disk).
+   - Prefer official manufacturer URL; if TLS cert chain locally fails, verify the document content/title/revision before trusting a mirror. Record the canonical source URL.
+3. **Hash + sidecar in git:** `datasheets/<MPN>.sha256.json`
+   ```json
+   {
+     "mpn": "PT2399",
+     "file": "datasheets/PT2399.pdf",
+     "sha256": "<hex>",
+     "bytes": 727622,
+     "source": "https://…",
+     "fetched_at": "2026-12-18T01:03:25Z",
+     "note": "PT2399 V1.9 (March 2022); pinout p.3."
+   }
+   ```
+   Compute with `shasum -a 256`/`sha256sum`; never write a placeholder hash.
+4. **Extract evidence** with `pdftotext -layout datasheets/<MPN>.pdf -` (or equivalent). Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
+5. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. **Do not set `locked_by: human` / `status: locked`** — human gate G2.
+6. **Log** the fetch/hash in `events/tool.jsonl` and note any stale/contradictory source.
+
+## Checks
+
+- `hwb validate` checks lock shape (`ref`, `mpn`, `status`, non-empty pinout/evidence, human-only `locked_by` for `locked`).
+- If the PDF hash changes or netlist refs/nets touching a lock change, mark the lock `status: stale` in a commit until a human re-locks.
+
+## Pitfalls
+
+- Fake/reject ICs and mislabeled marketplace datasheets (especially PT2399 clones/fakes): cite genuine manufacturer docs and buy from reputable distributors.
+- Pin numbering vs viewing direction (top view) and package variants (DIP/SOIC/TO-92) — record package explicitly.
+- Do not trust generic “equivalent” datasheets when pinout/polarity/package differs.

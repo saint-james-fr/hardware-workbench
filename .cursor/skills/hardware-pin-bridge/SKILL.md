@@ -1,0 +1,31 @@
+---
+name: hardware-pin-bridge
+description: >-
+  Keep chip pinout, breakout/adapter map, and breadboard netlist as three separate grounded
+  artifacts. Use when mapping datasheet pins to a breadboard, breaker board, perfboard, or
+  debugging LVS/pinout mismatches and lock/stale rules.
+---
+
+# Pin grounding & breakout maps
+
+HWB's TLP lesson: **never collapse three layers**:
+
+1. **Chip pinout** — datasheet pin number/name/package (`datasheets/<MPN>.pdf` + `locks/`).
+2. **Breakout map** — adapter board / module pad → device leg + rail mapping (`spec/` or module file; document source).
+3. **Netlist** — project `circuits/*.yaml` refs/nets and physical board placement.
+
+## Practice
+
+- Extract and cite the datasheet pin function page before wiring; keep a draft `locks/<ref>-<mpn>.yaml` with evidence refs and datasheet sha256 sidecar.
+- Draft first, **human locks** (`status: locked`, `locked_by: human`, `locked_at`). Lock per ref, not one giant file, so partial stale is visible.
+- If a breakout/module is used, write its pad↔pin map explicitly (including NC/unconnected pins). Do not assume DIP pin order matches a breakout's silkscreen order.
+- In `circuits/*.yaml`, declare every unused pin explicitly in `unconnected` (wildcards like `PICO.*` are OK) so LVS catches accidental floating/connected pins.
+- Run LVS/compile before trusting a layout: `npm run lvs -- circuits/foo.yaml` or MCP `netlist_lvs` / `netlist_compile`. Fix findings, don't waive them.
+- On datasheet hash change or netlist edit touching a locked ref, mark that lock `stale` until a human re-checks.
+- Record findings/decisions (`decisions/log.jsonl`, `events/bench.jsonl`) with refs (`U2.6`, `CLK_O`, etc.).
+
+## Failure signatures
+
+- Pin function mismatch → wrong net/pin; check package orientation and datasheet page.
+- Breakout swapped rows/pads → LVS nets islands or shorts; fix breakout map, not just wires.
+- Unknown supply/ground pins → explicit lock evidence; never rely on “typical circuit” alone.
