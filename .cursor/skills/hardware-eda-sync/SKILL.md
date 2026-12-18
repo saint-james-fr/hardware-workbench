@@ -23,14 +23,15 @@ description: >-
 - Use documented editor APIs via `invoke --session <id> --code-file <file>` (e.g. `eda.dmt_Project.createProject`, `createBoard`, `modifyBoardName`, `dmt_Schematic`, `dmt_Pcb`, `dmt_Panel`).
 - **Close the headless sessions you opened** (`session close --session <id>`), leave the user's GUI session untouched.
 - Validate generated source files: `EasyEDA-Pro format validate --file eda/.../P1.esch2` and `.epcb2`; warnings like missing CANVAS are expected for minimal generated docs, errors are not.
+- **Schematic wiring: net labels always (PO decision).** Do not route long point-to-point wires. Place parts on a readable grid and give each connected pin a short stub/net-label with the exact YAML net name; one canonical name per net; power/ground via named net labels/flags. EasyEDA API: `sch_PrimitiveWire.create([[x,y,stubX,stubY]], '<NET>')`; optional `sch_PrimitiveComponent.createNetFlag('Power'|'Ground','<NET>',x,y)`. Verify net-label names + pin counts against the circuit YAML netlist and log parity in `events/tool.jsonl`.
 - `hwb validate` checks `eda/manifest.yaml` project_dir/git_policy consistency and each `exports` row (`ts`, `kind`, `path`, 64-hex `sha256`, path inside repo, on-disk hash match; missing artifacts warn).
 - Log every meaningful command/response (`doctor`, create/open, format validate, exports) in `events/tool.jsonl` and update `eda/manifest.yaml` (`last_opened_session`, `bridge_version`, exports hashes).
 - Do not edit `.eprj3` files on disk while the editor has the project open unless using its sync-aware API/CLI.
 
 ## Schematic/PCB evidence status (tape-echo)
 
-- Done: EasyEDA folder scaffold + **proof-only schematic P1 populated** from `circuits/prototype-v1.yaml` (33 library symbols + 83 net-labeled stubs, format validate 0 errors, reopened/readback verified; manifest links schematic↔BOM rev D).
-- Still open: DS-1 approved topology, full routed wiring/netlist verification + DRC, PCB layout/DRC, export hashes, optional tagged `git_policy: track` snapshot. Document limits rather than faking full wiring/PCB.
+- Done: EasyEDA folder scaffold + **proof-only schematic P1 populated** from `circuits/prototype-v1.yaml` (33 library symbols + 83 net labels across 25 nets, format validate 0 errors, net-label names/counts exactly match prototype netlist, reopened/readback verified; manifest links schematic↔BOM rev D).
+- Still open: DS-1 approved topology, EasyEDA schematic netlist export/DRC verification (headless netlist getter returned empty components; file-level net-label parity verified), PCB layout/DRC, export hashes, optional tagged `git_policy: track` snapshot. Document limits rather than faking PCB/DRC.
 
 ## KiCad / SKiDL alternates
 

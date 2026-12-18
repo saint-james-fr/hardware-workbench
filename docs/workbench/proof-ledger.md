@@ -71,9 +71,9 @@ npm run hwb -- context ~/code/hw/tape-echo
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
 | Adapter flag in `hwb.yaml` | `adapters.schematic: easyeda-mcp`, `adapters.pcb: easyeda-mcp`; accepted by `hwb validate` | **live** |
-| `schematic emit` | EasyEDA folder project `eda/tape-echo/`; P1 populated **proof-only** from `circuits/prototype-v1.yaml` with 33 library symbols + 83 net-labeled pin stubs; reopened headless readback verified; `format validate` ok **0 errors** (1 CANVAS warning + 1 cross-file info); real tool trace in `events/tool.jsonl`; full point-to-point wiring/netlist verification/DRC pending; PCB empty; **DS-1 topology approval pending** | **partial** (proof-only populated) |
+| `schematic emit` | EasyEDA folder project `eda/tape-echo/`; P1 populated **proof-only** from `circuits/prototype-v1.yaml` with 33 library symbols + **83 net labels across 25 nets** — net labels are the HWB wiring style (PO decision: always); file-level parity exact (25/25 nets, 83/83 pins, no missing/extra/count mismatch); reopened headless readback verified; `format validate` ok **0 errors** (1 CANVAS warning + 1 cross-file info); real tool trace in `events/tool.jsonl`; EasyEDA netlist export/DRC pending; PCB empty; **DS-1 topology approval pending** | **partial** (proof-only net-label wired) |
 | `schematic explain` | `spec/notes/clk-isolation.md` + decision in `decisions/log.jsonl` | **seeded** |
-| Schematic rev ↔ BOM rev link | `eda/manifest.yaml` records `schematic.page: sch/tape-echo-schematic/P1.esch2`, `schematic.revision: proof-only-placed-stubs`, `schematic.bom_revision: 2026-12-18-d`, source netlist; proof-only, full wiring still pending | **live** (metadata; proof-only) |
+| Schematic rev ↔ BOM rev link | `eda/manifest.yaml` records `schematic.page: sch/tape-echo-schematic/P1.esch2`, `schematic.revision: proof-only-netlabel-wired`, `schematic.bom_revision: 2026-12-18-d`, source netlist, `net_labels: 83`, `nets: 25`; proof-only, EasyEDA netlist export/DRC pending | **live** (metadata; proof-only) |
 
 ---
 
@@ -106,7 +106,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 | --- | --- | --- |
 | Versioned PCB artifacts (adapter-native) | EasyEDA project has empty `pcb/tape-echo-pcb.epcb2` (manifest marks `pcb.status: empty-pending-layout`); `pcb/versions/` still empty; layout/gerber/manifest export rows pending | **partial** (scaffold only) |
 | JLC PCB fab CSV export | `bom/exports/jlcpcb-pcb-fab-only-2026-12-18-b-20261218T0044Z.csv` | **seeded** |
-| EasyEDA Pro MCP → schematic + PCB | bridge connected on 4.1.128; project/board/schematic-page/PCB created; schematic P1 populated proof-only (33 components + 83 net stubs, format validate 0 errors) and readback verified headless; `events/tool.jsonl` + `eda/manifest.yaml` updated; **full wiring/PCB/DRC/exports + DS-1 approval open** | **partial** |
+| EasyEDA Pro MCP → schematic + PCB | bridge connected on 4.1.128; project/board/schematic-page/PCB created; schematic P1 populated proof-only (33 components + 83 net labels/25 nets exact netlist parity, format validate 0 errors) and readback verified headless; `events/tool.jsonl` + `eda/manifest.yaml` updated; **EasyEDA netlist export verification, PCB, DRC/exports + DS-1 approval open** | **partial** |
 
 ---
 
@@ -131,7 +131,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard session forces a hardware choice.
 
-1. **Live EasyEDA run** — **proof-only schematic populated**: `eda/tape-echo/` has 33 library symbols + 83 net-labeled stubs in P1 from `circuits/prototype-v1.yaml`, format validate 0 errors, readback verified, manifest records schematic↔BOM rev D; tool log updated. **Still open:** DS-1 topology approval (so this is not the final v1 pedal schematic), full routed wiring/netlist verification + schematic DRC, PCB layout/DRC, export hashes into manifest/tool log, and optionally `eda.git_policy: track` a tagged PROOF snapshot.
+1. **Live EasyEDA run** — **proof-only net-label wiring done**: `eda/tape-echo/` has 33 library symbols + 83 net labels across 25 nets in P1 from `circuits/prototype-v1.yaml` (exact net-name/pin-count parity), format validate 0 errors, readback verified, manifest records schematic↔BOM rev D; tool log updated. Net-label wiring is the accepted standard (PO: net labels always), so point-to-point routing is not required. **Still open:** DS-1 topology approval (so this is not the final v1 pedal schematic), EasyEDA netlist export check + schematic DRC, PCB layout/DRC, export hashes into manifest/tool log, and optionally `eda.git_policy: track` a tagged PROOF snapshot.
 2. **Human lock gate G2** — PO verifies PT2399 pinout from `datasheets/PT2399.pdf` p.3, then flips `locks/u2-pt2399.yaml` to `status: locked`, `locked_by: human`, `locked_at`.
 3. **Analog topology review** — `circuits/prototype-v1.yaml` is a block-level harness/LVS proof netlist; J1 ring is tied to GND (mono source on TRS jack) and support cap values are simplified. Review against the PT2399 datasheet application circuit before building or first power-up.
 4. **Live bench pass** — replay scene 5 against the real breadboard (or deliberately accept role-play mock), replacing seeded `events/bench.jsonl` and checklist values.

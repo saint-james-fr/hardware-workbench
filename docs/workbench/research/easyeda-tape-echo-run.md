@@ -9,7 +9,7 @@ client_version: 4.1.128.eafc08c8
 
 # EasyEDA Pro run — tape-echo PROOF project (headless)
 
-Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run created the real **tape-echo** folder project in EasyEDA Pro and verified it from the repo path. It is **partial / proof-only**: schematic P1 now has **33 EasyEDA library symbols + 83 net-labeled wire stubs** mapped from `circuits/prototype-v1.yaml` and passes `format validate` with **0 errors**; the PCB is still empty, full point-to-point wiring/netlist verification + DRC/exports are open, and **DS-1 topology approval is still pending** before treating this as the v1 pedal schematic.
+Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run created the real **tape-echo** folder project in EasyEDA Pro and verified it from the repo path. It is **partial / proof-only**: schematic P1 now has **33 EasyEDA library symbols + 83 net labels across 25 nets** mapped exactly from `circuits/prototype-v1.yaml` (**net labels are the standard wiring style — PO: always**) and passes `format validate` with **0 errors**; the PCB is still empty, EasyEDA netlist export/DRC/exports are open, and **DS-1 topology approval is still pending** before treating this as the v1 pedal schematic.
 
 ## Environment
 
@@ -22,7 +22,7 @@ Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run creat
 | Repo project root | `~/code/hw/tape-echo/eda/tape-echo/` |
 | Index file | `eda/tape-echo/tape-echo.eprj3` |
 | Documents | `sch/tape-echo-schematic/P1.esch2` (populated proof-only), `pcb/tape-echo-pcb.epcb2` (empty) |
-| Schematic content | 33 placed designators: U1-U5, J1-J3, RV1-RV3, R1-R4, RLED, C1-C13, D1, D2, LED1, DC1; 83 named-pin net stubs; `format validate` ok 0 errors (1 CANVAS warning, 1 cross-file info) |
+| Schematic content | 33 placed designators: U1-U5, J1-J3, RV1-RV3, R1-R4, RLED, C1-C13, D1, D2, LED1, DC1; 83 net labels across 25 nets (exact netlist parity); `format validate` ok 0 errors (1 CANVAS warning, 1 cross-file info) |
 | BOM / source | BOM rev `2026-12-18-d`; source `circuits/prototype-v1.yaml`; DS-1 topology decision pending (proof-only label in schematic note and manifest) |
 
 ## Pitfall found
@@ -93,7 +93,7 @@ Additional commands/API calls (headless, session closed afterwards):
 open --path eda/tape-echo/tape-echo.eprj3 --headless true
 invoke -> sch_PrimitiveComponent.create(search('...')..., x, y) for 33 library parts
           sch_PrimitiveComponent.modify(id, { designator: 'U2', ... })
-          sch_PrimitiveWire.create([[pin.x, pin.y, stubX, stubY]], '<NET>') for 83 net-labeled pin stubs
+          sch_PrimitiveWire.create([[pin.x, pin.y, stubX, stubY]], '<NET>') for 83 net labels (net-label-first wiring per PO decision)
           sch_PrimitiveText.create(... note that this is proof-only ...)
           sch_Document.save()
 close
@@ -126,10 +126,16 @@ Verified by reopening from the repo path: 34 components (title block + 33 design
 
 A `TEXT` record created by the API was missing required `strikeout: false`; it was patched after the session closed and `format validate` re-run (0 errors).
 
+## Wiring convention: net labels always (PO decision)
+
+- Schematics are wired with **named nets / net labels**, not long point-to-point wire runs. Place components on a readable grid and give each connected pin a short stub/net-label whose name matches the YAML net exactly; keep one canonical name per net (`GND`, `PWR_9V`, `PWR_5V`, `AUDIO_IN`, …).
+- EasyEDA Pro API: `sch_PrimitiveWire.create([[x,y,stubX,stubY]], '<NET>')` creates the net-labeled stub; optional power/ground flags via `sch_PrimitiveComponent.createNetFlag('Power'|'Ground','<NET>',x,y)`.
+- Verified parity on tape-echo P1: **25/25 nets and 83/83 pins** match `circuits/prototype-v1.yaml` exactly (no missing, extra, or count mismatched labels). This is recorded in `events/tool.jsonl` and `eda/manifest.yaml` (`net_labels: 83`, `nets: 25`). Point-to-point routing is not required.
+
 ## Documented limits / what remains
 
 1. **DS-1 topology approval**: the placed schematic is explicitly **proof-only** from `circuits/prototype-v1.yaml` (simplified block copy; J1 ring tied to GND; placeholder symbol values). Do not call it the approved v1 pedal schematic; DS-1 gates that.
-2. **Full wiring / netlist verification**: we created net-labeled pin stubs per net rather than routed point-to-point geometry; netlist getters returned empty components in headless half-offline mode. Next: verify/replace with full routed wires, confirm netlist matches `circuits/prototype-v1.yaml`, run schematic DRC.
+2. **Netlist export / DRC verification**: wiring uses the accepted net-label style with exact 25-net/83-pin file-level parity; EasyEDA netlist getters returned empty components in headless half-offline mode, so next run schematic DRC / netlist export in a full session to corroborate connectivity. No point-to-point wiring is needed.
 3. **PCB / fab**: `tape-echo-pcb.epcb2` is still empty. PCB placement/layout/DRC, Gerber/fab export hashes in `eda/manifest.yaml`, and JLC fab CSV from current rev remain open.
 4. **Library fidelity**: jacks, 1 nF caps, LEDs and DC jack symbols are library placeholders; align footprints/MPNs to the final BOM during schematic/PCB review.
 5. **Git snapshot**: `eda.git_policy: ignore` keeps the folder out of git. For a reproducible PROOF snapshot, switch to `track`, commit `eda/tape-echo/`, tag, then restore `ignore` per `docs/conventions/eda-storage.md` (DS-2).

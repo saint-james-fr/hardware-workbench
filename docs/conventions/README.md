@@ -28,7 +28,7 @@ npm run hwb -- bom diff <from-rev> <to-rev> --project ~/code/hw/tape-echo
 | [bom.md](./bom.md) | YAML revisions + `bom/current.yaml` |
 | [benchmark.md](./benchmark.md) | **Reference/parts benchmark before BOM** (named designs, trade-offs, sourcing) |
 | [locks.md](./locks.md) | One YAML per ref |
-| [eda-storage.md](./eda-storage.md) | `.eprj3` in git vs ignored + `eda/manifest.yaml` |
+| [eda-storage.md](./eda-storage.md) | `.eprj3` in git vs ignored + `eda/manifest.yaml` + **net-label-only schematic wiring** |
 | [templates/project/](./templates/project/) | Copyable tree |
 
 ## PO decisions (delegated)
@@ -49,6 +49,7 @@ npm run hwb -- bom diff <from-rev> <to-rev> --project ~/code/hw/tape-echo
 3. Directory shells: `.gitkeep` until scene fills them.
 4. One schematic+PCB adapter pair per project in `hwb.yaml`.
 5. **Benchmark before BOM**: named reference designs + part trade-offs in `spec/circuit-benchmark.md`; never pick generic placeholders by default, especially when the PO asks for “best/exceptional” (even for cheap parts).
+6. **Net labels always**: wire schematics with named nets/net labels (short pin stubs / flags), never long point-to-point wire runs; one canonical net name matching the YAML netlist (PO decision).
 
 ## Workspace scan
 

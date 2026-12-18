@@ -24,6 +24,17 @@ easyeda:
 
 Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
 
+## Schematic wiring convention: net labels always
+
+**PO decision: net labels are the standard wiring style — always.**
+
+- Wire every schematic connection with **named nets / net labels**, not long point-to-point wire runs.
+- Place parts on a readable grid; give each connected pin a short stub (or net-label primitive) whose net name exactly matches the YAML netlist net (`GND`, `PWR_9V`, `PWR_5V`, `AUDIO_IN`, `DELAY_WET`, …). Use one canonical name per net; never alias (`AGND` vs `GND`) unless the netlist does.
+- Power/ground use named net labels or flags; avoid routing power rails as wires across the page.
+- EasyEDA Pro API: `sch_PrimitiveWire.create([[x,y,stubX,stubY]], '<NET>')` creates a net-labeled stub; `sch_PrimitiveComponent.createNetFlag('Ground'|'Power', '<NET>', x, y)` is also acceptable for power/ground.
+- Verification evidence: compare schematic net-label names + pin counts against the circuit YAML netlist (e.g. tape-echo P1: 25 nets / 83 pins exact match), and log it in `events/tool.jsonl`.
+- Net-label wiring satisfies the schematic wiring requirement for PROOF and PRODUCT; only netlist parity verification, DRC, PCB layout and exports remain separate gates.
+
 ## Validation (`hwb validate`)
 
 - `project_dir` / `git_policy` must agree with `hwb.yaml` when set.
