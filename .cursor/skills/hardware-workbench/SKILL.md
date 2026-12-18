@@ -24,7 +24,7 @@ npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- validat
 npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- context ~/code/hw/tape-echo
 ```
 
-`validate` checks `hwb.yaml`, dirs, JSONL required fields, BOM pointer, lock fields + minimal lock↔circuit pinout/MPN/package grounding (DS-3), EDA manifest, and warns if the benchmark note is missing. Run it before compile/LVS. `context` is the cold-agent resume pack (decisions, open questions, BOM, locks, bench, recent tool runs). `status` reports gates/needs-you/next; `prime` prints skills + project state; `bom export|import`, `order attach`, `bredbord audit`, and `schematic plan|emit|explain` are thin CLI wrappers (file-based unless an EDA adapter is invoked).
+`validate` checks `hwb.yaml`, dirs, JSONL required fields, BOM pointer, lock fields + minimal lock↔circuit pinout/MPN/package grounding (DS-3), EDA manifest, and warns if the benchmark note is missing. Run it before compile/LVS. `context` is the cold-agent resume pack (decisions, open questions, BOM, locks, bench, recent tool runs). `status` reports gates/needs-you/next; `prime` prints skills + project state; `bom export|import`, `order attach`, `bredbord audit`, and `schematic plan|emit|explain` are thin CLI wrappers (file-based unless an EDA adapter is invoked). MCP `bredbord-compile` also exposes read-only `hwb_validate`, `hwb_status`, and `hwb_context` project tools (pass `projectDir`, e.g. `~/code/hw/tape-echo`).
 
 ## Scenes and gates (1–7)
 

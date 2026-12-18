@@ -1,56 +1,88 @@
 ---
 date: 2026-12-18
 topic: mcp-proof-status
+status: p2.3-landed
 ---
 
 # MCP proof status (bredbord-compile)
-
-Your comment: *“We did not really prove MCP.”* Correct for **end-to-end product use**; partially true for **implementation**.
 
 ## What exists today
 
 | Piece | Location | Status |
 | --- | --- | --- |
-| stdio MCP server | `scripts/bredbord-mcp.ts` | Implements 5 tools |
+| stdio MCP server | `scripts/bredbord-mcp.ts` | 8 tools: 5 circuit + 3 project-level (read-only) |
 | Pipeline | `src/engine/compile/pipeline.ts` | Same as CLI |
-| Write guard | `circuits/`, `agent-out/` only | Path sandbox |
+| Write guard | `circuits/`, `agent-out/` only | Path sandbox on circuit write/compile outputs |
+| Project tools | `hwb_validate`, `hwb_status`, `hwb_context` | Read-only over any project dir (`~/code/hw/tape-echo` supported) |
 | Resources | `bredbord://agents`, example netlist | Working |
 | Dev desk | Circuit library API, workspaces API | Vite plugins |
 
 ### Tools
 
-- `circuits_list`
-- `circuit_read`
-- `circuit_write`
-- `netlist_lvs`
-- `netlist_compile` (optional `deskJsonPath`)
+- `circuits_list` — list YAML circuits in this repo
+- `circuit_read` — read a circuit YAML
+- `circuit_write` — write YAML under `circuits/` or `agent-out/`
+- `netlist_lvs` — LVS findings on YAML text
+- `netlist_compile` (optional `deskJsonPath`) — compile YAML to desk JSON
+- `hwb_validate` — `hwb validate` conventions + DS-3/target checks for a project dir (`json` option)
+- `hwb_status` — gates / needs-you / next step markdown or JSON (`json` option)
+- `hwb_context` — cold-agent resume pack markdown or JSON (`json` option)
 
-### Smoke test (2026-12-17, Node 24)
+Example project call:
 
-```bash
-cd bredbord-compile
-npm run mcp   # stdio — used with initialize + tools/call in pipe
+```json
+{ "name": "hwb_validate", "arguments": { "projectDir": "~/code/hw/tape-echo" } }
+{ "name": "hwb_status", "arguments": { "projectDir": "~/code/hw/tape-echo", "json": true } }
 ```
 
-Result: `initialize` → `bredbord-compile` v0.1.0; `netlist_lvs` on `breadboard-debug.netlist.yaml` → **LVS: OK**.
+### Automated smoke tests
 
-## What is **not** proved
+`tests/mcp-roundtrip.test.ts` spawns `scripts/bredbord-mcp.ts` over stdio and exercises:
 
-| Gap | Risk |
+1. `initialize` → `tools/list` includes circuit + project tools
+2. `netlist_lvs` on the tape-echo prototype → `LVS: OK`
+3. `netlist_compile` → `Circuit: tape-echo`, PT2399 + jack defs present
+4. `hwb_validate` / `hwb_status` / `hwb_context` on a temp project (and missing-project finding)
+
+Run with `npm test` (also `npx vitest run tests/mcp-roundtrip.test.ts`).
+
+### Cursor registration (manual, per user/session)
+
+Add to project `.cursor/mcp.json` or user `~/.cursor/mcp.json` (never commit secrets):
+
+```json
+{
+  "mcpServers": {
+    "bredbord-compile": {
+      "command": "/Users/maxencerobinet/code/apps/bredbord-compile/node_modules/.bin/tsx",
+      "args": [
+        "/Users/maxencerobinet/code/apps/bredbord-compile/scripts/bredbord-mcp.ts"
+      ],
+      "cwd": "/Users/maxencerobinet/code/apps/bredbord-compile"
+    }
+  }
+}
+```
+
+Restart Cursor MCP, then smoke-call `circuits_list` and `hwb_status` with `{ "projectDir": "~/code/hw/tape-echo" }`.
+
+### Skills review / template sync (2026-12-18)
+
+Local project skills under `.cursor/skills/` are the reviewed source: `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `bredbord-visualization`. Install/review globally by copying/symlinking these folders into `~/.cursor/skills/` (agent does not silently edit global user config). Template `docs/conventions/templates/project/AGENTS.md` now lists the current CLI/MCP surface.
+
+### Golden agent loop
+
+See [agent-loop.md](./agent-loop.md): write YAML → `hwb validate` / LVS → compile → open desk URL or project variant → `hwb status` / `hwb context` for handoff.
+
+## What is not proved / still user-side
+
+| Gap | Status |
 | --- | --- |
-| Not registered in `~/.cursor/mcp.json` | You never exercised it from Cursor |
-| No automated test of MCP stdio | Regressions silent |
-| No `workbench_*` tools yet | Still YAML-centric, not project DB |
-| No profile tiers (read vs author) | Brainstorm idea, not coded |
-| Agent loop not documented as mandatory | Skills say MCP; practice was CLI + browser |
-
-## Proof plan (documentation + light CI)
-
-1. **Register** MCP in Cursor (cwd = bredbord-compile); one chat turn: `circuits_list` → `netlist_lvs` on Clocker YAML.
-2. **Add** `tests/mcp-smoke.test.ts`: spawn `tsx scripts/bredbord-mcp.ts`, JSON-RPC `initialize` + `tools/call` `netlist_lvs`, assert exit payload contains `LVS: OK` for golden YAML.
-3. **Document** golden agent loop in `docs/workbench/agent-loop.md` (write YAML → lvs → compile → open `?circuit=` URL).
-4. **Later**: extend MCP with `hwb validate`, `hwb status` when CLI exists; deprecate raw `circuit_write` for layout tweaks.
+| Registered in the user's daily Cursor `mcp.json` | Docs + snippet provided; user must add/restart Cursor (not auto-edited) |
+| Global skills installed under `~/.cursor/skills` | Local reviewed copies exist; user can copy/symlink |
+| Read-only vs author profile tiers | Deferred (not coded; brainstorm idea) |
+| Full EDA editor MCP proxy inside bredbord-compile | Out of scope; EasyEDA has its own MCP (`EasyEDA-Pro --mcp stdio`) documented in research notes |
 
 ## Honest summary
 
-The **compile MCP is real and runnable**; it is **not proven in your daily Cursor setup** and **not covered by tests**. Treat “MCP works” as **P0 proof item**, not as shipped harness.
+The compile + project MCP server is **real, runnable, and covered by stdio integration tests** (`tests/mcp-roundtrip.test.ts`). Daily Cursor registration/global skill install remain user-side setup steps documented above.

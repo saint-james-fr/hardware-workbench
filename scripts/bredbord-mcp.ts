@@ -4,12 +4,15 @@
  * Wire from another project via Cursor/Claude mcpServers (stdio).
  */
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { compileFromYaml, lvsFromYaml } from '../src/engine/compile/pipeline.ts';
+import { buildContext, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
+import { buildStatus, formatStatusMarkdown } from '../src/harness/status.ts';
 import { listCircuitLibrary } from './circuits-library-fs.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -33,6 +36,22 @@ const resolveRepoPath = (rel: string, { write = false } = {}): string => {
   return abs;
 };
 
+const resolveProjectDir = (dir: string): string => {
+  const expanded =
+    dir === '~' ? homedir() : dir.startsWith('~/') ? join(homedir(), dir.slice(2)) : dir;
+  return isAbsolute(expanded) ? resolve(expanded) : resolve(ROOT, expanded);
+};
+
+const formatValidateFinding = (finding: ReturnType<typeof validateProject>['findings'][number]): string => {
+  const level = finding.severity === 'error' ? 'ERROR' : 'WARN';
+  const hints: string[] = [];
+  if (finding.expected !== undefined) hints.push(`expected=${finding.expected}`);
+  if (finding.actual !== undefined) hints.push(`actual=${finding.actual}`);
+  if (finding.next_action !== undefined) hints.push(`next=${finding.next_action}`);
+  const base = `${level} [${finding.code}] ${finding.ref}: ${finding.message}`;
+  return hints.length > 0 ? `${base}\n  (${hints.join('; ')})` : base;
+};
+
 const listYamlCircuits = (): string[] =>
   listCircuitLibrary(ROOT)
     .filter((i) => i.kind === 'netlist' && i.path.startsWith('circuits/'))
@@ -54,7 +73,8 @@ const server = new McpServer(
 Syntax: breadborder holes (e.g. 30f, top+12), parts + nets; optional placement/wires or omit for auto solver.
 Read resource bredbord://agents for full agent notes. Example netlist: resource bredbord://circuits/breadboard-debug.netlist.yaml.
 
-Workflow from another repo: circuit_write or edit circuits/*.yaml → netlist_compile → import JSON in app (File → Open) or placeNew via saved .breadboard.json.`,
+Workflow from another repo: circuit_write or edit circuits/*.yaml → netlist_compile → import JSON in app (File → Open) or placeNew via saved .breadboard.json.
+Project-level tools: hwb_validate, hwb_status, hwb_context (read-only, pass a project directory such as ~/code/hw/tape-echo).`,
   },
 );
 
@@ -165,6 +185,61 @@ server.registerTool(
       return textResult(summary);
     }
     return textResult(`${summary}\n\n--- CircuitDoc JSON ---\n${JSON.stringify(result.doc, null, 2)}`);
+  },
+);
+
+server.registerTool(
+  'hwb_validate',
+  {
+    description: 'Validate a hardware project directory with hwb conventions (read-only)',
+    inputSchema: {
+      projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
+      json: z.boolean().optional().describe('Return findings as JSON'),
+    },
+  },
+  async ({ projectDir, json }) => {
+    const dir = resolveProjectDir(projectDir);
+    const { findings } = validateProject(dir);
+    if (json === true) return textResult(JSON.stringify({ projectDir: dir, findings }, null, 2));
+    const errors = findings.filter((finding) => finding.severity === 'error').length;
+    const warnings = findings.filter((finding) => finding.severity === 'warning').length;
+    const body =
+      findings.length === 0
+        ? `HWB conventions: OK\n\n0 error(s), 0 warning(s)`
+        : `${findings.map(formatValidateFinding).join('\n')}\n\n${errors} error(s), ${warnings} warning(s)`;
+    return textResult(body);
+  },
+);
+
+server.registerTool(
+  'hwb_status',
+  {
+    description: 'Show hardware project gates, needs-you items, and next step (read-only)',
+    inputSchema: {
+      projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
+      json: z.boolean().optional().describe('Return status as JSON'),
+    },
+  },
+  async ({ projectDir, json }) => {
+    const dir = resolveProjectDir(projectDir);
+    const status = buildStatus(dir);
+    return textResult(json === true ? JSON.stringify(status, null, 2) : formatStatusMarkdown(status));
+  },
+);
+
+server.registerTool(
+  'hwb_context',
+  {
+    description: 'Return the cold-agent resume pack for a hardware project (read-only)',
+    inputSchema: {
+      projectDir: z.string().describe('Project directory, e.g. ~/code/hw/tape-echo or an absolute path'),
+      json: z.boolean().optional().describe('Return context as JSON'),
+    },
+  },
+  async ({ projectDir, json }) => {
+    const dir = resolveProjectDir(projectDir);
+    const context = buildContext(dir);
+    return textResult(json === true ? JSON.stringify(context, null, 2) : formatContextMarkdown(context));
   },
 );
 

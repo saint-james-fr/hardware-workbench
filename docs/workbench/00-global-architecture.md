@@ -61,7 +61,7 @@ One **`hwb`** CLI; thin **MCP** wrapper (`workbench-mcp` or extend `bredbord-mcp
 
 Checks return **structured findings** (`code`, `ref`, expected, actual, `next_action`) — not prose-only LVS. Grounding lesson from TLP2355: **chip pinout**, **breakout map**, and **netlist** are **separate artifacts**; `validate` compares them and datasheet evidence.
 
-MCP today (`bredbord-mcp`): **stdio works**; smoke-tested `netlist_lvs` on sample YAML. Not yet in your Cursor `mcp.json` and **no integration tests in CI** — see [mcp-proof.md](./mcp-proof.md).
+MCP today (`bredbord-mcp`): **stdio works**; serves 5 circuit tools + read-only project tools (`hwb_validate`, `hwb_status`, `hwb_context`); covered by stdio integration tests (`tests/mcp-roundtrip.test.ts`). User-side Cursor registration snippet is in [mcp-proof.md](./mcp-proof.md) (not auto-installed).
 
 ## Refined gates (G0–G7, aligned to harness)
 
