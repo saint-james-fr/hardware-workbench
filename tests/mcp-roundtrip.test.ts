@@ -108,4 +108,127 @@ describe('bredbord MCP stdio round-trip', () => {
       rmSync(join(project, '..'), { recursive: true, force: true });
     }
   }, 30_000);
+
+  it('serves write-capable project workflow tools over stdio', async () => {
+    const project = makeTempProject({ name: 'mcp-write-project' });
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      [
+        'revision: 2026-12-18-a',
+        'reason: "mcp write smoke"',
+        'since: "2026-12-18T00:00:00Z"',
+        'items:',
+        '  - { ref: U1, mpn: TL072CP, qty: 1, footprint: DIP-8 }',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(project, 'bom/current.yaml'),
+      'revision: 2026-12-18-a\nreason: "mcp write smoke"\nsince: "2026-12-18T00:00:00Z"\n',
+    );
+    writeFileSync(
+      join(project, 'circuits/prototype.yaml'),
+      'name: mcp-circuit\nparts:\n  U2: { type: dip, part: PT2399 }\n  C1: { type: cap-ceramic, value: 1n }\nnets:\n  PWR_5V: [U2.1, C1.1]\n',
+    );
+    writeFileSync(join(project, 'spec/schematic-plan.md'), '# Plan\nmcp plan\n');
+    writeFileSync(join(project, 'supplier.csv'), 'ref,mpn,quantity\nU1,TL072CP,1\n');
+    writeFileSync(join(project, 'order.csv'), 'ref,mpn\nU1,TL072CP\n');
+    writeFileSync(
+      join(project, 'board.net'),
+      '(export (components (comp (ref "R1") (value "1k") (footprint "R_Axial"))) (nets (net (code 1) (name "SIG") (node (ref "R1") (pin "1")) (node (ref "R1") (pin "2")))))',
+    );
+    writeFileSync(join(project, 'source.pdf'), Buffer.from('%PDF-1.4\n% mcp datasheet\n'));
+
+    const transport = new StdioClientTransport({
+      command: join(ROOT, 'node_modules/.bin/tsx'),
+      args: ['scripts/bredbord-mcp.ts'],
+      cwd: ROOT,
+      stderr: 'pipe',
+    });
+    const client = new Client({ name: 'hwb-mcp-write-smoke', version: '0.0.1' });
+    await client.connect(transport);
+    try {
+      const callJson = async (name: string, args: Record<string, unknown>) => {
+        const r = await client.callTool({ name, arguments: args });
+        return JSON.parse(textOf(r)) as Record<string, unknown>;
+      };
+
+      const newRev = await callJson('hwb_bom_new_revision', {
+        projectDir: project,
+        reason: 'mcp revision',
+        from: '2026-12-18-a',
+        revision: '2026-12-18-b',
+      });
+      expect(newRev.revision).toBe('2026-12-18-b');
+      expect(textOf(await client.callTool({ name: 'hwb_bom_diff', arguments: { projectDir: project, from: '2026-12-18-a', to: '2026-12-18-b', json: true } }))).toContain('entries');
+
+      const exported = await callJson('hwb_bom_export', {
+        projectDir: project,
+        vendor: 'jlcpcb',
+        revision: '2026-12-18-b',
+        board: 'mcp-write-project',
+      });
+      expect(String(exported.artifact)).toContain('bom/exports/jlcpcb-pcb-fab-only-2026-12-18-b-');
+
+      const imported = await callJson('hwb_bom_import', {
+        projectDir: project,
+        file: 'supplier.csv',
+        reason: 'mcp import',
+        revision: '2026-12-18-c',
+      });
+      expect(imported.revision).toBe('2026-12-18-c');
+
+      const order = await callJson('hwb_order_attach', {
+        projectDir: project,
+        files: ['order.csv'],
+        vendor: 'digikey',
+        bomRevision: '2026-12-18-b',
+        orderId: '2026-12-18-digikey',
+        placed: '2026-12-18T00:32:00Z',
+      });
+      expect(order.indexPath).toBe('orders/2026-12-18-digikey/index.yaml');
+
+      const audit = await callJson('hwb_bredbord_audit', {
+        projectDir: project,
+        dryRun: true,
+        json: true,
+      });
+      expect((audit.report as { seeded: boolean }).seeded).toBe(false);
+
+      expect(textOf(await client.callTool({ name: 'hwb_schematic_plan', arguments: { projectDir: project } }))).toContain('mcp plan');
+      const emit = await callJson('hwb_schematic_emit', { projectDir: project, json: true });
+      expect(emit.adapter).toBe('easyeda-mcp');
+      expect(textOf(await client.callTool({ name: 'hwb_adapter_list', arguments: {} }))).toContain('`import-only`');
+
+      const kicad = await callJson('hwb_adapter_kicad_import', {
+        projectDir: project,
+        file: 'board.net',
+        name: 'mcp-kicad',
+        out: 'circuits/mcp-kicad.yaml',
+        json: true,
+      });
+      expect(kicad.artifact).toBe('circuits/mcp-kicad.yaml');
+      expect(textOf(await client.callTool({ name: 'hwb_schematic_explain', arguments: { projectDir: project, net: 'PWR_5V' } }))).toContain('net PWR_5V');
+
+      const datasheet = await callJson('hwb_datasheet_fetch', {
+        projectDir: project,
+        mpn: 'PT2399',
+        file: 'source.pdf',
+        source: 'mcp-test',
+      });
+      expect(datasheet.mpn).toBe('PT2399');
+
+      expect(textOf(await client.callTool({ name: 'hwb_prime', arguments: { projectDir: project } }))).toContain('hardware-workbench');
+
+      const created = await client.callTool({
+        name: 'hwb_project_new',
+        arguments: { dir: join(project, '..', 'mcp-created'), name: 'mcp-created' },
+      });
+      expect(textOf(created)).toContain('Created full HWB project');
+    } finally {
+      await client.close();
+      await transport.close();
+      rmSync(join(project, '..'), { recursive: true, force: true });
+    }
+  }, 30_000);
 });

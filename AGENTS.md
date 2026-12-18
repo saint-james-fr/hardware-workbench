@@ -140,9 +140,11 @@ npm run dev                                   # http://localhost:5173/app/
 
 Headless pipeline: `compileFromYaml` / `lvsFromYaml` in `src/engine/compile/pipeline.ts` (no Three.js);
 the desk uses the same path via `UI.importYamlText`.
-MCP tools: `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist_compile`
-(optional `deskJsonPath` under `circuits/` or `agent-out/`), plus read-only project tools
-`hwb_validate`, `hwb_status`, `hwb_context`; resources `bredbord://agents`.
+MCP tools: circuit tools `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`,
+`netlist_compile` (optional `deskJsonPath` under `circuits/` or `agent-out/`), plus writable
+project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_*`,
+`hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch`,
+`hwb_project_new`); human-only locks/gates are not exposed as MCP writes; resources `bredbord://agents`.
 
 **Dev desk:** Menu → **Circuit library** reads `circuits/library.yaml`; deep link
 `http://localhost:5173/app/?circuit=clocker/clocker-breadboard-2x830`.

@@ -14,4 +14,4 @@ status: active
 6. **Record evidence:** append runs to `events/tool.jsonl`, decisions to `decisions/log.jsonl`, open questions to `events/session.jsonl`; export artifacts via `hwb bom export`, `hwb order attach`, adapter CLI/MCP, then hash into `eda/manifest.yaml`.
 7. **Handoff:** `hwb status <project>` (gates/needs-you) + `hwb context <project>`; cold agent resumes from files alone.
 
-MCP equivalents: `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist_compile` for circuits; `hwb_validate`, `hwb_status`, `hwb_context` for hardware projects (see [mcp-proof.md](./mcp-proof.md)).
+MCP equivalents: circuit tools (`circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist_compile`) and project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_new_revision/export/import`, `hwb_bom_diff`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_plan/explain/emit`, `hwb_adapter_list/kicad-import`, `hwb_datasheet_fetch`, `hwb_project_new`). Human-only locks/gates are NOT exposed as MCP writes (see [mcp-proof.md](./mcp-proof.md)).

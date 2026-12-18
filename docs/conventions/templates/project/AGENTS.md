@@ -11,4 +11,4 @@ Skills: `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hard
 
 Commands: `hwb validate`, `hwb status`, `hwb prime`, `hwb context`, `hwb bom export/import`, `hwb order attach`, `hwb bredbord audit`, `hwb schematic plan/emit/explain`.
 
-MCP (`bredbord-compile`): circuit tools (`circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist_compile`) + project tools (`hwb_validate`, `hwb_status`, `hwb_context`).
+MCP (`bredbord-compile`): circuit tools (`circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist_compile`) + project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch`, `hwb_project_new`); human-only locks/gates stay human.
