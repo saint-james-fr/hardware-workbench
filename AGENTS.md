@@ -42,7 +42,7 @@ under `src/engine/compile/` and a 3D breadboard desk.
   `eda.git_policy: track`, `eda/tape-echo/` committed, tag `hwb/proof/v1`. **PO closed G2 human
   lock** (`locks/u2-pt2399.yaml` = `status: locked`, `locked_by: human`, `locked_at:
   2026-12-18T08:56:23Z`; audit `PINOUT_HUMAN_LOCKED`; validate 0/0) — all PROOF rows are live or
-  PO-waived and **HWB v1 PROOF is VALIDATED**. Next: Phase 2 PRODUCT hardening (start P2.1).
+  PO-waived and **HWB v1 PROOF is VALIDATED**. Next: Phase 2 PRODUCT hardening — **P2.1 CLI parity landed** (`bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `status`, `prime`).
   Proof-ledger is the evidence truth (seeds/order/bench labeled PO-waived per DS-2a).
 - **PO decisions recorded (2026-12-18):** DS-1 proof-only `prototype-v1.yaml` topology for
   tape-echo PROOF (production pedal topology deferred to PRODUCT/rev-2); DS-2(a) live physical
@@ -69,10 +69,10 @@ under `src/engine/compile/` and a 3D breadboard desk.
   textarea, bundled `public/pico/micropython.uf2`, user-loaded `.uf2` (session only), real GPIO,
   ADC, serial, overvoltage checks and per-part `usbPower` (default USB; `false` = external 5 V on
   VBUS). Static option-a `sim.pins` plumbing is gone. TFT/amp/Doom extras were not ported.
-- **Harness + tape-echo delay-pedal example:** PROOF validated (G2 closed); BOM rev D is
-  procurement-draft (`BOM_PROCUREMENT_UNVERIFIED` audit warning) and `hwb bom export/import` CLI are
-  Phase 2 follow-ups. Do not duplicate or revert another lane's work; proof-ledger is the evidence
-  truth (seeds/waivers labeled per DS-2).
+- **Harness + tape-echo delay-pedal example:** PROOF validated (G2 closed); P2.1 CLI parity landed
+  (`bom export/import`, `order attach`, `bredbord audit`, `schematic plan/emit/explain`, `status`,
+  `prime`). BOM rev D is procurement-draft (`BOM_PROCUREMENT_UNVERIFIED` audit warning). Do not
+  duplicate or revert another lane's work; proof-ledger is the evidence truth (seeds/waivers labeled per DS-2).
 - **Future / background:** upstream Pico TFT/amp/Doom extras (not ported), SQLite index (LATER),
   in-app agent pipelines (OUT), custom mesh pipeline (OUT), Flux MCP (OUT).
 

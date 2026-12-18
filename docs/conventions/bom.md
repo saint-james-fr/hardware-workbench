@@ -31,12 +31,19 @@ npm run hwb -- bom diff 2026-12-18-d 2026-12-18-e --project ~/code/hw/my-project
 
 Prefer `YYYY-MM-DD-<suffix>` (e.g. `2026-03-12-a`, `2026-03-18-b`); the harness enforces that shape.
 
-## Exports
+## Exports / imports / orders (CLI)
 
-`bom/exports/<vendor>-<revision>-<timestamp>.csv` — treat as **immutable** once written; reference from `events/tool.jsonl`.
+```bash
+npm run hwb -- bom export --vendor digikey --revision <rev> [--project <dir>]
+npm run hwb -- bom export --vendor jlcpcb --revision <rev> [--smt-assembly off] [--project <dir>]
+npm run hwb -- bom import --file <supplier.csv|json> --reason <text> [--id <rev>] [--dry-run] [--project <dir>]
+npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--kind parts|pcb-fab] [--project <dir>]
+```
+
+`bom export` writes `bom/exports/<vendor>-<revision>-<timestamp>.csv` — treat as **immutable** once written (existing path is refused); reference from `events/tool.jsonl`. DigiKey export is `ref,mpn,quantity,description,package`; JLCPCB is the fab-only profile (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`). `bom import` accepts CSV (ref/designator, mpn/manufacturer part, quantity/qty, description, package/footprint columns, common aliases) or JSON (array or `{items:[...]}`), emits duplicate/unknown-ref/missing-circuit-ref/quantity warnings, and creates a new revision with `source: import` (updates `bom/current.yaml`; `--dry-run` does not write). `order attach` copies order blobs under `orders/<id>/` and writes `index.yaml` with `mapping.status: needs-human-check` until vendor lines are mapped.
 
 ## Supplier BOM / SBOM artifact + import
 
 Normalized supplier BOM/SBOM artifact: `bom/sbom/<project>-sbom-<bomRev>.json` — schema `hwb.sbom.v0` with `sources` (BOM + vendor export + circuit/schematic hashes), normalized `items` (ref/mpn/qty/description/package + circuit/schematic mapping + supplier SKU/verification state), `warnings` (procurement draft, BOM-only refs, placeholder equivalents, order/bench waiver), and `order_mapping_resolution`. Resolve every BOM ref to circuit/schematic or explicitly mark `bom-only`; list unresolved refs explicitly (target 0 in PROOF).
 
-`hwb bom import` CLI (supplier CSV/JSON → new `bom/versions/<rev>.yaml` with `source: import` in metadata header comment, column normalization, duplicate/unknown/ambiguous-ref warnings) is a **Phase 2 follow-up** (P2.1/P2.7); PROOF uses the normalized artifact above and logs a precise follow-up when no external supplier SBOM exists (DS-2a waived physical-order path).
+`hwb bom import` CLI (supplier CSV/JSON → new `bom/versions/<rev>.yaml` with `source: import` in metadata header comment, column normalization, duplicate/unknown/ambiguous-ref warnings) is implemented in P2.1; PROOF used the normalized artifact above when no external supplier SBOM existed in the DS-2a waived physical-order path.

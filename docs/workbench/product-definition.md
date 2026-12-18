@@ -102,34 +102,35 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 ### Scene 1 — Kickoff & spec
 
-- [ ] `hwb project new` (full project mode)
+- [x] `hwb project new` (full project mode)
 - [ ] Guided brainstorm / interview skill (open questions → spec files)
 - [ ] **Circuit/parts reference benchmark** (`spec/circuit-benchmark.md`) before BOM/parts selection — named designs, brands, sourcing risk, rejected alternatives ([conventions/benchmark.md](../conventions/benchmark.md))
 - [ ] `decisions/log.jsonl` append on every material choice
-- [ ] `hwb status` — gates + open questions + **no Clocker assumptions**
-- [ ] `hwb context` — agent resume pack
+- [x] `hwb status` — gates + open questions + **no Clocker assumptions**
+- [x] `hwb prime` — session primer (skills + project state)
+- [x] `hwb context` — agent resume pack
 - [ ] Link external notes (URLs, PDFs) into observability index
 
 ### Scene 2 — BOM & procurement
 
 - [ ] BOM **revision** create / diff / set current
-- [ ] `hwb bom export` — **DigiKey** CSV format
-- [ ] `hwb bom export` — **JLCPCB** CSV format
-- [ ] `hwb bom import` — SBOM normalize + warnings
-- [ ] `hwb order attach` — invoice/export PDF/CSV → project index
+- [x] `hwb bom export` — **DigiKey** CSV format
+- [x] `hwb bom export` — **JLCPCB** CSV format
+- [x] `hwb bom import` — SBOM normalize + warnings
+- [x] `hwb order attach` — invoice/export PDF/CSV → project index
 - [ ] Trace: order line ↔ BOM revision ↔ schematic ref
 
 ### Scene 3 — Schematic
 
 - [ ] Pluggable schematic adapter (`skidl` | `kicad` | `import-only` in `hwb.yaml`)
-- [ ] `hwb schematic plan` → human review → **emit**
-- [ ] `hwb schematic explain` (ref, net, block) with citations
+- [x] `hwb schematic plan` → human review → **emit**
+- [x] `hwb schematic explain` (ref, net, block) with citations
 - [ ] Schematic revision lineage + link to BOM revision
 
 ### Scene 4 — Bredbord & verification
 
 - [ ] `hwb datasheet fetch` — PDF + sha256 sidecar per MPN
-- [ ] `hwb bredbord audit` — catalog, pins, bridges, stale vs PDF
+- [x] `hwb bredbord audit` — catalog, pins, bridges, stale vs PDF
 - [ ] Per-component attestation + structured findings
 - [ ] Human **lock** on physical facts
 - [ ] `hwb validate` before `netlist_compile` / LVS (policy)

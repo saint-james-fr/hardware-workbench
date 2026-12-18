@@ -4,16 +4,29 @@
  * Commands: project new, validate, context.
  */
 import { resolve } from 'node:path';
-import { createBomRevision, diffBomRevisions, formatBomDiff } from '../src/harness/bom.ts';
+import { runBredbordAudit } from '../src/harness/audit.ts';
+import { createBomRevision, diffBomRevisions, exportBom, formatBomDiff, importBom } from '../src/harness/bom.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
+import { attachOrder } from '../src/harness/orders.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
+import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
+import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 
 const usage = `Usage:
   npm run hwb -- project new <dir> [--name <slug>] [--full] [--visualizer <path>]
   npm run hwb -- validate [<project-dir>] [--json]
   npm run hwb -- context [<project-dir>] [--json]
+  npm run hwb -- status [<project-dir>] [--json]
+  npm run hwb -- prime [<project-dir>] [--json]
   npm run hwb -- bom new-revision --reason <text> [--from <rev>] [--id <rev>] [--since <iso>] [--project <dir>]
   npm run hwb -- bom diff <from-rev> <to-rev> [--project <dir>]
+  npm run hwb -- bom export --vendor digikey|jlcpcb [--revision <rev>] [--smt-assembly on|off] [--project <dir>]
+  npm run hwb -- bom import --file <path> --reason <text> [--id <rev>] [--dry-run] [--project <dir>]
+  npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--kind parts|pcb-fab] [--order-id <id>] [--project <dir>]
+  npm run hwb -- bredbord audit [--project <dir>] [--bom-revision <rev>] [--netlist <path>] [--out <path>] [--dry-run] [--json]
+  npm run hwb -- schematic plan [--project <dir>] [--json]
+  npm run hwb -- schematic emit [--project <dir>] [--json]
+  npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
   npm run hwb -- datasheet fetch <mpn> --url <url> [--project <dir>] [--note <text>]
   npm run hwb -- datasheet fetch <mpn> --file <path> [--source <label>] [--project <dir>] [--note <text>]
 
@@ -40,6 +53,28 @@ const VALUE_FLAGS = [
   '--from',
   '--id',
   '--since',
+  '--vendor',
+  '--revision',
+  '--smt-assembly',
+  '--out',
+  '--kind',
+  '--order-id',
+  '--placed',
+  '--bom-revision',
+  '--netlist',
+  '--net',
+  '--ref',
+  '--block',
+  '--datasheet',
+  '--page',
+  '--section',
+  '--layers',
+  '--thickness',
+  '--copper-oz',
+  '--color',
+  '--surface',
+  '--quantity',
+  '--board',
 ];
 
 const positionals = (startIndex: number): string[] => {
@@ -114,6 +149,222 @@ if (command === 'context') {
   const dir = resolve(positional(1) ?? process.cwd());
   const context = buildContext(dir);
   console.log(args.includes('--json') ? JSON.stringify(context, null, 2) : formatContextMarkdown(context));
+  process.exit(0);
+}
+
+if (command === 'status') {
+  const dir = resolve(positional(1) ?? process.cwd());
+  try {
+    const status = buildStatus(dir);
+    console.log(args.includes('--json') ? JSON.stringify(status, null, 2) : formatStatusMarkdown(status));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'prime') {
+  const dir = resolve(positional(1) ?? process.cwd());
+  try {
+    const prime = primeProject(dir);
+    console.log(
+      args.includes('--json')
+        ? JSON.stringify({ skills: prime.skills, status: prime.status }, null, 2)
+        : formatPrimeMarkdown(prime),
+    );
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'bom' && args[1] === 'export') {
+  const vendor = flagValue('--vendor');
+  if (vendor === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const smtRaw = flagValue('--smt-assembly');
+  let smtAssembly = false;
+  if (smtRaw !== null) {
+    const normalized = smtRaw.trim().toLowerCase();
+    if (normalized === 'on' || normalized === 'true' || normalized === '1') smtAssembly = true;
+    else if (normalized === 'off' || normalized === 'false' || normalized === '0') smtAssembly = false;
+    else {
+      console.error(`Invalid --smt-assembly value: ${smtRaw} (use on|off)`);
+      process.exit(2);
+    }
+  }
+  const parseNum = (flag: string): number | undefined => {
+    const raw = flagValue(flag);
+    if (raw === null) return undefined;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) {
+      console.error(`Invalid numeric value for ${flag}: ${raw}`);
+      process.exit(2);
+    }
+    return num;
+  };
+  try {
+    const result = exportBom(projectDir, {
+      vendor,
+      ...(flagValue('--revision') !== null ? { revision: flagValue('--revision')! } : {}),
+      smtAssembly,
+      ...(flagValue('--board') !== null ? { board: flagValue('--board')! } : {}),
+      ...(parseNum('--quantity') !== undefined ? { quantity: parseNum('--quantity')! } : {}),
+      ...(parseNum('--layers') !== undefined ? { layers: parseNum('--layers')! } : {}),
+      ...(parseNum('--thickness') !== undefined ? { thicknessMm: parseNum('--thickness')! } : {}),
+      ...(parseNum('--copper-oz') !== undefined ? { copperOz: parseNum('--copper-oz')! } : {}),
+      ...(flagValue('--color') !== null ? { color: flagValue('--color')! } : {}),
+      ...(flagValue('--surface') !== null ? { surface: flagValue('--surface')! } : {}),
+    });
+    console.log(JSON.stringify(result, null, 2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'bom' && args[1] === 'import') {
+  const file = flagValue('--file');
+  const reason = flagValue('--reason');
+  if (file === null || reason === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const result = importBom(projectDir, {
+      file,
+      reason,
+      ...(flagValue('--id') !== null ? { revision: flagValue('--id')! } : {}),
+      ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
+      dryRun: args.includes('--dry-run'),
+    });
+    console.log(JSON.stringify(result, null, 2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'order' && args[1] === 'attach') {
+  const files = positionals(2);
+  const vendor = flagValue('--vendor');
+  const bomRevision = flagValue('--bom-revision');
+  if (files.length === 0 || vendor === null || bomRevision === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const result = attachOrder(projectDir, {
+      files,
+      vendor,
+      bomRevision,
+      ...(flagValue('--kind') !== null ? { kind: flagValue('--kind')! } : {}),
+      ...(flagValue('--order-id') !== null ? { orderId: flagValue('--order-id')! } : {}),
+      ...(flagValue('--placed') !== null ? { placed: flagValue('--placed')! } : {}),
+      ...(flagValue('--note') !== null ? { note: flagValue('--note')! } : {}),
+    });
+    console.log(JSON.stringify(result, null, 2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'bredbord' && args[1] === 'audit') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const result = runBredbordAudit(projectDir, {
+      ...(flagValue('--bom-revision') !== null ? { bomRevision: flagValue('--bom-revision')! } : {}),
+      ...(flagValue('--netlist') !== null ? { netlist: flagValue('--netlist')! } : {}),
+      ...(flagValue('--out') !== null ? { out: flagValue('--out')! } : {}),
+      write: !args.includes('--dry-run'),
+    });
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(
+        `Audit ${result.artifact ?? '(dry-run)'} — ${result.report.summary.error} error(s), ${result.report.summary.warning} warning(s), ${result.report.summary.info} info`,
+      );
+      for (const finding of result.report.findings) {
+        console.log(`  ${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.actual}`);
+      }
+    }
+    process.exit(result.report.summary.error > 0 ? 1 : 0);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+if (command === 'schematic' && args[1] === 'plan') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const result = getSchematicPlan(projectDir);
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+      process.exit(result.exists ? 0 : 1);
+    }
+    if (!result.exists || result.markdown === null) {
+      console.error(`Schematic plan not found: ${result.path}`);
+      process.exit(1);
+    }
+    console.log(result.markdown);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'schematic' && args[1] === 'emit') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const report = schematicEmitReport(projectDir);
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`Adapter: ${report.adapter ?? '(unconfigured)'}`);
+      console.log(`Project: ${report.projectDir ?? '(missing)'}`);
+      console.log(`Index: ${report.indexPath ?? '(missing)'} (${report.indexExists ? 'present' : 'missing'})`);
+      console.log(`Schematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}`);
+      console.log(`Exports hashed: ${report.exports}`);
+      console.log(`Status: ${report.status}`);
+    }
+    process.exit(report.status === 'ready' ? 0 : 1);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+if (command === 'schematic' && args[1] === 'explain') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const pageRaw = flagValue('--page');
+    const page = pageRaw !== null && Number.isFinite(Number(pageRaw)) ? Number(pageRaw) : undefined;
+    const result = explainSchematic(projectDir, {
+      ...(flagValue('--net') !== null ? { net: flagValue('--net')! } : {}),
+      ...(flagValue('--ref') !== null ? { ref: flagValue('--ref')! } : {}),
+      ...(flagValue('--block') !== null ? { block: flagValue('--block')! } : {}),
+      ...(flagValue('--datasheet') !== null ? { datasheet: flagValue('--datasheet')! } : {}),
+      ...(page !== undefined ? { page } : {}),
+      ...(flagValue('--section') !== null ? { section: flagValue('--section')! } : {}),
+    });
+    console.log(args.includes('--json') ? JSON.stringify(result, null, 2) : result.markdown);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
   process.exit(0);
 }
 

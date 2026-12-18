@@ -1,0 +1,251 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { buildContext, type Finding, type HwbContext } from './project';
+
+export type StatusNeedKind = 'validate' | 'lock' | 'open_question' | 'order_mapping';
+
+export type StatusNeed = {
+  kind: StatusNeedKind;
+  title: string;
+  detail: string;
+  target?: string;
+};
+
+export type StatusOrder = {
+  path: string;
+  order_id: string | null;
+  vendor: string | null;
+  bom_revision: string | null;
+  mapping_status: string | null;
+  needs_check: boolean;
+};
+
+export type HwbStatus = {
+  projectDir: string;
+  name: string;
+  mode: string | null;
+  bomRevision: string | null;
+  bomReason: string | null;
+  locks: HwbContext['locks'];
+  orders: StatusOrder[];
+  needsYou: StatusNeed[];
+  gates: { id: string; done: boolean; detail: string }[];
+  findings: Finding[];
+  counts: { decisions: number; toolRuns: number; bench: number; specFiles: number; exports: number };
+  eda: { git_policy: string | null; project_dir: string | null; exports: number } | null;
+  next: string;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const readOrders = (root: string): StatusOrder[] => {
+  const dir = join(root, 'orders');
+  if (!existsSync(dir)) return [];
+  const out: StatusOrder[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const rel = `orders/${entry.name}/index.yaml`;
+    const abs = join(dir, entry.name, 'index.yaml');
+    if (!existsSync(abs)) continue;
+    let raw: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
+      if (isRecord(parsed)) raw = parsed;
+    } catch {
+      /* validation reports malformed YAML; status stays best-effort */
+    }
+    const mapping = isRecord(raw?.mapping) ? raw.mapping : null;
+    const status = typeof mapping?.status === 'string' ? mapping.status : null;
+    out.push({
+      path: rel,
+      order_id: typeof raw?.order_id === 'string' ? raw.order_id : null,
+      vendor: typeof raw?.vendor === 'string' ? raw.vendor : null,
+      bom_revision: typeof raw?.bom_revision === 'string' ? raw.bom_revision : null,
+      mapping_status: status,
+      needs_check: status !== null && status !== 'ok' && status !== 'matched',
+    });
+  }
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+};
+
+export const buildStatus = (projectDir: string): HwbStatus => {
+  const root = resolve(projectDir);
+  const context = buildContext(root);
+  const orders = readOrders(root);
+  const errors = context.findings.filter((finding) => finding.severity === 'error');
+  const warnings = context.findings.filter((finding) => finding.severity === 'warning');
+  const needsYou: StatusNeed[] = [];
+  if (errors.length > 0) {
+    needsYou.push({
+      kind: 'validate',
+      title: `Fix ${errors.length} hwb validate error(s)`,
+      detail: errors
+        .slice(0, 5)
+        .map((finding) => `${finding.code} (${finding.ref})`)
+        .join(', '),
+      target: 'hwb.yaml',
+    });
+  }
+  for (const lock of context.locks) {
+    if (lock.status !== 'locked') {
+      needsYou.push({
+        kind: 'lock',
+        title: `Human lock gate — ${lock.ref} ${lock.mpn} is ${lock.status}`,
+        detail: `locks/${lock.ref.toLowerCase()}-${lock.mpn.toLowerCase()}.yaml needs a human lock decision (PO-only)`,
+        target: 'locks/',
+      });
+    }
+  }
+  for (const event of context.openQuestions) {
+    needsYou.push({
+      kind: 'open_question',
+      title: typeof event.body === 'string' ? event.body : 'Open question',
+      detail: `events/session.jsonl${event.needs_you === true ? ' · NEEDS YOU' : ''}`,
+      target: 'events/session.jsonl',
+    });
+  }
+  for (const order of orders) {
+    if (order.needs_check) {
+      needsYou.push({
+        kind: 'order_mapping',
+        title: `Order mapping needs check — ${order.path}`,
+        detail: `mapping.status: ${order.mapping_status ?? '(missing)'}`,
+        target: order.path,
+      });
+    }
+  }
+  const exportsValue = context.edaManifest?.exports;
+  const exportCount = Array.isArray(exportsValue) ? exportsValue.length : 0;
+  const eda =
+    context.edaManifest === null
+      ? null
+      : {
+          git_policy: typeof context.edaManifest.git_policy === 'string' ? context.edaManifest.git_policy : null,
+          project_dir: typeof context.edaManifest.project_dir === 'string' ? context.edaManifest.project_dir : null,
+          exports: exportCount,
+        };
+  const gates = [
+    { id: 'validate', done: errors.length === 0, detail: `${errors.length} error(s), ${warnings.length} warning(s)` },
+    { id: 'bom', done: context.bom.revision !== null, detail: context.bom.revision ?? 'no current BOM' },
+    {
+      id: 'locks',
+      done: context.locks.length > 0 && context.locks.every((lock) => lock.status === 'locked'),
+      detail: `${context.locks.filter((lock) => lock.status === 'locked').length}/${context.locks.length} locked`,
+    },
+    {
+      id: 'orders',
+      done: orders.every((order) => !order.needs_check),
+      detail: `${orders.length} order(s), ${orders.filter((order) => order.needs_check).length} need mapping`,
+    },
+    { id: 'eda', done: context.edaManifest !== null, detail: eda?.git_policy ?? 'no eda manifest' },
+    { id: 'bench', done: context.bench.length > 0, detail: `${context.bench.length} bench step(s) logged` },
+  ];
+  let next = 'No blocking gates — continue the next roadmap item.';
+  const first = needsYou[0];
+  if (first !== undefined) {
+    if (first.kind === 'validate') next = `Fix validation: run \`hwb validate\` and resolve ${first.title}`;
+    else if (first.kind === 'lock') next = `${first.title} (human/PO action)`;
+    else if (first.kind === 'open_question') next = `Resolve open question: ${first.title}`;
+    else next = `${first.title} (update orders mapping before treating as PROOF)`;
+  } else if (context.bom.revision === null) {
+    next = 'Create a BOM revision (`hwb bom new-revision --reason ...`)';
+  }
+  return {
+    projectDir: root,
+    name: context.manifest?.name ?? '(unknown project)',
+    mode: context.manifest?.mode ?? null,
+    bomRevision: context.bom.revision,
+    bomReason: context.bom.reason,
+    locks: context.locks,
+    orders,
+    needsYou,
+    gates,
+    findings: context.findings,
+    counts: {
+      decisions: context.decisions.length,
+      toolRuns: context.toolRuns.length,
+      bench: context.bench.length,
+      specFiles: context.specFiles.length,
+      exports: exportCount,
+    },
+    eda,
+    next,
+  };
+};
+
+export const formatStatusMarkdown = (status: HwbStatus): string => {
+  const lines: string[] = [];
+  lines.push(`# HWB status — ${status.name}`, '');
+  lines.push(
+    `- **Mode:** ${status.mode ?? '—'} | **BOM:** ${status.bomRevision ?? '(none)'} | **EDA policy:** ${status.eda?.git_policy ?? '—'} | **Exports:** ${status.counts.exports}`,
+  );
+  lines.push(
+    `- **Streams:** ${status.counts.decisions} decisions · ${status.counts.toolRuns} tool runs · ${status.counts.bench} bench steps · ${status.counts.specFiles} spec files`,
+  );
+  lines.push('');
+  lines.push('## Gates', '');
+  for (const gate of status.gates) lines.push(`- ${gate.done ? 'PASS' : 'OPEN'} \`${gate.id}\` — ${gate.detail}`);
+  lines.push('');
+  lines.push('## Needs you', '');
+  lines.push(status.needsYou.length === 0 ? '- (none)' : status.needsYou.map((need) => `- [${need.kind}] ${need.title} — ${need.detail}`).join('\n'));
+  lines.push('');
+  lines.push(`**Next:** ${status.next}`, '');
+  return lines.join('\n');
+};
+
+export const PRIME_SKILLS = [
+  'hardware-workbench',
+  'hardware-datasheet',
+  'hardware-pin-bridge',
+  'hardware-bom-order',
+  'hardware-eda-sync',
+  'bredbord-visualization',
+] as const;
+
+export type PrimeResult = {
+  skills: string[];
+  status: HwbStatus;
+  context: HwbContext;
+};
+
+export const primeProject = (projectDir: string): PrimeResult => {
+  const root = resolve(projectDir);
+  return { skills: [...PRIME_SKILLS], status: buildStatus(root), context: buildContext(root) };
+};
+
+export const formatPrimeMarkdown = (prime: PrimeResult): string => {
+  const { status, context, skills } = prime;
+  const lines: string[] = [];
+  lines.push(`# HWB prime — ${status.name}`, '');
+  lines.push('## Skills to load', '');
+  for (const skill of skills) lines.push(`- \`${skill}\``);
+  lines.push('');
+  lines.push('## Project state', '');
+  lines.push(`- **Adapters:** schematic=\`${context.manifest?.adapters.schematic ?? '—'}\`, pcb=\`${context.manifest?.adapters.pcb ?? '—'}\``);
+  lines.push(`- **BOM:** ${status.bomRevision ?? '(none)'}${status.bomReason !== null ? ` — ${status.bomReason}` : ''}`);
+  lines.push(
+    `- **Locks:** ${
+      status.locks.length === 0
+        ? '(none)'
+        : status.locks.map((lock) => `${lock.ref} ${lock.mpn} — ${lock.status}`).join(', ')
+    }`,
+  );
+  lines.push(`- **EDA:** ${status.eda?.git_policy ?? '—'} (${status.counts.exports} export(s) hashed)`);
+  lines.push(`- **Next:** ${status.next}`);
+  lines.push('');
+  lines.push('## Needs you', '');
+  lines.push(status.needsYou.length === 0 ? '- (none)' : status.needsYou.map((need) => `- ${need.title} — ${need.detail}`).join('\n'));
+  lines.push('');
+  lines.push('## Recent decisions', '');
+  const recent = context.decisions.slice(-5);
+  lines.push(
+    recent.length === 0
+      ? '- (none)'
+      : recent.map((event) => `- ${String(event.topic ?? 'decision')}: ${String(event.decision ?? '')}`).join('\n'),
+  );
+  lines.push('');
+  lines.push('Run `hwb validate` before compile/LVS, then `hwb status` / `hwb context` as needed.');
+  return lines.join('\n') + '\n';
+};

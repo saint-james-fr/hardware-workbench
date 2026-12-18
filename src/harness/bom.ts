@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import type { Finding } from './project';
 
@@ -18,6 +19,58 @@ export type BomRevisionResult = {
   from: string;
   versionPath: string;
   currentPath: string;
+};
+
+export type BomExportVendor = 'digikey' | 'jlcpcb';
+
+export type BomExportOptions = {
+  vendor: string;
+  revision?: string;
+  smtAssembly?: boolean;
+  now?: string;
+  board?: string;
+  quantity?: number;
+  layers?: number;
+  thicknessMm?: number;
+  copperOz?: number;
+  color?: string;
+  surface?: string;
+};
+
+export type BomExportResult = {
+  vendor: BomExportVendor;
+  revision: string;
+  artifact: string;
+  sha256: string;
+  rows: number;
+  format: string;
+};
+
+export type BomImportWarning = {
+  code: string;
+  severity: 'warning' | 'error';
+  row?: number;
+  ref?: string;
+  message: string;
+};
+
+export type BomImportOptions = {
+  file: string;
+  reason: string;
+  revision?: string;
+  since?: string;
+  dryRun?: boolean;
+};
+
+export type BomImportResult = {
+  revision: string | null;
+  versionPath: string | null;
+  currentPath: string | null;
+  items: BomItem[];
+  warnings: BomImportWarning[];
+  source: string;
+  sourceSha256: string;
+  dryRun: boolean;
 };
 
 export type BomChange = { field: string; from: unknown; to: unknown };
@@ -342,4 +395,373 @@ export const validateBomRevisions = (projectDir: string): Finding[] => {
     });
   }
   return findings;
+};
+
+const sha256Hex = (text: string | Uint8Array): string => createHash('sha256').update(text).digest('hex');
+
+const csvCell = (value: unknown): string => {
+  const text = value === undefined || value === null ? '' : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
+
+const normalizeIso = (value?: string): string => {
+  const raw = value ?? new Date().toISOString();
+  return raw.replace(/\.\d+Z$/, 'Z');
+};
+
+const fileStampOf = (iso: string): string => iso.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+
+const readProjectName = (root: string): string => {
+  try {
+    const parsed: unknown = parseYaml(readFileSync(join(root, 'hwb.yaml'), 'utf8'));
+    if (isRecord(parsed) && isNonEmptyString(parsed.name)) return parsed.name;
+  } catch {
+    /* fall back to dir name */
+  }
+  return basename(root);
+};
+
+const currentRevisionOf = (root: string): string | null => {
+  const currentPath = join(root, 'bom/current.yaml');
+  if (!existsSync(currentPath)) return null;
+  try {
+    const parsed: unknown = parseYaml(readFileSync(currentPath, 'utf8'));
+    return isRecord(parsed) && isNonEmptyString(parsed.revision) ? parsed.revision : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Export an immutable vendor CSV from a BOM revision (DigiKey normalized proof format or JLC PCB fab-only CSV). */
+export const exportBom = (projectDir: string, options: BomExportOptions): BomExportResult => {
+  const root = ensureProjectRoot(projectDir);
+  const vendor = options.vendor.trim().toLowerCase();
+  if (vendor !== 'digikey' && vendor !== 'jlcpcb') {
+    throw new Error(`Unsupported BOM export vendor: ${options.vendor} (use digikey or jlcpcb)`);
+  }
+  const revision = options.revision ?? currentRevisionOf(root);
+  if (!isNonEmptyString(revision)) {
+    throw new Error('No BOM revision selected; pass --revision <rev> or initialize bom/current.yaml');
+  }
+  const version = readVersion(root, revision);
+  const now = normalizeIso(options.now);
+  const stamp = fileStampOf(now);
+  let relPath: string;
+  let content: string;
+  let rows: number;
+  if (vendor === 'digikey') {
+    relPath = `bom/exports/digikey-${revision}-${stamp}.csv`;
+    const lines = ['ref,mpn,quantity,description,package'];
+    for (const item of version.items) {
+      lines.push(
+        [
+          csvCell(item.ref),
+          csvCell(item.mpn),
+          csvCell(item.qty ?? 1),
+          csvCell(item.description ?? ''),
+          csvCell(item.footprint ?? ''),
+        ].join(','),
+      );
+    }
+    rows = version.items.length;
+    content = `${lines.join('\n')}\n`;
+  } else {
+    relPath = `bom/exports/jlcpcb-pcb-fab-only-${revision}-${stamp}.csv`;
+    const board = options.board ?? readProjectName(root);
+    const header = 'board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly';
+    const row = [
+      csvCell(board),
+      csvCell(revision),
+      csvCell(options.quantity ?? 1),
+      csvCell(options.layers ?? 2),
+      csvCell(options.thicknessMm ?? 1.6),
+      csvCell(options.copperOz ?? 1),
+      csvCell(options.color ?? 'green'),
+      csvCell(options.surface ?? 'HASL'),
+      options.smtAssembly ? 'on' : 'off',
+    ].join(',');
+    rows = 1;
+    content = `${header}\n${row}\n`;
+  }
+  const abs = join(root, relPath);
+  if (existsSync(abs)) {
+    throw new Error(`BOM export already exists (immutable): ${relPath}`);
+  }
+  mkdirSync(join(root, 'bom/exports'), { recursive: true });
+  writeFileSync(abs, content, 'utf8');
+  return {
+    vendor,
+    revision,
+    artifact: relPath,
+    sha256: sha256Hex(content),
+    rows,
+    format: vendor === 'digikey' ? 'ref,mpn,quantity,description,package' : 'jlcpcb-pcb-fab-only',
+  };
+};
+
+const parseCsvRows = (text: string): string[][] => {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell);
+      if (row.some((value) => value.trim().length > 0)) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    if (row.some((value) => value.trim().length > 0)) rows.push(row);
+  }
+  return rows;
+};
+
+const headerKey = (value: string): string => value.trim().toLowerCase().replace(/[\s_-]+/g, '');
+
+const pickField = (record: Record<string, unknown>, aliases: string[]): unknown => {
+  const normalized = new Map<string, unknown>();
+  for (const [key, value] of Object.entries(record)) normalized.set(headerKey(key), value);
+  for (const alias of aliases) {
+    const key = headerKey(alias);
+    if (normalized.has(key)) return normalized.get(key);
+  }
+  return undefined;
+};
+
+const asTrimmedString = (value: unknown): string =>
+  typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+
+const collectCircuitRefs = (root: string): Set<string> | null => {
+  const circuitsDir = join(root, 'circuits');
+  if (!existsSync(circuitsDir)) return null;
+  const refs = new Set<string>();
+  let sawParts = false;
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(abs);
+        continue;
+      }
+      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
+      try {
+        const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
+        if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
+        sawParts = true;
+        for (const ref of Object.keys(parsed.parts)) refs.add(ref);
+      } catch {
+        /* circuit YAML validity is checked elsewhere */
+      }
+    }
+  };
+  walk(circuitsDir);
+  return sawParts ? refs : null;
+};
+
+const readSupplierRows = (filePath: string): { rawRows: Record<string, unknown>[]; warnings: BomImportWarning[] } => {
+  const text = readFileSync(filePath, 'utf8');
+  const trimmed = text.trimStart();
+  const warnings: BomImportWarning[] = [];
+  if (filePath.toLowerCase().endsWith('.json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      throw new Error(`SBOM JSON parse error: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (Array.isArray(parsed)) return { rawRows: parsed.filter(isRecord), warnings };
+    if (isRecord(parsed) && Array.isArray(parsed.items)) {
+      return { rawRows: parsed.items.filter(isRecord), warnings };
+    }
+    throw new Error('SBOM JSON must be an array of items or an object with an items list');
+  }
+  const rows = parseCsvRows(text);
+  if (rows.length === 0) throw new Error('SBOM CSV is empty');
+  const header = rows[0]!.map(headerKey);
+  const find = (aliases: string[]): number => header.findIndex((key) => aliases.map(headerKey).includes(key));
+  const refIdx = find(['ref', 'designator', 'reference', 'customer reference']);
+  const mpnIdx = find(['mpn', 'manufacturer part', 'manufacturer_part_number', 'manufacturer part number', 'part number']);
+  if (refIdx < 0 || mpnIdx < 0) {
+    throw new Error('SBOM CSV requires a ref/designator column and an mpn/manufacturer part column');
+  }
+  const qtyIdx = find(['quantity', 'qty', 'count']);
+  const descIdx = find(['description', 'desc', 'comment']);
+  const pkgIdx = find(['package', 'footprint', 'supplier footprint']);
+  const rawRows: Record<string, unknown>[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const cells = rows[i]!;
+    const record: Record<string, unknown> = {};
+    if (refIdx >= 0) record.ref = cells[refIdx] ?? '';
+    if (mpnIdx >= 0) record.mpn = cells[mpnIdx] ?? '';
+    if (qtyIdx >= 0) record.quantity = cells[qtyIdx] ?? '';
+    if (descIdx >= 0) record.description = cells[descIdx] ?? '';
+    if (pkgIdx >= 0) record.package = cells[pkgIdx] ?? '';
+    rawRows.push(record);
+  }
+  return { rawRows, warnings };
+};
+
+/** Normalize a supplier BOM/SBOM CSV or JSON into a new BOM revision with `source: import` and mapping warnings. */
+export const importBom = (projectDir: string, options: BomImportOptions): BomImportResult => {
+  const root = ensureProjectRoot(projectDir);
+  if (!isNonEmptyString(options.reason)) throw new Error('A non-empty --reason is required for BOM import');
+  const sourcePath = resolve(options.file);
+  if (!existsSync(sourcePath)) throw new Error(`SBOM file not found: ${options.file}`);
+  const sourceBytes = readFileSync(sourcePath);
+  const { rawRows, warnings } = readSupplierRows(sourcePath);
+  const items: BomItem[] = [];
+  const seen = new Set<string>();
+  rawRows.forEach((row, index) => {
+    const rowNo = index + 2;
+    const ref = asTrimmedString(pickField(row, ['ref', 'designator', 'reference', 'customer reference']));
+    const mpn = asTrimmedString(
+      pickField(row, ['mpn', 'manufacturer part', 'manufacturer_part_number', 'manufacturer part number', 'part number']),
+    );
+    if (!ref || !mpn) {
+      warnings.push({
+        code: 'BOM_IMPORT_ROW_INVALID',
+        severity: 'warning',
+        row: rowNo,
+        message: 'Row is missing ref or mpn; skipped',
+      });
+      return;
+    }
+    if (seen.has(ref)) {
+      warnings.push({
+        code: 'BOM_IMPORT_DUPLICATE_REF',
+        severity: 'warning',
+        row: rowNo,
+        ref,
+        message: `Duplicate ref ${ref}; first row kept`,
+      });
+      return;
+    }
+    seen.add(ref);
+    const qtyRaw = asTrimmedString(pickField(row, ['quantity', 'qty', 'count']));
+    let qty = 1;
+    if (qtyRaw !== '') {
+      const parsedQty = Number(qtyRaw);
+      if (Number.isFinite(parsedQty) && parsedQty > 0) qty = parsedQty;
+      else {
+        warnings.push({
+          code: 'BOM_IMPORT_QTY_DEFAULT',
+          severity: 'warning',
+          row: rowNo,
+          ref,
+          message: `Invalid quantity "${qtyRaw}"; defaulted to 1`,
+        });
+      }
+    }
+    const description = asTrimmedString(pickField(row, ['description', 'desc', 'comment']));
+    const footprint = asTrimmedString(pickField(row, ['package', 'footprint', 'supplier footprint']));
+    items.push({
+      ref,
+      mpn,
+      qty,
+      ...(description !== '' ? { description } : {}),
+      ...(footprint !== '' ? { footprint } : {}),
+    });
+  });
+  if (items.length === 0) throw new Error('BOM import produced no valid items');
+  const circuitRefs = collectCircuitRefs(root);
+  if (circuitRefs !== null) {
+    for (const item of items) {
+      if (!circuitRefs.has(item.ref)) {
+        warnings.push({
+          code: 'BOM_IMPORT_UNKNOWN_REF',
+          severity: 'warning',
+          ref: item.ref,
+          message: `Imported ref ${item.ref} is not present in circuits/**/*.yaml parts`,
+        });
+      }
+    }
+    for (const ref of circuitRefs) {
+      if (!seen.has(ref)) {
+        warnings.push({
+          code: 'BOM_IMPORT_CIRCUIT_REF_MISSING',
+          severity: 'warning',
+          ref,
+          message: `Circuit ref ${ref} is missing from the imported BOM`,
+        });
+      }
+    }
+  }
+  const sourceSha256 = sha256Hex(sourceBytes);
+  const source = `file://${sourcePath}`;
+  if (options.dryRun) {
+    return {
+      revision: null,
+      versionPath: null,
+      currentPath: null,
+      items,
+      warnings,
+      source,
+      sourceSha256,
+      dryRun: true,
+    };
+  }
+  const revision = options.revision ?? nextRevisionId(root);
+  if (!REVISION_ID.test(revision)) {
+    throw new Error(`BOM revision id must look like YYYY-MM-DD-<suffix>: ${revision}`);
+  }
+  const versionPath = versionOf(root, revision);
+  if (existsSync(versionPath)) throw new Error(`BOM revision already exists: bom/versions/${revision}.yaml`);
+  const since = options.since ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const previous = currentRevisionOf(root);
+  const ordered: Record<string, unknown> = {
+    revision,
+    reason: options.reason,
+    since,
+    source: 'import',
+    ...(previous !== null ? { previous_revision: previous } : {}),
+    import_meta: {
+      file: basename(sourcePath),
+      sha256: sourceSha256,
+      warnings: warnings.length,
+    },
+    items,
+  };
+  mkdirSync(join(root, 'bom/versions'), { recursive: true });
+  writeFileSync(
+    versionPath,
+    `# Created by hwb bom import from ${basename(sourcePath)}\n${stringifyYaml(ordered)}`,
+    'utf8',
+  );
+  const currentPath = join(root, 'bom/current.yaml');
+  writeFileSync(currentPath, stringifyYaml({ revision, reason: options.reason, since }), 'utf8');
+  return {
+    revision,
+    versionPath: `bom/versions/${revision}.yaml`,
+    currentPath: 'bom/current.yaml',
+    items,
+    warnings,
+    source,
+    sourceSha256,
+    dryRun: false,
+  };
 };
