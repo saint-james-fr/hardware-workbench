@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { PARTS, PICO_PIN_NAMES } from '../src/engine/parts';
-import { setPicoFiles, type PicoFiles } from '../src/engine/sim/pico/chip';
+import { readDoc } from '../src/engine/document';
+import { Connectivity } from '../src/engine/netlist';
+import { Simulator } from '../src/engine/sim/simulator';
+import { setOwnUf2, setPicoFiles, type PicoFiles } from '../src/engine/sim/pico/chip';
 import { readProgram, uf2Blocks } from '../src/engine/sim/pico/program';
 import { checkMicroPython } from '../src/engine/sim/pico/check';
 import { Bench } from './helpers/bench';
@@ -115,10 +118,28 @@ describe('Pico option c: real RP2040 emulation', () => {
   it('runs a supplied .uf2 program (MicroPython firmware image)', async () => {
     const firmware = new Uint8Array(readFileSync('public/pico/micropython.uf2'));
     const b = new Bench(false).part('pico', 'pico', PICO_HOLES);
-    const { setOwnUf2 } = await import('../src/engine/sim/pico/chip');
     setOwnUf2('pico', { bytes: firmware, name: 'micropython.uf2' });
     await run(b, 0.5);
     expect(serial(b)).toContain('MicroPython');
+    setOwnUf2('pico', null);
+  });
+
+  it('ships a one-click blinking demo in the circuit library', async () => {
+    const read = readDoc(JSON.parse(readFileSync('public/circuits/pico-blink.breadboard.json', 'utf8')));
+    if ('error' in read) throw new Error(read.error);
+    const sim = new Simulator();
+    sim.run(read.doc, new Connectivity(read.doc));
+    for (let i = 0; i < 100 && !(sim.snapshot().mcus.get('PICO')?.serial ?? '').includes('Pico blink'); i++) {
+      sim.advance(0.005);
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    let lit = 0;
+    for (let i = 0; i < 80; i++) {
+      sim.advance(0.005);
+      if ((sim.snapshot().leds.get('D1')?.brightness ?? 0) > 0.3) lit++;
+    }
+    expect(lit).toBeGreaterThan(15);
+    expect(lit).toBeLessThan(65);
   });
 
   it('powers over USB by default, or from external 5 V on VBUS when USB is off', async () => {

@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "boards": [
+    {
+      "id": "b1",
+      "type": "bb830",
+      "x": 0,
+      "z": 0
+    }
+  ],
+  "wires": [
+    {
+      "id": "w2",
+      "a": {
+        "board": "b1",
+        "hole": "h21"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "j25"
+      },
+      "color": "green"
+    },
+    {
+      "id": "w3",
+      "a": {
+        "board": "b1",
+        "hole": "j28"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "j29"
+      },
+      "color": "green"
+    },
+    {
+      "id": "w4",
+      "a": {
+        "board": "b1",
+        "hole": "j30"
+      },
+      "b": {
+        "board": "b1",
+        "hole": "h4"
+      },
+      "color": "black"
+    }
+  ],
+  "parts": [
+    {
+      "id": "PICO",
+      "def": "pico",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "h2"
+        },
+        {
+          "board": "b1",
+          "hole": "h3"
+        },
+        {
+          "board": "b1",
+          "hole": "h4"
+        },
+        {
+          "board": "b1",
+          "hole": "h5"
+        },
+        {
+          "board": "b1",
+          "hole": "h6"
+        },
+        {
+          "board": "b1",
+          "hole": "h7"
+        },
+        {
+          "board": "b1",
+          "hole": "h8"
+        },
+        {
+          "board": "b1",
+          "hole": "h9"
+        },
+        {
+          "board": "b1",
+          "hole": "h10"
+        },
+        {
+          "board": "b1",
+          "hole": "h11"
+        },
+        {
+          "board": "b1",
+          "hole": "h12"
+        },
+        {
+          "board": "b1",
+          "hole": "h13"
+        },
+        {
+          "board": "b1",
+          "hole": "h14"
+        },
+        {
+          "board": "b1",
+          "hole": "h15"
+        },
+        {
+          "board": "b1",
+          "hole": "h16"
+        },
+        {
+          "board": "b1",
+          "hole": "h17"
+        },
+        {
+          "board": "b1",
+          "hole": "h18"
+        },
+        {
+          "board": "b1",
+          "hole": "h19"
+        },
+        {
+          "board": "b1",
+          "hole": "h20"
+        },
+        {
+          "board": "b1",
+          "hole": "h21"
+        },
+        {
+          "board": "b1",
+          "hole": "c21"
+        },
+        {
+          "board": "b1",
+          "hole": "c20"
+        },
+        {
+          "board": "b1",
+          "hole": "c19"
+        },
+        {
+          "board": "b1",
+          "hole": "c18"
+        },
+        {
+          "board": "b1",
+          "hole": "c17"
+        },
+        {
+          "board": "b1",
+          "hole": "c16"
+        },
+        {
+          "board": "b1",
+          "hole": "c15"
+        },
+        {
+          "board": "b1",
+          "hole": "c14"
+        },
+        {
+          "board": "b1",
+          "hole": "c13"
+        },
+        {
+          "board": "b1",
+          "hole": "c12"
+        },
+        {
+          "board": "b1",
+          "hole": "c11"
+        },
+        {
+          "board": "b1",
+          "hole": "c10"
+        },
+        {
+          "board": "b1",
+          "hole": "c9"
+        },
+        {
+          "board": "b1",
+          "hole": "c8"
+        },
+        {
+          "board": "b1",
+          "hole": "c7"
+        },
+        {
+          "board": "b1",
+          "hole": "c6"
+        },
+        {
+          "board": "b1",
+          "hole": "c5"
+        },
+        {
+          "board": "b1",
+          "hole": "c4"
+        },
+        {
+          "board": "b1",
+          "hole": "c3"
+        },
+        {
+          "board": "b1",
+          "hole": "c2"
+        }
+      ],
+      "data": "ZnJvbSBtYWNoaW5lIGltcG9ydCBQaW4KaW1wb3J0IHRpbWUKCmxlZCA9IFBpbigxNSwgUGluLk9VVCkKcHJpbnQoIlBpY28gYmxpbms6IEdQMTUgdG9nZ2xpbmciKQp3aGlsZSBUcnVlOgogICAgbGVkLnRvZ2dsZSgpCiAgICB0aW1lLnNsZWVwX21zKDE1MCkK"
+    },
+    {
+      "id": "R1",
+      "def": "resistor",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "j25"
+        },
+        {
+          "board": "b1",
+          "hole": "j28"
+        }
+      ],
+      "value": 330
+    },
+    {
+      "id": "D1",
+      "def": "led-green",
+      "pins": [
+        {
+          "board": "b1",
+          "hole": "j29"
+        },
+        {
+          "board": "b1",
+          "hole": "j30"
+        }
+      ]
+    }
+  ],
+  "nextId": 5,
+  "name": "Pico blink \u2014 MicroPython demo (option c)",
+  "compileMeta": {
+    "declaredNets": [
+      {
+        "name": "GP15",
+        "pins": [
+          "PICO.20",
+          "R1.1"
+        ]
+      },
+      {
+        "name": "LED_A",
+        "pins": [
+          "R1.2",
+          "D1.a"
+        ]
+      },
+      {
+        "name": "GND",
+        "pins": [
+          "D1.k",
+          "PICO.3"
+        ]
+      }
+    ],
+    "unconnected": [
+      "PICO.*"
+    ],
+    "boardKind": "bb830"
+  }
+}

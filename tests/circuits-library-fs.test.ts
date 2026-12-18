@@ -11,6 +11,7 @@ describe('circuits library fs', () => {
   it('lists only curated library manifest entries', () => {
     const paths = listCircuitLibrary(root).map((i) => i.path);
     expect(paths).toEqual([
+      'public/circuits/pico-blink.breadboard.json',
       'circuits/breadboard-debug.yaml',
       'circuits/clocker/clocker-breadboard-2x830.yaml',
       'circuits/clocker/clocker-perma-full-2x.yaml',

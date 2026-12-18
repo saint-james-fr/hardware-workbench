@@ -1,0 +1,24 @@
+name: Pico blink — MicroPython demo (option c)
+meta:
+  board: bb830
+parts:
+  PICO: { type: pico-h }
+  R1: { type: resistor, value: 330 }
+  D1: { type: led-5mm, color: verte }
+
+nets:
+  GP15: [PICO.20, R1.1]
+  LED_A: [R1.2, D1.a]
+  GND: [D1.k, PICO.3]
+
+unconnected: [PICO.*]
+
+placement:
+  PICO: 2h
+  R1: [25j, 28j]
+  D1: [29j, 30j]
+
+wires:
+  - [21h, 25j]
+  - [28j, 29j]
+  - [30j, 4h]

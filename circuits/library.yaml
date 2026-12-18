@@ -1,5 +1,6 @@
 # Curated list for File → Circuit library (dev). Everything else stays in circuits/ for tests & scripts.
 entries:
+  - public/circuits/pico-blink.breadboard.json
   - circuits/breadboard-debug.yaml
   - circuits/clocker/clocker-breadboard-2x830.yaml
   - circuits/clocker/clocker-perma-full-2x.yaml
