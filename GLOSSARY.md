@@ -28,7 +28,7 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 | **LATER** | After first validation. |
 | **OUT** | Not v1. |
 
-**tape-echo** — golden-path delay pedal (scenes 1–7). Repo: `github.com/saint-james-fr/tape-echo` (separate from visualizer).
+**tape-echo** — golden-path delay pedal (scenes 1–7). Repo: https://github.com/saint-james-fr/tape-echo (local: `~/code/hw/tape-echo`).
 
 ## Scenes
 
