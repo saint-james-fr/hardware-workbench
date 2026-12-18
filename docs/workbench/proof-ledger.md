@@ -71,9 +71,9 @@ npm run hwb -- context ~/code/hw/tape-echo
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
 | Adapter flag in `hwb.yaml` | `adapters.schematic: easyeda-mcp`, `adapters.pcb: easyeda-mcp`; accepted by `hwb validate` | **live** |
-| `schematic emit` | EasyEDA folder project `eda/tape-echo/` (`tape-echo.eprj3` + `sch/tape-echo-schematic/P1.esch2` + `pcb/tape-echo-pcb.epcb2`), created and reopened headless via EasyEDA Pro 4.1.128 API; real tool trace in `events/tool.jsonl`; docs are still **empty** (no circuit placed/wired) | **partial** (scaffold live) |
+| `schematic emit` | EasyEDA folder project `eda/tape-echo/`; P1 populated **proof-only** from `circuits/prototype-v1.yaml` with 33 library symbols + 83 net-labeled pin stubs; reopened headless readback verified; `format validate` ok **0 errors** (1 CANVAS warning + 1 cross-file info); real tool trace in `events/tool.jsonl`; full point-to-point wiring/netlist verification/DRC pending; PCB empty; **DS-1 topology approval pending** | **partial** (proof-only populated) |
 | `schematic explain` | `spec/notes/clk-isolation.md` + decision in `decisions/log.jsonl` | **seeded** |
-| Schematic rev ↔ BOM rev link | `eda/manifest.yaml` (`exports: []`, `last_opened_session: null`); `spec/schematic-plan.md` targets BOM `2026-12-18-b` | **open** (link not yet recorded by live emit) |
+| Schematic rev ↔ BOM rev link | `eda/manifest.yaml` records `schematic.page: sch/tape-echo-schematic/P1.esch2`, `schematic.revision: proof-only-placed-stubs`, `schematic.bom_revision: 2026-12-18-d`, source netlist; proof-only, full wiring still pending | **live** (metadata; proof-only) |
 
 ---
 
@@ -104,9 +104,9 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
-| Versioned PCB artifacts (adapter-native) | EasyEDA project has empty `pcb/tape-echo-pcb.epcb2`; `pcb/versions/` still empty; layout/gerber/manifest export rows pending | **partial** (scaffold only) |
+| Versioned PCB artifacts (adapter-native) | EasyEDA project has empty `pcb/tape-echo-pcb.epcb2` (manifest marks `pcb.status: empty-pending-layout`); `pcb/versions/` still empty; layout/gerber/manifest export rows pending | **partial** (scaffold only) |
 | JLC PCB fab CSV export | `bom/exports/jlcpcb-pcb-fab-only-2026-12-18-b-20261218T0044Z.csv` | **seeded** |
-| EasyEDA Pro MCP → schematic + PCB | bridge connected on 4.1.128; project/board/schematic-page/PCB created and reopened headless; `events/tool.jsonl` + `eda/manifest.yaml` updated; **actual circuit emit + DRC + exports open** | **partial** |
+| EasyEDA Pro MCP → schematic + PCB | bridge connected on 4.1.128; project/board/schematic-page/PCB created; schematic P1 populated proof-only (33 components + 83 net stubs, format validate 0 errors) and readback verified headless; `events/tool.jsonl` + `eda/manifest.yaml` updated; **full wiring/PCB/DRC/exports + DS-1 approval open** | **partial** |
 
 ---
 
@@ -131,7 +131,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 No PO decision is needed for items 1–4 unless the live EasyEDA/breadboard session forces a hardware choice.
 
-1. **Live EasyEDA run** — **scaffold done**: `eda/tape-echo/` folder project opened headless via `easyeda-pro` CLI/API (project/board/`tape-echo-schematic` P1/`tape-echo-pcb` empty docs); `events/tool.jsonl` + `eda/manifest.yaml` updated. **Still open:** place/wire the circuit in the schematic, run DRC/`format validate`, export hashes into manifest/tool log, and optionally `eda.git_policy: track` a tagged PROOF snapshot.
+1. **Live EasyEDA run** — **proof-only schematic populated**: `eda/tape-echo/` has 33 library symbols + 83 net-labeled stubs in P1 from `circuits/prototype-v1.yaml`, format validate 0 errors, readback verified, manifest records schematic↔BOM rev D; tool log updated. **Still open:** DS-1 topology approval (so this is not the final v1 pedal schematic), full routed wiring/netlist verification + schematic DRC, PCB layout/DRC, export hashes into manifest/tool log, and optionally `eda.git_policy: track` a tagged PROOF snapshot.
 2. **Human lock gate G2** — PO verifies PT2399 pinout from `datasheets/PT2399.pdf` p.3, then flips `locks/u2-pt2399.yaml` to `status: locked`, `locked_by: human`, `locked_at`.
 3. **Analog topology review** — `circuits/prototype-v1.yaml` is a block-level harness/LVS proof netlist; J1 ring is tied to GND (mono source on TRS jack) and support cap values are simplified. Review against the PT2399 datasheet application circuit before building or first power-up.
 4. **Live bench pass** — replay scene 5 against the real breadboard (or deliberately accept role-play mock), replacing seeded `events/bench.jsonl` and checklist values.

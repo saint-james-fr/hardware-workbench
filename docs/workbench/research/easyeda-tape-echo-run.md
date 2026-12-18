@@ -1,7 +1,7 @@
 ---
 date: 2026-12-18
 topic: easyeda-tape-echo-run
-status: partial-run
+status: proof-only-schematic-populated
 adapter: easyeda-mcp
 host: macOS
 client_version: 4.1.128.eafc08c8
@@ -9,7 +9,7 @@ client_version: 4.1.128.eafc08c8
 
 # EasyEDA Pro run — tape-echo PROOF project (headless)
 
-Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run created the real **tape-echo** folder project in EasyEDA Pro and verified it from the repo path. It is **partial**: the project has paired schematic + PCB documents, but the circuit is not placed/wired yet.
+Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run created the real **tape-echo** folder project in EasyEDA Pro and verified it from the repo path. It is **partial / proof-only**: schematic P1 now has **33 EasyEDA library symbols + 83 net-labeled wire stubs** mapped from `circuits/prototype-v1.yaml` and passes `format validate` with **0 errors**; the PCB is still empty, full point-to-point wiring/netlist verification + DRC/exports are open, and **DS-1 topology approval is still pending** before treating this as the v1 pedal schematic.
 
 ## Environment
 
@@ -21,7 +21,9 @@ Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run creat
 | Mode | `HALF_OFFLINE` |
 | Repo project root | `~/code/hw/tape-echo/eda/tape-echo/` |
 | Index file | `eda/tape-echo/tape-echo.eprj3` |
-| Documents | `sch/tape-echo-schematic/P1.esch2`, `pcb/tape-echo-pcb.epcb2` |
+| Documents | `sch/tape-echo-schematic/P1.esch2` (populated proof-only), `pcb/tape-echo-pcb.epcb2` (empty) |
+| Schematic content | 33 placed designators: U1-U5, J1-J3, RV1-RV3, R1-R4, RLED, C1-C13, D1, D2, LED1, DC1; 83 named-pin net stubs; `format validate` ok 0 errors (1 CANVAS warning, 1 cross-file info) |
+| BOM / source | BOM rev `2026-12-18-d`; source `circuits/prototype-v1.yaml`; DS-1 topology decision pending (proof-only label in schematic note and manifest) |
 
 ## Pitfall found
 
@@ -83,8 +85,51 @@ Conventions/templates were corrected accordingly: `eda.project_dir: eda/tape-ech
 - `reports/bredbord-audit-2026-12-18.json` — `EDA_SCAFFOLD_ONLY` finding
 - `events/session.jsonl` — `scene_progress` scene 3
 
+## Populating the proof-only schematic (actual run)
+
+Additional commands/API calls (headless, session closed afterwards):
+
+```text
+open --path eda/tape-echo/tape-echo.eprj3 --headless true
+invoke -> sch_PrimitiveComponent.create(search('...')..., x, y) for 33 library parts
+          sch_PrimitiveComponent.modify(id, { designator: 'U2', ... })
+          sch_PrimitiveWire.create([[pin.x, pin.y, stubX, stubY]], '<NET>') for 83 net-labeled pin stubs
+          sch_PrimitiveText.create(... note that this is proof-only ...)
+          sch_Document.save()
+close
+format validate --file eda/tape-echo/sch/tape-echo-schematic/P1.esch2
+# -> ok:true, 0 errors, 1 warning (missing CANVAS -> default canvas), 1 info (cross-file ref)
+```
+
+Verified by reopening from the repo path: 34 components (title block + 33 designators), all 33 designators read back, 83 wires, page P1. (`JLCEDA`/`Protel2` netlist getters returned empty components in this headless half-offline run; file + format validate + readback are the evidence.)
+
+### Library symbols used (placeholders vs BOM)
+
+| Designator(s) | EasyEDA library device | Note |
+| --- | --- | --- |
+| U1, U3, U4 | `TL072` DIP-8 | symbol exposes the used half (pins 1-4, 8); matches proof netlist |
+| U2 | `PT2399` DIP-16 | matches BOM |
+| U5 | `LM78L05ACZ-T3/NOPB` TO-92 | matches standard 78L05 pinout |
+| J1, J2, J3 | `WQP-WQP518MA` (3-pin) | placeholder for Switchcraft 112BX/111X; pin map tip=1, ring=2, sleeve=3 — verify footprint before PCB |
+| RV1-RV3 | `RV1612N-B50k-16/2` | 50 kB 16 mm pot, matches rev D |
+| R1, R2, R3, R4, RLED | axial THT resistors (1M, 4.7k x2, 1k, 10k) | range/values match BOM except 4.7k/1M 5% library parts |
+| C1, C7, C11-C13 | `2.2nF` film symbol renamed `1nF/50V` | 1 nF THT film not found in search; footprint placeholder |
+| C2, C9, C10 | `CAP5.8BA-47nF/50V` | matches 47 nF |
+| C3 | `CAPR500-...100nF100V` | matches 100 nF |
+| C6 | `1uF50V5x11GF` | 1 uF THT (electrolytic footprint; BOM wants film) |
+| C4, C5 | `RT1_10uF/50V`, `RT1_47uF/63V` | matches electrolytics |
+| C8 | `2.2nF` film | matches |
+| D1 | `1N5817` DO-41 | matches |
+| D2, LED1 | green 3 mm THT LED, 3 mm red LED | 5 mm red not found; placeholders |
+| DC1 | `POWER-JACK` | 2.1 mm DC jack placeholder |
+| FSW / sockets | not placed | 3PDT stomp footswitch / DIP sockets not found in library search; off-board/hardware symbols pending |
+
+A `TEXT` record created by the API was missing required `strikeout: false`; it was patched after the session closed and `format validate` re-run (0 errors).
+
 ## Documented limits / what remains
 
-1. **Placed circuit**: the schematic/PCB are empty. `createBoard()` gives a blank paired pair; placing the PT2399 circuit requires device/symbol selection from an EasyEDA library (or generating the `.esch2`/`.epcb2` record stream from the format reference) and is not done here. The prototype analog topology is still flagged for review in `spec/circuit-benchmark.md`.
-2. **DRC / netlist export / Gerber**: not run yet (no placed design). Once placed, run EasyEDA DRC/format checks, export artifacts, hash them into `eda/manifest.yaml`, and log in `events/tool.jsonl`.
-3. **Git snapshot**: `eda.git_policy: ignore` keeps the folder out of git. For a reproducible PROOF snapshot, switch to `track`, commit `eda/tape-echo/`, tag, then restore `ignore` per `docs/conventions/eda-storage.md`.
+1. **DS-1 topology approval**: the placed schematic is explicitly **proof-only** from `circuits/prototype-v1.yaml` (simplified block copy; J1 ring tied to GND; placeholder symbol values). Do not call it the approved v1 pedal schematic; DS-1 gates that.
+2. **Full wiring / netlist verification**: we created net-labeled pin stubs per net rather than routed point-to-point geometry; netlist getters returned empty components in headless half-offline mode. Next: verify/replace with full routed wires, confirm netlist matches `circuits/prototype-v1.yaml`, run schematic DRC.
+3. **PCB / fab**: `tape-echo-pcb.epcb2` is still empty. PCB placement/layout/DRC, Gerber/fab export hashes in `eda/manifest.yaml`, and JLC fab CSV from current rev remain open.
+4. **Library fidelity**: jacks, 1 nF caps, LEDs and DC jack symbols are library placeholders; align footprints/MPNs to the final BOM during schematic/PCB review.
+5. **Git snapshot**: `eda.git_policy: ignore` keeps the folder out of git. For a reproducible PROOF snapshot, switch to `track`, commit `eda/tape-echo/`, tag, then restore `ignore` per `docs/conventions/eda-storage.md` (DS-2).

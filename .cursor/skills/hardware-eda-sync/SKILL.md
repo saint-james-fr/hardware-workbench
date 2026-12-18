@@ -29,8 +29,8 @@ description: >-
 
 ## Schematic/PCB evidence status (tape-echo)
 
-- Done: EasyEDA folder scaffold created (`tape-echo` board, `tape-echo-schematic` P1, `tape-echo-pcb`), copied to repo, reopened headless, format validated; empty docs only.
-- Still open: place/wire schematic circuit, DRC, export hashes, optional tagged `git_policy: track` snapshot. Document limits rather than faking placed schematics.
+- Done: EasyEDA folder scaffold + **proof-only schematic P1 populated** from `circuits/prototype-v1.yaml` (33 library symbols + 83 net-labeled stubs, format validate 0 errors, reopened/readback verified; manifest links schematic↔BOM rev D).
+- Still open: DS-1 approved topology, full routed wiring/netlist verification + DRC, PCB layout/DRC, export hashes, optional tagged `git_policy: track` snapshot. Document limits rather than faking full wiring/PCB.
 
 ## KiCad / SKiDL alternates
 
