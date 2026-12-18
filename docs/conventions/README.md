@@ -13,9 +13,11 @@ npm run hwb -- context ~/code/hw/tape-echo        # cold-agent resume pack
 npm run hwb -- context ~/code/hw/tape-echo --json
 npm run hwb -- datasheet fetch PT2399 --url <official-url> --project ~/code/hw/tape-echo
 npm run hwb -- datasheet fetch PT2399 --file /path/PT2399.pdf --source <url> --project ~/code/hw/tape-echo
+npm run hwb -- bom new-revision --reason "reason" --project ~/code/hw/tape-echo
+npm run hwb -- bom diff <from-rev> <to-rev> --project ~/code/hw/tape-echo
 ```
 
-`validate` checks `hwb.yaml`, required dirs, JSONL required fields/values, `bom/current.yaml` → version file, lock fields (including human-only `locked_by`), datasheet sidecars (`datasheets/*.sha256.json` shape + on-disk PDF hash when present), EDA manifest consistency, and warns when no `spec/*benchmark*.md` reference pass exists. It does **not** yet check circuit netlists or pin locks against LVS — that remains a thin-vertical follow-up.
+`validate` checks `hwb.yaml`, required dirs, JSONL required fields/values, `bom/current.yaml` → version file + per-revision shape/duplicate refs/items, lock fields (including human-only `locked_by`), datasheet sidecars (`datasheets/*.sha256.json` shape + on-disk PDF hash when present), EDA manifest consistency, and warns when no `spec/*benchmark*.md` reference pass exists. It does **not** yet check circuit netlists or pin locks against LVS — that remains a thin-vertical follow-up.
 
 ## Doc index
 

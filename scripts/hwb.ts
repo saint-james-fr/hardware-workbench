@@ -4,6 +4,7 @@
  * Commands: project new, validate, context.
  */
 import { resolve } from 'node:path';
+import { createBomRevision, diffBomRevisions, formatBomDiff } from '../src/harness/bom.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../src/harness/datasheet.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 
@@ -11,6 +12,8 @@ const usage = `Usage:
   npm run hwb -- project new <dir> [--name <slug>] [--full] [--visualizer <path>]
   npm run hwb -- validate [<project-dir>] [--json]
   npm run hwb -- context [<project-dir>] [--json]
+  npm run hwb -- bom new-revision --reason <text> [--from <rev>] [--id <rev>] [--since <iso>] [--project <dir>]
+  npm run hwb -- bom diff <from-rev> <to-rev> [--project <dir>]
   npm run hwb -- datasheet fetch <mpn> --url <url> [--project <dir>] [--note <text>]
   npm run hwb -- datasheet fetch <mpn> --file <path> [--source <label>] [--project <dir>] [--note <text>]
 
@@ -25,17 +28,34 @@ const flagValue = (flag: string): string | null => {
   return index >= 0 && args[index + 1] !== undefined ? args[index + 1]! : null;
 };
 
-const positional = (startIndex: number): string | null => {
+const VALUE_FLAGS = [
+  '--name',
+  '--visualizer',
+  '--url',
+  '--file',
+  '--source',
+  '--note',
+  '--project',
+  '--reason',
+  '--from',
+  '--id',
+  '--since',
+];
+
+const positionals = (startIndex: number): string[] => {
+  const out: string[] = [];
   for (let i = startIndex; i < args.length; i++) {
     const arg = args[i]!;
     if (arg.startsWith('--')) {
-      if (['--name', '--visualizer', '--url', '--file', '--source', '--note', '--project'].includes(arg)) i++;
+      if (VALUE_FLAGS.includes(arg)) i++;
       continue;
     }
-    return arg;
+    out.push(arg);
   }
-  return null;
+  return out;
 };
+
+const positional = (startIndex: number): string | null => positionals(startIndex)[0] ?? null;
 
 const formatFinding = (finding: ReturnType<typeof validateProject>['findings'][number]): string => {
   const parts = [
@@ -94,6 +114,46 @@ if (command === 'context') {
   const dir = resolve(positional(1) ?? process.cwd());
   const context = buildContext(dir);
   console.log(args.includes('--json') ? JSON.stringify(context, null, 2) : formatContextMarkdown(context));
+  process.exit(0);
+}
+
+if (command === 'bom' && args[1] === 'new-revision') {
+  const reason = flagValue('--reason');
+  if (reason === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const result = createBomRevision(projectDir, {
+      reason,
+      ...(flagValue('--from') !== null ? { from: flagValue('--from')! } : {}),
+      ...(flagValue('--id') !== null ? { revision: flagValue('--id')! } : {}),
+      ...(flagValue('--since') !== null ? { since: flagValue('--since')! } : {}),
+    });
+    console.log(`Created BOM revision ${result.revision} from ${result.from}`);
+    console.log(`  ${result.versionPath}`);
+    console.log(`  ${result.currentPath}`);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'bom' && args[1] === 'diff') {
+  const revs = positionals(2);
+  if (revs.length < 2) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    console.log(formatBomDiff(diffBomRevisions(projectDir, revs[0]!, revs[1]!)));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
   process.exit(0);
 }
 

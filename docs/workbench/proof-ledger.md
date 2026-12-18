@@ -59,7 +59,7 @@ npm run hwb -- context ~/code/hw/tape-echo
 
 | Capability | Evidence in tape-echo | State |
 | --- | --- | --- |
-| BOM revision create + `current` pointer | `bom/versions/2026-12-18-a.yaml`, `bom/versions/2026-12-18-b.yaml`, draft benchmark `bom/versions/2026-12-18-c.yaml` + cost-aware `bom/versions/2026-12-18-d.yaml` (current), `bom/current.yaml`; `hwb validate` checks pointer resolves | **seeded** (manual/agent; no `hwb bom` CLI yet) |
+| BOM revision create + `current` pointer | `bom/versions/2026-12-18-a.yaml` through `-d.yaml` (current), `bom/current.yaml`; **`hwb bom new-revision`** + **`hwb bom diff`** implemented/tested (`tests/harness-bom.test.ts`); `hwb validate` checks pointer, revision/filename match, reason/items/refs/qty; real diff ran on tape-echo C→D logged in `events/tool.jsonl` | **seeded** (files) / **implemented** (CLI) |
 | Export DigiKey CSV | `bom/exports/digikey-2026-12-18-a-20261218T0015Z.csv`, `bom/exports/digikey-2026-12-18-b-20261218T0030Z.csv` | **seeded** |
 | `hwb order attach` (parts) | `orders/2026-12-18-digikey/index.yaml` (files stay on disk, gitignored) | **seeded** |
 | Order line ↔ BOM rev ↔ ref | mapping in `orders/2026-12-18-digikey/index.yaml` (`mapping.status: needs-human-check`) | **seeded / NEEDS YOU** |

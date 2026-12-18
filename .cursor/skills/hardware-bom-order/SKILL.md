@@ -17,12 +17,19 @@ description: >-
 ## Revision workflow (v0 conventions)
 
 - Create a **new file** `bom/versions/YYYY-MM-DD-<suffix>.yaml`; never overwrite/silently edit an existing revision.
+- Use the harness instead of hand-copying when possible:
+  ```bash
+  npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- \
+    bom new-revision --reason "..." --project ~/code/hw/<project>
+  npm --prefix /Users/maxencerobinet/code/apps/bredbord-compile run hwb -- \
+    bom diff <from-rev> <to-rev> --project ~/code/hw/<project>
+  ```
 - Include `revision`, `reason`, `since`, `source`, `links` (spec/circuit/benchmark), and `items` (`ref`, `mpn`, `qty`, `description`, `footprint`, optional grade/note).
-- Update `bom/current.yaml` pointer (`revision`, `reason`, `since`).
+- Update `bom/current.yaml` pointer (`revision`, `reason`, `since`) — `bom new-revision` does this.
 - Exports are immutable: `bom/exports/<vendor>-<revision>-<timestamp>.csv`; never edit after writing; reference them from `events/tool.jsonl`.
 - Orders: `orders/<timestamp>-<vendor>/index.yaml` links order lines → BOM revision + ref/MPN/qty; bulky PDFs/CSVs stay on disk (gitignored), manifest/index in git. Resolve mapping mismatches (`needs-human-check`).
 - Log material decisions in `decisions/log.jsonl` (`bom.revision`, `benchmark.parts`, etc.) and tool runs in `events/tool.jsonl`.
-- `hwb validate` checks `bom/current.yaml` resolves to an existing version file.
+- `hwb validate` checks `bom/current.yaml` resolves to an existing version, revision filename match, reason/items shape, unique refs, and positive qty.
 
 ## Sourcing notes
 

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { validateBomRevisions } from './bom.js';
 import { validateDatasheets } from './datasheet.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -452,6 +453,7 @@ const validateBom = (projectDir: string, findings: Finding[]): void => {
       next_action: 'Create the revision file or fix bom/current.yaml',
     });
   }
+  findings.push(...validateBomRevisions(projectDir));
 };
 
 const validateEda = (projectDir: string, manifest: HwbManifest | null, findings: Finding[]): void => {
