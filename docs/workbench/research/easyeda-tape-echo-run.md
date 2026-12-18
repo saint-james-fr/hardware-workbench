@@ -1,7 +1,7 @@
 ---
 date: 2026-12-18
 topic: easyeda-tape-echo-run
-status: proof-only-schematic-populated
+status: proof-only-schematic-verified-pcb-pending
 adapter: easyeda-mcp
 host: macOS
 client_version: 4.1.128.eafc08c8
@@ -10,6 +10,14 @@ client_version: 4.1.128.eafc08c8
 # EasyEDA Pro run — tape-echo PROOF project (headless)
 
 Live follow-up to [easyeda-mcp-spike.md](./easyeda-mcp-spike.md). This run created the real **tape-echo** folder project in EasyEDA Pro and verified it from the repo path. It is **partial / proof-only**: schematic P1 now has **33 EasyEDA library symbols + 83 net labels across 25 nets** mapped exactly from `circuits/prototype-v1.yaml` (**net labels are the standard wiring style — PO: always**) and passes `format validate` with **0 errors**; the PCB is still empty, EasyEDA netlist export/DRC/exports are open, and **DS-1 accepted the proof-only topology for v1 PROOF** (production pedal topology deferred to PRODUCT/rev-2) — still do not call this the final production pedal schematic.
+
+## W1.4 update (2026-12-18): netlist export + DRC verified
+
+- **Netlist export fix:** EasyEDA `sch_Netlist.getNetlist('JLCEDA')` returned `components: {}` until placed parts had **Convert to PCB = true** (`sch_PrimitiveComponent.modify(id, { addIntoPcb: true })`); after that the export contains all components + per-pin nets. The exported netlist matches `circuits/prototype-v1.yaml` exactly (25 nets / 83 pins) after mapping WQP-WQP518MA jack terminals `tip/ring/sleeve` to numeric pins `1/2/3`.
+- **Proof-only alignment (DS-1):** removed BOM-only unconnected symbols `D1/D2/LED1/DC1/RLED` (not in `prototype-v1.yaml`), so P1 now has **28 symbols** matching the 28 YAML parts; replaced the 5 renamed 2.2nF placeholder caps (`C1/C7/C11/C12/C13`) with real faratronic `C242E102J20C350` 1 nF THT film devices (LCSC `C2979633`) and rewired their net labels; marked expected unused pins `J2.2/J3.2/RV1.3` No-Connect (J2/J3 ring placeholder, RV1.3 unconnected in YAML); snapped net-label wire stubs to the 5-unit grid (removed 83 `NETOBJECTONGRID` warnings).
+- **Final DRC:** detailed `sch_Drc.check(true,false,true)` = **0 fatalError / 0 error / 1 warning** (`SHOWDANDLING` on single-pin `LPF1_OUT` net, matching YAML). Strict boolean gate is `false` only because that expected warning counts as fail in strict mode.
+- **Evidence artifacts:** `reports/schematic/tape-echo-netlist-2026-12-18.json`, `reports/schematic/tape-echo-drc-2026-12-18.json`, `reports/schematic/tape-echo-netlist-parity-2026-12-18.json`; sha256 recorded in `eda/manifest.yaml` exports and `events/tool.jsonl`.
+- **Live explain:** `CLK_O` note cites `datasheets/PT2399.pdf` p.3 PIN DESCRIPTION (pin 5 `CLK_O` = system clock output; pin 6 `VCO` = frequency adjustment), corroborated by netlist `CLK_O = U2.5, C1.1` / `C1.2` on `GND`; logged in `tool.jsonl` + `decisions/log.jsonl`.
 
 ## Environment
 

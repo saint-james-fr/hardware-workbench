@@ -31,7 +31,8 @@ description: >-
 ## Schematic/PCB evidence status (tape-echo)
 
 - Done: EasyEDA folder scaffold + **proof-only schematic P1 populated** from `circuits/prototype-v1.yaml` (33 library symbols + 83 net labels across 25 nets, format validate 0 errors, net-label names/counts exactly match prototype netlist, reopened/readback verified; manifest links schematic↔BOM rev D). **DS-1 accepted proof-only topology for v1 PROOF** (production deferred to PRODUCT/rev-2).
-- Still open (W1.4/W1.5): EasyEDA schematic netlist export/DRC verification (headless netlist getter returned empty components; file-level net-label parity verified), live `schematic explain` with citation, PCB layout/DRC, export hashes, **DS-2(b) `eda.git_policy: track` + commit/tag `hwb/proof/v1`**. Document limits rather than faking PCB/DRC.
+- W1.4 done: EasyEDA JLCEDA netlist export corroborates exact 25-net/83-pin parity (requires `Convert to PCB` on placed parts — otherwise components export empty), schematic DRC 0 errors/1 expected warning (single-pin LPF1_OUT), live `CLK_O` explain with PT2399 p.3 citation, artifacts + sha256 in `eda/manifest.yaml`/`events/tool.jsonl`.
+- Still open (W1.5): PCB layout/DRC, export hashes, **DS-2(b) `eda.git_policy: track` + commit/tag `hwb/proof/v1`**. Document limits rather than faking PCB/DRC.
 
 ## KiCad / SKiDL alternates
 
