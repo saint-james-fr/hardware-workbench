@@ -82,16 +82,22 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
     and copies the agent diagnosis brief; the brief appears inline with a copy button. No duplicate
     active-step card or duplicated titles/status chips.
   - **Merged probe setup**: a single neutral setup block combines the multimeter dial mode, concise
-    mode hint, red/black jack rows and logical probe targets; `Show multimeter` / `Show on desk` are
-    quiet secondary actions. Physical accessible-hole alternatives (when the logical pin hole is
-    under a part body) appear inline under the affected probe row.
+    mode hint, a live **Simulated** reading row (with mode + circuit running/off state), red/black
+    jack rows and logical probe targets; `Show multimeter` / `Show on desk` are quiet secondary
+    actions. Physical accessible-hole alternatives (when the logical pin hole is under a part body or
+    filled by its pin) appear inline under the affected probe row. Selecting an instrument step
+    auto-wires the real desk meter leads to those exposed holes, turns the circuit on/running for
+    voltage/frequency, turns it off for resistance/diode/continuity, and shows a safety note instead
+    of parallel wiring for current modes; switching steps or clearing removes the temporary leads and
+    restores the previous power state.
   - **Desk selection & recent events** are collapsed `<details>` disclosures at the bottom (selection
     updates in place with counts in the summary, copy button inside; recent events count + compact
     rows), keeping the default scroll focused on the active step.
   - Right pane is the live 3D desk `/app/?...&embed=bench` driven by the bridge so the real scene
     selects/frames parts and shows big red/black target markers centered in view. The bridge
-    auto-adds/sets the real multimeter, highlights its jacks and draws glowing lead guides to the
-    accessible probe targets.
+    auto-adds/sets the real multimeter, highlights its jacks, auto-wires real temporary test leads to
+    the accessible probe holes (replacing the guide tubes), drives power/running per test kind and
+    streams live simulated readings back to the sidebar.
 - **EDA page**: "Open ..." links to the real local project file (`.eprj3`/`.kicad_sch`/etc.) and a
   **Reveal EDA folder** action uses token-protected `POST /api/workspace/projects/:id/reveal` to
   open the folder in Finder/Explorer; it never falls back to `https://easyeda.com`.

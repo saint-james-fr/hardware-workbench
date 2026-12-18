@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { BOARD_HEIGHT as H } from '../engine/breadboard';
+import { holeKey } from '../engine/circuit';
 import { MODE_JACK, meterTerminalPos, type MeterMode, type MeterTerminalName } from '../engine/meter';
 import type { DeskFocus, DeskInstrument, DeskProbePlacement } from '../shared/desk-bridge';
 import { findPartByRef, resolveProbePoint, type ResolvedProbe } from '../embed/resolve';
@@ -225,6 +226,7 @@ function makeLeadGuide(from: THREE.Vector3, to: THREE.Vector3, color: number): T
 
 const instrumentMode = (instrument: DeskInstrument | undefined): MeterMode | null => {
   if (!instrument || instrument.kind !== 'multimeter') return null;
+  if (instrument.mode === 'off') return null;
   return instrument.mode as MeterMode;
 };
 
@@ -326,11 +328,22 @@ export class DebugOverlay {
           if (!black.ok) return fail(`Black probe: ${black.error}`);
           probes.push({ role: 'black', target: black.target });
         }
+        // Temporary Bench meter leads occupy their endpoints physically, but they are our own
+        // guidance wiring — ignore them when deciding which hole is exposed to probe.
+        const probeOccupancy = new Map(this.sync.occupancy);
+        for (const wire of doc.wires) {
+          if (!wire.benchAuto) continue;
+          for (const ref of [wire.a, wire.b]) {
+            const key = holeKey(ref);
+            const occupant = probeOccupancy.get(key);
+            if (occupant?.kind === 'wire' && occupant.id === wire.id) probeOccupancy.delete(key);
+          }
+        }
         for (const { role, target } of probes) {
           const placement = resolveProbePlacement(role, target, {
             boards: doc.boards,
             covered: this.sync.covered,
-            occupancy: this.sync.occupancy,
+            occupancy: probeOccupancy,
           });
           const probeHole = placement.probeHole ?? target.hole;
           const world = this.sync.holeWorld(probeHole);
@@ -356,7 +369,20 @@ export class DebugOverlay {
               this.group.add(makeJackHighlight(world, side === 'red' ? PROBE_RED : PROBE_BLACK));
               const probe = probePoints.find((p) => p.role === side);
               if (probe) {
-                this.group.add(makeLeadGuide(world, probe.point, side === 'red' ? PROBE_RED : PROBE_BLACK));
+                const jackRef = { board: meter.id, hole: jack };
+                const targetRef = probe.placement?.probeHole ?? null;
+                const wired =
+                  !!targetRef &&
+                  doc.wires.some(
+                    (wire) =>
+                      wire.benchAuto &&
+                      ((holeKey(wire.a) === holeKey(jackRef) && holeKey(wire.b) === holeKey(targetRef)) ||
+                        (holeKey(wire.b) === holeKey(jackRef) && holeKey(wire.a) === holeKey(targetRef))),
+                  );
+                // When the bridge has auto-wired real test leads, show those instead of a guide tube.
+                if (!wired) {
+                  this.group.add(makeLeadGuide(world, probe.point, side === 'red' ? PROBE_RED : PROBE_BLACK));
+                }
               }
             };
             if (probePoints.some((p) => p.role === 'red')) addJack('red', redJack);

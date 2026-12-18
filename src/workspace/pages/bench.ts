@@ -15,6 +15,7 @@ import type {
 } from '../../shared/workspace-types';
 import type {
   DeskFocus,
+  DeskMeterReading,
   DeskProbePlacement,
   DeskProbePoint,
   DeskSelection,
@@ -23,12 +24,8 @@ import type {
 } from '../../shared/desk-bridge';
 import { isDeskMeterMode, isDeskProbePoint, isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
 import { parseMeasurementInput } from '../../shared/bench-checklist';
-import {
-  buildDeskUrl,
-  createFullscreenController,
-  deskIframeTitle,
-  type FullscreenController,
-} from '../fullscreen';
+import { buildDeskUrl } from '../../shared/urls';
+import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
 
 export type BenchResult = 'pass' | 'fail' | 'skip';
 export type BenchStepStatusKind = 'pass' | 'fail' | 'skip' | 'open' | 'pending';
@@ -480,6 +477,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     diagnosis: string | null;
     logging: boolean;
     probePlacements: DeskProbePlacement[];
+    meterReading: DeskMeterReading | null;
+    instrumentNote: string | null;
   } = {
     view: null,
     loading: true,
@@ -494,6 +493,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     diagnosis: null,
     logging: false,
     probePlacements: [],
+    meterReading: null,
+    instrumentNote: null,
   };
 
   let alive = true;
@@ -629,7 +630,10 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   function sendFocusForActiveStep(): void {
     state.probePlacements = [];
+    state.meterReading = null;
+    state.instrumentNote = null;
     updateProbePlacementDisplay();
+    updateMeterDisplays();
     state.currentFocus = buildDeskFocusForStep(currentStep());
     sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
   }
@@ -661,6 +665,46 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       alt.title = placement.reason ?? '';
       alt.hidden = false;
       row?.classList.add('has-alt');
+    }
+  }
+
+  /** Update the live simulated reading + automation note without re-rendering the guide. */
+  function updateMeterDisplays(): void {
+    const readingEl = guide.querySelector<HTMLElement>('[data-bench-reading]');
+    if (readingEl) {
+      const reading = state.meterReading;
+      if (!reading || reading.mode === 'off') {
+        readingEl.hidden = true;
+        readingEl.classList.remove('is-beep');
+      } else {
+        readingEl.hidden = false;
+        readingEl.classList.toggle('is-beep', reading.beep);
+        const value = guide.querySelector<HTMLElement>('[data-bench-reading-value]');
+        const meta = guide.querySelector<HTMLElement>('[data-bench-reading-meta]');
+        if (value) {
+          const text = reading.text ? `${reading.text} ${reading.unit}`.trim() : '—';
+          value.textContent = reading.beep ? `${text} · beep` : text;
+        }
+        if (meta) {
+          const modeLabel = METER_MODE_DETAILS[reading.mode]?.label ?? reading.mode;
+          const circuit = reading.circuitOn
+            ? reading.paused
+              ? 'circuit paused'
+              : 'circuit running'
+            : 'circuit off';
+          meta.textContent = `${modeLabel} · ${circuit}`;
+        }
+      }
+    }
+    const noteEl = guide.querySelector<HTMLElement>('[data-bench-setup-note]');
+    if (noteEl) {
+      if (state.instrumentNote?.trim()) {
+        noteEl.hidden = false;
+        noteEl.textContent = state.instrumentNote.trim();
+      } else {
+        noteEl.hidden = true;
+        noteEl.textContent = '';
+      }
     }
   }
 
@@ -1049,6 +1093,24 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 
     if (modeInfo) setup.append(el('p', 'bench-setup-hint', modeInfo.hint));
 
+    if (modeInfo) {
+      const reading = el('div', 'bench-sim-reading');
+      reading.dataset.benchReading = '';
+      reading.hidden = true;
+      reading.append(
+        el('span', 'bench-sim-label', 'Simulated'),
+        el('strong', 'bench-sim-value', '—'),
+        el('span', 'bench-sim-meta', ''),
+      );
+      reading.querySelector<HTMLElement>('.bench-sim-value')!.dataset.benchReadingValue = '';
+      reading.querySelector<HTMLElement>('.bench-sim-meta')!.dataset.benchReadingMeta = '';
+      setup.append(reading);
+      const note = el('p', 'bench-setup-note');
+      note.dataset.benchSetupNote = '';
+      note.hidden = true;
+      setup.append(note);
+    }
+
     const rows = el('div', 'bench-setup-rows');
     const addRow = (
       tone: 'red' | 'black',
@@ -1331,6 +1393,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     guide.append(logDetails);
 
     updateProbePlacementDisplay();
+    updateMeterDisplays();
 
     if (focusTarget === 'step') {
       const buttons = Array.from(guide.querySelectorAll<HTMLButtonElement>('[data-step-key]'));
@@ -1407,15 +1470,32 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       renderSelectionSection();
     } else if (msg.type === 'hwb:instrument-applied') {
       const modeLabel = METER_MODE_DETAILS[msg.instrument.mode]?.label ?? msg.instrument.mode;
-      setDeskStatus(
-        `Multimeter ${msg.created ? 'added to desk · ' : ''}${modeLabel}`,
-        'ok',
-      );
+      state.instrumentNote = msg.note ?? null;
+      if (!msg.wiredRoles || msg.wiredRoles.length === 0) state.meterReading = null;
+      updateMeterDisplays();
+      const bits: string[] = [];
+      if (msg.created) bits.push('Multimeter added');
+      const wired = (msg.wiredRoles ?? []).map((role: 'red' | 'black') => (role === 'red' ? 'red' : 'black'));
+      if (wired.length) bits.push(`wired ${wired.join(' + ')}`);
+      bits.push(modeLabel);
+      if (msg.circuitOn !== undefined) {
+        bits.push(msg.circuitOn ? (msg.paused ? 'circuit paused' : 'circuit running') : 'circuit off');
+      }
+      if (msg.note) bits.push(msg.note);
+      setDeskStatus(bits.join(' · '), msg.note ? 'warn' : 'ok');
+    } else if (msg.type === 'hwb:meter-reading') {
+      state.meterReading = msg.reading;
+      updateMeterDisplays();
     } else if (msg.type === 'hwb:focus-applied') {
       state.deskReady = true;
       clearRetry();
       state.probePlacements = Array.isArray(msg.probes) ? msg.probes : [];
+      state.meterReading = null;
+      if (msg.focus.kind !== 'probes' || !msg.focus.instrument) {
+        state.instrumentNote = null;
+      }
       updateProbePlacementDisplay();
+      updateMeterDisplays();
       setDeskStatus(`Desk focus: ${describeDeskFocus(msg.focus)}`);
     } else if (msg.type === 'hwb:error') {
       setDeskStatus(`Desk error: ${msg.message}`, 'warn');

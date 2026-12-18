@@ -38,7 +38,7 @@ void ready.then(
 );
 
 const debugOverlay = new DebugOverlay(view, store, sync);
-const hwbDesk = installDeskBridge({ store, tools, view, sync, overlay: debugOverlay, ready });
+const hwbDesk = installDeskBridge({ store, tools, view, sync, overlay: debugOverlay, sim, ready });
 
 // Handy from the browser console while developing.
 Object.assign(window, {

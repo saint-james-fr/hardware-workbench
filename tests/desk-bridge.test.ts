@@ -3,6 +3,7 @@ import { findPartByRef, resolvePartPin, resolveProbePoint } from '../src/embed/r
 import { createDoc, type CircuitDoc, type HoleRef } from '../src/engine/circuit';
 import {
   isDeskFocus,
+  isDeskMeterReading,
   isDeskProbePlacement,
   isDeskProbePoint,
   isDeskToWorkspaceMessage,
@@ -287,6 +288,52 @@ describe('desk bridge protocol validation', () => {
         instrument: { kind: 'multimeter', mode: 'dcv' },
         meterId: '',
         created: true,
+      }),
+    ).toBe(false);
+    const reading = {
+      meterId: 'm1',
+      mode: 'dcv',
+      text: '4.98',
+      unit: 'V',
+      value: 4.98,
+      beep: false,
+      circuitOn: true,
+      paused: false,
+    };
+    expect(isDeskMeterReading(reading)).toBe(true);
+    expect(isDeskToWorkspaceMessage({ type: 'hwb:meter-reading', reading })).toBe(true);
+    expect(isDeskMeterReading({ ...reading, mode: 'nope' })).toBe(false);
+    expect(isDeskMeterReading({ ...reading, value: '4.98' })).toBe(false);
+    expect(isDeskMeterReading({ ...reading, value: null })).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:instrument-applied',
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+        meterId: 'm1',
+        created: false,
+        wiredRoles: ['red', 'black'],
+        powerAction: 'on',
+        circuitOn: true,
+        paused: false,
+        note: null,
+      }),
+    ).toBe(true);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:instrument-applied',
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+        meterId: 'm1',
+        created: false,
+        wiredRoles: ['green'],
+      }),
+    ).toBe(false);
+    expect(
+      isDeskToWorkspaceMessage({
+        type: 'hwb:instrument-applied',
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+        meterId: 'm1',
+        created: false,
+        powerAction: 'sideways',
       }),
     ).toBe(false);
     expect(isDeskToWorkspaceMessage({ type: 'hwb:error', message: 'Unknown part ref "X"' })).toBe(true);

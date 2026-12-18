@@ -39,6 +39,11 @@ export interface WireDoc {
   points?: DeskPoint[];
   /** Underside solder bridge / tinned bus trace on a pad-per-hole perfboard (does not occupy the through-hole). */
   solder?: boolean;
+  /**
+   * Temporary Bench instrument lead (e.g. the multimeter probe auto-wired by the workspace bridge).
+   * Lives in the live document/simulation, but is stripped from autosave, file export and workspace.
+   */
+  benchAuto?: true;
 }
 
 /** A component plugged into holes. `pins[i]` is the hole for pin i + 1 (LEDs: anode, then cathode). */
@@ -209,3 +214,7 @@ export function occupancy(doc: CircuitDoc): Map<string, Occupant> {
   for (const p of doc.parts) p.pins.forEach((ref, pin) => map.set(holeKey(ref), { kind: 'part', id: p.id, pin }));
   return map;
 }
+
+/** The persistable/exportable document: temporary Bench instrument leads are never saved or exported. */
+export const withoutBenchLeads = (doc: CircuitDoc): CircuitDoc =>
+  doc.wires.some((wire) => wire.benchAuto) ? { ...doc, wires: doc.wires.filter((wire) => !wire.benchAuto) } : doc;

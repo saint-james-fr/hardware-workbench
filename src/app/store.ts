@@ -1,6 +1,6 @@
 // Holds the document, keeps undo/redo history, and autosaves to this browser.
 
-import { emptyDoc, type CircuitDoc } from '../engine/circuit';
+import { emptyDoc, withoutBenchLeads, type CircuitDoc } from '../engine/circuit';
 import { readDoc } from '../engine/document';
 
 const STORAGE_KEY = 'breadboard-sim/doc';
@@ -208,7 +208,7 @@ function load(): { doc: CircuitDoc | null; problem: string | null } {
 /** Whether it saved. */
 function save(doc: CircuitDoc): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(withoutBenchLeads(doc)));
     return true;
   } catch {
     // Storage blocked or full: keep working, just without autosave.

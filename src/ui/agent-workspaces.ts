@@ -1,3 +1,4 @@
+import { withoutBenchLeads } from '../engine/circuit';
 import type { CircuitDoc } from '../engine/circuit.js';
 import { readDoc } from '../engine/document.js';
 import { safeFileName } from './dom.js';
@@ -75,7 +76,8 @@ export const saveWorkspace = async (slug: string, doc: CircuitDoc): Promise<'dis
   if (!SLUG.test(slug)) throw new Error('Use letters, numbers, dots, dashes only');
   const name = doc.name?.trim() || slug;
   const updatedAt = Date.now();
-  const body = JSON.stringify(doc);
+  const stored = withoutBenchLeads(doc);
+  const body = JSON.stringify(stored);
   let disk = false;
   try {
     const r = await fetch(`/api/workspaces/${encodeURIComponent(slug)}`, {
@@ -88,7 +90,7 @@ export const saveWorkspace = async (slug: string, doc: CircuitDoc): Promise<'dis
     /* mirror only */
   }
   const m = readMirror();
-  m.docs[slug] = structuredClone(doc);
+  m.docs[slug] = structuredClone(stored);
   m.items = mergeItem(m.items, { slug, name, updatedAt });
   writeMirror(m);
   return disk ? 'disk' : 'browser';

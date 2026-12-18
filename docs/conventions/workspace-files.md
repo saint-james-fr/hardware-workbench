@@ -140,12 +140,21 @@ steps:                           # required, non-empty
 
 `instrument.mode` selects the desk multimeter dial position; the 3D bridge ensures a meter exists
 (auto-placing one if needed), sets its dial, highlights the matching jack (V Ω / mA / 10 A) plus
-COM, and draws glowing lead guides from those jacks to the resolved probe targets. Steps without
-`instrument` behave as before. Probe targets stay logical (`U9` pin 2); the desk resolves a physical
-accessible hole when the target is a board hole under a component body or already filled by a
-pin/lead (same-strip electrically equivalent hole, nearest free one), and reports the placement in
-`hwb:focus-applied.probes` so the sidebar can show where to actually touch. Off-board terminals and
-already-free exposed holes are unchanged.
+COM, and **auto-wires real temporary leads** from those jacks to the resolved physical probe holes
+(red to the mode jack, black to COM). The leads are real wires in the live circuit/simulation but
+carry a `benchAuto` flag and are stripped from autosave/file export/workspace, and removed when the
+step changes or focus clears. Power/running is chosen by measurement kind:
+- `dcv`, `acv`, `hz` → circuit ON and running (parallel probes);
+- `ohm`, `diode`, `cont` → circuit OFF (meter's own test source, parallel probes);
+- `ma`, `a` → safety fallback: meter dial set but leads NOT auto-wired in parallel (series insertion
+  is required; the UI shows a series-wiring note);
+- `off` → no wiring/power change.
+The bridge also posts live `hwb:meter-reading` values so Bench shows the simulated reading beside the
+human reading. Steps without `instrument` behave as before. Probe targets stay logical (`U9` pin 2);
+the desk resolves a physical accessible hole when the target is a board hole under a component body
+or already filled by a pin/lead (same-strip electrically equivalent hole, nearest free one), and
+reports the placement in `hwb:focus-applied.probes` so the sidebar can show where to actually touch.
+Off-board terminals and already-free exposed holes are unchanged.
 
 Probe point shapes (no mixing `net` with `ref`/`pin`/`hole`; no unknown keys):
 

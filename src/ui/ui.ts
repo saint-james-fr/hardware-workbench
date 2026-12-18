@@ -48,6 +48,7 @@ import { icon, logoSVG, paintIcons, pxSVG, snapPixels, wireIcon, type PixelIcon 
 import { SelectionBar } from './selection-bar';
 import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
+import { withoutBenchLeads } from '../engine/circuit';
 import { compileFromYaml } from '../engine/compile/pipeline';
 import { showCompileLvs } from './compile-lvs';
 import {
@@ -1285,7 +1286,7 @@ export class UI {
   }
 
   private saveToFile(): void {
-    const doc = this.store.doc;
+    const doc = withoutBenchLeads(this.store.doc);
     const json = JSON.stringify(doc, null, 2);
     download(`${safeFileName(doc.name, 'circuit')}.breadboard.json`, new Blob([json], { type: 'application/json' }));
     this.store.markSaved();

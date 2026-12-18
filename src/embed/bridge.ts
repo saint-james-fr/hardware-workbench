@@ -5,23 +5,30 @@ import type { Box3 } from 'three';
 import type { Store } from '../app/store';
 import type { Tools } from '../app/tools/tools';
 import type { SceneSync } from '../app/scene-sync';
+import type { Simulation } from '../app/simulation';
 import {
   isDeskFocus,
   isWorkspaceToDeskMessage,
   type DeskFocus,
   type DeskInstrument,
+  type DeskInstrumentPowerAction,
+  type DeskMeterReading,
+  type DeskMeterMode,
   type DeskProbePlacement,
   type DeskSelection,
   type DeskState,
   type DeskToWorkspaceMessage,
 } from '../shared/desk-bridge';
-import { isMeterMode } from '../engine/meter';
+import { isMeterMode, meterDisplay, meterValue, type MeterMode } from '../engine/meter';
+import { allocId, type Id, type WireDoc } from '../engine/circuit';
 import { addDeskItem } from '../app/tools/edits';
+import { planBenchInstrument, type BenchMeterLead } from './bench-instrument';
 import { benchSelectionContext } from '../ui/bench-context';
 import { partRef } from '../ui/refs';
 import type { DebugOverlay } from '../view/debug-overlay';
 import type { View } from '../view/view';
 import { findPartByRef } from './resolve';
+import { parseDeskUrl } from '../shared/urls';
 
 export type DeskActionResult = { ok: boolean; queued?: boolean; error?: string };
 
@@ -56,6 +63,7 @@ export type DeskBridgeDeps = {
   view: View;
   sync: SceneSync;
   overlay: DebugOverlay;
+  sim: Simulation;
   /** Resolves once the requested circuit/project is on the desk and shaders compiled. */
   ready?: Promise<unknown>;
 };
@@ -65,17 +73,13 @@ const emptySelection = (): DeskSelection => ({ refs: [], nets: [], holes: [], su
 let teardownBridge: (() => void) | null = null;
 
 export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
-  const { store, tools, view, sync, overlay } = deps;
+  const { store, tools, view, sync, overlay, sim } = deps;
   teardownBridge?.();
 
-  const params = new URLSearchParams(location.search);
-  const clean = (value: string | null): string | null => {
-    const trimmed = value?.trim() ?? '';
-    return trimmed ? trimmed : null;
-  };
-  const projectId = clean(params.get('project'));
-  const variantId = clean(params.get('variant') ?? params.get('board'));
-  const embed = clean(params.get('embed'));
+  const initialUrl = parseDeskUrl(location.search);
+  const projectId = initialUrl.project;
+  const variantId = initialUrl.variant;
+  const embed = initialUrl.embed.value;
 
   const state: {
     ready: boolean;
@@ -86,6 +90,10 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     focus: DeskFocus;
     partRefs: string[];
     probePlacements: DeskProbePlacement[];
+    autoWireIds: Id[];
+    powerBaseline: { wasOn: boolean; wasPaused: boolean } | null;
+    powerAdjusted: boolean;
+    activeInstrument: DeskInstrument | null;
   } = {
     ready: false,
     projectId,
@@ -95,11 +103,17 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     focus: { kind: 'clear' },
     partRefs: [],
     probePlacements: [],
+    autoWireIds: [],
+    powerBaseline: null,
+    powerAdjusted: false,
+    activeInstrument: null,
   };
 
   let queuedFocus: DeskFocus | null = null;
   let queuedFrame: { ref?: string } | null = null;
   let lastSentSelection = '';
+  let readingTimer: ReturnType<typeof setInterval> | null = null;
+  let lastReadingJson = '';
   const selectionListeners = new Set<DeskSelectionListener>();
   let unsubSelection: (() => void) | undefined;
   let unsubStore: (() => void) | undefined;
@@ -182,7 +196,138 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     return { ok: true };
   };
 
+  /** Remove only the temporary Bench lead wires (never touches user wires). */
+  const removeAutoLeads = (): void => {
+    if (state.autoWireIds.length === 0) return;
+    const ids = new Set(state.autoWireIds);
+    state.autoWireIds = [];
+    store.update(
+      (doc) => {
+        doc.wires = doc.wires.filter((wire) => !ids.has(wire.id));
+      },
+      { history: false },
+    );
+  };
+
+  /** Add temporary Bench meter leads to the live document (stripped from persistence/exports). */
+  const addAutoLeads = (leads: BenchMeterLead[]): void => {
+    if (leads.length === 0) return;
+    const created: Id[] = [];
+    store.update(
+      (doc) => {
+        for (const lead of leads) {
+          const id = allocId(doc, 'w');
+          const wire: WireDoc = {
+            id,
+            a: { ...lead.from },
+            b: { ...lead.to },
+            color: lead.color,
+            benchAuto: true,
+          };
+          doc.wires.push(wire);
+          created.push(id);
+        }
+      },
+      { history: false },
+    );
+    state.autoWireIds.push(...created);
+  };
+
+  /** Put the circuit's power/running state back the way it was before Bench automation. */
+  const restorePowerBaseline = (): void => {
+    const baseline = state.powerBaseline;
+    const adjusted = state.powerAdjusted;
+    state.powerBaseline = null;
+    state.powerAdjusted = false;
+    if (!baseline || !adjusted) return;
+    if (sim.isOn !== baseline.wasOn) sim.setRunning(baseline.wasOn);
+    if (sim.isOn && baseline.wasOn && sim.isPaused !== baseline.wasPaused) {
+      sim.setPaused(baseline.wasPaused);
+    }
+  };
+
+  const applyPowerPolicy = (
+    action: DeskInstrumentPowerAction,
+  ): { circuitOn: boolean; paused: boolean; note: string | null } => {
+    if (action === 'unchanged') {
+      return { circuitOn: sim.isOn, paused: sim.isPaused, note: null };
+    }
+    if (!state.powerBaseline) {
+      state.powerBaseline = { wasOn: sim.isOn, wasPaused: sim.isPaused };
+    }
+    if (action === 'off') {
+      if (sim.isOn) {
+        sim.setRunning(false);
+        state.powerAdjusted = true;
+      }
+      return { circuitOn: sim.isOn, paused: sim.isPaused, note: null };
+    }
+    let note: string | null = null;
+    if (!sim.isOn) {
+      if (sim.setRunning(true)) state.powerAdjusted = true;
+      else note = 'No power source on the desk — circuit stayed off.';
+    }
+    if (sim.isOn && sim.isPaused) {
+      sim.setPaused(false);
+      state.powerAdjusted = true;
+    }
+    return { circuitOn: sim.isOn, paused: sim.isPaused, note };
+  };
+
+  const stopReadingTimer = (): void => {
+    if (readingTimer !== null) {
+      clearInterval(readingTimer);
+      readingTimer = null;
+    }
+    lastReadingJson = '';
+  };
+
+  const meterReadingNow = (): DeskMeterReading | null => {
+    const instrument = state.activeInstrument;
+    const meter = store.doc.meters?.[0];
+    if (!instrument || instrument.kind !== 'multimeter' || !meter) return null;
+    if (!isMeterMode(meter.mode) || meter.mode === 'off') return null;
+    const mode = meter.mode as MeterMode;
+    const inputs = sim.meterInputs(meter);
+    const display = meterDisplay(mode, inputs);
+    const value = meterValue(mode, inputs);
+    return {
+      meterId: meter.id,
+      mode: mode as DeskMeterMode,
+      text: display?.text.trim() ?? '',
+      unit: display?.unit ?? '',
+      value: Number.isFinite(value) ? value : null,
+      beep: !!display?.flags?.beep,
+      circuitOn: sim.isOn,
+      paused: sim.isPaused,
+    };
+  };
+
+  const postMeterReading = (force = false): void => {
+    const reading = meterReadingNow();
+    if (!reading) return;
+    const json = JSON.stringify(reading);
+    if (!force && json === lastReadingJson) return;
+    lastReadingJson = json;
+    post({ type: 'hwb:meter-reading', reading });
+  };
+
+  const startReadingTimer = (): void => {
+    stopReadingTimer();
+    readingTimer = setInterval(() => postMeterReading(), 400);
+    postMeterReading(true);
+  };
+
+  /** Remove temporary leads, restore power and stop live meter updates for the current Bench step. */
+  const cleanupBenchInstrument = (): void => {
+    removeAutoLeads();
+    restorePowerBaseline();
+    stopReadingTimer();
+    state.activeInstrument = null;
+  };
+
   const focusError = (message: string): DeskActionResult => {
+    cleanupBenchInstrument();
     overlay.clear();
     state.focus = { kind: 'clear' };
     state.probePlacements = [];
@@ -230,6 +375,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     if (focus.kind === 'clear') return clearNow();
 
     if (focus.kind === 'part') {
+      cleanupBenchInstrument();
       const part = findPartByRef(store.doc, focus.ref);
       if (!part) return focusError(`Unknown part ref "${focus.ref}"`);
       const applied = overlay.apply(focus);
@@ -242,20 +388,105 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
       return { ok: true };
     }
 
-    const instrumentInfo = ensureInstrument(focus);
+    const nextInstrument =
+      focus.instrument?.kind === 'multimeter' && isMeterMode(focus.instrument.mode)
+        ? focus.instrument
+        : null;
+
+    // Old leads always go before resolving the new probe holes (they are transient).
+    removeAutoLeads();
+    if (!nextInstrument) {
+      restorePowerBaseline();
+      stopReadingTimer();
+      state.activeInstrument = null;
+    }
+
+    const instrumentInfo = nextInstrument ? ensureInstrument(focus) : null;
     const applied = overlay.apply(focus);
     if (!applied.ok) return focusError(applied.error ?? 'Could not apply probe focus');
+
     state.focus = focus;
     state.probePlacements = applied.probePlacements;
-    notifyFocusApplied(focus, applied.probePlacements);
-    if (instrumentInfo) {
+
+    let automation:
+      | {
+          wiredRoles: Array<'red' | 'black'>;
+          powerAction: DeskInstrumentPowerAction;
+          circuitOn: boolean;
+          paused: boolean;
+          note: string | null;
+        }
+      | null = null;
+
+    if (nextInstrument && instrumentInfo) {
+      const plan = planBenchInstrument(
+        nextInstrument.mode as MeterMode,
+        applied.probePlacements,
+        instrumentInfo.meterId,
+      );
+      if (plan.parallel && plan.leads.length === 2) {
+        state.activeInstrument = nextInstrument;
+        // Safety order: de-energize BEFORE connecting ohms/continuity probes; connect voltage probes
+        // BEFORE energizing the circuit.
+        let power: { circuitOn: boolean; paused: boolean; note: string | null };
+        if (plan.power === 'off') {
+          power = applyPowerPolicy(plan.power);
+          addAutoLeads(plan.leads);
+        } else {
+          addAutoLeads(plan.leads);
+          power = applyPowerPolicy(plan.power);
+        }
+        automation = {
+          wiredRoles: plan.leads.map((lead) => lead.role),
+          powerAction: plan.power,
+          circuitOn: power.circuitOn,
+          paused: power.paused,
+          note: plan.note ?? power.note,
+        };
+        notifyFocusApplied(focus, state.probePlacements);
+        post({
+          type: 'hwb:instrument-applied',
+          instrument: instrumentInfo.instrument,
+          meterId: instrumentInfo.meterId,
+          created: instrumentInfo.created,
+          wiredRoles: automation.wiredRoles,
+          powerAction: automation.powerAction,
+          circuitOn: automation.circuitOn,
+          paused: automation.paused,
+          note: automation.note,
+        });
+        startReadingTimer();
+        fitBox(overlay.currentBox());
+        return { ok: true };
+      }
+      // Off / current (series-only) / no probe holes: guidance only, no persistent automation.
+      restorePowerBaseline();
+      stopReadingTimer();
+      state.activeInstrument = null;
+      automation = {
+        wiredRoles: [],
+        powerAction: plan.power,
+        circuitOn: sim.isOn,
+        paused: sim.isPaused,
+        note: plan.note,
+      };
+      notifyFocusApplied(focus, state.probePlacements);
       post({
         type: 'hwb:instrument-applied',
         instrument: instrumentInfo.instrument,
         meterId: instrumentInfo.meterId,
         created: instrumentInfo.created,
+        wiredRoles: automation.wiredRoles,
+        powerAction: automation.powerAction,
+        circuitOn: automation.circuitOn,
+        paused: automation.paused,
+        note: automation.note,
       });
+      fitBox(overlay.currentBox());
+      return { ok: true };
     }
+
+    notifyFocusApplied(focus, state.probePlacements);
     fitBox(overlay.currentBox());
     return { ok: true };
   };
@@ -274,6 +505,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
   const clearNow = (): DeskActionResult => {
     queuedFocus = null;
     queuedFrame = null;
+    cleanupBenchInstrument();
     overlay.clear();
     tools.deselect();
     state.focus = { kind: 'clear' };
@@ -380,7 +612,10 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
         overlay.clear();
         state.focus = { kind: 'clear' };
         state.probePlacements = [];
-        notifyFocusApplied({ kind: 'clear' });
+        queueMicrotask(() => {
+          cleanupBenchInstrument();
+          notifyFocusApplied({ kind: 'clear' });
+        });
       } else {
         state.probePlacements = refreshed.probePlacements;
       }
@@ -421,6 +656,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     window.removeEventListener('message', onMessage);
     unsubSelection?.();
     unsubStore?.();
+    cleanupBenchInstrument();
     if (window.hwbDesk === api) delete window.hwbDesk;
   };
   teardownBridge = teardown;

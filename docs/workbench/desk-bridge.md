@@ -81,8 +81,9 @@ interface HwbDeskApi {
   or its circuit is not loaded yet (`state.ready === false` or the doc has no parts yet), the last
   focus is queued and retried when ready / when the doc has parts (`store.subscribe`). Returns
   `{ ok: true, queued: true }` while queued.
-- `clear()` — clears queued focus, removes debug overlay geometry, deselects the desk, clears
-  focus state, sends `hwb:focus-applied` with `{ kind: 'clear' }`.
+- `clear()` — clears queued focus, removes debug overlay geometry, removes temporary Bench leads,
+  restores the pre-Bench power/paused baseline, deselects the desk, clears focus state, sends
+  `hwb:focus-applied` with `{ kind: 'clear' }`.
 - `frame(ref?)` — frames a part ref (`sync.partBounds`), the current focus box (highlighted part(s)
   or tight probe points), or `sync.boardsBox()` when nothing is focused; calls `view.fit(box, true)`
   and invalidates. Probe focus frames the probe points themselves (camera centers on the point to
@@ -123,8 +124,19 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
 ```ts
 { type: 'hwb:ready', projectId: string | null, variantId: string | null }
 { type: 'hwb:selection', selection: { refs: string[]; nets: string[]; holes: string[]; summary?: string } }
-{ type: 'hwb:focus-applied', focus: DeskFocus }
-{ type: 'hwb:instrument-applied', instrument: DeskInstrument, meterId: string, created: boolean }
+{ type: 'hwb:focus-applied', focus: DeskFocus; probes?: DeskProbePlacement[] }
+{
+  type: 'hwb:instrument-applied';
+  instrument: DeskInstrument;
+  meterId: string;
+  created: boolean;
+  wiredRoles?: Array<'red' | 'black'>;
+  powerAction?: 'on' | 'off' | 'unchanged';
+  circuitOn?: boolean;
+  paused?: boolean;
+  note?: string | null;
+}
+{ type: 'hwb:meter-reading'; reading: DeskMeterReading }
 { type: 'hwb:error', message: string }
 ```
 
@@ -233,10 +245,26 @@ point.
     off-board jack/supply/meter terminals stay exact; if no free same-strip hole exists the logical
     target is kept with `adjusted: false`. Logical `DeskFocus` and the target label never change;
   - if `instrument.kind === 'multimeter'`: ensures a desk multimeter exists (auto-places one left of
-    the boards if the desk has none), sets its dial to `instrument.mode`, highlights the active red
-    jack (`MODE_JACK[mode]`: V Ω / mA / 10 A) and COM jack, and draws curved red/black guide leads
-    from those jacks to the resolved **physical probe holes**; posts `hwb:instrument-applied` with
-    `meterId` and whether the meter was `created`;
+    the boards if the desk has none), sets its dial to `instrument.mode`, and plans automation with
+    `src/embed/bench-instrument.ts`:
+    - **Parallel modes** (`dcv/acv/hz/ohm/diode/cont` with both probes resolved): adds real temporary
+      `benchAuto` wires from the meter jack (`V`/`mA`/`A` for red, `COM` for black) to the resolved
+      physical probe holes; power policy `on` for `dcv/acv/hz` and `off` for `ohm/diode/cont`,
+      resuming the circuit when needed and preserving a baseline to restore on cleanup. The wiring is
+      visible/drawn as real test leads and drives the real simulator, so the meter LCD reads the
+      circuit; live values are posted at ~2.5 Hz as `hwb:meter-reading`.
+    - **Current modes** (`ma/a`): never auto-wired in parallel (meter must be inserted in series);
+      the dial is set, no leads/power change, and `note` explains the series requirement. Incomplete
+      probes likewise do not auto-connect/power.
+    - Highlights the active red jack (`MODE_JACK[mode]`: V Ω / mA / 10 A) and COM jack; when real
+      auto-leads are present the overlay omits its duplicate curved guide tubes (jack highlights and
+      target markers stay);
+    - temp leads are flagged `WireDoc.benchAuto` and stripped by `withoutBenchLeads()` from autosave,
+      file export and workspace saves; they are removed on step change, clear, focus error, or bridge
+      teardown, and the pre-Bench power/paused state is restored;
+    - posts `hwb:instrument-applied` with `meterId`, `created`, `wiredRoles`, `powerAction`,
+      `circuitOn`, `paused` and any `note`; live readings are posted as `hwb:meter-reading` with
+      `{meterId, mode, text, unit, value|null, beep, circuitOn, paused}`;
   - draws oversized red/black real 3D probe markers (flat ring + halo + disc at the hole, vertical
     probe pin) at the resolved physical probe hole world coordinates;
   - highlights any parts explicitly referenced by probes that resolved to parts (not net/board-hole
