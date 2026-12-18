@@ -31,6 +31,12 @@ When `datasheets/<mpn>.sha256.json` changes or netlist YAML edits refs/nets touc
 - Evidence entries must be objects with non-empty `type`; `sha256_file` (when present) must stay inside the project and point to an existing datasheet sidecar (`datasheets/*.sha256.json`). A locked lock with evidence lacking `sha256_file` gets a warning.
 - `locked` locks need non-empty pinout string values, ISO-8601 `locked_at`, and `locked_by: human`.
 - If the project has `circuits/**/*.yaml` files with a `parts` map, each lock `ref` must appear in at least one circuit's parts (`LOCK_REF_NOT_IN_CIRCUIT` catches stale/renamed refs).
+- **Minimal lock↔circuit grounding gate (DS-3 Option B):**
+  - Lock `pinout` keys must cover every pin of that `ref` used in circuit `nets` or `unconnected` (`LOCK_PINOUT_MISSING`), with no extra lock pinout keys outside those declared pins (`LOCK_PINOUT_EXTRA`; a `ref.*` unconnected wildcard accepts remaining lock pins). Both are deterministic `error` findings.
+  - `mpn` must match the circuit part's `part`/`mpn` when derivable (`LOCK_MPN_MISMATCH`); `package` must match a circuit part `package`/`type: dip` + `pins: N` when derivable (`LOCK_PACKAGE_MISMATCH`).
+  - **No pin-function ↔ net-name inference:** the check never compares pinout function strings to net names. `status: stale` stays a manual/human decision; agents must not auto-flip it.
 - Datasheet sidecars themselves are validated (shape + on-disk PDF hash match when the PDF exists).
+
+**Gate policy:** run `hwb validate` before compile/LVS (`netlist_lvs` / `netlist_compile` or `npm run lvs`). A lock↔circuit error must be fixed before trusting layout/LVS output.
 
 Template: `templates/project/locks/_example.yaml`.

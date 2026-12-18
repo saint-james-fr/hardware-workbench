@@ -330,10 +330,36 @@ const validateJsonl = (projectDir: string, stream: JsonlStream, findings: Findin
   });
 };
 
-const collectCircuitPartRefs = (projectDir: string): Set<string> | null => {
+type CircuitPartUse = {
+  circuit: string;
+  spec: Record<string, unknown>;
+  usedPins: Set<string>;
+  allPinsUnconnected: boolean;
+};
+
+const sortPins = (pins: Iterable<string>): string[] =>
+  [...pins].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+const normalizeMpn = (value: string): string => value.trim().toUpperCase();
+
+const normalizePackage = (value: string): string => value.trim().toUpperCase().replace(/[\s_-]+/g, '');
+
+const deriveCircuitPackage = (spec: Record<string, unknown>): string | null => {
+  if (isNonEmptyString(spec.package)) return spec.package.trim();
+  if (typeof spec.type === 'string') {
+    if (spec.type === 'dip' && typeof spec.pins === 'number' && Number.isFinite(spec.pins)) {
+      return `DIP-${spec.pins}`;
+    }
+    const dipMatch = /^dip-(\d+)$/i.exec(spec.type);
+    if (dipMatch !== null) return `DIP-${dipMatch[1]}`;
+  }
+  return null;
+};
+
+const collectCircuitParts = (projectDir: string): Map<string, CircuitPartUse[]> | null => {
   const circuitsDir = join(projectDir, 'circuits');
   if (!existsSync(circuitsDir)) return null;
-  const refs = new Set<string>();
+  const uses = new Map<string, CircuitPartUse[]>();
   let sawParts = false;
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -347,20 +373,47 @@ const collectCircuitPartRefs = (projectDir: string): Set<string> | null => {
         const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
         if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
         sawParts = true;
-        for (const partRef of Object.keys(parsed.parts)) refs.add(partRef);
+        const circuit = relative(projectDir, abs).split('\\').join('/');
+        const nets = isRecord(parsed.nets) ? parsed.nets : {};
+        const unconnected = Array.isArray(parsed.unconnected) ? parsed.unconnected : [];
+        for (const [partRef, rawSpec] of Object.entries(parsed.parts)) {
+          const spec = isRecord(rawSpec) ? rawSpec : {};
+          const usedPins = new Set<string>();
+          let allPinsUnconnected = false;
+          const prefix = `${partRef}.`;
+          for (const pins of Object.values(nets)) {
+            if (!Array.isArray(pins)) continue;
+            for (const pin of pins) {
+              if (typeof pin === 'string' && pin.startsWith(prefix)) {
+                usedPins.add(pin.slice(prefix.length));
+              }
+            }
+          }
+          for (const entry of unconnected) {
+            if (typeof entry !== 'string') continue;
+            if (entry === `${partRef}.*`) {
+              allPinsUnconnected = true;
+            } else if (entry.startsWith(prefix)) {
+              usedPins.add(entry.slice(prefix.length));
+            }
+          }
+          const list = uses.get(partRef) ?? [];
+          list.push({ circuit, spec, usedPins, allPinsUnconnected });
+          uses.set(partRef, list);
+        }
       } catch {
         /* circuit YAML validity is checked by the visualizer, not this pass */
       }
     }
   };
   walk(circuitsDir);
-  return sawParts ? refs : null;
+  return sawParts ? uses : null;
 };
 
 const validateLocks = (projectDir: string, findings: Finding[]): void => {
   const dir = join(projectDir, 'locks');
   if (!existsSync(dir)) return;
-  const circuitRefs = collectCircuitPartRefs(projectDir);
+  const circuitParts = collectCircuitParts(projectDir);
   const files = readdirSync(dir).filter((name) => name.endsWith('.yaml') && !name.startsWith('_'));
   for (const file of files) {
     const ref = `locks/${file}`;
@@ -489,16 +542,89 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
         }
       }
     }
-    if (circuitRefs !== null && isNonEmptyString(lock.ref) && !circuitRefs.has(lock.ref)) {
+    const uses =
+      circuitParts !== null && isNonEmptyString(lock.ref) ? (circuitParts.get(lock.ref) ?? []) : [];
+    if (circuitParts !== null && isNonEmptyString(lock.ref) && uses.length === 0) {
       findings.push({
         code: 'LOCK_REF_NOT_IN_CIRCUIT',
         severity: 'error',
         ref,
         message: `Lock ref ${lock.ref} does not appear in any circuits/**/*.yaml parts`,
         expected: lock.ref,
-        actual: [...circuitRefs].sort().join(', ') || '(no circuit parts)',
+        actual: [...circuitParts.keys()].sort().join(', ') || '(no circuit parts)',
         next_action: 'Fix the lock ref or add the part to the circuit netlist',
       });
+    }
+    if (uses.length > 0) {
+      if (isRecord(lock.pinout)) {
+        const usedPins = new Set<string>();
+        let allPinsUnconnected = false;
+        for (const use of uses) {
+          for (const pin of use.usedPins) usedPins.add(pin);
+          if (use.allPinsUnconnected) allPinsUnconnected = true;
+        }
+        const lockPins = new Set(Object.keys(lock.pinout));
+        const missing = sortPins([...usedPins].filter((pin) => !lockPins.has(pin)));
+        if (missing.length > 0) {
+          findings.push({
+            code: 'LOCK_PINOUT_MISSING',
+            severity: 'error',
+            ref,
+            message: `Lock pinout does not cover ${lock.ref} pin(s) used in circuit nets/unconnected`,
+            expected: missing.join(', '),
+            actual: `pinout keys: ${sortPins(lockPins).join(', ') || '(none)'}`,
+            next_action: 'Add the missing pin(s) to the lock from the datasheet pinout, or fix the circuit pin reference',
+          });
+        }
+        if (!allPinsUnconnected) {
+          const extra = sortPins([...lockPins].filter((pin) => !usedPins.has(pin)));
+          if (extra.length > 0) {
+            findings.push({
+              code: 'LOCK_PINOUT_EXTRA',
+              severity: 'error',
+              ref,
+              message: `Lock pinout has ${lock.ref} pin(s) not used in circuit nets or unconnected`,
+              expected: sortPins(usedPins).join(', ') || '(no pins used)',
+              actual: extra.join(', '),
+              next_action: `Declare unused pins in \`unconnected\` (or \`${lock.ref}.*\`) or correct the lock pinout`,
+            });
+          }
+        }
+      }
+      for (const use of uses) {
+        const circuitMpn = isNonEmptyString(use.spec.mpn)
+          ? use.spec.mpn.trim()
+          : isNonEmptyString(use.spec.part)
+            ? use.spec.part.trim()
+            : null;
+        if (circuitMpn !== null && isNonEmptyString(lock.mpn) && normalizeMpn(circuitMpn) !== normalizeMpn(lock.mpn)) {
+          findings.push({
+            code: 'LOCK_MPN_MISMATCH',
+            severity: 'error',
+            ref,
+            message: `Lock mpn ${lock.mpn} does not match ${lock.ref} part in ${use.circuit}`,
+            expected: lock.mpn,
+            actual: circuitMpn,
+            next_action: 'Align the lock mpn or the circuit part, or move the lock to the correct ref',
+          });
+        }
+        const circuitPackage = deriveCircuitPackage(use.spec);
+        if (
+          circuitPackage !== null &&
+          isNonEmptyString(lock.package) &&
+          normalizePackage(circuitPackage) !== normalizePackage(lock.package)
+        ) {
+          findings.push({
+            code: 'LOCK_PACKAGE_MISMATCH',
+            severity: 'error',
+            ref,
+            message: `Lock package ${lock.package} does not match ${lock.ref} package in ${use.circuit}`,
+            expected: lock.package,
+            actual: circuitPackage,
+            next_action: 'Align the lock package or the circuit part package',
+          });
+        }
+      }
     }
     if (lock.status === 'locked') {
       if (!isNonEmptyString(lock.locked_at)) {

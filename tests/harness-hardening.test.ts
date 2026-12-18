@@ -17,10 +17,19 @@ afterEach(() => {
 
 const PDF = Buffer.from('%PDF-1.4\n% hardening test datasheet\n');
 
-const writeCircuit = (project: string): void => {
+const writeCircuit = (project: string, partLines: string[] = ['    type: dip', '    part: PT2399']): void => {
   writeFileSync(
     join(project, 'circuits/prototype.yaml'),
-    ['name: hardening', 'parts:', '  U2:', '    type: dip', '    part: PT2399', 'nets: {}', ''].join('\n'),
+    [
+      'name: hardening',
+      'parts:',
+      '  U2:',
+      ...partLines,
+      'nets:',
+      '  N1: [U2.1]',
+      '  N2: [U2.2]',
+      '',
+    ].join('\n'),
   );
 };
 
@@ -78,6 +87,7 @@ describe('hwb validation hardening', () => {
         'status: locked',
         'pinout:',
         '  "1": VCC',
+        '  "2": REF',
         'evidence:',
         '  - type: datasheet',
         '    page: 3',
@@ -97,6 +107,7 @@ describe('hwb validation hardening', () => {
         'status: locked',
         'pinout:',
         '  "1": ""',
+        '  "2": REF',
         'evidence:',
         '  - type: datasheet',
         '    sha256_file: ../escape.sha256.json',
@@ -110,6 +121,110 @@ describe('hwb validation hardening', () => {
     expect(findings.some((f) => f.code === 'LOCK_PINOUT_FIELD')).toBe(true);
     expect(findings.some((f) => f.code === 'LOCK_EVIDENCE_PATH')).toBe(true);
     expect(findings.some((f) => f.code === 'LOCK_AT_FORMAT')).toBe(true);
+  });
+
+  it('checks lock pinout coverage/extra pins and MPN/package match against circuit parts', () => {
+    const project = track(makeTempProject({ name: 'lock-circuit' }));
+    const writeCircuitDoc = (nets: string, unconnected = ''): void => {
+      writeFileSync(
+        join(project, 'circuits/prototype.yaml'),
+        [
+          'name: lock-circuit',
+          'parts:',
+          '  U2:',
+          '    type: dip',
+          '    part: PT2399',
+          '    package: DIP-16',
+          'nets:',
+          ...nets.split('\n'),
+          ...(unconnected === '' ? [] : ['unconnected:', ...unconnected.split('\n')]),
+          '',
+        ].join('\n'),
+      );
+    };
+    const writeLockDoc = (lines: string[]): void => {
+      writeFileSync(join(project, 'locks/u2-pt2399.yaml'), [...lines, ''].join('\n'));
+    };
+    const baseLock = (pinout: string[], mpn = 'PT2399', pkg = 'DIP-16', status = 'draft'): string[] => [
+      'ref: U2',
+      `mpn: ${mpn}`,
+      `package: ${pkg}`,
+      `status: ${status}`,
+      'pinout:',
+      ...pinout,
+      'evidence:',
+      '  - type: datasheet',
+      '    page: 3',
+    ];
+    const lockErrors = () =>
+      validateProject(project)
+        .findings.filter((f) => f.code.startsWith('LOCK_') && f.severity === 'error');
+
+    writeCircuitDoc('  N1: [U2.1]\n  N2: [U2.2]');
+
+    // Matching pinout/MPN/package passes; pin function names are never inferred from net names.
+    writeLockDoc(baseLock(['  "1": WRONG_FOR_TEST', '  "2": STILL_FINE']));
+    expect(lockErrors()).toEqual([]);
+
+    // Missing pin used in nets.
+    writeLockDoc(baseLock(['  "1": VCC']));
+    let errors = lockErrors();
+    expect(errors.some((f) => f.code === 'LOCK_PINOUT_MISSING' && f.expected === '2')).toBe(true);
+
+    // Extra pin in lock not used in nets/unconnected.
+    writeLockDoc(baseLock(['  "1": VCC', '  "2": REF', '  "3": AGND']));
+    errors = lockErrors();
+    expect(errors.some((f) => f.code === 'LOCK_PINOUT_EXTRA' && f.actual === '3')).toBe(true);
+
+    // Unconnected pins count as declared; wildcard accepts remaining lock pins.
+    writeCircuitDoc('  N1: [U2.1]', '  - U2.2\n  - U2.*');
+    writeLockDoc(baseLock(['  "1": VCC', '  "2": REF', '  "3": AGND']));
+    expect(lockErrors()).toEqual([]);
+
+    // Explicit net pin must still be covered even with wildcard unconnected.
+    writeCircuitDoc('  N1: [U2.1]\n  N3: [U2.3]', '  - U2.*');
+    writeLockDoc(baseLock(['  "1": VCC', '  "2": REF']));
+    expect(lockErrors().some((f) => f.code === 'LOCK_PINOUT_MISSING' && f.expected === '3')).toBe(true);
+
+    // MPN mismatch when circuit part is derivable.
+    writeFileSync(
+      join(project, 'circuits/prototype.yaml'),
+      [
+        'name: lock-circuit',
+        'parts:',
+        '  U2:',
+        '    type: dip',
+        '    part: TL072CP',
+        '    package: DIP-16',
+        'nets:',
+        '  N1: [U2.1]',
+        '  N2: [U2.2]',
+        '',
+      ].join('\n'),
+    );
+    writeLockDoc(baseLock(['  "1": VCC', '  "2": REF']));
+    errors = lockErrors();
+    expect(errors.some((f) => f.code === 'LOCK_MPN_MISMATCH' && f.actual === 'TL072CP')).toBe(true);
+
+    // Package mismatch when circuit part declares/derives one.
+    writeFileSync(
+      join(project, 'circuits/prototype.yaml'),
+      [
+        'name: lock-circuit',
+        'parts:',
+        '  U2:',
+        '    type: dip',
+        '    part: PT2399',
+        '    pins: 8',
+        'nets:',
+        '  N1: [U2.1]',
+        '  N2: [U2.2]',
+        '',
+      ].join('\n'),
+    );
+    writeLockDoc(baseLock(['  "1": VCC', '  "2": REF']));
+    errors = lockErrors();
+    expect(errors.some((f) => f.code === 'LOCK_PACKAGE_MISMATCH' && f.actual === 'DIP-8')).toBe(true);
   });
 
   it('verifies EDA manifest export shape, path, existence warning, and sha256 match', () => {
