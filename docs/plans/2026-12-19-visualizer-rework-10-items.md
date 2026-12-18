@@ -104,3 +104,7 @@ PO reordered option c out of the PROOF-first park:
   and AmpSound (the simulator/UI stays on this fork's design).
 - **Verified:** `npm run typecheck`, `npm test` (63 passed / 1 skipped files; 548 passed / 2 skipped),
   `npm run build`; `clocker.uf2` boots in a local check (LED on, no fault).
+- **Playbook / case study:** [pico-option-c-case-study.md](../workbench/pico-option-c-case-study.md)
+  — missing-component levels and the Pico option-c example.
+- **Demo:** `public/circuits/pico-blink.breadboard.json` (Circuit library: Pico blink — MicroPython demo);
+  source `circuits/pico-blink.yaml`; tests in `tests/pico.test.ts` cover it.
