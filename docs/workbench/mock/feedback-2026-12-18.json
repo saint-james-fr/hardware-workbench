@@ -1,0 +1,159 @@
+{
+  "comments": [
+    {
+      "page": "projects.html",
+      "selector": "section.cols-2",
+      "label": "DESK EXPERIMENTS — VISUALIZER ONLY Circuit library YAML breadboard-debug Clocker",
+      "comment": "I think i dont really care about desk experiments project is the main spine, we should always rely on project, somehow, and i dont care dropping circuit library that is from orignal bredbord project and that is now orphans. i think it's ok for you to bend the oringal project to what we need right now",
+      "ts": "2026-12-18T12:33:16.455Z"
+    },
+    {
+      "page": "projects.html",
+      "selector": "div.card.pad",
+      "label": "New idea? Start a full project. Scaffolds `hwb.yaml`, spec/ BOM/ circuits/ datas",
+      "comment": "he start something is ok but should be like on top on right of projects header title page",
+      "ts": "2026-12-18T12:33:25.247Z"
+    },
+    {
+      "page": "projects.html",
+      "selector": "section.cols-2",
+      "label": "DESK EXPERIMENTS — VISUALIZER ONLY Circuit library YAML breadboard-debug Clocker",
+      "comment": "command pallet has nothing to do here.",
+      "ts": "2026-12-18T12:33:43.614Z"
+    },
+    {
+      "page": "projects.html",
+      "selector": "a.project-switch",
+      "label": "tape-echo ▾ full project · BOM 2026-12-18-d variant prototype-v1",
+      "comment": "yes for the idea maybe it should be a bit more structured on how it appears its qutie random right now with all infos mangled ap roper card maybe bigger woudl be fine",
+      "ts": "2026-12-18T12:34:16.522Z"
+    },
+    {
+      "page": "kickoff.html",
+      "selector": "form.stack",
+      "label": "NEW PROJECT Start from a blank page Two kickoff modes. Full project is the defau",
+      "comment": "Please remove desk epperiment path from doc or roadmap i dont care anymore like i said. \nDirectory should be a file picker.",
+      "ts": "2026-12-18T12:35:43.476Z"
+    },
+    {
+      "page": "kickoff.html",
+      "selector": "section.card.pad",
+      "label": "GUIDED KICKOFF INTERVIEW draft — human approves G1 ARCHITECTURE I/O BYPASS POWER",
+      "comment": "How is that appearing ? its really close to what i should discuss with an agent for me once we init the project and structure, we should answer with agent in a chat not like this in a form this is where you should really understand what is agentic and our harness / cli / visualize / app is here to structure . And what is more of a discusiosn and is forced to fit into logs decisions etc that could after appear hear thats fien for me .",
+      "ts": "2026-12-18T12:37:53.287Z"
+    },
+    {
+      "page": "kickoff.html",
+      "selector": "div.card.pad",
+      "label": "WILL CREATE from conventions template YML hwb.yaml DIR spec/ goals, signal-chain",
+      "comment": "good dea",
+      "ts": "2026-12-18T12:38:04.536Z"
+    },
+    {
+      "page": "kickoff.html",
+      "selector": "div.card.pad",
+      "label": "GATES AFTER SCAFFOLD G0–G7 0 1 2 3 4 5 6 7 G1 = spec drafted + human approves. G",
+      "comment": "the way it appears is obscure. Actually remove this we will rework how the process etc should appear to the user",
+      "ts": "2026-12-18T12:38:30.470Z"
+    },
+    {
+      "page": "project-home.html",
+      "selector": "section.card.pad",
+      "label": "full project LVS clean EasyEDA Pro MCP last activity 2m ago · git ~/code/hw/tape",
+      "comment": "I'd rahter have some sort of table with each element and acheck or nothing to say where we at than this badge. Last activty or paths etc could appear differently",
+      "ts": "2026-12-18T12:41:26.144Z"
+    },
+    {
+      "page": "project-home.html",
+      "selector": "section.stack",
+      "label": "NEEDS YOU (2) Ranked queue — the product, not a dashboard ◐ Lock PT2399 pinout —",
+      "comment": "This is ok but icons shoulld be reworked",
+      "ts": "2026-12-18T12:41:45.323Z"
+    },
+    {
+      "page": "project-home.html",
+      "selector": "section.stack",
+      "label": "VARIANTS All artifacts prototype-v1 LVS clean Breadboard audio path · circuits/p",
+      "comment": "variants should be a global toggle on top i think becasue it changes eveyrthing we see, like a filter somehow you get it ?",
+      "ts": "2026-12-18T12:42:07.010Z"
+    },
+    {
+      "page": "project-home.html",
+      "selector": "section.stack",
+      "label": "RECENT ACTIVITY Full history C LVS clean · prototype-v1 compiler · 0 findings · ",
+      "comment": "Good idea but a bit two croded and should be great if we use some sort of icon/%color code for each stem but again this is somethihng we need to define from brainstorm to spec to schema to pcb etc etc i think each thing could be addrese by icon / color  as step so its very clean where we at and xwahts neeaded echat time; like design tokens applied to step/business orcehstration",
+      "ts": "2026-12-18T12:43:37.379Z"
+    },
+    {
+      "page": "spec.html",
+      "selector": "div.card.pad",
+      "label": "DECISIONS decisions/log.jsonl architecture.delay PT2399 v1 · DSP rejected io.ste",
+      "comment": "this is i dont like we need to maybe separate o nthe page specs and decisions and you can see spec files and decisions items sepeately and decision appear in the middle",
+      "ts": "2026-12-18T12:45:14.112Z"
+    },
+    {
+      "page": "bom.html",
+      "selector": "div.card",
+      "label": "Items 37 Revisions A–D Exports & orders 2 · 1 CURRENT REVISION 2026-12-18-d curr",
+      "comment": "global design is ok i just dont like how you presetn decision \n\nWould be awesome to disdcussi and add feedbacks comments or edits these direclty here and make this as edited so an gent loooking back will see some stuff have been edited and it would lookup to see how to impelemnt and modify stuff.  Which brings up to me the idea that specs/ flow/ decisions should be somehow locked at some point you can lock / unlock to edit \nAlso you duplicate aciton like new revisions and export digikeuy csv inside the card where they could be on top like you alrady put them a insgle place is fine \nHighlighted rows . Is it sustianable in our design system ? not a bad idea but notessential \n\nAlso if agent had instruction to include lmittle thumbs on the row that would be amazing to visualize and hover to see more of the ocmpoenent maybe",
+      "ts": "2026-12-18T12:54:57.556Z"
+    },
+    {
+      "page": "schematic.html",
+      "selector": "section.card",
+      "label": "Block plan Explain notes Netlist diff Manifest Why is CLK_O routed through a sep",
+      "comment": "i dont get this part, is it a space for agent's notes? or my notes ? notvery clear.",
+      "ts": "2026-12-18T13:19:03.111Z"
+    },
+    {
+      "page": "schematic.html",
+      "selector": "div.card.pad",
+      "label": "EVIDENCE PT2399 p.5, p.10 PDF PT2399.pdf sha256 56c6…6d43 · 16 pages Open datash",
+      "comment": "evidence ? is not the correctword",
+      "ts": "2026-12-18T13:19:20.903Z"
+    },
+    {
+      "page": "schematic.html",
+      "selector": "div.card.pad",
+      "label": "RECENT TOOL RUNS History T npm run lvs exit 0 · 0 findings A schematic plan draf",
+      "comment": "not very needed generatin of schematics etc is more important.",
+      "ts": "2026-12-18T13:19:37.269Z"
+    },
+    {
+      "page": "bredbord.html",
+      "selector": "section.card",
+      "label": "LVS & audit findings LVS clean C Layout vs declared netlist — 0 findings compile",
+      "comment": "data sheet per commonet would be useful",
+      "ts": "2026-12-18T13:27:03.264Z"
+    },
+    {
+      "page": "bench.html",
+      "selector": "section.bench-layout",
+      "label": "BENCH CHECKLIST ✓ 1 · U4 bias DC V pin 3 expect ~4.5 V · PASS 4.52 V ✕ 2 · J2 ti",
+      "comment": "Yes its good but it should be more incorporated to the actual bredbord design but idea is GOOD. we will rework this later maybe",
+      "ts": "2026-12-18T13:29:56.886Z"
+    },
+    {
+      "page": "pcb.html",
+      "selector": "section.card",
+      "label": "Fabrication checklist scene 6 1 Schematic emit + explain `eda/tape-echo.eprj3` +",
+      "comment": "Seems ok to me for the omment",
+      "ts": "2026-12-18T13:31:29.681Z"
+    },
+    {
+      "page": "history.html",
+      "selector": "section.card",
+      "label": "All events 10 Decisions Tools & locks Bench & session 02:00 UTC A BOM revision 2",
+      "comment": "Shoudl be much more compact and have date (day + hour/min/seconds)",
+      "ts": "2026-12-18T13:32:00.726Z"
+    },
+    {
+      "page": "artifacts.html",
+      "selector": "aside.card.pad",
+      "label": "SPEC MD spec/goals.md MD spec/signal-chain.md MD spec/circuit-benchmark.md MD sp",
+      "comment": "Its a bit of redundant with experiecens we had before. For me ti couls simply list of files and links so you can visualize them or oopen them in app",
+      "ts": "2026-12-18T13:34:06.891Z"
+    }
+  ],
+  "direction": "I dont know if i want t ovisualize schematics her on this page its not intresting. \n\nI think it the main idea of this page is to have schematics/netlist and link to open in easy eda It \n\nbredbord inspector is fine but wher etihe proper existing 3D visualization if not in bredbord "
+}
