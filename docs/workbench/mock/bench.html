@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bench & operate — Hardware Workbench mock</title>
+<link rel="stylesheet" href="./mock.css" />
+
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="projects.html" data-annotatable>
+      <span class="brand-mark">HW</span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+    </a>
+    <a class="project-switch" href="projects.html" data-annotatable>
+      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
+      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
+      <span class="ps-meta">variant prototype-v1</span>
+    </a>
+    <nav class="snav" aria-label="Project">
+      <div class="snav-label">Project</div>
+      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
+<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
+<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
+<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
+<a class="nav-item on" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
+<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
+<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
+
+    </nav>
+    <div class="sidebar-foot">
+      <div class="path">git root<br>~/code/hw/tape-echo</div>
+      <a href="artifacts.html">Project files &amp; docs ↗</a>
+      <a href="index.html">Design lab home</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="projects.html">Projects</a><span class="sep">/</span>
+        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
+        <strong>bench</strong>
+      </nav>
+      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
+      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <div class="top-actions">
+        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+      </div>
+    </header>
+    <main class="content wide">
+      <header class="page-head" data-annotatable>
+  <div class="grow">
+    <div class="eyebrow">SCENE 5 · BENCH DEBUG</div>
+    <h1>Bench & operate</h1>
+    <p class="lead">Operate mode is a read-only, step-by-step bench view with a simple measurement log. No clutter from layout editing.</p>
+  </div>
+  
+</header>
+      
+<div class="row wrap" data-annotatable>
+  <span class="badge ok">G4 desk compiled</span><span class="badge warn">G5 in progress</span><span class="badge bad">G6 locked — first power-up never auto</span>
+  <span class="mut small">Operate mode · layout read-only · selection J2, U4, AUDIO_R, GND</span>
+</div>
+
+<section class="bench-layout" data-annotatable>
+  <aside class="steps-col" aria-label="Checklist">
+    <h3>Bench checklist</h3>
+    <a class="step-row done" href="bench.html"><span class="mark">✓</span><span><span class="sn">1 · U4 bias</span><span class="sd">DC V pin 3 expect ~4.5 V · PASS 4.52 V</span></span></a>
+    <a class="step-row now fail" href="bench.html"><span class="mark">✕</span><span><span class="sn">2 · J2 tip continuity</span><span class="sd">Continuity J2 tip → U4 input net · FAIL (open)</span></span></a>
+    <a class="step-row" href="bench.html"><span class="mark">3</span><span><span class="sn">3 · J2 sleeve ground</span><span class="sd">Continuity J2 sleeve → GND</span></span></a>
+    <a class="step-row" href="bench.html"><span class="mark">4</span><span><span class="sn">4 · reflow J2 sleeve</span><span class="sd">Fix step recorded in decisions/log.jsonl</span></span></a>
+    <a class="step-row" href="bench.html"><span class="mark">5</span><span><span class="sn">5 · audio pass</span><span class="sd">Left + right repeats audible</span></span></a>
+    <div class="steps-foot">Every tick appends <code>events/bench.jsonl</code> with who / when / measured value. <strong>Doesn't match</strong> stops progress and opens a diagnosis hand-off.</div>
+  </aside>
+
+  <section class="canvas-area" aria-label="Desk framed on step">
+    <div class="canvas-toolbar">
+      <span class="badge">Operate · step 2 of 5</span>
+      <span class="mut small">Instant cut on keyboard → · read-only layout</span>
+      <span class="grow"></span>
+      <button type="button" class="btn sm" data-toast="Mock: camera frames J2 tip and U4 pin 3">Frame step</button>
+    </div>
+    <div class="desk-stage">
+      <div class="board-mock">
+        <div class="board-holes"></div>
+        <div class="board-pin-highlight" style="left: 256px"></div>
+        <div class="board-note"><strong>3D desk framed on this step</strong><br>target holes lit and labelled by DIP leg: <code>J2 tip</code> ↔ <code>U4 pin 3</code><br><span class="mut">physical meter probes the real board; record the reading once on the right</span></div>
+      </div>
+      <div class="desk-chip-card">
+        <div><div class="what">Probe black → GND, red → J2 tip (or U4 pin 3)</div><div class="expect">Expect continuity (beep, &lt; 50 Ω) · recorded: FAIL (OL)</div></div>
+        <div class="actions"><button type="button" class="btn primary" data-toast="Mock: step 2 marked pass and logged">Mark done</button><button type="button" class="btn" data-toast="Mock: mismatch recorded; diagnosis prompt ready">Doesn't match</button></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="meas-panel" aria-label="Measurements and selection">
+    <div class="section-title"><h3>Record measurement</h3><span class="badge">human only</span></div>
+    <div class="meter-reading"><span class="val">OL</span><span class="unit">Ω · continuity · J2.tip ↔ GND</span></div>
+    <div class="meas-form">
+      <div class="two-fields">
+        <div class="field"><label for="m-kind">Quantity</label><select id="m-kind"><option>Continuity</option><option>DC volts</option><option>Resistance</option><option>Audio</option></select></div>
+        <div class="field"><label for="m-val">Reading</label><input id="m-val" value="OL" /></div>
+      </div>
+      <div class="field"><label for="m-probe">Probes</label><input id="m-probe" value="black → GND, red → J2 tip" /></div>
+      <div class="field"><label for="m-note">Note</label><textarea id="m-note" placeholder="What did you see? e.g. open, intermittent, no beep…">Open. Reflow J2 sleeve then re-measure.</textarea></div>
+      <button type="button" class="btn primary" data-toast="Mock: appended events/bench.jsonl step 2">Log step result</button>
+    </div>
+    <div class="section-title" style="margin-top:2px"><h3>Recent log</h3><a href="history.html" class="small">History</a></div>
+    <div class="log-strip">
+      <div class="log-row pass"><strong>✓ step 1 PASS</strong> · U4.3 = 4.52 V</div>
+      <div class="log-row fail"><strong>✕ step 2 FAIL</strong> · J2.tip OL → reflow sleeve</div>
+    </div>
+    <div class="card pad stack-sm">
+      <div class="section-title"><strong class="small">Selection context</strong><button type="button" class="btn sm" data-copy="Selection: J2, U4, AUDIO_R, GND · bench step 2 open · J2.tip continuity FAIL">Copy for agent</button></div>
+      <div class="row wrap"><span class="chip">J2</span><span class="chip">U4</span><span class="chip">AUDIO_R</span><span class="chip">GND</span></div>
+      <p class="meta-line">External agent + typed measurements; no in-app debug chat.</p>
+    </div>
+    <div class="callout warn"><div><strong>G6 first power-up</strong> is its own human step after every G5 tick. Nothing proceeds on a mismatch.</div></div>
+  </aside>
+</section>
+
+    </main>
+  </div>
+</div>
+<script src="./mock.js"></script>
+</body>
+</html>

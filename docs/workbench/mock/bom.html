@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BOM & orders — Hardware Workbench mock</title>
+<link rel="stylesheet" href="./mock.css" />
+
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="projects.html" data-annotatable>
+      <span class="brand-mark">HW</span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+    </a>
+    <a class="project-switch" href="projects.html" data-annotatable>
+      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
+      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
+      <span class="ps-meta">variant prototype-v1</span>
+    </a>
+    <nav class="snav" aria-label="Project">
+      <div class="snav-label">Project</div>
+      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
+<a class="nav-item on" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
+<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
+<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
+<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
+<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
+<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
+
+    </nav>
+    <div class="sidebar-foot">
+      <div class="path">git root<br>~/code/hw/tape-echo</div>
+      <a href="artifacts.html">Project files &amp; docs ↗</a>
+      <a href="index.html">Design lab home</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="projects.html">Projects</a><span class="sep">/</span>
+        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
+        <strong>bom</strong>
+      </nav>
+      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
+      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <div class="top-actions">
+        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+      </div>
+    </header>
+    <main class="content ">
+      <header class="page-head" data-annotatable>
+  <div class="grow">
+    <div class="eyebrow">SCENE 2 · BOM & PROCUREMENT</div>
+    <h1>BOM & orders</h1>
+    <p class="lead">Versioned BOM revisions, immutable vendor exports and attached orders with a traceable mapping.</p>
+  </div>
+  <div class="actions"><button type="button" class="btn" data-toast="Mock: new BOM revision from current">New revision…</button><button type="button" class="btn primary" data-toast="Mock: exported DigiKey CSV">Export DigiKey CSV</button></div>
+</header>
+      
+<div class="card" data-tabs data-annotatable>
+  <div class="tabs" role="tablist">
+    <button class="tab on" role="tab" aria-selected="true" data-tab="items">Items <span class="n">37</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="revisions">Revisions <span class="n">A–D</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="exports">Exports &amp; orders <span class="n">2 · 1</span></button>
+  </div>
+
+  <div data-panel="items">
+    <div class="card-b stack">
+      <div class="meta-grid">
+        <div class="meta-cell"><span class="k">Current revision</span><span><strong>2026-12-18-d</strong> <span class="badge ok">current</span></span></div>
+        <div class="meta-cell"><span class="k">Status</span><span class="badge warn">draft</span></div>
+        <div class="meta-cell"><span class="k">Reason</span><span class="small">cost-aware benchmark: TL072CP default, 3PDT bypass, 1590B; OPA2134PA optional</span></div>
+        <div class="meta-cell"><span class="k">Links</span><span class="row wrap"><span class="chip">spec/signal-chain.md</span><span class="chip">spec/circuit-benchmark.md</span></span></div>
+      </div>
+      <div class="callout info"><div><strong>Versioned, never silent overwrite.</strong> A new revision is created when spec/schematic changes; exports are immutable files of one revision.</div></div>
+      <div class="row wrap">
+        <span class="mut small">Showing key lines of 37 · full table has resistor kit + sockets</span>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" data-toast="Mock: opens bom/versions/2026-12-18-d.yaml">View YAML</button>
+        <button type="button" class="btn sm" data-toast="Mock: new revision from 2026-12-18-d">New revision…</button>
+        <button type="button" class="btn sm primary" data-toast="Mock: export bom/exports/digikey-2026-12-18-d-….csv">Export DigiKey CSV</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data" aria-label="BOM items">
+        <thead><tr><th>Ref</th><th>MPN</th><th>Description</th><th class="num">Qty</th><th>Footprint</th><th>Grade / note</th></tr></thead>
+        <tbody><tr class="hl"><td class="mono"><strong>U1</strong></td><td><code>TL072CP</code></td><td>TI dual JFET-input audio op-amp (input buffer)</td><td class="num">1</td><td>DIP-8</td><td class="mut">reference grade — socketed; OPA2134PA optional upgrade</td></tr><tr><td class="mono"><strong>U2</strong></td><td><code>PT2399</code></td><td>Genuine PTC PT2399 echo/delay processor</td><td class="num">1</td><td>DIP-16</td><td class="mut">genuine PTC; avoid marketplace fakes — socketed</td></tr><tr class="hl"><td class="mono"><strong>U3</strong></td><td><code>TL072CP</code></td><td>TI dual JFET-input audio op-amp (left output buffer)</td><td class="num">1</td><td>DIP-8</td><td class="mut">reference grade — socketed; OPA2134PA optional</td></tr><tr class="hl"><td class="mono"><strong>U4</strong></td><td><code>TL072CP</code></td><td>TI dual JFET-input audio op-amp (right output buffer)</td><td class="num">1</td><td>DIP-8</td><td class="mut">reference grade — socketed; OPA2134PA optional</td></tr><tr><td class="mono"><strong>U5</strong></td><td><code>LM78L05</code></td><td>5 V linear regulator for PT2399 (78L05/UA78L05)</td><td class="num">1</td><td>TO-92</td><td class="mut">TI/Onsemi or equivalent</td></tr><tr><td class="mono"><strong>J1</strong></td><td><code>Switchcraft 112BX</code></td><td>1/4 in stereo TRS closed-frame jack (input)</td><td class="num">1</td><td>THT panel</td><td class="mut">Switchcraft or Neutrik/Cliff equivalent</td></tr><tr><td class="mono"><strong>RV1</strong></td><td><code>POT-50KB-16MM</code></td><td>Delay time pot, 50 kB, 16 mm right-angle PCB mount</td><td class="num">1</td><td>THT</td><td class="mut">Alpha/Bourns or equivalent</td></tr><tr><td class="mono"><strong>C1</strong></td><td><code>FILM-1N-63V</code></td><td>1 nF film capacitor (CLK_O decoupling)</td><td class="num">1</td><td>film 7.2×2.5</td><td class="mut">Panasonic ECW-F / Kemet R82 / WIMA FKP2</td></tr><tr><td class="mono"><strong>C2</strong></td><td><code>FILM-47N-63V</code></td><td>47 nF film capacitor (VREF bypass)</td><td class="num">1</td><td>film 7.2×2.5</td><td class="mut">Panasonic ECW-F / Kemet R82 / WIMA FKP2</td></tr><tr><td class="mono"><strong>C3</strong></td><td><code>FILM-100N-63V</code></td><td>100 nF film capacitor (5 V rail decoupling)</td><td class="num">1</td><td>film 7.2×2.5</td><td class="mut">Panasonic ECW-F / Kemet R82 / WIMA FKP2</td></tr><tr><td class="mono"><strong>FSW</strong></td><td><code>3PDT-FOOTSWITCH</code></td><td>3PDT latching footswitch for true bypass</td><td class="num">1</td><td>panel/PCB</td><td class="mut">Alpha or equivalent</td></tr><tr><td class="mono"><strong>DC1</strong></td><td><code>DC-JACK-2.1MM</code></td><td>2.1 mm panel-mount DC jack, 9 V center-negative</td><td class="num">1</td><td>panel</td><td class="mut">Mouser 163-4302-E or equivalent</td></tr></tbody>
+      </table>
+    </div>
+    <div class="card-b tight"><p class="meta-line" style="padding: 4px 8px;">Highlighted rows: default op-amp TL072CP (OPA2134PA remains an optional upgrade).</p></div>
+  </div>
+
+  <div data-panel="revisions" hidden>
+    <div class="card-b stack">
+      <div class="list card">
+        <div class="list-row"><span class="badge">A</span><span class="grow"><span class="title">2026-12-18-a</span><span class="sub">v1 breadboard audio chain · initial DigiKey-ready BOM</span></span><span class="mut small">DigiKey export</span></div>
+        <div class="list-row"><span class="badge">B</span><span class="grow"><span class="title">2026-12-18-b</span><span class="sub">noise + tone network · 50 kB pots; first mock rev B</span></span><span class="mut small">DigiKey export</span></div>
+        <div class="list-row"><span class="badge">C</span><span class="grow"><span class="title">2026-12-18-c</span><span class="sub">benchmark-aligned draft: reference part series, 50 kB pots</span></span><span class="mut small">draft</span></div>
+        <div class="list-row" style="background:var(--accent-bg)"><span class="badge ok">D</span><span class="grow"><span class="title">2026-12-18-d <span class="badge ok">current</span></span><span class="sub">cost-aware benchmark BOM: TL072CP default, 3PDT bypass, 1590B</span></span><span class="mut small">just now</span></div>
+      </div>
+      <div class="card pad stack-sm">
+        <div class="section-title"><h2>Diff C → D</h2><span class="mut small">hwb bom diff</span></div>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th>Change</th><th>Ref</th><th>From</th><th>To</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge accent">changed</span></td><td><code>U1/U3/U4</code></td><td>OPA2134PA</td><td>TL072CP</td><td>cost-aware default; OPA2134PA optional upgrade</td></tr>
+            <tr><td><span class="badge accent">changed</span></td><td><code>FSW</code></td><td>relay true bypass</td><td>3PDT footswitch</td><td>PO decision 2026-12-18</td></tr>
+            <tr><td><span class="badge">added</span></td><td><code>DC1</code></td><td>—</td><td>DC jack 2.1 mm</td><td>1590B pedal build</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+
+  <div data-panel="exports" hidden id="orders">
+    <div class="card-b cols-2 even">
+      <div class="card pad stack-sm">
+        <div class="section-title"><h2>Immutable exports</h2><span class="mut small">bom/exports/</span></div>
+        <div class="list card">
+          <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">CSV</span><span class="grow"><span class="title mono">digikey-2026-12-18-a-20261218T0015Z.csv</span><span class="sub">BOM rev A · seeded</span></span></div>
+          <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">CSV</span><span class="grow"><span class="title mono">digikey-2026-12-18-b-20261218T0030Z.csv</span><span class="sub">BOM rev B · seeded</span></span></div>
+        </div>
+        <div class="callout warn"><div>Current BOM rev D has <strong>no export yet</strong>. Generate one from rev D when parts are frozen.</div></div>
+        <button type="button" class="btn sm" data-toast="Mock: export DigiKey CSV for current rev D">Export current rev…</button>
+      </div>
+      <div class="card pad stack-sm">
+        <div class="section-title"><h2>Order attached</h2><span class="badge warn">needs human check</span></div>
+        <div class="list card">
+          <div class="list-row"><span class="badge">order</span><span class="grow"><span class="title mono">2026-12-18-digikey</span><span class="sub">vendor digikey · kind parts · placed 2026-12-18 · links BOM rev 2026-12-18-b</span></span></div>
+          <div class="list-row"><span class="grow"><span class="sub">files on disk (gitignored): Invoice-8842.pdf · 8842.csv</span></span><span class="btn sm">Open folder</span></div>
+        </div>
+        <div class="callout warn"><div><strong>mapping.status: needs-human-check</strong> — line 3 → R7 MPN unresolved; confirm mapping before treating as PROOF.</div></div>
+        <div class="actions"><button class="btn sm" data-toast="Mock: opens mapping table">Resolve mapping…</button><button class="btn sm" data-toast="Mock: attach another order">Attach order…</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+    </main>
+  </div>
+</div>
+<script src="./mock.js"></script>
+</body>
+</html>

@@ -32,7 +32,6 @@ import { earlyLibrary } from './early';
 import { CodePanel } from './codepanel';
 import { SchematicView } from './schematic-view';
 import { DocsDrawer } from './docs-drawer';
-import { MeasurePanel } from './measure-panel';
 import { BenchPanel } from './bench-panel';
 import { benchSelectionContext } from './bench-context';
 import { Dock } from './dock';
@@ -98,7 +97,6 @@ export class UI {
   private readonly code: CodePanel;
   private readonly schematic: SchematicView;
   private readonly docsDrawer: DocsDrawer;
-  private readonly measurePanel: MeasurePanel;
   private readonly benchPanel: BenchPanel;
   private toastTimer = 0;
   private wiresHidden = false;
@@ -162,12 +160,6 @@ export class UI {
       (m) => this.toast(m),
     );
     $('#docs-btn').addEventListener('click', () => this.docsDrawer.toggle(this.projectDetail));
-    this.measurePanel = new MeasurePanel(
-      $('#measure-panel'),
-      { store, sync, sim },
-      () => this.tools.setMode('select'),
-    );
-    tools.onMeasurePoint = (at) => this.measurePanel.point(at);
     this.benchPanel = new BenchPanel(
       $('#bench-panel'),
       { store, tools },
@@ -646,11 +638,6 @@ export class UI {
     $('#t-undo').addEventListener('click', () => this.tools.undo());
     $('#t-redo').addEventListener('click', () => this.store.redo());
     $('#t-wire').addEventListener('click', () => this.tools.toggleWireTool());
-    $('#t-measure').addEventListener('click', () => {
-      this.tools.toggleMeasureTool();
-      if (this.tools.mode === 'measure') this.measurePanel.show();
-      else this.measurePanel.close();
-    });
     $('#t-note').addEventListener('click', () => this.tools.toggleNoteTool());
     $('#hide-notes').addEventListener('click', () => this.notes.toggle());
     $('#t-select').addEventListener('click', () => (this.tools.selecting = !this.tools.selecting));
@@ -1356,7 +1343,6 @@ export class UI {
   // ---- refresh ----
 
   private refresh(): void {
-    this.measurePanel?.refresh();
     this.benchPanel?.refreshSelection();
     this.holdChips.refresh();
     this.tagLayer.update(this.tools.tags);
@@ -1411,10 +1397,6 @@ export class UI {
     const noteBtn = $('#t-note');
     noteBtn.classList.toggle('on', t.mode === 'note');
     noteBtn.setAttribute('aria-pressed', String(t.mode === 'note'));
-    const measureBtn = $('#t-measure');
-    measureBtn.classList.toggle('on', t.mode === 'measure');
-    measureBtn.setAttribute('aria-pressed', String(t.mode === 'measure'));
-    if (t.mode !== 'measure' && this.measurePanel.isOpen) this.measurePanel.close();
     const snap = $('#snap');
     snap.classList.toggle('on', t.snapping);
     snap.setAttribute('aria-pressed', String(t.snapping));

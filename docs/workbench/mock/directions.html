@@ -1,0 +1,137 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Directions A–E — Hardware Workbench design lab</title><link rel="stylesheet" href="./mock.css" /></head><body>
+<header class="topbar" style="position:sticky"><a class="brand" style="padding:0" href="index.html"><span class="brand-mark">HW</span><span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">design lab</span></span></a><div class="top-actions"><a class="btn sm" href="index.html">Brief</a><a class="btn sm primary" href="directions.html">Directions</a><a class="btn sm" href="projects.html">Prototype</a><a class="btn sm" href="index.html#pages">Pages</a><button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump</button></div></header>
+<main class="content wide">
+  <div class="lab-hero" data-annotatable>
+    <div class="eyebrow">DESIGN LAB · SHELL DIRECTIONS</div>
+    <h1>Five ways to structure the app around projects</h1>
+    <p>Same project data, same scenes, different navigation model. The breadboard desk stays a lens; the question is how users move between project home, scenes, history and artifacts without cramming everything into the 3D canvas.</p>
+    <div class="row wrap"><span class="mut small">Your pick:</span><strong id="picked-direction">none yet</strong><span class="mut small">· use the buttons below or the Feedback overlay to comment on any element</span></div>
+  </div>
+
+  <div class="direction-grid">
+    <div class="stack">
+      <div class="section-title"><h2>Direction A · Project hub + sidebar</h2><span class="badge ok">built in full prototype</span></div>
+      <div class="direction-card" data-annotatable>
+        
+<div class="dir-frame"><div class="df-bar"><span class="dots"><i></i><i></i><i></i></span>Project hub · sidebar</div>
+<div class="dir-body dir-a">
+  <div class="ds"><div class="mini-title">tape-echo</div><div class="mini-sub">prototype-v1</div><div class="item on">Home</div><div class="item">Spec</div><div class="item">BOM</div><div class="item">Schematic</div><div class="item">Bredbord</div><div class="item">Bench</div><div class="item">History</div></div>
+  <div class="dm">
+    <div class="mini-title">Needs you (2)</div>
+    <div class="mini-q"><span class="mini-pip half">◐</span><b>Lock PT2399 pinout</b><span class="mut">draft · G2</span></div>
+    <div class="mini-q"><span class="mini-pip half">!</span><b>Order mapping check</b><span class="mut">needs-human</span></div>
+    <div class="mini-card"><strong>Variants</strong><div class="row" style="margin-top:5px"><span>prototype-v1</span><span class="mut">LVS clean</span><span class="grow"></span><span class="mini-pip done">4</span></div></div>
+  </div>
+</div></div>
+        <p class="why">Project switcher top-left; persistent left navigation for the project scenes; every scene is a real page. Home is a ranked “Needs you” queue, never a dashboard.</p>
+        <p class="pros"><strong>Pros:</strong> clear location, deep-linkable pages, scales to 9 items; matches existing visualizer chrome. <strong>Tradeoffs:</strong> nav always visible; sidebar collapses on narrow screens.</p>
+        <div class="dir-pick"><button type="button" class="btn sm" data-pick-direction="A — Project hub + sidebar">Pick A</button><a class="btn sm ghost" href="project-home.html">Open prototype →</a></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="section-title"><h2>Direction B · Command-first workspace</h2><span class="badge outline">linear-style</span></div>
+      <div class="direction-card" data-annotatable>
+        
+<div class="dir-frame"><div class="df-bar"><span class="dots"><i></i><i></i><i></i></span>Command-first workspace</div>
+<div class="dir-body dir-b">
+  <div class="dtabs"><strong style="font-size:10px">tape-echo</strong><span class="on">Home</span><span>Spec</span><span>BOM</span><span>Schematic</span><span>Bredbord</span><span>Bench</span><span class="grow"></span><span>⌘K</span></div>
+  <div class="dm">
+    <div class="mini-card" style="display:flex;align-items:center;gap:6px"><span class="mut">⌘K</span><span>Jump to page, export, lock, open range…</span></div>
+    <div class="mini-title">Needs you (2)</div>
+    <div class="mini-q"><span class="mini-pip half">◐</span><b>Review PT2399 lock</b><span class="grow"></span><span class="btn sm">Review</span></div>
+    <div class="mini-q"><span class="mini-pip half">!</span><b>Order mapping</b><span class="grow"></span><span class="btn sm">Open</span></div>
+    <div class="mini-card"><strong>prototype-v1</strong><div class="mut">Breadboard audio path · LVS clean</div></div>
+  </div>
+</div></div>
+        <p class="why">Slim top context bar, scene tabs in the workspace, and <span class="kbd">⌘K</span> as the primary way to jump, export, lock or open a range. Chrome stays minimal; keyboard users move fast.</p>
+        <p class="pros"><strong>Pros:</strong> very low chrome; great for experts; mirrors Linear. <strong>Tradeoffs:</strong> discoverability depends on ⌘K; tabs can overflow as scenes grow.</p>
+        <div class="dir-pick"><button type="button" class="btn sm" data-pick-direction="B — Command-first workspace">Pick B</button><a class="btn sm ghost" href="project-home.html">Open prototype →</a></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="section-title"><h2>Direction C · Scene journey</h2><span class="badge outline">guided 1–7</span></div>
+      <div class="direction-card" data-annotatable>
+        
+<div class="dir-frame"><div class="df-bar"><span class="dots"><i></i><i></i><i></i></span>Scene journey</div>
+<div class="dir-body dir-c">
+  <div class="dscenes">
+    <div class="scene done"><span class="sn">1</span><span>Kickoff</span></div>
+    <div class="scene done"><span class="sn">2</span><span>BOM</span></div>
+    <div class="scene"><span class="sn">3</span><span>Schematic</span></div>
+    <div class="scene on"><span class="sn">4</span><span>Bredbord</span></div>
+    <div class="scene"><span class="sn">5</span><span>Bench</span></div>
+    <div class="scene"><span class="sn">6</span><span>PCB</span></div>
+    <div class="scene"><span class="sn">7</span><span>Rev 2</span></div>
+  </div>
+  <div class="dm">
+    <div class="mini-title">Scene 4 · Bredbord proof</div>
+    <div class="mini-card">LVS clean · lock G2 pending<br><span class="mut">Next: review U2 lock evidence</span></div>
+    <div class="mini-q"><span class="mini-pip half">◐</span><b>Lock PT2399</b><span class="grow"></span><span class="btn sm">Review</span></div>
+    <div class="mini-card"><strong>Desk lens</strong><div class="mut">3D desk, inspector, current flow — inside scene page</div></div>
+  </div>
+</div></div>
+        <p class="why">The left rail is the product story itself: scenes 1→7 with gate status. Page content follows the scene; cross-cutting history/artifacts are secondary drawers or tabs.</p>
+        <p class="pros"><strong>Pros:</strong> teaches the workflow; ideal for PO walkthroughs and new users. <strong>Tradeoffs:</strong> less natural for revisiting random artifacts; scene labels may feel rigid for users who work out of order.</p>
+        <div class="dir-pick"><button type="button" class="btn sm" data-pick-direction="C — Scene journey">Pick C</button><a class="btn sm ghost" href="spec.html">Open spec page →</a></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="section-title"><h2>Direction D · Split library / canvas</h2><span class="badge outline">notion/figma-like</span></div>
+      <div class="direction-card" data-annotatable>
+        
+<div class="dir-frame"><div class="df-bar"><span class="dots"><i></i><i></i><i></i></span>Split library / canvas</div>
+<div class="dir-body dir-d">
+  <div class="dtree"><div class="f on">spec/</div><div class="f">bom/</div><div class="f">circuits/</div><div class="f on">locks/</div><div class="f">datasheets/</div><div class="f">reports/</div><div class="f">events/</div></div>
+  <div class="dmid"><div class="mini-title">locks/u2-pt2399.yaml</div><div class="mini-card"><strong>U2 · PT2399</strong><div class="mut">status: draft · DIP-16</div></div><div class="mini-card"><strong>Evidence</strong><div class="mut">datasheet p.3 · PT2399.pdf</div></div><div class="mini-card"><strong>Pin table</strong><div class="mut">DIP leg 1 → VCC · chip pin 1</div></div></div>
+  <div class="drail"><strong>Desk lens</strong><div class="mini-card" style="padding:5px">3D desk<br>U2 selected</div><div class="mini-card" style="padding:5px">Current flow dots on</div><span class="mut">linked hover pin ↔ hole</span></div>
+</div></div>
+        <p class="why">Tree of project artifacts on the left, selected doc/desk in the middle, inspector/evidence on the right. Locks become a first-class file you open like a document.</p>
+        <p class="pros"><strong>Pros:</strong> strongest for file-oriented agents and multi-doc work; great side-by-side evidence. <strong>Tradeoffs:</strong> densest; desk lens competes with docs for attention; harder responsive layout.</p>
+        <div class="dir-pick"><button type="button" class="btn sm" data-pick-direction="D — Split library / canvas">Pick D</button><a class="btn sm ghost" href="artifacts.html">Open artifacts page →</a></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="section-title"><h2>Direction E · Mode-based workspaces</h2><span class="badge outline">Design · Verify · Operate · Ship</span></div>
+      <div class="direction-card" data-annotatable>
+        
+<div class="dir-frame"><div class="df-bar"><span class="dots"><i></i><i></i><i></i></span>Mode-based workspaces</div>
+<div class="dir-body dir-e">
+  <div class="dmodes"><strong style="font-size:10px">tape-echo</strong><button>Design</button><button class="on">Verify</button><button>Operate</button><button>Ship</button><span class="grow"></span><span class="mut">⌘K</span></div>
+  <div class="dm">
+    <div class="mini-title">Verify · prototype-v1</div>
+    <div class="mini-q"><span class="mini-pip half">2</span><b>U2 PT2399 draft lock</b><span class="grow"></span><span class="btn sm">Review</span></div>
+    <div class="mini-q"><span class="mini-pip done">✓</span><b>LVS clean</b><span class="mut">0 findings</span></div>
+    <div class="mini-card">Operate mode next: G5 checklist + bench log<br><span class="mut">layout read-only while building</span></div>
+  </div>
+</div></div>
+        <p class="why">Top-level modes change the lens and available actions on the same project: Design edits ops, Verify shows gates/locks, Operate is the bench checklist, Ship handles PCB/fab/orders.</p>
+        <p class="pros"><strong>Pros:</strong> maps mental state to workspace; hides irrelevant actions; great for the “do not power” guardrail. <strong>Tradeoffs:</strong> mode switching may hide where a page lives; requires clear mode labels and persistence.</p>
+        <div class="dir-pick"><button type="button" class="btn sm" data-pick-direction="E — Mode-based workspaces">Pick E</button><a class="btn sm ghost" href="bench.html">Open bench page →</a></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="section-title"><h2>Hybrid recommendation</h2><span class="badge accent">for discussion</span></div>
+      <div class="card pad stack-sm" data-annotatable>
+        <p class="small"><strong>Direction A as the shell</strong> (project hub + sidebar with real pages, deep links) with <strong>⌘K</strong> from B, the <strong>Needs you queue</strong> home from A/E, and <strong>scene grouping</strong> in the sidebar borrowed from C. Keep Operate as a read-only mode/page (not a separate mode system) so bench stays simple.</p>
+        <table class="data">
+          <thead><tr><th>Criterion</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr></thead>
+          <tbody>
+            <tr><td>Discoverability</td><td>high</td><td>low</td><td>high</td><td>medium</td><td>medium</td></tr>
+            <tr><td>Deep links / sharing</td><td>high</td><td>high</td><td>high</td><td>high</td><td>medium</td></tr>
+            <tr><td>Desk stays uncluttered</td><td>high</td><td>high</td><td>high</td><td>medium</td><td>high</td></tr>
+            <tr><td>Expert speed</td><td>medium</td><td>high</td><td>medium</td><td>high</td><td>high</td></tr>
+            <tr><td>Implementation reuse</td><td>high</td><td>medium</td><td>medium</td><td>low</td><td>medium</td></tr>
+          </tbody>
+        </table>
+        <p class="meta-line">Pick a direction (or write feedback) — the full prototype currently implements A with the ⌘K palette and the ranked queue.</p>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="./mock.js"></script>
+</body></html>

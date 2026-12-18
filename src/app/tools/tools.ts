@@ -110,7 +110,7 @@ import { Highlights } from './highlights';
 import { boardWithParts, mergeInto, type Merged } from '../../engine/merge';
 import { bendable, flips, placementFor, straddles, twoLegged, type Placement } from './placement';
 
-export type ToolMode = 'select' | 'wire' | 'probe' | 'note' | 'measure' | 'place';
+export type ToolMode = 'select' | 'wire' | 'probe' | 'note' | 'place';
 
 /** A key and what it does right now, for the status bar. */
 export type Hint = readonly [key: string, action: string];
@@ -418,8 +418,6 @@ export class Tools {
   onToggleNotes: () => void = () => {};
   /** A part went into the board from the place tool, with its value (for the Recent parts). */
   onPlaced: (def: PartDef, value: number | undefined) => void = () => {};
-  /** A hole was clicked in the Measure tool (virtual point multimeter). */
-  onMeasurePoint: (at: HoleRef) => void = () => {};
 
   private readonly fit: Fit;
   private readonly highlights: Highlights;
@@ -616,11 +614,6 @@ export class Tools {
   /** The Note button: click a hole next, or back to selecting. */
   toggleNoteTool(): void {
     this.setMode(this.mode === 'note' ? 'select' : 'note');
-  }
-
-  /** The Measure button: click holes to probe them with the virtual multimeter. */
-  toggleMeasureTool(): void {
-    this.setMode(this.mode === 'measure' ? 'select' : 'measure');
   }
 
   /** The push button under the pointer, for its Hold popup. */
@@ -2490,12 +2483,6 @@ export class Tools {
           this.addNote(h.ref);
         }
         return;
-      case 'measure':
-        if (h && !h.terminal) {
-          this.onMeasurePoint(h.ref);
-          this.refresh();
-        }
-        return;
       case 'wire':
         return this.clickWire(h, shift);
       case 'place':
@@ -3699,8 +3686,6 @@ export class Tools {
         return this.pending ? 'Click another hole to finish the wire' : '';
       case 'probe':
         return 'Click a hole to probe it';
-      case 'measure':
-        return 'Click two holes to measure between them';
       case 'note':
         return 'Click a hole to put a note on it';
       case 'place':
@@ -3723,7 +3708,6 @@ export class Tools {
         return this.selectHint();
       case 'probe':
       case 'note':
-      case 'measure':
         return [esc('Done')];
       case 'wire':
         return this.pending

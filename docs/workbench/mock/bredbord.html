@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bredbord & verification — Hardware Workbench mock</title>
+<link rel="stylesheet" href="./mock.css" />
+
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="projects.html" data-annotatable>
+      <span class="brand-mark">HW</span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+    </a>
+    <a class="project-switch" href="projects.html" data-annotatable>
+      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
+      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
+      <span class="ps-meta">variant prototype-v1</span>
+    </a>
+    <nav class="snav" aria-label="Project">
+      <div class="snav-label">Project</div>
+      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
+<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
+<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
+<a class="nav-item on" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
+<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
+<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
+<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
+
+    </nav>
+    <div class="sidebar-foot">
+      <div class="path">git root<br>~/code/hw/tape-echo</div>
+      <a href="artifacts.html">Project files &amp; docs ↗</a>
+      <a href="index.html">Design lab home</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="projects.html">Projects</a><span class="sep">/</span>
+        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
+        <strong>bredbord</strong>
+      </nav>
+      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
+      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <div class="top-actions">
+        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+      </div>
+    </header>
+    <main class="content wide">
+      <header class="page-head" data-annotatable>
+  <div class="grow">
+    <div class="eyebrow">SCENE 4 · BREDBORD & VERIFICATION</div>
+    <h1>Bredbord & verification</h1>
+    <p class="lead">The desk is the verification lens, not the whole app. Parts, locks and evidence stay in the inspector; docs and bench open their own pages.</p>
+  </div>
+  
+</header>
+      
+<section class="workbench" data-annotatable>
+  <aside class="part-rail" aria-label="Parts">
+    <h3>Parts · prototype-v1</h3>
+    <a class="part-row" href="#inspector" title="Pico H · RP2040 module"><span class="pref">P</span><span class="pname">PICO</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="quad buffer"><span class="pref">U1</span><span class="pname">74AHCT125</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="pull-down"><span class="pref">Rpd</span><span class="pname">100 k</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="series resistor"><span class="pref">Rs</span><span class="pname">1 k</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="LED resistor"><span class="pref">Rled</span><span class="pname">220 Ω</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="decoupling"><span class="pref">C1</span><span class="pname">100 nF</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="status LED"><span class="pref">D1</span><span class="pname">LED green</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="tip / sleeve off-board"><span class="pref">J1</span><span class="pname">jack-3.5mm</span><span class="dot ok"></span></a><a class="part-row on" href="#inspector" title="DIP-16 · delay cell"><span class="pref">U2</span><span class="pname">PT2399</span><span class="dot "></span></a><a class="part-row" href="#inspector" title="left out"><span class="pref">J2</span><span class="pname">jack-6.35mm</span><span class="dot ok"></span></a><a class="part-row" href="#inspector" title="right out"><span class="pref">J3</span><span class="pname">jack-6.35mm</span><span class="dot ok"></span></a>
+    <div class="rail-foot">2 audit findings · <a href="artifacts.html">report</a><br>U2 draft lock needs human</div>
+  </aside>
+  <section class="canvas-area" aria-label="Desk">
+    <div class="canvas-toolbar">
+      <div class="group" role="group" aria-label="Lens"><button>Design</button><button class="on">Verify</button><button>Operate</button></div>
+      <div class="group" role="group" aria-label="View"><button class="on">3D</button><button>Top</button><button>Schematic</button></div>
+      <span class="grow"></span>
+      <button type="button" class="btn sm" data-toast="Mock: current-flow dots on">Current flow <span class="mut">on</span></button>
+      <button type="button" class="btn sm" data-toast="Mock: fit desk">Fit</button>
+    </div>
+    <div class="desk-stage">
+      <div class="desk-floating">
+        <span class="float-card" style="border-color:rgba(176,42,32,.35);background:var(--bad-bg);color:var(--bad)"><strong>Unverified — do not power</strong> · 1 draft lock open</span>
+        <span class="float-card">U2 selected · holes <code>f14–f27</code> highlighted</span>
+      </div>
+      <div class="board-mock">
+        <div class="board-holes"></div>
+        <div class="board-pin-highlight"></div>
+        <div class="board-note"><strong>3D desk lens</strong><br>U2 PT2399 · linked hover: pin row ↔ 3D hole<br><span class="mut">Scene 4 verification stays here; docs and bench live on their own pages</span></div>
+      </div>
+    </div>
+  </section>
+  <aside class="inspector" id="inspector" aria-label="Inspector">
+    <div class="zone">
+      <div class="zlabel">Z0 · Identity</div>
+      <div class="identity">
+        <div><div class="ref">U2</div><div class="mpn">PT2399 · DIP-16 · bridge pt2399-dip16</div></div>
+        <span class="badge warn">draft</span>
+      </div>
+    </div>
+    <div class="zone" data-annotatable>
+      <div class="zlabel">Z1 · Verdict / evidence</div>
+      <div class="claim">“Pin 1 = VCC, pin 2 = REF, pin 3 = AGND, pin 4 = DGND per datasheet p.3 package drawing.” — agent run <code>audit-2026-12-18</code></div>
+      <div class="kv">
+        <div class="r"><span class="k">Datasheet</span><span><code>PT2399.pdf</code> p.3</span></div>
+        <div class="r"><span class="k">Sidecar sha256</span><span class="mono">56c6…6d43 ✓</span></div>
+        <div class="r"><span class="k">PDF on disk</span><span>matches sidecar</span></div>
+        <div class="r"><span class="k">Lock state</span><span>draft · human lock required (G2)</span></div>
+      </div>
+      <div class="actions"><a class="btn sm" href="artifacts.html">Open datasheet page ↗</a></div>
+    </div>
+    <div class="zone">
+      <div class="zlabel">Z2 · Pins — DIP legs first</div>
+      <table class="pin-table">
+        <thead><tr><th>DIP leg</th><th>Chip pin</th><th>Name</th><th>Net</th><th>Bridge</th></tr></thead>
+        <tbody>
+          <tr class="hl"><td>1</td><td>1</td><td>VCC</td><td>VCC</td><td>match</td></tr>
+          <tr><td>2</td><td>2</td><td>REF</td><td>VREF</td><td>match</td></tr>
+          <tr><td>3</td><td>3</td><td>AGND</td><td>GND</td><td>match</td></tr>
+          <tr><td>4</td><td>4</td><td>DGND</td><td>GND</td><td>match</td></tr>
+          <tr><td>16</td><td>16</td><td>VCC</td><td>VCC</td><td>match</td></tr>
+        </tbody>
+      </table>
+      <div class="meta-line">6 of 6 pins match bridge · mismatch rows pin to top in red</div>
+    </div>
+    <div class="zone">
+      <div class="zlabel">Approve (evidence view only)</div>
+      <button type="button" class="hold-btn" data-toast="Mock: hold for ~750 ms to lock as human"><span>Hold to approve bridge</span></button>
+      <div class="blast">Applies to U2 · 1 variant · human-only; stale if PDF hash or map changes</div>
+    </div>
+    <div class="zone">
+      <div class="zlabel">Z3 · Provenance</div>
+      <div class="kv">
+        <div class="r"><span class="k">Last op</span><span>baseline.imported · compiler</span></div>
+        <div class="r"><span class="k">Baseline</span><span>v1 · <code>prototype-v1.yaml</code></span></div>
+        <div class="r"><span class="k">Lock file</span><span><code>locks/u2-pt2399.yaml</code></span></div>
+      </div>
+      <div class="actions"><a class="btn sm" href="bench.html">Open bench mode</a><a class="btn sm" href="artifacts.html">Docs drawer</a></div>
+    </div>
+  </aside>
+</section>
+
+<div class="cols-2 even">
+  <section class="card" data-annotatable>
+    <div class="card-h"><h2>LVS &amp; audit findings</h2><span class="badge ok">LVS clean</span></div>
+    <div class="list">
+      <div class="list-row"><span class="ev-ico compiler">C</span><span class="grow"><span class="title">Layout vs declared netlist — 0 findings</span><span class="sub">compiler · prototype-v1 · 2026-12-18</span></span><span class="badge ok">clean</span></div>
+      <div class="list-row"><span class="ev-ico agent">A</span><span class="grow"><span class="title">PINOUT_DRAFT_ONLY · U2 PT2399</span><span class="sub">expected locked · actual draft — human gate G2</span></span><span class="badge warn">audit</span></div>
+      <div class="list-row"><span class="ev-ico agent">A</span><span class="grow"><span class="title">3D_GAP · 1590B enclosure N/A on desk</span><span class="sub">suggested agent task only — not blocking pipeline v0</span></span><span class="badge outline">info</span></div>
+    </div>
+    <div class="card-b"><a class="btn sm" href="artifacts.html">Open structured audit JSON</a></div>
+  </section>
+  <section class="card" data-annotatable>
+    <div class="card-h"><h2>Docs &amp; datasheets</h2><a class="btn sm ghost" href="artifacts.html">All artifacts →</a></div>
+    <div class="list">
+      <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">PDF</span><span class="grow"><span class="title">datasheets/PT2399.pdf</span><span class="sub">sha256 sidecar verified · 16 pages · open PDF ↗</span></span></div>
+      <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">DOC</span><span class="grow"><span class="title">spec/signal-chain.md</span><span class="sub">guitar in → buffer → PT2399 delay → mix → stereo out</span></span></div>
+      <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">LOC</span><span class="grow"><span class="title">locks/u2-pt2399.yaml</span><span class="sub">status: draft · locked_by: (human only)</span></span></div>
+    </div>
+  </section>
+</div>
+
+    </main>
+  </div>
+</div>
+<script src="./mock.js"></script>
+</body>
+</html>

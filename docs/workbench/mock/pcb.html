@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PCB & fabrication — Hardware Workbench mock</title>
+<link rel="stylesheet" href="./mock.css" />
+
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="projects.html" data-annotatable>
+      <span class="brand-mark">HW</span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+    </a>
+    <a class="project-switch" href="projects.html" data-annotatable>
+      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
+      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
+      <span class="ps-meta">variant prototype-v1</span>
+    </a>
+    <nav class="snav" aria-label="Project">
+      <div class="snav-label">Project</div>
+      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
+<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
+<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
+<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
+<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
+<a class="nav-item on" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
+<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
+
+    </nav>
+    <div class="sidebar-foot">
+      <div class="path">git root<br>~/code/hw/tape-echo</div>
+      <a href="artifacts.html">Project files &amp; docs ↗</a>
+      <a href="index.html">Design lab home</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="projects.html">Projects</a><span class="sep">/</span>
+        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
+        <strong>pcb</strong>
+      </nav>
+      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
+      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <div class="top-actions">
+        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+      </div>
+    </header>
+    <main class="content ">
+      <header class="page-head" data-annotatable>
+  <div class="grow">
+    <div class="eyebrow">SCENE 6 · PCB & FABRICATION</div>
+    <h1>PCB & fabrication</h1>
+    <p class="lead">PCB artifacts are versioned in the project tree via the chosen adapter; fabrication exports and orders attach back to an explicit BOM revision.</p>
+  </div>
+  
+</header>
+      
+<div class="cols-2">
+  <div class="stack">
+    <section class="card" data-annotatable>
+      <div class="card-h"><div class="row wrap"><h2>Revision path — pcb-v1</h2><span class="badge outline">EasyEDA Pro MCP</span><span class="badge">draft</span></div><span class="mut small">adapter-native tree</span></div>
+      <div class="card-b">
+        <div class="schematic-canvas" style="min-height:190px">
+          <div style="text-align:center">
+            <div style="width:230px;height:112px;margin:0 auto;border:1.5px solid var(--ink-2);border-radius:10px;background:repeating-linear-gradient(0deg, transparent 0 11px, rgba(31,29,26,.06) 11px 12px), #faf8f4;position:relative;">
+              <div style="position:absolute;inset:14px 24px;border:1px dashed var(--line-2);border-radius:6px"></div>
+              <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:10px;color:var(--ink-3)">1590B board outline · THT-friendly<br>EasyEDA owns layout</div>
+            </div>
+            <div class="branch-note">Versioned PCB artifacts live in `pcb/versions/`; schematic + PCB come from the same `.eprj3` project.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card" data-annotatable>
+      <div class="card-h"><h2>Fabrication checklist</h2><span class="mut small">scene 6</span></div>
+      <div class="list">
+        <div class="list-row"><span class="ev-ico tool">1</span><span class="grow"><span class="title">Schematic emit + explain</span><span class="sub">`eda/tape-echo.eprj3` + manifest link to BOM rev D</span></span><span class="badge warn">pending</span></div>
+        <div class="list-row"><span class="ev-ico tool">2</span><span class="grow"><span class="title">PCB layout in EasyEDA (human placement)</span><span class="sub">out-of-band GUI session, exports captured by tool log</span></span><span class="badge">not started</span></div>
+        <div class="list-row"><span class="ev-ico tool">3</span><span class="grow"><span class="title">DRC / netlist diff</span><span class="sub">adapter DRC + `hwb eda diff` gate before order</span></span><span class="badge">not started</span></div>
+        <div class="list-row"><span class="ev-ico tool">4</span><span class="grow"><span class="title">JLC PCB fab-only CSV</span><span class="sub">immutable export for BOM rev 2026-12-18-b seeded</span></span><span class="badge ok">seeded</span></div>
+        <div class="list-row"><span class="ev-ico human">5</span><span class="grow"><span class="title">Attach PCB order</span><span class="sub">orders/&lt;timestamp&gt;-jlcpcb/ + manifest link to PCB rev</span></span><span class="badge">optional</span></div>
+      </div>
+    </section>
+  </div>
+  <aside class="rail">
+    <div class="card pad stack-sm" data-annotatable>
+      <div class="section-title"><h2>PCB artifacts</h2><span class="badge warn">0 versions</span></div>
+      <div class="kv">
+        <div class="r"><span class="k">Adapter</span><span>easyeda-mcp</span></div>
+        <div class="r"><span class="k">Project</span><span class="mono">eda/tape-echo.eprj3</span></div>
+        <div class="r"><span class="k">Git policy</span><span class="mono">ignore + manifest</span></div>
+        <div class="r"><span class="k">PCB versions</span><span>pcb/versions/ (empty)</span></div>
+      </div>
+      <div class="callout info"><div>PROOF snapshot policy: switch to <code>track</code> + tag, or record an explicit PO waiver.</div></div>
+      <button type="button" class="btn sm" data-toast="Mock: open EDA manifest">Open manifest</button>
+    </div>
+    <div class="card pad stack-sm" data-annotatable>
+      <div class="section-title"><h2>Fab export</h2><span class="mut small">JLC</span></div>
+      <div class="list card">
+        <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">CSV</span><span class="grow"><span class="title mono" style="font-size:10px">jlcpcb-pcb-fab-only-2026-12-18-b-…csv</span><span class="sub">seeded · fab only</span></span></div>
+      </div>
+      <div class="actions"><button type="button" class="btn sm" data-toast="Mock: export JLC fab CSV for current BOM">Export current rev…</button><button type="button" class="btn sm" data-toast="Mock: attach PCB order">Attach order…</button></div>
+    </div>
+    <div class="card pad stack-sm" data-annotatable>
+      <div class="section-title"><h2>Decisions affecting PCB</h2><a href="history.html">Log</a></div>
+      <div class="kv">
+        <div class="r"><span class="k">v1 PCB</span><span>through-hole friendly</span></div>
+        <div class="r"><span class="k">Bypass</span><span>3PDT footswitch</span></div>
+        <div class="r"><span class="k">Enclosure</span><span>1590B</span></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+    </main>
+  </div>
+</div>
+<script src="./mock.js"></script>
+</body>
+</html>

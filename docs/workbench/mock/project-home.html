@@ -1,122 +1,155 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Project home — Hardware Workbench mock</title>
-    <link rel="stylesheet" href="./mock.css" />
-  </head>
-  <body>
-    <div class="shell">
-      <header class="context">
-        <div class="crumb">tape-echo <span class="sep">▸</span> prototype-v1</div>
-        <span class="chip">baseline v1</span>
-        <span class="gates" title="G0 done · G1 done · G2 needs human · G3 done · G4 done · G5 open · G6 locked · G7 open">
-          <span class="pip done">0</span><span class="pip done">1</span><span class="pip half">2</span>
-          <span class="pip done">3</span><span class="pip done">4</span><span class="pip">5</span>
-          <span class="pip blocked">6</span><span class="pip">7</span>
-        </span>
-        <span class="grow"></span>
-        <span class="chip">NEEDS YOU: 2</span>
-        <button class="cmdk">⌘K Import, checkpoint, export…</button>
-      </header>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>tape-echo — Hardware Workbench mock</title>
+<link rel="stylesheet" href="./mock.css" />
 
-      <main class="home-main">
-        <div>
-          <h1>tape-echo <span class="meta-line">· analog delay pedal · 2026-12-18-d BOM</span></h1>
-          <p class="meta-line">
-            git root <code>~/code/hw/tape-echo</code> · adapter <code>easyeda-mcp</code> · files are
-            the source of truth
-          </p>
-        </div>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="projects.html" data-annotatable>
+      <span class="brand-mark">HW</span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+    </a>
+    <a class="project-switch" href="projects.html" data-annotatable>
+      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
+      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
+      <span class="ps-meta">variant prototype-v1</span>
+    </a>
+    <nav class="snav" aria-label="Project">
+      <div class="snav-label">Project</div>
+      <a class="nav-item on" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
+<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
+<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
+<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
+<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
+<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
+<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
 
-        <section class="card queue">
-          <h2>Needs you (2)</h2>
-          <div class="queue-item">
-            <span class="ico">◐</span>
-            <div>
-              <div class="title">Lock PT2399 pinout — <code>locks/u2-pt2399.yaml</code></div>
-              <div class="why">Draft matches datasheet p.3; human lock required for G2 before publish/operate.</div>
-            </div>
-            <a class="btn primary" href="./lock-inspector.html">Review lock</a>
-          </div>
-          <div class="queue-item">
-            <span class="ico">⚠</span>
-            <div>
-              <div class="title">Order mapping needs check — <code>orders/2026-12-18-digikey/index.yaml</code></div>
-              <div class="why">Mapping status is <code>needs-human-check</code>; line 3 → R7 MPN unresolved.</div>
-            </div>
-            <a class="btn" href="./lock-inspector.html#docs">Open docs drawer</a>
-          </div>
-          <div class="meta-line">Nothing else needs you. Last validated 2026-12-18 · LVS clean on prototype-v1.</div>
-        </section>
-
-        <div class="cols">
-          <section>
-            <h2>Variants</h2>
-            <div class="card">
-              <div class="variant-row">
-                <div>
-                  <div class="name">prototype-v1</div>
-                  <div class="sub">breadboard audio path · <code>circuits/prototype-v1.yaml</code></div>
-                </div>
-                <div class="gates" aria-label="Gates G0 to G7">
-                  <span class="pip done">0</span><span class="pip done">1</span><span class="pip half">2</span>
-                  <span class="pip done">3</span><span class="pip done">4</span><span class="pip">5</span>
-                  <span class="pip blocked">6</span><span class="pip">7</span>
-                </div>
-                <a class="btn primary" href="./lock-inspector.html">Open workbench</a>
-              </div>
-              <div class="variant-row">
-                <div>
-                  <div class="name">pcb-v1 <span class="mut">(pending)</span></div>
-                  <div class="sub">1590B layout · EasyEDA Pro MCP</div>
-                </div>
-                <div class="meta-line">not started</div>
-                <a class="btn" href="./bench-multimeter.html">Preview</a>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <h2>Links &amp; recent activity</h2>
-            <div class="card">
-              <div class="links">
-                <a href="./lock-inspector.html#docs">spec/</a>
-                <a href="./lock-inspector.html#docs">bom/current.yaml</a>
-                <a href="./lock-inspector.html#docs">locks/</a>
-                <a href="./lock-inspector.html#docs">events/</a>
-                <a href="./lock-inspector.html#docs">reports/</a>
-                <a href="./lock-inspector.html#docs">datasheets/PT2399.pdf</a>
-                <a href="./bench-multimeter.html">bench checklist</a>
-              </div>
-              <div class="doc-entry">
-                <div class="p">LVS clean · prototype-v1</div>
-                <div class="m">compiler · 2026-12-18 · 0 findings</div>
-              </div>
-              <div class="doc-entry">
-                <div class="p">BOM revision 2026-12-18-d selected</div>
-                <div class="m">agent · cost-aware benchmark alignment · current pointer updated</div>
-              </div>
-              <div class="doc-entry">
-                <div class="p">bredbord audit archived</div>
-                <div class="m">reports/bredbord-audit-2026-12-18.json · findings PINOUT_DRAFT_ONLY, 3D_GAP</div>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <div class="note">
-          No dashboard, no project settings page: the ranked <strong>Needs you</strong> queue is the
-          product. Every gate pip links to the blocking object; empty queue shows one primary action
-          <strong>Open workbench</strong>.
-        </div>
-      </main>
-    </div>
-    <nav class="mock-nav">
-      <a href="./index.html">Mocks</a>
-      <a href="./lock-inspector.html">Lock inspector</a>
-      <a href="./bench-multimeter.html">Bench</a>
     </nav>
-  </body>
+    <div class="sidebar-foot">
+      <div class="path">git root<br>~/code/hw/tape-echo</div>
+      <a href="artifacts.html">Project files &amp; docs ↗</a>
+      <a href="index.html">Design lab home</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="projects.html">Projects</a><span class="sep">/</span>
+        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
+        <strong>project-home</strong>
+      </nav>
+      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
+      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <div class="top-actions">
+        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+      </div>
+    </header>
+    <main class="content ">
+      <header class="page-head" data-annotatable>
+  <div class="grow">
+    <div class="eyebrow">ANALOG DELAY PEDAL · TAPE-ECHO</div>
+    <h1>tape-echo</h1>
+    <p class="lead">Project home answers one question: what needs a human right now? Review the queue, then pick a scene.</p>
+  </div>
+  
+</header>
+      
+<section class="card pad stack-sm" data-annotatable>
+  <div class="row wrap">
+    <span class="badge">full project</span>
+    <span class="badge ok">LVS clean</span>
+    <span class="badge outline">EasyEDA Pro MCP</span>
+    <span class="mut small">last activity 2m ago · git <span class="mono">~/code/hw/tape-echo</span> · BOM <span class="mono">2026-12-18-d</span></span>
+  </div>
+</section>
+
+<section class="stack" data-annotatable>
+  <div class="section-title"><h2>Needs you (2)</h2><span class="mut small">Ranked queue — the product, not a dashboard</span></div>
+  <div class="queue">
+    <div class="queue-item">
+      <span class="q-ico">◐</span>
+      <div>
+        <div class="title">Lock PT2399 pinout — <code>locks/u2-pt2399.yaml</code></div>
+        <div class="why">Draft matches datasheet p.3 (DIP-16, pin 1 = VCC). Human lock required for G2 before publish/operate.</div>
+      </div>
+      <div class="actions"><a class="btn primary" href="bredbord.html#inspector">Review lock</a></div>
+    </div>
+    <div class="queue-item">
+      <span class="q-ico">⚠</span>
+      <div>
+        <div class="title">Order mapping needs check — <code>orders/2026-12-18-digikey/index.yaml</code></div>
+        <div class="why">mapping.status is <code>needs-human-check</code> · line 3 → R7 MPN unresolved · BOM rev 2026-12-18-b</div>
+      </div>
+      <div class="actions"><a class="btn" href="bom.html#orders">Open orders</a></div>
+    </div>
+  </div>
+  <div class="meta-line">Nothing else needs you. G2 lock and order mapping are the only blockers before bench export.</div>
+</section>
+
+<div class="cols-2">
+  <section class="stack" data-annotatable>
+    <div class="section-title"><h2>Variants</h2><a href="artifacts.html">All artifacts</a></div>
+    <div class="variant-cards">
+      <div class="variant-card">
+        <div>
+          <div class="name">prototype-v1 <span class="badge ok">LVS clean</span></div>
+          <div class="sub">Breadboard audio path · <code>circuits/prototype-v1.yaml</code> · 37 BOM lines</div>
+          <div class="sub">Updated 2026-12-18 · desk JSON compiled · 0 findings</div>
+        </div>
+        <div class="gates">
+          <span class="gate-strip"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+          <span class="mut small">G2 needs human · G5 open · G6 locked</span>
+          <div class="actions" style="margin-top:4px"><a class="btn primary sm" href="bredbord.html">Open bredbord</a><a class="btn sm" href="bench.html">Bench</a></div>
+        </div>
+      </div>
+      <div class="variant-card">
+        <div>
+          <div class="name">pcb-v1 <span class="badge outline">not started</span></div>
+          <div class="sub">1590B pedal layout · EasyEDA Pro MCP · fab export pending</div>
+        </div>
+        <div class="gates"><span class="mut small">follows scene 6</span><a class="btn sm" href="pcb.html">Open PCB</a></div>
+      </div>
+    </div>
+    <div class="card pad stack-sm">
+      <div class="section-title"><h2>Next step from the roadmap</h2><span class="badge warn">NEEDS YOU</span></div>
+      <p class="small">Verify <code>locks/u2-pt2399.yaml</code> against datasheet p.3 and lock as human. Then refresh the audit against current BOM rev D and circuit MPNs.</p>
+      <div class="actions"><a class="btn sm primary" href="bredbord.html#inspector">Open U2 lock</a><a class="btn sm" href="artifacts.html">Open audit report</a></div>
+    </div>
+  </section>
+
+  <section class="stack" data-annotatable>
+    <div class="section-title"><h2>Recent activity</h2><a href="history.html">Full history</a></div>
+    <div class="card">
+      <div class="list">
+        <a class="list-row click" href="history.html"><span class="ev-ico compiler">C</span><span class="grow"><span class="title">LVS clean · prototype-v1</span><span class="sub">compiler · 0 findings · 2026-12-18</span></span></a>
+        <a class="list-row click" href="bom.html"><span class="ev-ico agent">A</span><span class="grow"><span class="title">BOM revision 2026-12-18-d selected</span><span class="sub">cost-aware benchmark alignment · TL072CP default</span></span></a>
+        <a class="list-row click" href="artifacts.html"><span class="ev-ico agent">A</span><span class="grow"><span class="title">Bredbord audit archived</span><span class="sub">reports/bredbord-audit-2026-12-18.json · findings draft pinout</span></span></a>
+        <a class="list-row click" href="bench.html"><span class="ev-ico human">H</span><span class="grow"><span class="title">Bench session seeded</span><span class="sub">5 steps · 2 FAIL fixed · audio PASS</span></span></a>
+      </div>
+    </div>
+    <div class="card pad stack-sm">
+      <div class="section-title"><h2>Project links</h2><span class="mut small">files on disk</span></div>
+      <div class="row wrap">
+        <a class="chip" href="spec.html">spec/</a><a class="chip" href="bom.html">bom/current.yaml</a><a class="chip" href="artifacts.html">locks/</a>
+        <a class="chip" href="history.html">events/</a><a class="chip" href="artifacts.html">reports/</a><a class="chip" href="artifacts.html">datasheets/PT2399.pdf</a>
+        <a class="chip" href="bench.html">bench checklist</a>
+      </div>
+      <p class="meta-line">No project settings page. Paths live here so agents and humans talk about the same location.</p>
+    </div>
+  </section>
+</div>
+
+    </main>
+  </div>
+</div>
+<script src="./mock.js"></script>
+</body>
 </html>

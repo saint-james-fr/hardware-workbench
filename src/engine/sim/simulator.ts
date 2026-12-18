@@ -185,17 +185,16 @@ function addPassive(
 }
 
 /**
- * What a meter on resistance, diode test or continuity sees across any two probes: the volts from
- * `a` to `b` with the meter driving `a` from `volts` through `ohms` and nothing else powered. Chips
- * and power are left out (unpowered, their pins hardly conduct), capacitors are open (charged up),
- * and a meter's own current jacks keep their shunts. A real meter reads nonsense on a live circuit;
- * this reads as if the power were off. `volts` itself if the probes aren't on anything.
+ * What a meter on resistance, diode test or continuity sees across its leads: the volts from V to
+ * COM with the meter driving V from `volts` through `ohms` and nothing else powered. Chips and
+ * power are left out (unpowered, their pins hardly conduct), capacitors are open (charged up),
+ * and a meter's own current jacks keep their shunts. A real meter reads nonsense on a live
+ * circuit; this reads as if the power were off. `volts` itself if the leads aren't joined.
  */
-export function ohmmeterVoltsBetween(
+export function ohmmeterVolts(
   doc: CircuitDoc,
   conn: Connectivity,
-  a: HoleRef,
-  b: HoleRef,
+  meterId: Id,
   source: { volts: number; ohms: number },
   pressed: ReadonlySet<Id> = new Set(),
 ): number {
@@ -207,11 +206,16 @@ export function ohmmeterVoltsBetween(
     if (i === undefined) index.set(root, (i = index.size));
     return i;
   };
-  const v = netOf(a);
-  const com = netOf(b);
-  if (v < 0 || com < 0) return source.volts;
+  const v = netOf({ board: meterId, hole: 'V' });
+  const com = netOf({ board: meterId, hole: 'COM' });
+  if (
+    v < 0 ||
+    com < 0 ||
+    conn.members({ board: meterId, hole: 'V' }).length < 2 ||
+    conn.members({ board: meterId, hole: 'COM' }).length < 2
+  )
+    return source.volts;
   if (v === com) return 0;
-  // Include all holes named by parts/meters before building the network, so nets of bare probes exist.
   const partNets = doc.parts.map((p) => p.pins.map(netOf));
   // The meter's own source is one more net, held at its test voltage.
   const src = index.size;
@@ -245,23 +249,6 @@ export function ohmmeterVoltsBetween(
   net.solveDirty(0, () => {});
   const out = net.volts[v];
   return Number.isFinite(out) ? out : source.volts;
-}
-
-/**
- * What a physical meter's V/COM leads see on resistance, diode test or continuity.
- * An unattached lead (its terminal net has only itself) reads open (`source.volts`).
- */
-export function ohmmeterVolts(
-  doc: CircuitDoc,
-  conn: Connectivity,
-  meterId: Id,
-  source: { volts: number; ohms: number },
-  pressed: ReadonlySet<Id> = new Set(),
-): number {
-  const vRef: HoleRef = { board: meterId, hole: 'V' };
-  const comRef: HoleRef = { board: meterId, hole: 'COM' };
-  if (conn.members(vRef).length < 2 || conn.members(comRef).length < 2) return source.volts;
-  return ohmmeterVoltsBetween(doc, conn, vRef, comRef, source, pressed);
 }
 /** A potentiometer's track never quite reaches zero ohms at its ends. */
 const POT_END = 0.002;

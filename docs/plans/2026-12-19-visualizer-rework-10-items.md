@@ -22,12 +22,12 @@ Another agent owns harness + tape-echo example work. These items are the
 
 | # | Item | Outcome | Status |
 | --- | --- | --- | --- |
-| 1 | **Shell HTML mocks** | `docs/workbench/mock/` pages: project home (Needs you queue + G0–G7 pips), lock inspector + evidence popover, bench checklist + point multimeter. Static pages using visualizer tokens before ripping `ui.ts` (trim list §Next step). | ✅ |
+| 1 | **Shell HTML mocks** | `docs/workbench/mock/` pages: project home (Needs you queue + G0–G7 pips), lock inspector + evidence popover, bench checklist. Static pages using visualizer tokens before ripping `ui.ts` (trim list §Next step). | ✅ |
 | 2 | **Fork trim** | Remove Android/phone modal + phone entry prompt, demote examples gallery, hide/drop leftover upstream account/community surface; local-first default (`VITE_LOCAL_ONLY`), keep a single debug example reachable. | ✅ |
 | 3 | **Project registry + context bar** | Files-first project registry (read `hwb.yaml`, variants from project `circuits/`), Vite dev API, `?project=&variant=` deep links; context bar `project ▸ variant` replacing workspace-as-SoT; workspace becomes export target. | ✅ |
 | 4 | **Project docs drawer** | Read-only drawer for spec markdown, BOM current/versions, locks, events summary, reports, datasheets PDF links, orders; safe path serving + local PDF open. | ✅ |
 | 5 | **Lock UI + evidence** | Inspector lock chip (`draft` / `locked` / `stale`), evidence line (datasheet + sha256 sidecar + page/notes), human-only lock/unlock writing `locks/*.yaml` through dev API; stale when sidecar/PDF hash differs. | ✅ |
-| 6 | **Point multimeter** | Two-point virtual meter (`continuity` / `ohms` / `dcv`) between arbitrary holes from engine (`Connectivity`, `ohmmeterVolts`, sim `netVolts`), probe mode + dock readout; unit tests. | ✅ |
+| 6 | **Point multimeter** | Skipped/removed — existing physical multimeter already covers two-point probing; no duplicate virtual point tool. | — removed |
 | 7 | **Bench selection + checklist** | Inspector Bench zone: selection context (refs/nets/holes), project checklist from `reports/bench-checklist-*.md` + `events/bench.jsonl`; step outcomes/measurements appended via dev API (human action), copy-selection for agent. | ✅ |
 | 8 | **Pin trace edge cases** | Close the brainstorm acceptance gaps: NC-declared-but-wired explicit message (matches LVS vocabulary), unplaced pin, off-board jack tip/sleeve row, doc v1 degraded mode; tests. | ✅ |
 | 9 | **Pico static behavioural model (option a)** | `RP2040` family traits, VBUS/V3V3 power + GND, 3.3 V overvoltage problem, declared GPIO levels from YAML (`sim.pins`); simulator integration + tests (no upstream merge required). | ✅ |
@@ -52,12 +52,12 @@ docs updated when behavior/contract changes. Browser-only checks use the dev ser
 
 | # | Evidence |
 | --- | --- |
-| 1 | `docs/workbench/mock/{index,project-home,lock-inspector,bench-multimeter}.html` + `mock.css` |
+| 1 | Design-lab mock suite in `docs/workbench/mock/`: `index.html`, `directions.html`, `projects.html`, `project-home.html`, `kickoff.html`, `spec.html`, `bom.html`, `schematic.html`, `bredbord.html`, `bench.html`, `pcb.html`, `history.html`, `artifacts.html`, `mock.css`, `mock.js`, `DESIGN-BRIEF.md` (old deep-dive URLs redirect to the new pages) |
 | 2 | `app/index.html`, `src/main.ts`, `src/ui/ui.ts`, `src/styles.css`; `tests/rework-trim.test.ts` |
 | 3 | `src/harness/project-registry.ts`, `scripts/vite-project-api.ts`, `src/ui/project-client.ts`, context bar in `app/index.html` / `src/ui/ui.ts`; `tests/project-registry.test.ts` |
 | 4 | `src/ui/docs-drawer.ts`, `src/ui/markdown.ts`, drawer markup in `app/index.html`; `tests/markdown.test.ts`, API smoke on `tape-echo` |
 | 5 | Lock panel in `src/ui/docs-drawer.ts`, inspector chip/evidence in `src/ui/inspector.ts`, human-only `PUT /api/projects/:id/lock`; stale hash check + tests in `tests/project-registry.test.ts` |
-| 6 | `src/engine/virtual-meter.ts`, generalized `ohmmeterVoltsBetween` in simulator, Measure tool + `src/ui/measure-panel.ts`; `tests/virtual-meter.test.ts` |
+| 6 | Removed after PO review: physical multimeter already provides two-point probing. |
 | 7 | `src/shared/bench-checklist.ts`, `src/ui/bench-context.ts`, `src/ui/bench-panel.ts`, inspector Bench fold, `POST /api/projects/:id/bench`; `tests/bench-checklist.test.ts` |
 | 8 | Pin-trace statuses/messages (`nc-relié`, `patte-non-posée`, off-board, `compileMeta` degraded mode) in `src/ui/pin-trace.ts`; `tests/compile-trace.test.ts` |
 | 9 | `src/engine/sim/pico.ts` (`PICO_MODEL`, `RP2040` family), power/overvoltage in simulator, `sim.pins` YAML plumbing; `tests/pico-model.test.ts` |
@@ -65,3 +65,20 @@ docs updated when behavior/contract changes. Browser-only checks use the dev ser
 
 Verified: `npm test` (61 passed | 1 skipped, 539 passed | 2 skipped),
 `npm run typecheck`, `npm run build`, dev `/api/projects` smoke against `tape-echo`.
+
+
+## Design-lab mock iteration (2026-12-19)
+
+Replaced the three light mocks with a full clickable multi-page experience prototype and a 5-way
+shell direction lab:
+
+- `docs/workbench/mock/DESIGN-BRIEF.md` — user stories → pages map, view architecture, component
+  reuse notes, constraints, review protocol.
+- `docs/workbench/mock/index.html` — lab home with page map, user stories and review instructions.
+- `docs/workbench/mock/directions.html` — Directions A–E (sidebar hub, command-first, scene journey,
+  split library/canvas, mode-based) with tradeoffs and pick buttons.
+- Full prototype pages: `projects`, `kickoff`, `project-home`, `spec`, `bom`, `schematic`,
+  `bredbord`, `bench`, `pcb`, `history`, `artifacts`.
+- Shared `mock.js` — tabs, ⌘K command palette, feedback annotation overlay, copy/toast helpers.
+- Item 6 (virtual point multimeter) removed: physical multimeter already covers two-point probing;
+  `bench.html` records readings typed from the real meter instead of duplicating a probe UI.

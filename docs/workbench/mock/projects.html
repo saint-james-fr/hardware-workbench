@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Projects — Hardware Workbench mock</title>
+<link rel="stylesheet" href="./mock.css" />
+
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="projects.html" data-annotatable>
+      <span class="brand-mark">HW</span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+    </a>
+    <a class="project-switch" href="projects.html" data-annotatable>
+      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
+      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
+      <span class="ps-meta">variant prototype-v1</span>
+    </a>
+    <nav class="snav" aria-label="Project">
+      <div class="snav-label">Project</div>
+      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
+<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
+<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
+<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
+<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
+<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
+<a class="nav-item" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
+
+    </nav>
+    <div class="sidebar-foot">
+      <div class="path">git root<br>~/code/hw/tape-echo</div>
+      <a href="artifacts.html">Project files &amp; docs ↗</a>
+      <a href="index.html">Design lab home</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="projects.html">Projects</a><span class="sep">/</span>
+        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
+        <strong>projects</strong>
+      </nav>
+      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
+      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <div class="top-actions">
+        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+      </div>
+    </header>
+    <main class="content ">
+      <header class="page-head" data-annotatable>
+  <div class="grow">
+    <div class="eyebrow">S0 · PROJECTS</div>
+    <h1>Projects</h1>
+    <p class="lead">Pick a hardware project. The queue tells you what needs a human; the variant opens its desk lens.</p>
+  </div>
+  
+</header>
+      
+<div class="row wrap" data-annotatable>
+  <label class="search" style="flex:1;min-width:220px;display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--line-2);border-radius:7px;background:var(--card);font-size:12px;">
+    <span class="mut">⌕</span><input id="project-search" placeholder="Filter projects…" aria-label="Filter projects" style="border:0;background:transparent;outline:none;width:100%;font:inherit;" />
+  </label>
+  <span class="mut small">2 projects · 2 desk experiments</span>
+</div>
+
+<section class="card" data-annotatable>
+  <div class="card-h"><h2>Hardware projects</h2><span class="mut small">Files first · git root visible here only</span></div>
+  <div class="list" id="project-list">
+    <a class="list-row click" href="project-home.html">
+      <span class="badge ok">active</span>
+      <span class="grow">
+        <span class="title">tape-echo</span>
+        <span class="sub">Analog guitar delay pedal · PT2399 · 9 V · stereo out · 1590B</span>
+        <span class="sub mono">~/code/hw/tape-echo · variant prototype-v1 · BOM 2026-12-18-d</span>
+      </span>
+      <span class="gate-strip" aria-label="Gates"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <span class="badge warn">Needs you 2</span>
+      <span class="mut small">2m ago</span>
+    </a>
+    <a class="list-row click" href="project-home.html">
+      <span class="badge">reference</span>
+      <span class="grow">
+        <span class="title">clocker</span>
+        <span class="sub">MIDI clock generator · Pico + 74AHCT125 + TLP2355 isolation</span>
+        <span class="sub mono">~/code/micro/clocker · read-only consult (not the template)</span>
+      </span>
+      <span class="gate-strip"><span class="pip done">0</span><span class="pip done">1</span><span class="pip done">2</span><span class="pip done">3</span><span class="pip done">4</span><span class="pip">5</span><span class="pip blocked">6</span><span class="pip">7</span></span>
+      <span class="badge outline">no queue</span>
+      <span class="mut small">Dec 17</span>
+    </a>
+  </div>
+</section>
+
+<section class="cols-2" data-annotatable>
+  <div class="stack">
+    <div class="section-title"><h2>Desk experiments — visualizer only</h2><a href="artifacts.html">Circuit library</a></div>
+    <div class="card">
+      <div class="list">
+        <a class="list-row click" href="bredbord.html">
+          <span class="badge info">YAML</span>
+          <span class="grow"><span class="title">breadboard-debug</span><span class="sub">Clocker debug: Pico + AHCT125 + 3.5 mm jack · LVS clean</span></span>
+          <span class="btn sm">Open desk</span>
+        </a>
+        <a class="list-row click" href="bredbord.html">
+          <span class="badge info">YAML</span>
+          <span class="grow"><span class="title">tape-echo / prototype-v1</span><span class="sub">Mirror in visualizer `circuits/tape-echo/prototype-v1.yaml`</span></span>
+          <span class="btn sm">Open desk</span>
+        </a>
+      </div>
+    </div>
+    <p class="meta-line">Desk experiments skip paperwork and procurement — a valid shortcut, not the full HWB story.</p>
+  </div>
+  <div class="stack">
+    <div class="section-title"><h2>Start something</h2></div>
+    <div class="card pad stack-sm" data-annotatable>
+      <strong>New idea? Start a full project.</strong>
+      <p class="mut small">Scaffolds `hwb.yaml`, spec/ BOM/ circuits/ datasheets/ events/ dirs and observability from day one. No Clocker assumptions.</p>
+      <div class="actions"><a class="btn primary" href="kickoff.html">New project…</a><a class="btn" href="artifacts.html">Open desk experiment</a></div>
+    </div>
+    <div class="callout info"><span>⌘K</span><div><strong>Command palette</strong> jumps between project pages, scenes, history and artifacts. Every state is deep-linkable.</div></div>
+  </div>
+</section>
+
+    </main>
+  </div>
+</div>
+<script src="./mock.js"></script>
+</body>
+</html>

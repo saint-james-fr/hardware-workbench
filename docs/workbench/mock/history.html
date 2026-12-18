@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>History & observability — Hardware Workbench mock</title>
+<link rel="stylesheet" href="./mock.css" />
+
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="projects.html" data-annotatable>
+      <span class="brand-mark">HW</span>
+      <span><span class="brand-name">Hardware Workbench</span><br><span class="brand-sub">visualizer + harness</span></span>
+    </a>
+    <a class="project-switch" href="projects.html" data-annotatable>
+      <span class="ps-name">tape-echo <span class="mut">▾</span></span>
+      <span class="ps-meta">full project · BOM 2026-12-18-d</span>
+      <span class="ps-meta">variant prototype-v1</span>
+    </a>
+    <nav class="snav" aria-label="Project">
+      <div class="snav-label">Project</div>
+      <a class="nav-item" href="project-home.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/></svg></span><span>Home</span></a>
+<a class="nav-item" href="spec.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/></svg></span><span>Spec</span><span class="count ">1</span></a>
+<a class="nav-item" href="bom.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10M3 8h10M3 13h6"/></svg></span><span>BOM</span><span class="count ">D</span></a>
+<a class="nav-item" href="schematic.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span><span>Schematic</span><span class="count ">3</span></a>
+<a class="nav-item" href="bredbord.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span><span>Bredbord</span><span class="count ">4</span></a>
+<a class="nav-item" href="bench.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h10v12H3z"/><path d="M5.5 7l1.8 1.8L10.8 5"/></svg></span><span>Bench</span><span class="count ">5</span></a>
+<a class="nav-item" href="pcb.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/></svg></span><span>PCB</span><span class="count ">6</span></a>
+<a class="nav-item on" href="history.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></span><span>History</span></a>
+<a class="nav-item" href="artifacts.html"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4h5l1.5 2h6.5v8h-13z"/></svg></span><span>Artifacts</span></a>
+
+    </nav>
+    <div class="sidebar-foot">
+      <div class="path">git root<br>~/code/hw/tape-echo</div>
+      <a href="artifacts.html">Project files &amp; docs ↗</a>
+      <a href="index.html">Design lab home</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="projects.html">Projects</a><span class="sep">/</span>
+        <a href="project-home.html">tape-echo</a><span class="sep">/</span>
+        <strong>history</strong>
+      </nav>
+      <a class="top-variant" href="project-home.html" data-tip="Switch variant">prototype-v1 <span class="mut">▾</span></a>
+      <span class="gate-strip" aria-label="Gates G0 to G7"><span class="pip done" title="G0 Project linked">0</span><span class="pip done" title="G1 Spec approved">1</span><span class="pip half" title="G2 Pinout locks — human gate open">2</span><span class="pip done" title="G3 Netlist + LVS clean">3</span><span class="pip done" title="G4 Desk compiled">4</span><span class="pip" title="G5 Bench checklist">5</span><span class="pip blocked" title="G6 First power-up — human only">6</span><span class="pip" title="G7 PCB / order">7</span></span>
+      <div class="top-actions">
+        <a class="cmdk" href="project-home.html" data-annotatable>Needs you <strong>2</strong></a>
+        <button type="button" class="cmdk" data-palette><span class="kbd">⌘K</span> Jump to…</button>
+      </div>
+    </header>
+    <main class="content ">
+      <header class="page-head" data-annotatable>
+  <div class="grow">
+    <div class="eyebrow">CROSS-CUTTING · OBSERVABILITY</div>
+    <h1>History & observability</h1>
+    <p class="lead">Decisions, tool runs, session notes, locks and bench events tell the story. Any agent can resume without chat memory.</p>
+  </div>
+  
+</header>
+      
+<div class="cols-2">
+  <div class="stack">
+    <section class="card" data-tabs data-annotatable>
+      <div class="tabs" role="tablist">
+        <button class="tab on" role="tab" data-tab="all">All events <span class="n">10</span></button>
+        <button class="tab" role="tab" data-tab="decisions">Decisions</button>
+        <button class="tab" role="tab" data-tab="tools">Tools &amp; locks</button>
+        <button class="tab" role="tab" data-tab="bench">Bench &amp; session</button>
+      </div>
+      <div data-panel="all"><div class="timeline"><div class="ev-row"><div class="ev-time">02:00 UTC</div><span class="ev-ico agent">A</span><div><div class="ev-title">BOM revision 2026-12-18-d selected</div><div class="ev-detail">cost-aware benchmark alignment · TL072CP default, 3PDT, 1590B · current pointer updated</div></div><div class="ev-tag"><span class="badge">decision</span><span class="badge info">bom</span></div></div><div class="ev-row"><div class="ev-time">01:59 UTC</div><span class="ev-ico tool">T</span><div><div class="ev-title">hwb bom diff 2026-12-18-c → 2026-12-18-d</div><div class="ev-detail">exit 0 · 3 changed, 1 added · artifact bom/versions/2026-12-18-d.yaml</div></div><div class="ev-tag"><span class="badge ok">tool</span></div></div><div class="ev-row"><div class="ev-time">01:55 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">PO review: bypass = 3PDT true bypass</div><div class="ev-detail">rejected relay true bypass · enclosure 1590B confirmed</div></div><div class="ev-tag"><span class="badge accent">human</span></div></div><div class="ev-row"><div class="ev-time">02:03 UTC</div><span class="ev-ico compiler">C</span><div><div class="ev-title">npm run lvs -- circuits/tape-echo/prototype-v1.yaml</div><div class="ev-detail">exit 0 · 0 findings · layout/schematic clean</div></div><div class="ev-tag"><span class="badge ok">compiler</span></div></div><div class="ev-row"><div class="ev-time">01:57 UTC</div><span class="ev-ico agent">A</span><div><div class="ev-title">Bredbord audit archived</div><div class="ev-detail">reports/bredbord-audit-2026-12-18.json · PINOUT_DRAFT_ONLY, 3D_GAP</div></div><div class="ev-tag"><span class="badge">audit</span></div></div><div class="ev-row"><div class="ev-time">02:02 UTC</div><span class="ev-ico tool">T</span><div><div class="ev-title">hwb validate ~/code/hw/tape-echo</div><div class="ev-detail">exit 0 · 0 errors 0 warnings · lock sidecar + EDA export hashes checked</div></div><div class="ev-tag"><span class="badge ok">tool</span></div></div><div class="ev-row"><div class="ev-time">00:40 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">Bench step 2 FAIL — J2.tip continuity OL</div><div class="ev-detail">events/bench.jsonl · measurement ohms=null · reflow sleeve suggested</div></div><div class="ev-tag"><span class="badge bad">bench</span></div></div><div class="ev-row"><div class="ev-time">00:42 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">Bench step 4 PASS — J2 sleeve reflowed</div><div class="ev-detail">measurement ohms=0.2 · continuity restored</div></div><div class="ev-tag"><span class="badge ok">bench</span></div></div><div class="ev-row"><div class="ev-time">01:03 UTC</div><span class="ev-ico agent">A</span><div><div class="ev-title">Datasheet PT2399.pdf fetched + sha256 sidecar</div><div class="ev-detail">56c6…6d43 · 16 pages · source Princeton · manifests/evidence</div></div><div class="ev-tag"><span class="badge">datasheet</span></div></div><div class="ev-row"><div class="ev-time">01:50 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">Lock draft checksum reviewed — not locked yet</div><div class="ev-detail">locks/u2-pt2399.yaml remains status: draft · G2 open</div></div><div class="ev-tag"><span class="badge warn">lock</span></div></div></div></div>
+      <div data-panel="decisions" hidden><div class="timeline"><div class="ev-row"><div class="ev-time">01:55 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">PO review: bypass = 3PDT true bypass</div><div class="ev-detail">rejected relay true bypass · enclosure 1590B confirmed</div></div><div class="ev-tag"><span class="badge accent">decision</span></div></div><div class="ev-row"><div class="ev-time">02:00 UTC</div><span class="ev-ico agent">A</span><div><div class="ev-title">BOM revision 2026-12-18-d selected</div><div class="ev-detail">cost-aware benchmark alignment · TL072CP default, 3PDT, 1590B</div></div><div class="ev-tag"><span class="badge">decision</span></div></div><div class="ev-row"><div class="ev-time">02:28 UTC</div><span class="ev-ico agent">A</span><div><div class="ev-title">Rev 2 tap-tempo decision</div><div class="ev-detail">STM32 candidate deferred; firmware stays a linked repo</div></div><div class="ev-tag"><span class="badge">decision</span></div></div></div></div>
+      <div data-panel="tools" hidden><div class="timeline"><div class="ev-row"><div class="ev-time">01:59 UTC</div><span class="ev-ico tool">T</span><div><div class="ev-title">hwb bom diff 2026-12-18-c → 2026-12-18-d</div><div class="ev-detail">exit 0 · 3 changed, 1 added</div></div><div class="ev-tag"><span class="badge ok">tool</span></div></div><div class="ev-row"><div class="ev-time">02:02 UTC</div><span class="ev-ico tool">T</span><div><div class="ev-title">hwb validate ~/code/hw/tape-echo</div><div class="ev-detail">exit 0 · 0 errors 0 warnings</div></div><div class="ev-tag"><span class="badge ok">tool</span></div></div><div class="ev-row"><div class="ev-time">02:03 UTC</div><span class="ev-ico compiler">C</span><div><div class="ev-title">npm run lvs -- circuits/tape-echo/prototype-v1.yaml</div><div class="ev-detail">exit 0 · 0 findings</div></div><div class="ev-tag"><span class="badge ok">lvs</span></div></div><div class="ev-row"><div class="ev-time">01:50 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">Lock draft checksum reviewed — not locked yet</div><div class="ev-detail">locks/u2-pt2399.yaml remains draft · G2 open</div></div><div class="ev-tag"><span class="badge warn">lock</span></div></div></div></div>
+      <div data-panel="bench" hidden><div class="timeline"><div class="ev-row"><div class="ev-time">00:40 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">Bench step 2 FAIL — J2.tip continuity OL</div><div class="ev-detail">events/bench.jsonl · measurement ohms=null</div></div><div class="ev-tag"><span class="badge bad">bench</span></div></div><div class="ev-row"><div class="ev-time">00:42 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">Bench step 4 PASS — J2 sleeve reflowed</div><div class="ev-detail">measurement ohms=0.2 · continuity restored</div></div><div class="ev-tag"><span class="badge ok">bench</span></div></div><div class="ev-row"><div class="ev-time">00:43 UTC</div><span class="ev-ico human">H</span><div><div class="ev-title">Bench step 5 PASS — audio present</div><div class="ev-detail">RIGHT channel audio present after reflow · ac_mv=220</div></div><div class="ev-tag"><span class="badge ok">bench</span></div></div></div></div>
+    </section>
+  </div>
+  <aside class="rail">
+    <div class="card pad stack-sm" data-annotatable>
+      <div class="section-title"><h2>Observability files</h2><span class="mut small">git source of truth</span></div>
+      <div class="file-tree">
+        <a class="file-row" href="spec.html"><span class="fi">JSONL</span><span><span class="name">decisions/log.jsonl</span><br><span class="meta">why — every material choice</span></span></a>
+        <a class="file-row" href="history.html"><span class="fi">JSONL</span><span><span class="name">events/tool.jsonl</span><br><span class="meta">what ran — CLI/MCP + hashes</span></span></a>
+        <a class="file-row" href="history.html"><span class="fi">JSONL</span><span><span class="name">events/session.jsonl</span><br><span class="meta">interview, open questions, NEEDS YOU</span></span></a>
+        <a class="file-row" href="bench.html"><span class="fi">JSONL</span><span><span class="name">events/bench.jsonl</span><br><span class="meta">bench steps / measurements</span></span></a>
+        <a class="file-row" href="artifacts.html"><span class="fi">YAML</span><span><span class="name">locks/u2-pt2399.yaml</span><br><span class="meta">verified physical facts</span></span></a>
+      </div>
+    </div>
+    <div class="card pad stack-sm" data-annotatable>
+      <div class="section-title"><h2>Resume pack — cold agent</h2><span class="badge ok">live</span></div>
+      <p class="small">A fresh agent reads files only with <code>hwb context</code>. Optional SQLite index is derived later and rebuildable.</p>
+      <pre class="mono" style="margin:0;padding:8px;background:var(--raised);border-radius:7px;font-size:10.5px;overflow:auto">npm run hwb -- context ~/code/hw/tape-echo</pre>
+      <button type="button" class="btn sm" data-copy="npm run hwb -- context ~/code/hw/tape-echo">Copy command</button>
+    </div>
+    <div class="callout info"><div><strong>No hidden state.</strong> Event stream is the narrative + index; git commits are milestones.</div></div>
+  </aside>
+</div>
+
+    </main>
+  </div>
+</div>
+<script src="./mock.js"></script>
+</body>
+</html>
