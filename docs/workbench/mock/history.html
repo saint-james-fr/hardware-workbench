@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>History — Hardware Workbench mock v2</title>
+<title>History — Hardware Workbench mock v3</title>
 <link rel="stylesheet" href="./mock.css" />
 </head>
 <body>
@@ -52,17 +52,16 @@
     </header>
     <main class="content">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">CROSS-CUTTING · HISTORY</div><h1>History</h1><p class="lead">Compact timeline across every stage: stage token + actor + full date and time. Agents resume from the files; no chat memory required.</p></div>
-        <div class="actions"><button type="button" class="btn" data-copy="Resume tape-echo from events/session.jsonl, events/tool.jsonl, events/bench.jsonl, decisions/log.jsonl and locks/u2-pt2399.yaml (draft).">Copy cold resume</button></div>
+        <div class="grow"><div class="eyebrow">CROSS-CUTTING · HISTORY</div><h1>History</h1><p class="lead">Compact timeline across every stage: stage token + actor + full date and time. Copy the resume prompt above; observability files live in their own tab.</p></div>
+        <div class="actions"><button type="button" class="btn primary" data-copy="Read ~/code/hw/tape-echo: hwb.yaml, spec/*, decisions/log.jsonl, events/*.jsonl, reports/validation-summary-2026-12-18.md, locks/u2-pt2399.yaml (draft). Resume at human lock U2 PT2399; open bench debug scenario on the Bredbord page.">Copy resume prompt</button></div>
       </header>
-      <div class="cols-2">
-        <div class="stack">
-          <section class="card" data-tabs data-annotatable>
+<section class="card" data-tabs data-annotatable>
             <div class="tabs" role="tablist">
               <button class="tab on" role="tab" data-tab="all">All events <span class="n">10</span></button>
               <button class="tab" role="tab" data-tab="decisions">Decisions</button>
               <button class="tab" role="tab" data-tab="tools">Tools &amp; locks</button>
               <button class="tab" role="tab" data-tab="bench">Bench &amp; session</button>
+              <button class="tab" role="tab" data-tab="files">Observability files <span class="n">6</span></button>
             </div>
             <div data-panel="all"><div class="timeline history-list"><div class="ev-row"><div class="ev-time">2026-12-18 13:27:03</div><div><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span></div><div><div class="ev-title">Bredbord audit archived</div><div class="ev-detail">reports/bredbord-audit-2026-12-18.json · PINOUT_DRAFT_ONLY, 3D_GAP</div></div><div class="ev-tag"><span class="actor-chip">agent</span> <span class="status-chip needs sm">audit</span></div></div>
 <div class="ev-row"><div class="ev-time">2026-12-18 13:19:37</div><div><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic</span></div><div><div class="ev-title">EasyEDA netlist parity verified</div><div class="ev-detail">28 symbols · 83 net labels · 25 nets · DRC 0 errors/1 expected warning</div></div><div class="ev-tag"><span class="actor-chip">tool</span> <span class="status-chip done sm">exact</span></div></div>
@@ -86,28 +85,14 @@
 <div class="ev-row"><div class="ev-time">2026-12-18 00:42:18</div><div><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span></div><div><div class="ev-title">Bench step 4 PASS — J2 sleeve reflowed</div><div class="ev-detail">measurement ohms=0.2 · continuity restored</div></div><div class="ev-tag"><span class="actor-chip">human</span> <span class="status-chip done sm">bench</span></div></div>
 <div class="ev-row"><div class="ev-time">2026-12-18 00:40:11</div><div><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span></div><div><div class="ev-title">Bench step 2 FAIL — J2.tip continuity OL</div><div class="ev-detail">events/bench.jsonl · measurement ohms=null · reflow sleeve suggested</div></div><div class="ev-tag"><span class="actor-chip">human</span> <span class="status-chip bad sm">bench</span></div></div>
 <div class="ev-row"><div class="ev-time">2026-12-18 00:38:51</div><div><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span></div><div><div class="ev-title">Bench step 1 PASS — U4 bias</div><div class="ev-detail">DC V pin 3 = 4.52 V · expect ~4.5 V</div></div><div class="ev-tag"><span class="actor-chip">human</span> <span class="status-chip done sm">bench</span></div></div></div></div>
+            <div data-panel="files" hidden><div class="timeline history-list"><div class="ev-row"><div class="ev-time">2026-12-18 13:27:03</div><div><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span></div><div><div class="ev-title mono">events/bench.jsonl</div><div class="ev-detail">human bench outcomes · append-only · 2 lines</div></div><div class="ev-tag"><a class="btn sm" href="artifacts.html">Open ↗</a></div></div>
+<div class="ev-row"><div class="ev-time">2026-12-18 13:19:37</div><div><span class="stage-token st-eda"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2 4h4l2 4h4M2 12h4l2-4"/><circle cx="12.5" cy="8" r="1.5"/></svg></span>Schematic</span></div><div><div class="ev-title mono">events/tool.jsonl</div><div class="ev-detail">tool runs, exits and artifacts · append-only</div></div><div class="ev-tag"><a class="btn sm" href="history.html">Open ↗</a></div></div>
+<div class="ev-row"><div class="ev-time">2026-12-18 13:03:25</div><div><span class="stage-token st-spec"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/></svg></span>Spec</span></div><div><div class="ev-title mono">decisions/log.jsonl</div><div class="ev-detail">decision items + human/agent edits · 3 items</div></div><div class="ev-tag"><a class="btn sm" href="spec.html#decisions">Open ↗</a></div></div>
+<div class="ev-row"><div class="ev-time">2026-12-18 01:50:00</div><div><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord</span></div><div><div class="ev-title mono">locks/u2-pt2399.yaml</div><div class="ev-detail">human-only evidence lock record · status draft</div></div><div class="ev-tag"><a class="btn sm" href="bredbord.html#validate">Open ↗</a></div></div>
+<div class="ev-row"><div class="ev-time">2026-12-18 00:41:00</div><div><span class="stage-token st-idea"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M8 1.5v1.3M3 4l.9.9M13 4l-.9.9M2 9h1.3M12.7 9H14"/><circle cx="8" cy="8" r="3"/></svg></span>Kickoff</span></div><div><div class="ev-title mono">events/session.jsonl</div><div class="ev-detail">kickoff conversation outcomes · project linked</div></div><div class="ev-tag"><a class="btn sm" href="spec.html">Open ↗</a></div></div>
+<div class="ev-row"><div class="ev-time">2026-12-18 13:34:06</div><div><span class="stage-token st-release"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M10.5 2.5v3h3M5 9l2 2 4-4"/></svg></span>Release</span></div><div><div class="ev-title mono">reports/validation-summary-2026-12-18.md</div><div class="ev-detail">validation summary · LVS clean · audit staged</div></div><div class="ev-tag"><a class="btn sm" href="artifacts.html">Open ↗</a></div></div></div></div>
             <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">Compact rows: full date (day + hh:mm:ss) on the left, stage token, one-line message, neutral actor label. No coloured actor letters or badge piles.</p></div>
           </section>
-        </div>
-        <aside class="rail">
-          <div class="card pad stack-sm" data-annotatable>
-            <div class="section-title"><h2>Cold agent resume</h2><span class="status-chip done sm">live</span></div>
-            <p class="small">Point an agent at the project folder; it reads files, events and locks without chat history.</p>
-            <div class="actions"><button type="button" class="btn sm primary" data-copy="Read ~/code/hw/tape-echo: hwb.yaml, spec/*, decisions/log.jsonl, events/*.jsonl, reports/validation-summary-2026-12-18.md, locks/u2-pt2399.yaml (draft). Resume at human lock U2 PT2399.">Copy resume prompt</button></div>
-          </div>
-          <div class="card pad stack-sm" data-annotatable>
-            <div class="section-title"><h2>Observability files</h2><span class="mut small">git source of truth</span></div>
-            <div class="list">
-              <div class="list-row"><span class="mono small">decisions/log.jsonl</span><span class="grow"></span><span class="mut small">decisions</span></div>
-              <div class="list-row"><span class="mono small">events/session.jsonl</span><span class="grow"></span><span class="mut small">session</span></div>
-              <div class="list-row"><span class="mono small">events/tool.jsonl</span><span class="grow"></span><span class="mut small">tools</span></div>
-              <div class="list-row"><span class="mono small">events/bench.jsonl</span><span class="grow"></span><span class="mut small">bench</span></div>
-              <div class="list-row"><span class="mono small">locks/ · reports/</span><span class="grow"></span><span class="mut small">locks / audits</span></div>
-            </div>
-            <a class="btn sm" href="artifacts.html">Open artifacts</a>
-          </div>
-        </aside>
-      </div>
     </main>
   </div>
 </div>

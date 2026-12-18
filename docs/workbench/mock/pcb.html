@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PCB & fab — Hardware Workbench mock v2</title>
+<title>PCB & fab — Hardware Workbench mock v3</title>
 <link rel="stylesheet" href="./mock.css" />
 </head>
 <body>
@@ -75,7 +75,7 @@
     <section class="card" data-annotatable>
       <div class="card-h"><h2>Fabrication checklist</h2><span class="mut small">pcb-v1</span></div>
       <div class="list">
-        <div class="list-row"><span class="ev-ico tool">1</span><span class="grow"><span class="title">Schematic emit + explain</span><span class="sub">`eda/tape-echo.eprj3` + manifest link to BOM rev D</span></span><span class="badge warn">pending</span></div>
+        <div class="list-row"><span class="ev-ico tool">1</span><span class="grow"><span class="title">Schematic emit + explain</span><span class="sub">`eda/tape-echo/tape-echo.eprj3` + manifest link to BOM rev D</span></span><span class="badge warn">pending</span></div>
         <div class="list-row"><span class="ev-ico tool">2</span><span class="grow"><span class="title">PCB layout in EasyEDA (human placement)</span><span class="sub">out-of-band GUI session, exports captured by tool log</span></span><span class="badge">not started</span></div>
         <div class="list-row"><span class="ev-ico tool">3</span><span class="grow"><span class="title">DRC / netlist diff</span><span class="sub">adapter DRC + `hwb eda diff` gate before order</span></span><span class="badge">not started</span></div>
         <div class="list-row"><span class="ev-ico tool">4</span><span class="grow"><span class="title">JLC PCB fab-only CSV</span><span class="sub">immutable export for BOM rev 2026-12-18-b seeded</span></span><span class="badge ok">seeded</span></div>
@@ -88,7 +88,7 @@
       <div class="section-title"><h2>PCB artifacts</h2><span class="badge warn">0 versions</span></div>
       <div class="kv">
         <div class="r"><span class="k">Adapter</span><span>easyeda-mcp</span></div>
-        <div class="r"><span class="k">Project</span><span class="mono">eda/tape-echo.eprj3</span></div>
+        <div class="r"><span class="k">Project</span><span class="mono">eda/tape-echo/tape-echo.eprj3</span></div>
         <div class="r"><span class="k">Git policy</span><span class="mono">ignore + manifest</span></div>
         <div class="r"><span class="k">PCB versions</span><span>pcb/versions/ (empty)</span></div>
       </div>

@@ -1,7 +1,7 @@
 # Hardware Workbench visualizer — design brief & mock map (v2)
 
-**Status:** validated direction implemented in static mocks (mock v2, 2026-12-18); real-code
-implementation follows PO review. Feedback synthesis:
+**Status:** validated direction implemented in static mocks (mock v3, 2026-12-18; round-2 review
+addressed); real-code implementation follows PO review. Feedback synthesis:
 [`FEEDBACK-SYNTHESIS-2026-12-18.md`](./FEEDBACK-SYNTHESIS-2026-12-18.md) · raw round-1 annotations:
 [`feedback-2026-12-18.json`](./feedback-2026-12-18.json).
 
@@ -33,12 +33,18 @@ implementation follows PO review. Feedback synthesis:
 - **Schematic/EAD:** schematic rendering is not embedded; the page owns emitted artifact + netlist
   handoff + `Open in EasyEDA`; “Evidence” renamed to “Data sources”; no explain-notes or recent
   tool-run clutter. The 3D desk lives on Bredbord.
-- **Bredbord & Bench:** embeds the **real existing 3D visualizer** (live iframe of the app on
-  `tape-echo` / `prototype-v1`), inspector/evidence + per-component datasheet links, and Bench
-  folded into an Operate tab in the same page (no separate Bench nav/page).
-- **History:** compact rows with stage token + neutral actor + full date (`day hh:mm:ss`).
-- **Artifacts:** plain file index with links to open files/pages/visualizer; no duplicated rich
-  preview layout.
+- **Bredbord & Bench (mock v3):** flat desk surface embedding the **real existing 3D visualizer**
+  (live iframe on `tape-echo` / `prototype-v1`, desk-only embed: project bar, docs, bench,
+  workspace, circuit-library and home/new-circuit chrome hidden), plus a single guided shell below:
+  **Explore** (plain-language part navigator + component-only 3D + locate on desk), **Debug
+  scenario** (agent-authored steps, probe placement/reading, mismatch handoff, live desk focus —
+  Bench folded in), **Validate** (guided human evidence review). No nested card stacks, no
+  duplicated inspector tables. Interaction contract:
+  [BREDBORD-INTERACTION-CONTRACT.md](./BREDBORD-INTERACTION-CONTRACT.md).
+- **History:** compact rows with stage token + neutral actor + full date (`day hh:mm:ss`);
+  `Copy resume prompt` top-right; `Observability files` tab reusing the history table; no right rail.
+- **Artifacts:** plain file index with links to open files/pages/visualizer; working search,
+  stage filter and sort toolbar; no duplicated rich preview layout.
 - **PCB/Fab:** accepted as-is (scene labels cleaned; stage vocabulary aligned).
 - **Palette:** stays on non-Projects pages; removed on Projects.
 
@@ -53,10 +59,10 @@ implementation follows PO review. Feedback synthesis:
 | `spec.html` | spec file editor/comments/lock prototype + central decision items |
 | `bom.html` | revisions, exports/orders, single top action cluster, optional thumbs |
 | `schematic.html` | EDA handoff: artifact table, netlist excerpt, data sources |
-| `bredbord.html` | real 3D visualizer embed + Verify/Operate (bench) tabs |
+| `bredbord.html` | desk-only real 3D embed + guided Explore / Debug scenario / Validate modes |
 | `pcb.html` | PCB revision path, fab checklist, exports/orders |
-| `history.html` | compact stage-token timeline + cold agent resume |
-| `artifacts.html` | plain file list + open/visualize links |
+| `history.html` | compact stage-token timeline + Copy resume prompt + Observability files tab |
+| `artifacts.html` | plain file list + search/filter/sort + open/visualize links |
 | `bench.html`, `bench-multimeter.html` | redirects into `bredbord.html#operate` |
 
 ## Review protocol

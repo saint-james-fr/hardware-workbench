@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Bredbord & bench — Hardware Workbench mock v2</title>
+<title>Bredbord & bench — Hardware Workbench mock v3</title>
 <link rel="stylesheet" href="./mock.css" />
 </head>
 <body>
@@ -52,151 +52,228 @@
     </header>
     <main class="content wide">
       <header class="page-head" data-annotatable>
-        <div class="grow"><div class="eyebrow">WORKFLOW · BREDBORD &amp; BENCH</div><h1>Bredbord &amp; bench</h1><p class="lead">The real existing 3D visualizer is the verification and operate lens. Inspector evidence stays beside it; bench checklist is folded in here as the Operate mode.</p></div>
+        <div class="grow">
+          <div class="eyebrow">WORKFLOW · BREDBORD &amp; BENCH</div>
+          <h1>Bredbord &amp; bench</h1>
+          <p class="lead">A guided desk for exploring, debugging and validating the board. The live 3D visualizer stays in view and follows the step or component you pick below.</p>
+        </div>
         <div class="actions"><a class="btn" href="../../../app/index.html?project=tape-echo&amp;variant=prototype-v1" target="_blank" rel="noopener">Open full visualizer ↗</a></div>
       </header>
-      <section class="card" data-annotatable>
-        <div class="card-h">
-          <div class="row wrap"><h2>Live 3D visualizer</h2><span class="badge outline">real app embed</span><span class="mut small">tape-echo · prototype-v1</span></div>
-          <span class="mut small">3D desk · parts · wires · current flow — the existing app</span>
+
+      <section class="desk-surface" data-annotatable>
+        <div class="desk-surface-bar">
+          <div class="row wrap"><span class="badge outline">live 3D desk</span><span class="mut small">tape-echo · prototype-v1 · desk-only embed</span></div>
+          <span class="mut small">guide selection → desk focus &amp; probe hints</span>
         </div>
-        <div class="real-desk">
-          <div class="real-desk-top">
-            <span class="rd-title"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span> Real Hardware Workbench desk · prototype-v1</span>
-            <span class="mut small">Live iframe of the actual visualizer on this project circuit — not a mock canvas</span>
-          </div>
+        <div class="desk-embed-wrap">
           <iframe class="real-desk-frame" title="Live Hardware Workbench 3D visualizer — tape-echo prototype-v1" src="../../../app/index.html?project=tape-echo&amp;variant=prototype-v1"></iframe>
+          <div class="desk-target-hud" data-desk-target-hud><span class="pulse-dot"></span><span data-desk-target-text>Focus · step 2: J2 tip ↔ GND</span></div>
+          <div class="desk-spot probe-a" data-desk-spot="a" hidden><div class="spot-ring"></div><div class="spot-label"></div></div>
+          <div class="desk-spot probe-b" data-desk-spot="b" hidden><div class="spot-ring"></div><div class="spot-label"></div></div>
         </div>
-        <div class="card-b tight"><p class="meta-line" style="padding:4px 8px">This is the actual visualizer embedded in the Bredbord page. Desk tools, part selection, wiring and current-flow work as in the real app; project shell adds inspector evidence, locks, datasheets and bench operate around it.</p></div>
       </section>
 
-      <div class="card bench-in-bredbord" data-tabs data-annotatable>
-        <div class="tabs" role="tablist">
-          <button class="tab on" role="tab" aria-selected="true" data-tab="verify">Verify · inspector &amp; audit</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="operate">Operate · bench checklist</button>
-          <span class="grow"></span>
-          <span class="mut small" style="align-self:center;padding-right:8px">desk stays live above</span>
+      <section class="guide-shell" data-tabs data-guide data-annotatable>
+        <div class="guide-head">
+          <div class="grow">
+            <div class="eyebrow">GUIDED SESSION</div>
+            <div class="row wrap" style="gap:8px"><strong class="guide-title" data-guide-title>Debug scenario · right output missing</strong><span class="status-chip needs" data-guide-state>! step 2 open</span></div>
+            <p class="mut small" style="margin-top:3px" data-guide-sub>Agent-prepared from bench logs · follow one step at a time; the desk highlights where to look.</p>
+          </div>
+          <div class="guide-tabs" role="tablist" aria-label="Guide mode">
+            <button class="guide-tab" role="tab" aria-selected="false" data-tab="explore">Explore</button>
+            <button class="guide-tab on" role="tab" aria-selected="true" data-tab="debug">Debug scenario</button>
+            <button class="guide-tab" role="tab" aria-selected="false" data-tab="validate">Validate</button>
+          </div>
         </div>
 
-        <div data-panel="verify">
-          <div class="card-b desk-panels">
-            <div class="stack" id="inspector" aria-label="Inspector">
-              <div class="card pad stack-sm" data-annotatable>
-                <div class="row" style="align-items:flex-start;gap:10px">
-                  <div class="grow">
-                    <div class="eyebrow" style="margin-bottom:2px">Z0 · Identity</div>
-                    <div class="row wrap" style="gap:6px"><strong style="font-size:15px">U2</strong><span class="mono small">PT2399 · DIP-16 · bridge pt2399-dip16</span></div>
-                    <div style="margin-top:5px"><span class="status-chip needs">! needs you</span> <span class="status-chip  sm">draft lock</span></div>
+        <div data-panel="explore" hidden>
+          <div class="guide-body explore-grid">
+            <div class="guide-col">
+              <div class="guide-kicker">1 · Pick a part on the board</div>
+              <div class="part-nav">
+                <button type="button" class="part-nav-item" data-component="U2"><span class="pn-ref">U2</span><span><strong>PT2399</strong><span class="pn-role">Echo processor · creates the delay</span></span><span class="status-chip needs sm">draft lock</span></button>
+                <button type="button" class="part-nav-item" data-component="U1"><span class="pn-ref">U1</span><span><strong>TL072CP</strong><span class="pn-role">Input buffer · protects the guitar signal</span></span></button>
+                <button type="button" class="part-nav-item" data-component="U4"><span class="pn-ref">U4</span><span><strong>TL072CP</strong><span class="pn-role">Right output buffer · drives J2</span></span></button>
+                <button type="button" class="part-nav-item" data-component="U5"><span class="pn-ref">U5</span><span><strong>LM78L05</strong><span class="pn-role">5 V regulator · powers the PT2399</span></span></button>
+                <button type="button" class="part-nav-item" data-component="RV1"><span class="pn-ref">RV1</span><span><strong>Delay pot · 50 kB</strong><span class="pn-role">Sets the delay time</span></span></button>
+                <button type="button" class="part-nav-item" data-component="RV2"><span class="pn-ref">RV2</span><span><strong>Feedback pot · 50 kB</strong><span class="pn-role">Sets how many repeats you hear</span></span></button>
+                <button type="button" class="part-nav-item" data-component="J1"><span class="pn-ref">J1</span><span><strong>Input jack</strong><span class="pn-role">Guitar in</span></span></button>
+                <button type="button" class="part-nav-item" data-component="J2"><span class="pn-ref">J2</span><span><strong>Right output jack</strong><span class="pn-role">Right channel out</span></span></button>
+                <button type="button" class="part-nav-item" data-component="J3"><span class="pn-ref">J3</span><span><strong>Left output jack</strong><span class="pn-role">Left channel out</span></span></button>
+              </div>
+              <p class="meta-line">Plain-language part guide. The desk keeps its own detailed parts panel and inspector — this guide never duplicates it.</p>
+            </div>
+
+            <div class="component-focus" data-component-focus>
+              <div class="cf-head">
+                <div><div class="guide-kicker" style="margin-bottom:2px">2 · Component-only 3D</div><div class="cf-title" data-cf-title>U2 · PT2399</div></div>
+                <span class="status-chip needs" data-cf-state>draft lock</span>
+              </div>
+              <div class="cf-grid">
+                <div class="component-3d" data-component-3d>
+                  <div class="model-caption">Same desk model · isolated</div>
+                  <svg class="part-model dip model-on" viewBox="0 0 240 180" role="img" aria-label="Isometric DIP-16 model" data-model="dip">
+              <ellipse cx="120" cy="155" rx="86" ry="13" fill="rgba(31,29,26,.11)"/>
+              <g stroke="#aab0b8" stroke-width="4" stroke-linecap="round">
+                <path d="M57 111l-9 15M68 116l-9 15M79 121l-9 15M90 126l-9 15M101 131l-9 15"/>
+                <path d="M118 128l11 13M130 123l11 13M142 118l11 13M154 113l11 13M166 108l11 13M178 103l11 13M190 98l11 13"/>
+              </g>
+              <path d="M56 82 154 39 204 63 106 106Z" fill="#3a3f46" stroke="#24282d" stroke-width="1.2"/>
+              <path d="M56 82 106 106 106 134 56 110Z" fill="#24282d"/>
+              <path d="M106 106 204 63 204 91 106 134Z" fill="#2c3137"/>
+              <path d="M56 82 154 39 204 63 106 106Z" fill="url(#dipSheen)" opacity=".35"/>
+              <defs><linearGradient id="dipSheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+              <g transform="rotate(-23 128 72)"><text x="128" y="70" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" fill="#e8e6e0" data-cf-chip-label>PT2399</text><text x="128" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="8" fill="#b9b6ae">DIP-16</text></g>
+              <circle cx="77" cy="86" r="4.2" fill="#d9d5ca"/>
+              <path d="M166 107l34-15" stroke="#8e949c" stroke-width="1" opacity=".6"/>
+            </svg><svg class="part-model jack" viewBox="0 0 240 180" role="img" aria-label="Isometric jack model" data-model="jack">
+              <ellipse cx="120" cy="152" rx="72" ry="14" fill="rgba(31,29,26,.11)"/>
+              <path d="M64 62 164 54 186 72 86 82Z" fill="#2f3338"/>
+              <path d="M64 62 86 82 86 122 64 100Z" fill="#1e2226"/>
+              <path d="M86 82 186 72 186 112 86 122Z" fill="#282c31"/>
+              <ellipse cx="138" cy="92" rx="28" ry="17" fill="#0f1113" stroke="#7e858d" stroke-width="3"/>
+              <ellipse cx="138" cy="92" rx="13" ry="8" fill="#c7ccd2"/>
+              <ellipse cx="138" cy="92" rx="5" ry="3" fill="#4d535a"/>
+              <path d="M72 110l14-3M164 102l16-4" stroke="#aab0b8" stroke-width="4" stroke-linecap="round"/>
+            </svg><svg class="part-model pot" viewBox="0 0 240 180" role="img" aria-label="Isometric potentiometer model" data-model="pot">
+              <ellipse cx="120" cy="152" rx="72" ry="13" fill="rgba(31,29,26,.11)"/>
+              <path d="M68 80 158 64 186 78 96 96Z" fill="#2f5fa8"/>
+              <path d="M68 80 96 96 96 124 68 106Z" fill="#244b86"/>
+              <path d="M96 96 186 78 186 106 96 124Z" fill="#2b5696"/>
+              <ellipse cx="128" cy="80" rx="24" ry="13" fill="#1f2327"/>
+              <ellipse cx="128" cy="73" rx="21" ry="11" fill="#d9d6cd" stroke="#9b978e" stroke-width="1.5"/>
+              <path d="M128 73v-10" stroke="#585b60" stroke-width="3" stroke-linecap="round"/>
+              <path d="M78 112l-5 16M90 117l-4 16M164 104l8 14" stroke="#aab0b8" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+                  <div class="model-name" data-cf-model-name>PT2399 · DIP-16</div>
+                </div>
+                <div class="cf-info">
+                  <p class="cf-role" data-cf-role>Echo processor that creates the repeat. Its clock sets the delay time; its output is mixed back with the dry signal.</p>
+                  <div class="cf-facts">
+                    <div><span class="k">On the board</span><span data-cf-place>Center · DIP-16 socket</span></div>
+                    <div><span class="k">Connected to</span><span data-cf-nets>VCO, CLK_O, DELAY_RAW, PWR_5V</span></div>
+                    <div><span class="k">Datasheet</span><span><a class="datasheet-link" data-cf-datasheet href="/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">PT2399 p.3 · pinout ↗</a></span></div>
                   </div>
-                  <a class="datasheet-link" href="https://www.ti.com/lit/ds/symlink/pt2399.pdf" target="_blank" rel="noopener">PT2399 datasheet ↗</a>
+                  <div class="actions">
+                    <button type="button" class="btn primary sm" data-show-desk="component">Locate on desk</button>
+                    <button type="button" class="btn sm ghost" data-toast="Mock: copied component brief for agent">Copy for agent</button>
+                  </div>
+                  <p class="meta-line">Pick another part and the 3D desk + this component-only view follow. Clicking a part in the desk selects it here too (real implementation).</p>
                 </div>
               </div>
-              <div class="card pad stack-sm" data-annotatable>
-                <div class="section-title"><h2>Verdict / evidence</h2><span class="mut small">materials</span></div>
-                <div class="claim" style="font-size:11.5px">“Pin 1 = VCC, pin 2 = REF, pin 3 = AGND, pin 4 = DGND per datasheet p.3 package drawing.” — agent run <code>audit-2026-12-18</code></div>
-                <div class="kv">
-                  <div class="r"><span class="k">Datasheet</span><span><code>PT2399.pdf</code> p.3 · <a class="datasheet-link" href="https://www.ti.com/lit/ds/symlink/pt2399.pdf" target="_blank" rel="noopener">open PDF ↗</a></span></div>
-                  <div class="r"><span class="k">Sidecar sha256</span><span class="mono">56c6…6d43 ✓</span></div>
-                  <div class="r"><span class="k">PDF on disk</span><span>matches sidecar</span></div>
-                  <div class="r"><span class="k">Lock state</span><span>draft · human lock required</span></div>
-                </div>
-              </div>
-              <div class="card pad stack-sm">
-                <div class="section-title"><h2>Pins — DIP legs first</h2><span class="mut small">Z2</span></div>
-                <div class="table-wrap"><table class="data" aria-label="U2 pin table">
-                  <thead><tr><th>DIP leg</th><th>Chip pin</th><th>Name</th><th>Net</th><th>Bridge</th></tr></thead>
-                  <tbody>
-                    <tr class="hl"><td>1</td><td>1</td><td>VCC</td><td>VCC</td><td>match</td></tr>
-                    <tr><td>2</td><td>2</td><td>REF</td><td>VREF</td><td>match</td></tr>
-                    <tr><td>3</td><td>3</td><td>AGND</td><td>GND</td><td>match</td></tr>
-                    <tr><td>4</td><td>4</td><td>DGND</td><td>GND</td><td>match</td></tr>
-                    <tr><td>16</td><td>16</td><td>VCC</td><td>VCC</td><td>match</td></tr>
-                  </tbody>
-                </table></div>
-                <div class="meta-line">6 of 6 pins match bridge · mismatch rows pin to top in red</div>
-              </div>
-              <div class="card pad stack-sm">
-                <div class="section-title"><h2>Approve (evidence view only)</h2><span class="badge">human only</span></div>
-                <button type="button" class="hold-btn" data-toast="Mock: hold for ~750 ms to lock as human"><span>Hold to approve bridge</span></button>
-                <div class="meta-line">Applies to U2 · 1 variant · human-only; stale if PDF hash or map changes. Separate from doc freeze in Spec &amp; decisions.</div>
-                <div class="actions" style="margin-top:7px"><button type="button" class="btn sm" data-goto-tab="operate">Open bench checklist</button><a class="btn sm" href="artifacts.html">Docs &amp; artifacts</a></div>
-              </div>
-            </div>
-
-            <div class="stack">
-              <div class="card pad stack-sm" data-annotatable>
-                <div class="section-title"><h2>Datasheets per component</h2><span class="mut small">materials · useful in the desk</span></div>
-                <div class="list">
-                  <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">U2</span><span class="grow"><span class="title mono">PT2399</span><span class="sub">datasheets/PT2399.pdf · p.3 pinout, p.10 application</span></span><a class="datasheet-link" href="https://www.ti.com/lit/ds/symlink/pt2399.pdf" target="_blank" rel="noopener">datasheet ↗</a></div>
-                  <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">U1/3/4</span><span class="grow"><span class="title mono">TL072CP</span><span class="sub">JFET-input dual op-amp · DIP-8</span></span><a class="datasheet-link" href="https://www.ti.com/lit/ds/symlink/tl072.pdf" target="_blank" rel="noopener">datasheet ↗</a></div>
-                  <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">U5</span><span class="grow"><span class="title mono">LM78L05</span><span class="sub">5 V linear regulator · TO-92</span></span><a class="datasheet-link" href="https://www.ti.com/lit/ds/symlink/lm78l05.pdf" target="_blank" rel="noopener">datasheet ↗</a></div>
-                  <div class="list-row"><span class="fi" style="width:22px;height:22px;border-radius:5px;display:grid;place-items:center;background:var(--raised);font:700 8px var(--mono)">J1</span><span class="grow"><span class="title mono">Switchcraft 112BX</span><span class="sub">1/4 in stereo TRS jack · input</span></span><a class="datasheet-link" href="https://www.switchcraft.com/112bx/" target="_blank" rel="noopener">datasheet ↗</a></div>
-                </div>
-              </div>
-              <div class="card" data-annotatable>
-                <div class="card-h"><h2>LVS &amp; audit findings</h2><span class="status-chip done">✓ LVS clean</span></div>
-                <div class="list">
-                  <div class="list-row"><span class="grow"><span class="title">Layout vs declared netlist — 0 findings</span><span class="sub">compiler · prototype-v1 · 2026-12-18 13:19:37</span></span><span class="status-chip done sm">clean</span></div>
-                  <div class="list-row"><span class="grow"><span class="title">PINOUT_DRAFT_ONLY · U2 PT2399</span><span class="sub">expected locked · actual draft — human lock required</span></span><span class="status-chip needs sm">needs you</span></div>
-                  <div class="list-row"><span class="grow"><span class="title">3D_GAP · 1590B enclosure N/A on desk</span><span class="sub">agent suggestion only — not blocking</span></span><span class="status-chip sm">info</span></div>
-                </div>
-                <div class="card-b"><a class="btn sm" href="artifacts.html">Open structured audit JSON</a></div>
-              </div>
-              <div class="callout warn"><div><strong>Unverified — do not power.</strong> One draft lock is open on U2. Human approval is required before operate/bench progress.</div></div>
             </div>
           </div>
         </div>
 
-        <div data-panel="operate" hidden id="operate">
-          <div class="card-b tight" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span><span class="status-chip needs">! step 2 open</span><span class="mut small">Operate mode keeps layout read-only; use the live 3D desk above to frame the part. Selection: J2, U4, AUDIO_R, GND.</span>
+        <div data-panel="debug">
+          <div class="scenario-head">
+            <div class="row wrap"><span class="stage-token st-bredbord"><span class="st-ic" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/></svg></span>Bredbord &amp; Bench</span><span class="badge outline">agent-created scenario</span><span class="status-chip needs" data-debug-state>! step 2 open</span></div>
+            <strong class="scenario-title">Right output missing — J2 tip open</strong>
+            <p class="mut small">The agent drafted this debug path from bench logs. Follow one step at a time; each step points to the exact part and probe points on the live desk. Results append to <code>events/bench.jsonl</code>.</p>
           </div>
-          <section class="bench-layout" data-annotatable>
-            <aside class="steps-col" aria-label="Checklist">
-              <h3>Bench checklist</h3>
-              <a class="step-row done" href="#"><span class="mark">✓</span><span><span class="sn">1 · U4 bias</span><span class="sd">DC V pin 3 expect ~4.5 V · PASS 4.52 V</span></span></a>
-              <a class="step-row now fail" href="#"><span class="mark">✕</span><span><span class="sn">2 · J2 tip continuity</span><span class="sd">Continuity J2 tip → U4 input net · FAIL (open)</span></span></a>
-              <a class="step-row" href="#"><span class="mark">3</span><span><span class="sn">3 · J2 sleeve ground</span><span class="sd">Continuity J2 sleeve → GND</span></span></a>
-              <a class="step-row" href="#"><span class="mark">4</span><span><span class="sn">4 · reflow J2 sleeve</span><span class="sd">Fix step recorded in decisions/log.jsonl</span></span></a>
-              <a class="step-row" href="#"><span class="mark">5</span><span><span class="sn">5 · audio pass</span><span class="sd">Left + right repeats audible</span></span></a>
-              <div class="steps-foot">Every tick appends <code>events/bench.jsonl</code> with who / when / measured value. <strong>Doesn't match</strong> stops progress and opens a diagnosis hand-off.</div>
-            </aside>
+          <div class="guide-body debug-grid">
+            <div class="debug-steps" role="list">
+              <div class="guide-kicker">Steps from the agent</div>
+              <button type="button" class="debug-step done" data-debug-step="1"><span class="ds-mark">✓</span><span><span class="ds-title">1 · U4 bias</span><span class="ds-sub">DC V pin 3 · PASS 4.52 V</span></span><span class="actor-chip">pass</span></button>
+              <button type="button" class="debug-step fail now" data-debug-step="2"><span class="ds-mark">✕</span><span><span class="ds-title">2 · J2 tip continuity</span><span class="ds-sub">Continuity J2 tip → U4 input · FAIL (open)</span></span><span class="status-chip bad sm">fail</span></button>
+              <button type="button" class="debug-step" data-debug-step="3"><span class="ds-mark">3</span><span><span class="ds-title">3 · J2 sleeve ground</span><span class="ds-sub">Continuity J2 sleeve → GND</span></span></button>
+              <button type="button" class="debug-step" data-debug-step="4"><span class="ds-mark">4</span><span><span class="ds-title">4 · Reflow J2 sleeve</span><span class="ds-sub">Fix step logged in decisions/log.jsonl</span></span></button>
+              <button type="button" class="debug-step" data-debug-step="5"><span class="ds-mark">5</span><span><span class="ds-title">5 · Audio pass</span><span class="ds-sub">Left + right repeats audible</span></span></button>
+              <p class="meta-line">Click a step to focus the same target on the live 3D desk. A mismatch opens an agent diagnosis handoff; it never proceeds silently.</p>
+            </div>
 
-            <section class="card pad stack-sm" aria-label="Current step" style="border:0;border-radius:0">
-              <div class="section-title"><h2>Step 2 · J2 tip continuity</h2><span class="badge">operate · 2 of 5</span></div>
-              <div class="callout warn"><div><strong>Probe black → GND, red → J2 tip (or U4 pin 3).</strong> Expect continuity (beep, &lt; 50 Ω). Recorded: FAIL (OL).</div></div>
-              <p class="small" style="color:var(--ink-2)">Frame the step in the live 3D desk above; the physical meter probes the real board and the reading is recorded once on the right.</p>
-              <div class="row wrap"><span class="chip">J2.tip</span><span class="chip">U4 pin 3</span><span class="chip">GND</span></div>
-              <div class="actions"><button type="button" class="btn primary" data-toast="Mock: step 2 marked pass and logged">Mark done</button><button type="button" class="btn" data-toast="Mock: mismatch recorded; diagnosis prompt ready">Doesn't match</button><button type="button" class="btn sm ghost" data-toast="Mock: camera frames J2 tip and U4 pin 3">Frame step in desk</button></div>
-            </section>
-
-            <aside class="meas-panel" aria-label="Measurements and selection">
-              <div class="section-title"><h3>Record measurement</h3><span class="badge">human only</span></div>
-              <div class="meter-reading"><span class="val">OL</span><span class="unit">Ω · continuity · J2.tip ↔ GND</span></div>
-              <div class="meas-form">
-                <div class="two-fields">
-                  <div class="field"><label for="m-kind">Quantity</label><select id="m-kind"><option>Continuity</option><option>DC volts</option><option>Resistance</option><option>Audio</option></select></div>
-                  <div class="field"><label for="m-val">Reading</label><input id="m-val" value="OL" /></div>
+            <div class="debug-card">
+              <div class="row wrap"><span class="step-badge" data-ds-num>Step 2 of 5</span><span class="status-chip needs sm" data-ds-status>! open</span><span class="mut small" data-ds-when>Last tried 2026-12-18 00:40:11</span></div>
+              <h2 data-ds-title>Check J2 tip continuity</h2>
+              <p class="ds-why" data-ds-why>A missing right output can be as simple as an open jack tip. This check confirms the signal reaches U4 pin 3 through J2 before looking at the chips.</p>
+              <div class="probe-guide">
+                <div class="probe-visual">
+                  <div class="probe-mini-board" aria-hidden="true">
+                    <div class="pm-row r1"></div><div class="pm-row r2"></div>
+                    <span class="probe-dot red"></span><span class="probe-dot black"></span>
+                  </div>
+                  <div class="probe-legend">
+                    <span class="probe-chip red"><i></i>Red probe → <b data-ds-red>J2 tip</b></span>
+                    <span class="probe-chip black"><i></i>Black probe → <b data-ds-black>GND</b></span>
+                  </div>
                 </div>
-                <div class="field"><label for="m-probe">Probes</label><input id="m-probe" value="black → GND, red → J2 tip" /></div>
-                <div class="field"><label for="m-note">Note</label><textarea id="m-note" placeholder="What did you see? e.g. open, intermittent, no beep…">Open. Reflow J2 sleeve then re-measure.</textarea></div>
-                <button type="button" class="btn primary" data-toast="Mock: appended events/bench.jsonl step 2">Log step result</button>
+                <div class="probe-expect">
+                  <span class="guide-kicker">Expected</span>
+                  <strong data-ds-expect>Beep / continuity · &lt; 50 Ω</strong>
+                  <span class="mut" data-ds-last>Last reading: OL — open</span>
+                </div>
               </div>
-              <div class="section-title" style="margin-top:2px"><h3>Recent log</h3><a href="history.html" class="small">History</a></div>
+              <div class="reading-row">
+                <label class="field-label" for="ds-reading">Your reading</label>
+                <input id="ds-reading" class="reading-input" data-ds-input value="OL" placeholder="e.g. 0.2 Ω, 4.52 V, OL" />
+                <button type="button" class="btn primary" data-toast="Mock: logged reading to events/bench.jsonl">Log reading</button>
+                <button type="button" class="btn" data-show-desk="step">Show on desk</button>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn" data-toast="Mock: step 2 marked PASS">Mark passed</button>
+                <button type="button" class="btn danger" data-toast="Mock: mismatch recorded — diagnosis prompt ready">Doesn't match — ask agent</button>
+                <button type="button" class="btn ghost sm" data-copy="Bench debug step 2: J2 tip continuity; red→J2 tip, black→GND; expected beep/<50Ω; last reading OL (open).">Copy selection for agent</button>
+              </div>
               <div class="log-strip">
                 <div class="log-row pass"><strong>✓ step 1 PASS</strong> · U4.3 = 4.52 V</div>
                 <div class="log-row fail"><strong>✕ step 2 FAIL</strong> · J2.tip OL → reflow sleeve</div>
               </div>
-              <div class="card pad stack-sm">
-                <div class="section-title"><strong class="small">Selection context</strong><button type="button" class="btn sm" data-copy="Selection: J2, U4, AUDIO_R, GND · bench step 2 open · J2.tip continuity FAIL">Copy for agent</button></div>
-                <div class="row wrap"><span class="chip">J2</span><span class="chip">U4</span><span class="chip">AUDIO_R</span><span class="chip">GND</span></div>
-                <p class="meta-line">External agent + typed measurements; no in-app debug chat.</p>
-              </div>
-              <div class="callout warn"><div><strong>First power-up is human-only</strong> after every bench step passes. Nothing proceeds on a mismatch — folded into this Bredbord view rather than a separate Bench page.</div></div>
-            </aside>
-          </section>
+              <p class="meta-line">Readings append to <code>events/bench.jsonl</code>; mismatches open a diagnosis handoff. No in-app chat.</p>
+            </div>
+          </div>
         </div>
-      </div>
+
+        <div data-panel="validate" hidden>
+          <div class="guide-body validate-grid">
+            <div class="validate-card">
+              <div class="guide-kicker">Human check before power / operate</div>
+              <div class="row wrap" style="gap:8px"><h2 class="validate-title">Validate U2 · PT2399 pinout</h2><span class="status-chip needs">! needs you</span></div>
+              <p class="ds-why">You are confirming that the PT2399 pinout matches the datasheet before the board is used for bench or PCB work. The agent checked the netlist; this lock is human-only.</p>
+              <div class="plain-checks">
+                <div class="plain-check ok"><span class="pc-ic">✓</span><div><strong>Datasheet downloaded and verified</strong><span>PT2399.pdf p.3 · sha256 56c6…6d43 matches sidecar</span></div></div>
+                <div class="plain-check ok"><span class="pc-ic">✓</span><div><strong>Pin map matches the board netlist</strong><span>6 of 6 pins check · pin 1 VCC, pin 2 REF, pins 3–4 GND</span></div></div>
+                <div class="plain-check ok"><span class="pc-ic">✓</span><div><strong>Board matches the declared circuit</strong><span>LVS clean · 0 findings · 2 info notes only</span></div></div>
+                <div class="plain-check neutral"><span class="pc-ic">i</span><div><strong>Enclosure not modeled on the desk</strong><span>1590B check is informational, not blocking</span></div></div>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn primary" data-toast="Mock: hold to approve U2 pinout as human">Hold to approve pinout</button>
+                <a class="btn" href="/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">Open datasheet p.3 ↗</a>
+                <a class="btn ghost sm" href="artifacts.html">Audit JSON</a>
+              </div>
+              <p class="meta-line">Lock applies to U2 in this variant; stale if datasheet hash or map changes. Separate from document freeze in Spec &amp; decisions.</p>
+            </div>
+            <div class="validate-visual">
+              <div class="guide-kicker">Component-only 3D · U2</div>
+              <div class="component-3d small">
+                <div class="model-caption">Same desk model · isolated</div>
+                <svg class="part-model dip model-on" viewBox="0 0 240 180" style="max-width:190px" role="img" aria-label="Isometric DIP-16 model" data-model="dip">
+              <ellipse cx="120" cy="155" rx="86" ry="13" fill="rgba(31,29,26,.11)"/>
+              <g stroke="#aab0b8" stroke-width="4" stroke-linecap="round">
+                <path d="M57 111l-9 15M68 116l-9 15M79 121l-9 15M90 126l-9 15M101 131l-9 15"/>
+                <path d="M118 128l11 13M130 123l11 13M142 118l11 13M154 113l11 13M166 108l11 13M178 103l11 13M190 98l11 13"/>
+              </g>
+              <path d="M56 82 154 39 204 63 106 106Z" fill="#3a3f46" stroke="#24282d" stroke-width="1.2"/>
+              <path d="M56 82 106 106 106 134 56 110Z" fill="#24282d"/>
+              <path d="M106 106 204 63 204 91 106 134Z" fill="#2c3137"/>
+              <path d="M56 82 154 39 204 63 106 106Z" fill="url(#dipSheen)" opacity=".35"/>
+              <defs><linearGradient id="dipSheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+              <g transform="rotate(-23 128 72)"><text x="128" y="70" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" fill="#e8e6e0" data-cf-chip-label>PT2399</text><text x="128" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="8" fill="#b9b6ae">DIP-16</text></g>
+              <circle cx="77" cy="86" r="4.2" fill="#d9d5ca"/>
+              <path d="M166 107l34-15" stroke="#8e949c" stroke-width="1" opacity=".6"/>
+            </svg>
+                <div class="model-name">PT2399 · DIP-16</div>
+              </div>
+              <div class="datasheet-snippet">
+                <span class="guide-kicker">Datasheet · p.3 pin description</span>
+                <code>1 VCC · 2 REF · 3 AGND · 4 DGND … 16 VCC</code>
+                <a class="datasheet-link" href="/api/projects/tape-echo/content?path=datasheets%2FPT2399.pdf" target="_blank" rel="noopener">PT2399.pdf ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
     </main>
   </div>
 </div>

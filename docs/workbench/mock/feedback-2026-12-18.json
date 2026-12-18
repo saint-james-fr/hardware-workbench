@@ -153,7 +153,42 @@
       "label": "SPEC MD spec/goals.md MD spec/signal-chain.md MD spec/circuit-benchmark.md MD sp",
       "comment": "Its a bit of redundant with experiecens we had before. For me ti couls simply list of files and links so you can visualize them or oopen them in app",
       "ts": "2026-12-18T13:34:06.891Z"
+    },
+    {
+      "page": "bredbord.html",
+      "selector": "section.card",
+      "label": "Live 3D visualizer real app embed tape-echo · prototype-v1 3D desk · parts · wir",
+      "comment": "ko to embed but heyre like four cards in a card ina card etc this is not ok and also we shoudl remove workspace tc docs / bench evyerhting that can be outside or is handedl outsided by choosing project revision etc \n\nyou see what i mean. we exrract this outside.",
+      "ts": "2026-12-18T14:02:16.307Z"
+    },
+    {
+      "page": "bredbord.html",
+      "selector": "section.card",
+      "label": "Live 3D visualizer real app embed tape-echo · prototype-v1 3D desk · parts · wir",
+      "comment": "Fior mte here si areal challenge like its makeing both the parts below and the bredbord communciate. there is already panel opening inside which is useulf, it does need to be replicated below but some sruff can only live below and this siwhat is terinsring, expecilaly becn hchelkclist for debugging:  scenario i ask my agent to make me debug a part of the part it creates a bench debugscenaratio that asks me to test certain paths or components , this is linked with multimeter being used in the breadboard as well so i can visualisze exactly what and wher to put the probes etc. Same when debuggin a specific compone,t it should be highlited , for me you need to refine rhe sperience compeltely here on this page  and this is by : dropping stuf we dont. need / moving things out / making page and integration bredbord competely communicate. And thisis not frontend only this is like we get total interactivy between agentic checjklist of debugging for example or inspection and 3D repreesnetation .",
+      "ts": "2026-12-18T14:05:09.298Z"
+    },
+    {
+      "page": "bredbord.html",
+      "selector": "div.card.bench-in-bredbord",
+      "label": "Verify · inspector & audit Operate · bench checklist desk stays live above Z0 · ",
+      "comment": "SAme this is cool btu should be so much more cool if we have likea 3D of onlu this component. using model we used in the general bredbord etc*\n\nRight bniw now full page is a bit too tehcnical and not guided ! think about the experience. debuggin / validation.g exploring circurit to build proto etc",
+      "ts": "2026-12-18T14:06:01.023Z"
+    },
+    {
+      "page": "history.html",
+      "selector": "section.card",
+      "label": "All events 10 Decisions Tools & locks Bench & session 2026-12-18 13:27:03 Bredbo",
+      "comment": "much better maybe you can put cold agent resume just with copyu resume prompt button on top right so you remove right column .O%bervability files could be tab in the history so you reuse the table",
+      "ts": "2026-12-18T14:06:48.331Z"
+    },
+    {
+      "page": "artifacts.html",
+      "selector": "section.card",
+      "label": "Files ~/code/hw/tape-echo MD spec/goals.md goals, kickoff summary, success crite",
+      "comment": "much better, jsut need filtering / sorting /search",
+      "ts": "2026-12-18T14:07:07.511Z"
     }
   ],
-  "direction": "I dont know if i want t ovisualize schematics her on this page its not intresting. \n\nI think it the main idea of this page is to have schematics/netlist and link to open in easy eda It \n\nbredbord inspector is fine but wher etihe proper existing 3D visualization if not in bredbord "
+  "direction": "I dont know if i want t ovisualize schematics her on this page its not intresting. \n\nI think it the main idea of this page is to have schematics/netlist and link to open in easy eda It \n\nbredbord inspector is fine but wher etihe proper existing 3D visualization if not in bredbord  "
 }

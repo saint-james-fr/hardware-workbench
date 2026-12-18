@@ -218,3 +218,64 @@ validated direction:
 
 Stage token proposal is now the implementation spec (see mock.css `.stage-token` and the v2
 section). Design doc freeze remains semantically distinct from physical-fact evidence locks.
+
+
+## 8. Round 2 feedback (mocks v2 review, 2026-12-18 14:02–14:07)
+
+Five new annotations (total 27 in the browser storage snapshot, saved to `feedback-2026-12-18.json`):
+
+1. **Bredbord — embed is ok, nesting is not:** the real visualizer embed is fine, but the page has
+   card-in-card-in-card layouts; flatten it. Anything that belongs outside the desk or is handled
+   outside (project/variant selection, docs, bench, workspace, circuit library) must be extracted
+   from the embedded app chrome.
+2. **Bredbord — make desk and guide communicate:** parts/panels below + 3D board must be one
+   connected experience. The app's own inspector/parts panel is useful and should not be duplicated;
+   what lives below should be things that can only live there, especially agent-generated debug
+   scenarios/bench checklists linked to physical multimeter probing: visualize exactly where to place
+   probes, highlight the target component/path, and make checklist/inspection drive the 3D
+   representation (and vice versa). Not just frontend — an interaction/data contract between the
+   agentic checklist/inspection and the 3D desk.
+3. **Bredbord — component-only 3D + guided experience:** show a 3D view of just the selected
+   component using the same models as the main desk; the page is currently too technical and not
+   guided — design for debugging, validation and exploring a circuit to build a prototype.
+4. **History:** move cold agent resume to a single top-right Copy resume prompt button and remove
+   the right column; make Observability files a tab inside History reusing the same table/rows.
+5. **Artifacts:** add filtering, sorting and search to the file list.
+
+### Mock v3 response (implemented)
+
+See also [BREDBORD-INTERACTION-CONTRACT.md](./BREDBORD-INTERACTION-CONTRACT.md) for the real-app bridge/scenario schema.
+
+
+- **Bredbord & bench → guided Bredbord workspace:** full-width live 3D desk (no nested cards),
+  embedded app cleaned to the desk-only surface (project/variant/docs/bench/workspace/circuit library
+  stripped; real implementation gets a native embed mode); below it a single flat guided guide
+  with **Explore / Debug scenario / Validate** modes: component explorer with component-only 3D
+  focus + datasheet, agent-authored debug scenario with step-by-step probe placement/multimeter
+  logging + "Show on desk" spotlight, and guided human evidence lock review. Keep one active step
+  visible at a time instead of technical tables.
+- Document the real-app interaction contract: bench/debug scenario file format → desk highlight/
+  focus/probe markers; component selection ↔ guide selection; component-only 3D uses the existing
+  part models.
+- **History:** single column; Copy resume prompt in page header; Observability files tab.
+- **Artifacts:** functional search, stage filter and sort toolbar over the same file list.
+
+
+## 9. Mock v3 implementation notes (round 2 addressed)
+
+- **History:** single column, no right rail; `Copy resume prompt` is the top-right action; added
+  `Observability files` tab reusing the history row/table layout.
+- **Artifacts:** working search, stage filter and sort controls over the existing file list
+  (client-side in `mock.js`; data attributes on rows).
+- **Bredbord & bench:** flat desk surface (live real 3D embed, outside app chrome hidden) + single
+  guided guide shell with **Explore / Debug scenario / Validate** modes:
+  - Explore: plain-language part navigator + component-only 3D focus + locate-on-desk spot.
+  - Debug scenario: agent-created 5-step scenario, one active guided step, probe instructions,
+    reading input, mismatch handoff, live desk focus/probe spots; bench operate folded into this.
+  - Validate: guided human evidence review + datasheet link (local verified PT2399 PDF) instead of
+    the technical inspector/datasheet card stack.
+- Interaction contract and file schema documented in
+  [BREDBORD-INTERACTION-CONTRACT.md](./BREDBORD-INTERACTION-CONTRACT.md).
+- Still mock-only: iframe cleanup uses a same-origin injected stylesheet and spot coordinates are
+  approximate; real implementation must use native embed mode + scene selection/highlight APIs and
+  the existing part models for component-only 3D.
