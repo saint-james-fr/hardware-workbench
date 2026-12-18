@@ -32,6 +32,7 @@ import { earlyLibrary } from './early';
 import { CodePanel } from './codepanel';
 import { SchematicView } from './schematic-view';
 import { DocsDrawer } from './docs-drawer';
+import { localProjectDatasheetUrl } from '../shared/project-links';
 import { BenchPanel } from './bench-panel';
 import { benchSelectionContext } from './bench-context';
 import { Dock } from './dock';
@@ -203,6 +204,11 @@ export class UI {
           return benchSelectionContext(this.store.doc, picks);
         },
         openBench: () => this.benchPanel.open(this.projectDetail),
+        datasheetUrl: (defId) => {
+          const detail = this.projectDetail;
+          if (!detail) return null;
+          return localProjectDatasheetUrl(detail.id, detail.docs, defId);
+        },
       },
       (color) => (this.library.ledColor = color),
     );

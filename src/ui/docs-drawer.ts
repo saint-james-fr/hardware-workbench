@@ -3,6 +3,7 @@
 
 import { el, setText } from './dom';
 import { renderMarkdownHtml } from './markdown';
+import { projectContentUrl, resolveProjectDocTarget } from '../shared/project-links';
 import {
   fetchProject,
   fetchProjectFile,
@@ -40,7 +41,21 @@ export class DocsDrawer {
   ) {
     this.host.addEventListener('click', (e) => {
       const t = e.target as Element;
-      if (t.closest('[data-docs-close]')) this.close();
+      if (t.closest('[data-docs-close]')) {
+        this.close();
+        return;
+      }
+      const docLink = t.closest<HTMLAnchorElement>('a[data-project-doc]');
+      if (!docLink) return;
+      const detail = this.detail;
+      const targetPath = docLink.dataset.projectDoc;
+      if (!detail || !targetPath) return;
+      const entry = detail.docs.find((d) => d.path === targetPath);
+      if (!entry) return;
+      e.preventDefault();
+      this.activeGroup = entry.group;
+      this.openedDoc = entry.path;
+      this.render();
     });
   }
 
@@ -270,8 +285,17 @@ export class DocsDrawer {
       // Only apply if the same doc is still selected.
       if (this.openedDoc !== path) return;
       if (entry.kind === 'markdown') {
+        const docsByPath = new Map(detail.docs.map((d) => [d.path, d]));
         const body = el('div', 'md');
-        body.innerHTML = renderMarkdownHtml(text);
+        body.innerHTML = renderMarkdownHtml(text, {
+          resolveLink: (href) => {
+            const target = resolveProjectDocTarget(entry.path, href);
+            if (!target) return null;
+            const found = docsByPath.get(target);
+            if (!found) return null;
+            return { href: projectContentUrl(detail.id, found.path), docPath: found.path };
+          },
+        });
         preview.replaceChildren(body);
       } else {
         const pre = el('pre', 'drawer-code');

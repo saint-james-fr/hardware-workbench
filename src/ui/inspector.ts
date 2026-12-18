@@ -358,7 +358,7 @@ export class Inspector {
       const def = t.placing;
       this.header(partTitle(def), nextRef(doc, def), { rotate: turns(def), del: false });
       size = this.partBody(def, null, card);
-      aboutFold(def, card);
+      aboutFold(def, card, this.deps);
     } else {
       const sel = t.selection!;
       switch (sel.kind) {
@@ -402,7 +402,7 @@ export class Inspector {
           size = this.partBody(def, part, card);
           for (const p of this.deps.sim.result.live ? this.deps.sim.result.problems : [])
             if (p.partId === part.id) card.warn(p.message);
-          aboutFold(def, card);
+          aboutFold(def, card, this.deps);
           break;
         }
       }
@@ -1324,16 +1324,17 @@ function swatches<C extends keyof typeof WIRE_CSS>(
 
 /** Whether a part turns or flips with R. */
 /** What the part is for, folded under About, with a link to its datasheet when it has one. */
-function aboutFold(def: PartDef, card: Card): void {
+function aboutFold(def: PartDef, card: Card, deps: InspectorDeps): void {
   const about = aboutPart(def);
   if (!about) return;
   card.fold(
     'About',
     (into) => {
       into.append(el('p', 'about', about.text));
-      if (about.datasheet) {
+      const datasheet = deps.datasheetUrl?.(def.id) ?? about.datasheet;
+      if (datasheet) {
         const a = el('a', 'datasheet');
-        a.href = about.datasheet;
+        a.href = datasheet;
         a.target = '_blank';
         a.rel = 'noopener';
         a.append(icon('book', true), document.createTextNode('Datasheet'), icon('launch', true));

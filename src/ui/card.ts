@@ -30,6 +30,8 @@ export interface InspectorDeps {
   benchContext?(): import('./bench-context').BenchSelectionContext | null;
   /** Opens the project bench checklist panel. */
   openBench?(): void;
+  /** A datasheet already stored in the open project for this part, if any. */
+  datasheetUrl?(defId: string): string | null | undefined;
 }
 
 /** Registers something to run on every refresh while its card is up (readings that change as the circuit runs). */

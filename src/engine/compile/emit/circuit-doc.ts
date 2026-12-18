@@ -17,6 +17,7 @@ import type { WireRole } from '../layout/wire-roles.js';
 import { pinHole } from '../layout/parts-types.js';
 import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
 import { bredbordDefForYamlType } from '../catalog/registry.js';
+import { PARTS } from '../../parts.js';
 import { compileHoleToRef } from './holes.js';
 import { parseFarads, parseOhms } from '../intent/values.js';
 import type { NetlistDoc } from '../intent/parse-doc.js';
@@ -119,14 +120,20 @@ export const emitCircuitDoc = (
   }
 
   for (const off of circuit.offBoard) {
-    const pins: PartDoc['pins'] = off.terminals.map((t) => ({
+    const offSpec = doc.parts?.[off.ref];
+    const defId = bredbordDefForYamlType(offSpec?.type ?? 'jack-3.5mm', offSpec?.part);
+    const def = PARTS[defId];
+    // Desk jacks always have every terminal of their part (a mono 1/4 in jack is the TRS body
+    // with its ring left unwired), so pins follow the desk part's pin order, not just the
+    // terminals named in the YAML.
+    const terminals = def?.kind === 'jack' ? def.pinNames : off.terminals;
+    const pins: PartDoc['pins'] = terminals.map((t) => ({
       board: off.ref,
       hole: t,
     }));
-    const offSpec = doc.parts?.[off.ref];
     out.parts.push({
       id: off.ref,
-      def: bredbordDefForYamlType(offSpec?.type ?? 'jack-3.5mm', offSpec?.part),
+      def: defId,
       pins,
       x: off.at.x,
       z: off.at.z,

@@ -21,13 +21,30 @@ describe('tape-echo PROOF prototype circuit', () => {
     for (const part of doc.parts) expect(PARTS[part.def]).toBeDefined();
   });
 
+  it('keeps mono 1/4 in jacks on the full TRS desk part with the ring left unwired', () => {
+    const { doc } = compileFromYaml(prototypeYaml);
+    for (const id of ['J2', 'J3']) {
+      const jack = doc.parts.find((p) => p.id === id);
+      expect(jack?.def).toBe('jack-6.35mm');
+      expect(jack?.pins).toEqual([
+        { board: id, hole: 'tip' },
+        { board: id, hole: 'ring' },
+        { board: id, hole: 'sleeve' },
+      ]);
+    }
+  });
+
   it('round-trips through the desk document reader', () => {
     const { doc } = compileFromYaml(prototypeYaml);
     const read = readDoc(JSON.parse(JSON.stringify(doc)));
     expect('error' in read).toBe(false);
     if (!('error' in read)) {
+      expect(read.notes).toEqual([]);
+      expect(read.doc.parts).toHaveLength(doc.parts.length);
       expect(read.doc.parts.find((p) => p.id === 'U2')?.def).toBe('PT2399');
       expect(read.doc.parts.find((p) => p.id === 'J1')?.def).toBe('jack-6.35mm');
+      expect(read.doc.parts.find((p) => p.id === 'J2')?.def).toBe('jack-6.35mm');
+      expect(read.doc.parts.find((p) => p.id === 'J3')?.def).toBe('jack-6.35mm');
     }
   });
 });

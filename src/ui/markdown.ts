@@ -1,25 +1,97 @@
 // Tiny, safe markdown renderer for project docs (spec notes, checklists, audit summaries).
 // Escapes all HTML first; supports headings, lists, blockquotes, fenced code, inline code,
-// bold, and http(s) / relative links. No HTML pass-through, no raw attributes from content.
+// bold, and http(s) / project-relative links. Relative links are only rendered as anchors when
+// the target exists in the project index; missing targets stay plain text instead of dead links.
+// No HTML pass-through, no raw attributes from content.
+
+export type MarkdownLinkTarget = { href: string; docPath?: string };
+export type MarkdownRenderOptions = {
+  /** Resolve a relative link to a URL (optionally a project doc path), or null when it is missing. */
+  resolveLink?: (href: string) => MarkdownLinkTarget | string | null;
+};
 
 const escapeHtml = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-const inline = (text: string): string => {
+const unescapeHtml = (s: string): string =>
+  s.replace(/&(?:amp|lt|gt|quot|#39);/g, (m) =>
+    ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[m]!,
+  );
+
+const slugify = (raw: string): string =>
+  raw
+    .toLowerCase()
+    .replace(/[`*_]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+const linkHtml = (
+  label: string,
+  rawHref: string,
+  options: MarkdownRenderOptions,
+  anchors: ReadonlySet<string>,
+): string => {
+  const href = unescapeHtml(rawHref);
+  if (/^(https?:|mailto:)/i.test(href)) {
+    return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  }
+  if (href.startsWith('#')) {
+    const anchor = href.slice(1);
+    if (!anchor || !anchors.has(anchor)) {
+      return `<span class="md-missing" title="Missing section: ${escapeHtml(href)}">${label}</span>`;
+    }
+    return `<a href="${escapeHtml(href)}">${label}</a>`;
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) {
+    return `<span class="md-missing" title="Unsupported link">${label}</span>`;
+  }
+  const resolved = options.resolveLink?.(href) ?? null;
+  if (resolved === null) {
+    return `<span class="md-missing" title="Missing or not created yet: ${escapeHtml(href)}">${label}</span>`;
+  }
+  const target = typeof resolved === 'string' ? { href: resolved } : resolved;
+  const docAttr =
+    target.docPath !== undefined ? ` data-project-doc="${escapeHtml(target.docPath)}"` : '';
+  const tab = /^https?:/i.test(target.href)
+    ? ' target="_blank" rel="noopener noreferrer"'
+    : '';
+  return `<a href="${escapeHtml(target.href)}"${docAttr}${tab}>${label}</a>`;
+};
+
+const inline = (
+  text: string,
+  options: MarkdownRenderOptions,
+  anchors: ReadonlySet<string>,
+): string => {
   let out = escapeHtml(text);
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
-    const hasOtherScheme = /^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:\/\//i.test(href);
-    const safe = href.startsWith('//') || hasOtherScheme ? '#' : href;
-    return `<a href="${safe}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-  });
+  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) =>
+    linkHtml(label, href, options, anchors),
+  );
   return out;
 };
 
-export const renderMarkdownHtml = (markdown: string): string => {
+export const renderMarkdownHtml = (
+  markdown: string,
+  options: MarkdownRenderOptions = {},
+): string => {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  // Heading anchors let in-page links resolve only to sections that exist.
+  const anchors = new Set<string>();
+  let scanningCode = false;
+  for (const line of lines) {
+    if (/^```/.test(line)) {
+      scanningCode = !scanningCode;
+      continue;
+    }
+    if (scanningCode) continue;
+    const h = /^#{1,4}\s+(.*)$/.exec(line);
+    if (!h) continue;
+    const slug = slugify(h[1]!);
+    if (slug) anchors.add(slug);
+  }
   const out: string[] = [];
   let inCode = false;
   let list: 'ul' | 'ol' | null = null;
@@ -27,7 +99,7 @@ export const renderMarkdownHtml = (markdown: string): string => {
 
   const flushPara = (): void => {
     if (!para.length) return;
-    out.push(`<p>${inline(para.join(' '))}</p>`);
+    out.push(`<p>${inline(para.join(' '), options, anchors)}</p>`);
     para = [];
   };
   const closeList = (): void => {
@@ -65,7 +137,9 @@ export const renderMarkdownHtml = (markdown: string): string => {
       flushPara();
       closeList();
       const level = h[1]!.length;
-      out.push(`<h${level}>${inline(h[2]!)}</h${level}>`);
+      const id = slugify(h[2]!);
+      const idAttr = id ? ` id="${escapeHtml(id)}"` : '';
+      out.push(`<h${level}${idAttr}>${inline(h[2]!, options, anchors)}</h${level}>`);
       continue;
     }
     if (/^\s*---+\s*$/.test(line)) {
@@ -78,7 +152,7 @@ export const renderMarkdownHtml = (markdown: string): string => {
     if (quote) {
       flushPara();
       closeList();
-      out.push(`<blockquote>${inline(quote[1]!)}</blockquote>`);
+      out.push(`<blockquote>${inline(quote[1]!, options, anchors)}</blockquote>`);
       continue;
     }
     const ul = /^\s*[-*]\s+(.*)$/.exec(line);
@@ -91,12 +165,12 @@ export const renderMarkdownHtml = (markdown: string): string => {
         list = want;
         out.push(`<${want}>`);
       }
-      out.push(`<li>${inline((ul ?? ol)![1]!)}</li>`);
+      out.push(`<li>${inline((ul ?? ol)![1]!, options, anchors)}</li>`);
       continue;
     }
     if (list) {
       // Continuation line inside a list item.
-      out.push(`<p class="md-cont">${inline(line.trim())}</p>`);
+      out.push(`<p class="md-cont">${inline(line.trim(), options, anchors)}</p>`);
       continue;
     }
     para.push(line.trim());

@@ -1593,6 +1593,99 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
   }
 };
 
+const LINK_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', '.scratch']);
+const isExternalLink = (target: string): boolean =>
+  /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//') || target.startsWith('#');
+const stripLinkTarget = (target: string): string => {
+  const clean = target.split('#')[0]!.split('?')[0]!;
+  try {
+    return decodeURIComponent(clean);
+  } catch {
+    return clean;
+  }
+};
+const linkTargetExists = (
+  projectDir: string,
+  fromFileRel: string,
+  target: string,
+  rootRelative = false,
+): boolean => {
+  if (isExternalLink(target)) return true;
+  const clean = stripLinkTarget(target);
+  if (!clean) return true;
+  const abs =
+    rootRelative || clean.startsWith('/')
+      ? resolve(projectDir, clean.replace(/^\/+/, ''))
+      : resolve(dirname(join(projectDir, fromFileRel)), clean);
+  if (!isContainedPath(projectDir, abs)) return false;
+  return existsSync(abs);
+};
+
+/** Project docs and BOM links must point at files that exist (or at external URLs/anchors). */
+const validateLinks = (projectDir: string, findings: Finding[]): void => {
+  const markdownFiles: string[] = [];
+  const walk = (dirRel: string): void => {
+    const absDir = dirRel ? join(projectDir, dirRel) : projectDir;
+    let entries;
+    try {
+      entries = readdirSync(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of entries) {
+      if (LINK_SKIP_DIRS.has(ent.name)) continue;
+      const rel = dirRel ? `${dirRel}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        if (!dirRel && ent.name !== 'spec' && ent.name !== 'reports') continue;
+        walk(rel);
+        continue;
+      }
+      if (!ent.isFile() || !/\.md$/i.test(ent.name)) continue;
+      if (!dirRel && ent.name !== 'README.md' && ent.name !== 'AGENTS.md') continue;
+      markdownFiles.push(rel);
+    }
+  };
+  walk('');
+  for (const rel of markdownFiles.sort()) {
+    const text = readText(join(projectDir, rel));
+    if (text === null) continue;
+    for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)) {
+      const target = match[1]!;
+      if (isExternalLink(target)) continue;
+      if (linkTargetExists(projectDir, rel, target)) continue;
+      findings.push({
+        code: 'DOC_LINK_MISSING',
+        severity: 'warning',
+        ref: rel,
+        message: `Markdown link target is missing: ${target}`,
+        actual: target,
+        next_action: 'Create the target file or point the link at an existing project file',
+      });
+    }
+  }
+
+  const versionsDir = join(projectDir, 'bom/versions');
+  if (existsSync(versionsDir)) {
+    for (const name of readdirSync(versionsDir).filter((f) => f.endsWith('.yaml')).sort()) {
+      const rel = `bom/versions/${name}`;
+      const raw = parseYamlObject(join(projectDir, rel), rel, 'BOM_VERSION', []);
+      if (raw === null || !isRecord(raw.links)) continue;
+      for (const [key, value] of Object.entries(raw.links)) {
+        if (typeof value !== 'string' || !value.trim() || isExternalLink(value)) continue;
+        if (linkTargetExists(projectDir, rel, value, true)) continue;
+        findings.push({
+          code: 'BOM_LINK_MISSING',
+          severity: 'warning',
+          ref: `${rel}:links.${key}`,
+          message: `BOM link target is missing: ${value}`,
+          actual: value,
+          next_action: 'Create the linked file or update the BOM links field',
+        });
+      }
+    }
+  }
+};
+
 const validateSpec = (projectDir: string, findings: Finding[]): void => {
   const dir = join(projectDir, 'spec');
   if (!existsSync(dir)) return;
@@ -1926,6 +2019,7 @@ export const validateProject = (projectDir: string): { findings: Finding[]; mani
   validateEda(root, manifest, findings);
   validateOrders(root, findings);
   findings.push(...validateDatasheets(root));
+  validateLinks(root, findings);
   findings.push(...validateBenchChecklist(root));
 
   return { findings, manifest };

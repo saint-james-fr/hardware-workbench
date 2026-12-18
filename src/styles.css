@@ -4065,6 +4065,7 @@ a.primary {
 .md .md-cont { margin: 0 0 8px; color: var(--ink-2); }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .md a { color: var(--ink); text-decoration: underline; }
+.md .md-missing { color: var(--ink-3); text-decoration: underline dotted; cursor: help; }
 .drawer-locks { display: grid; gap: 10px; }
 .lock-card {
   display: grid;

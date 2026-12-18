@@ -33,17 +33,47 @@ describe('design-lab mock suite', () => {
     expect(index).toContain('docs/workbench/mock/');
   });
 
-  it('has no broken local links or asset references in mock pages', () => {
+  it('has no broken local links, anchors or asset references in mock pages', () => {
     const files = readdirSync(MOCK_DIR).filter((f) => f.endsWith('.html'));
+    const idsByFile = new Map(
+      files.map((file) => {
+        const html = readFileSync(join(MOCK_DIR, file), 'utf8');
+        return [file, new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]!))];
+      }),
+    );
     for (const file of files) {
       const html = readFileSync(join(MOCK_DIR, file), 'utf8');
       for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
         const ref = m[1]!;
-        if (/^(https?:|mailto:|#)/.test(ref)) continue;
+        // A bare '#' is a dead placeholder link; page anchors must resolve to an existing id.
+        expect(ref, `${file} has a placeholder link`).not.toBe('#');
+        if (ref.startsWith('#')) {
+          expect(idsByFile.get(file)!.has(ref.slice(1)), `${file} -> ${ref}`).toBe(true);
+          continue;
+        }
+        if (/^(https?:|mailto:|https?:\/\/)/.test(ref)) continue;
+        expect(/^javascript:/i.test(ref), `${file} has a javascript link`).toBe(false);
         const path = ref.split('#')[0]!.split('?')[0]!;
         if (!path) continue;
+        if (path.startsWith('/api/projects/')) {
+          // Project file links are served from the linked project root by the dev API.
+          expect(path, `${file} -> ${path}`).toMatch(/^\/api\/projects\/[\w.-]+\/content$/);
+          expect(ref, `${file} -> ${ref}`).toContain('path=');
+          continue;
+        }
         expect(existsSync(join(MOCK_DIR, path)), `${file} -> ${path}`).toBe(true);
       }
+    }
+  });
+
+  it('does not hardcode dead datasheet URLs or document paths', () => {
+    const files = readdirSync(MOCK_DIR).filter((f) => f.endsWith('.html'));
+    for (const file of files) {
+      const html = readFileSync(join(MOCK_DIR, file), 'utf8');
+      expect(html, `${file} links PT2399 to the wrong TI datasheet`).not.toContain(
+        'ti.com/lit/ds/symlink/pt2399.pdf',
+      );
+      expect(html, `${file} uses a stale EDA project path`).not.toContain('eda/tape-echo.eprj3');
     }
   });
 
@@ -90,17 +120,25 @@ describe('design-lab mock suite', () => {
     const bredbord = read('bredbord.html');
     expect(bredbord).toContain('<iframe');
     expect(bredbord).toContain('project=tape-echo&amp;variant=prototype-v1');
-    expect(bredbord).toContain('Operate · bench checklist');
-    expect(bredbord).toContain('Datasheets per component');
+    expect(bredbord).toContain('data-guide');
+    expect(bredbord).toContain('Debug scenario');
+    expect(bredbord).toContain('Component-only 3D');
+    expect(bredbord).toContain('data-show-desk');
     expect(bredbord).not.toContain('gate-strip');
-    expect(read('bench.html')).toContain('bredbord.html#operate');
+    expect(read('bench.html')).toContain('bredbord.html#debug');
 
     const history = read('history.html');
     expect(history).toContain('2026-12-18 13:27:03');
     expect(history).not.toContain('02:00 UTC');
+    expect(history).toContain('Copy resume prompt');
+    expect(history).toContain('Observability files');
+    expect(history).not.toContain('<aside class="rail">');
 
     const artifacts = read('artifacts.html');
     expect(artifacts).toContain('file-item');
+    expect(artifacts).toContain('data-artifact-search');
+    expect(artifacts).toContain('data-artifact-filter');
+    expect(artifacts).toContain('data-artifact-sort');
     expect(artifacts).not.toContain('id="preview"');
   });
 

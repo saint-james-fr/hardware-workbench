@@ -83,6 +83,44 @@ describe('hwb conventions v0', () => {
     expect(findings.some((f) => f.code === 'BENCHMARK_MISSING' && f.severity === 'warning')).toBe(true);
   });
 
+  it('flags markdown and BOM links whose targets do not exist yet, and clears them once created', () => {
+    const base = track(makeTempProject({ name: 'link-check' }));
+    writeFileSync(
+      join(base, 'spec/goals.md'),
+      '# Goals\n\nSee [signal chain](signal-chain.md) and [audit](../reports/audit.md).\n\n[ok](https://example.com).\n',
+    );
+    writeFileSync(
+      join(base, 'bom/versions/2026-12-18-a.yaml'),
+      'revision: 2026-12-18-a\nitems: []\nlinks:\n  spec: spec/signal-chain.md\n  circuit: circuits/missing.yaml\n',
+    );
+    const findings = validateProject(base).findings;
+    expect(
+      findings
+        .filter((f) => f.code === 'DOC_LINK_MISSING')
+        .map((f) => `${f.ref} -> ${f.actual}`)
+        .sort(),
+    ).toEqual([
+      'spec/goals.md -> ../reports/audit.md',
+      'spec/goals.md -> signal-chain.md',
+    ]);
+    expect(
+      findings
+        .filter((f) => f.code === 'BOM_LINK_MISSING')
+        .map((f) => `${f.ref} -> ${f.actual}`)
+        .sort(),
+    ).toEqual([
+      'bom/versions/2026-12-18-a.yaml:links.circuit -> circuits/missing.yaml',
+      'bom/versions/2026-12-18-a.yaml:links.spec -> spec/signal-chain.md',
+    ]);
+    // As the harness/agent creates the referenced files, the warnings go away.
+    writeFileSync(join(base, 'spec/signal-chain.md'), '# Signal chain\n');
+    writeFileSync(join(base, 'reports/audit.md'), '# Audit\n');
+    writeFileSync(join(base, 'circuits/missing.yaml'), 'name: missing\nparts: {}\nnets: {}\n');
+    const after = validateProject(base).findings;
+    expect(after.some((f) => f.code === 'DOC_LINK_MISSING')).toBe(false);
+    expect(after.some((f) => f.code === 'BOM_LINK_MISSING')).toBe(false);
+  });
+
   it('checks BOM current pointer resolves to a version file', () => {
     const base = track(makeTempProject({ name: 'bad-bom' }));
     writeFileSync(
