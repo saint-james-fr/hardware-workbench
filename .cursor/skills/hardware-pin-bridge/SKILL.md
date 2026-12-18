@@ -21,7 +21,7 @@ HWB's TLP lesson: **never collapse three layers**:
 - If a breakout/module is used, write its pad↔pin map explicitly (including NC/unconnected pins). Do not assume DIP pin order matches a breakout's silkscreen order.
 - In `circuits/*.yaml`, declare every unused pin explicitly in `unconnected` (wildcards like `PICO.*` are OK) so LVS catches accidental floating/connected pins.
 - Run LVS/compile before trusting a layout: `npm run lvs -- circuits/foo.yaml` or MCP `netlist_lvs` / `netlist_compile`. Fix findings, don't waive them.
-- On datasheet hash change or netlist edit touching a locked ref, mark that lock `stale` until a human re-checks.
+- On datasheet hash change or netlist edit touching a locked ref, mark that lock `stale` until a human re-checks. `hwb validate` warns `LOCK_STALE_DATASHEET` (sidecar fetched_at newer than locked_at) / `LOCK_STALE_EVIDENCE` (digest mismatch) and the visualizer registry reports the lock stale; a human re-locks.
 - Record findings/decisions (`decisions/log.jsonl`, `events/bench.jsonl`) with refs (`U2.6`, `CLK_O`, etc.).
 - `hwb validate` checks lock evidence `sha256_file` existence/shape, `locked_by: human` / ISO `locked_at` for `locked`, pinout string values, that locked/draft lock refs still appear in `circuits/**/*.yaml` parts, and the **minimal lock↔circuit gate**: lock pinout keys cover every pin of that ref used in `nets`/`unconnected` with no extra keys, plus MPN/package match where derivable (no pin-function↔net-name inference; `stale` stays manual). Run `hwb validate` before compile/LVS.
 

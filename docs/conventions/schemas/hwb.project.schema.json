@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hardware-workbench.local/schemas/hwb.project.schema.json",
+  "title": "Hardware Workbench project manifest (hwb.yaml)",
+  "type": "object",
+  "required": ["name", "mode", "adapters", "visualizer"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "mode": { "enum": ["full", "desk"] },
+    "adapters": {
+      "type": "object",
+      "required": ["schematic", "pcb"],
+      "properties": {
+        "schematic": { "$ref": "#/$defs/adapter" },
+        "pcb": { "$ref": "#/$defs/adapter" }
+      },
+      "additionalProperties": false
+    },
+    "eda": {
+      "type": "object",
+      "required": ["project_dir", "git_policy"],
+      "properties": {
+        "project_dir": { "type": "string", "minLength": 1 },
+        "git_policy": { "enum": ["track", "ignore", "manifest_only"] }
+      },
+      "additionalProperties": false
+    },
+    "visualizer": {
+      "type": "object",
+      "required": ["repo", "circuits_dir"],
+      "properties": {
+        "repo": { "type": "string", "minLength": 1 },
+        "circuits_dir": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "proof": {
+      "type": "object",
+      "properties": {
+        "catalog": { "type": "string" },
+        "adapter_adr": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "links": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "revision": { "type": ["integer", "string"] }
+  },
+  "$defs": {
+    "adapter": { "enum": ["easyeda-mcp", "kicad", "skidl", "import-only"] }
+  },
+  "additionalProperties": true
+}

@@ -38,6 +38,10 @@ User switches policy in `hwb.yaml`; `.gitignore` in the project template matches
 | `proof.catalog` | Path or URL to capability catalog |
 | `links.firmware` | Path/URL to separate firmware repo (scene 7) |
 
+## Schema
+
+JSON Schema source: [schemas/hwb.project.schema.json](./schemas/hwb.project.schema.json) (enforced field-by-field by `hwb validate`).
+
 ## Template
 
 Copy from `templates/project/hwb.yaml`.

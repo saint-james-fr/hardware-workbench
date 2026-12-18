@@ -2,7 +2,7 @@
 
 Append-only files under `decisions/` and `events/`. **One JSON object per line.** UTF-8, no trailing commas.
 
-**Strictness (v0):** agents must include **required** keys; optional keys encouraged. JSON Schema per stream deferred to implementation slice.
+**Strictness:** agents must include **required** keys; optional keys encouraged. JSON Schema `$defs` for every stream live in [schemas/jsonl-events.schema.json](./schemas/jsonl-events.schema.json) and match `hwb validate` checks (P2.2).
 
 ## Common (all streams)
 

@@ -52,7 +52,7 @@ const writeLock = (project: string, overrides: Record<string, string> = {}): voi
         '  - type: datasheet',
         '    page: 3',
         `    sha256_file: ${shaFile}`,
-        'locked_at: "2026-12-18T00:00:00Z"',
+        'locked_at: "2099-01-01T00:00:00Z"',
         'locked_by: human',
         '',
       ].join('\n'),
@@ -225,6 +225,61 @@ describe('hwb validation hardening', () => {
     writeLockDoc(baseLock(['  "1": VCC', '  "2": REF']));
     errors = lockErrors();
     expect(errors.some((f) => f.code === 'LOCK_PACKAGE_MISMATCH' && f.actual === 'DIP-8')).toBe(true);
+  });
+
+  it('warns when lock evidence is stale against a newer datasheet sidecar or digest', () => {
+    const project = track(makeTempProject({ name: 'lock-stale' }));
+    const src = join(project, '..', 'source.pdf');
+    writeFileSync(src, PDF);
+    importDatasheetFile(project, 'PT2399', src, { source: 'https://example.test/PT2399.pdf' });
+    writeCircuit(project);
+    writeLock(project, {
+      body: [
+        'ref: U2',
+        'mpn: PT2399',
+        'package: DIP-16',
+        'status: locked',
+        'pinout:',
+        '  "1": VCC',
+        '  "2": REF',
+        'evidence:',
+        '  - type: datasheet',
+        '    page: 3',
+        '    sha256_file: datasheets/PT2399.sha256.json',
+        '    sha256: deadbeef',
+        'locked_at: "2020-01-01T00:00:00Z"',
+        'locked_by: human',
+        '',
+      ].join('\n'),
+    });
+    const findings = validateProject(project).findings;
+    expect(findings.some((f) => f.code === 'LOCK_STALE_DATASHEET' && f.severity === 'warning')).toBe(true);
+    expect(findings.some((f) => f.code === 'LOCK_STALE_EVIDENCE' && f.severity === 'warning')).toBe(true);
+  });
+
+  it('flags circuit netlist sanity issues without crashing on unknown parts or duplicate pins', () => {
+    const project = track(makeTempProject({ name: 'circuit-sanity' }));
+    writeFileSync(
+      join(project, 'circuits/sanity.yaml'),
+      [
+        'name: sanity',
+        'parts:',
+        '  U2: { type: dip, part: PT2399 }',
+        'nets:',
+        '  N1: [U2.1, C9.1]',
+        '  N2: [U2.1]',
+        '  N3: [U2.2]',
+        'unconnected:',
+        '  - U2.2',
+        '  - U9.*',
+        '',
+      ].join('\n'),
+    );
+    const findings = validateProject(project).findings;
+    expect(findings.some((f) => f.code === 'CIRCUIT_PIN_UNKNOWN_PART')).toBe(true);
+    expect(findings.some((f) => f.code === 'CIRCUIT_PIN_MULTI_NET')).toBe(true);
+    expect(findings.some((f) => f.code === 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED')).toBe(true);
+    expect(findings.some((f) => f.code === 'CIRCUIT_UNCONNECTED_UNKNOWN_PART')).toBe(true);
   });
 
   it('verifies EDA manifest export shape, path, existence warning, and sha256 match', () => {

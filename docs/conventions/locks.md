@@ -35,6 +35,7 @@ When `datasheets/<mpn>.sha256.json` changes or netlist YAML edits refs/nets touc
   - Lock `pinout` keys must cover every pin of that `ref` used in circuit `nets` or `unconnected` (`LOCK_PINOUT_MISSING`), with no extra lock pinout keys outside those declared pins (`LOCK_PINOUT_EXTRA`; a `ref.*` unconnected wildcard accepts remaining lock pins). Both are deterministic `error` findings.
   - `mpn` must match the circuit part's `part`/`mpn` when derivable (`LOCK_MPN_MISMATCH`); `package` must match a circuit part `package`/`type: dip` + `pins: N` when derivable (`LOCK_PACKAGE_MISMATCH`).
   - **No pin-function ↔ net-name inference:** the check never compares pinout function strings to net names. `status: stale` stays a manual/human decision; agents must not auto-flip it.
+  - **Stale detection (P2.2):** for `status: locked`, `hwb validate` warns `LOCK_STALE_DATASHEET` when the referenced datasheet sidecar `fetched_at` is newer than `locked_at` and `LOCK_STALE_EVIDENCE` when an evidence entry's optional `sha256` differs from the sidecar digest; the visualizer registry marks the lock `effectiveStatus: stale` with a reason. A human then reviews and re-locks (agents still do not flip it automatically).
 - Datasheet sidecars themselves are validated (shape + on-disk PDF hash match when the PDF exists).
 
 **Gate policy:** run `hwb validate` before compile/LVS (`netlist_lvs` / `netlist_compile` or `npm run lvs`). A lock↔circuit error must be fixed before trusting layout/LVS output.

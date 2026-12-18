@@ -130,6 +130,31 @@ describe('project registry', () => {
     expect(unlocked.locked_by).toBeNull();
   });
 
+  it('marks a human lock stale when the datasheet sidecar is newer than the lock', () => {
+    const dir = tempProject();
+    const pdf = Buffer.from('fake pdf bytes');
+    const sha = createHash('sha256').update(pdf).digest('hex');
+    writeFileSync(join(dir, 'datasheets/PT2399.pdf'), pdf);
+    writeFileSync(
+      join(dir, 'datasheets/PT2399.sha256.json'),
+      JSON.stringify({
+        mpn: 'PT2399',
+        file: 'datasheets/PT2399.pdf',
+        sha256: sha,
+        fetched_at: '2026-12-19T11:00:00Z',
+      }),
+      'utf8',
+    );
+    writeFileSync(
+      join(dir, 'locks/u2.yaml'),
+      'ref: U2\nmpn: PT2399\nstatus: locked\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\nlocked_at: "2026-12-19T10:00:00Z"\nlocked_by: human\n',
+      'utf8',
+    );
+    const summary = discoverProjects([join(dir, '..')], null)[0]!;
+    expect(summary.locks[0]!.effectiveStatus).toBe('stale');
+    expect(summary.locks[0]!.staleReason).toMatch(/fetched after lock timestamp/);
+  });
+
   it('readProjectDocs includes all convention directories without throwing', () => {
     const dir = tempProject();
     expect(readProjectDocs(dir).length).toBeGreaterThanOrEqual(0);

@@ -517,6 +517,46 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
                 expected: entry.sha256_file,
                 next_action: 'Run `hwb datasheet fetch` or fix the sidecar path',
               });
+            } else if (lock.status === 'locked') {
+              let sidecar: Record<string, unknown> | null = null;
+              try {
+                const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
+                if (isRecord(parsed)) sidecar = parsed;
+              } catch {
+                sidecar = null;
+              }
+              if (sidecar !== null) {
+                if (
+                  typeof sidecar.fetched_at === 'string' &&
+                  isNonEmptyString(lock.locked_at) &&
+                  sidecar.fetched_at > lock.locked_at
+                ) {
+                  findings.push({
+                    code: 'LOCK_STALE_DATASHEET',
+                    severity: 'warning',
+                    ref: entryRef,
+                    message: 'Datasheet sidecar was fetched after the lock timestamp — mark the lock stale for human re-lock',
+                    expected: `fetched_at <= ${lock.locked_at}`,
+                    actual: sidecar.fetched_at,
+                    next_action: 'Human reviews the refreshed datasheet, then sets status: stale and re-locks',
+                  });
+                }
+                if (
+                  isNonEmptyString(entry.sha256) &&
+                  typeof sidecar.sha256 === 'string' &&
+                  entry.sha256.toLowerCase() !== sidecar.sha256.toLowerCase()
+                ) {
+                  findings.push({
+                    code: 'LOCK_STALE_EVIDENCE',
+                    severity: 'warning',
+                    ref: entryRef,
+                    message: 'Lock evidence digest differs from the datasheet sidecar — mark the lock stale for human re-lock',
+                    expected: sidecar.sha256,
+                    actual: entry.sha256,
+                    next_action: 'Human reviews the datasheet evidence, then sets status: stale and re-locks',
+                  });
+                }
+              }
             }
           }
         } else if (lock.status === 'locked') {
@@ -654,6 +694,102 @@ const validateLocks = (projectDir: string, findings: Finding[]): void => {
       }
     }
   }
+};
+
+const validateCircuitNetlists = (projectDir: string, findings: Finding[]): void => {
+  const circuitsDir = join(projectDir, 'circuits');
+  if (!existsSync(circuitsDir)) return;
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(abs);
+        continue;
+      }
+      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
+      const circuit = relative(projectDir, abs).split('\\').join('/');
+      let parsed: unknown;
+      try {
+        parsed = parseYaml(readFileSync(abs, 'utf8'));
+      } catch {
+        continue; // circuit YAML parse errors are reported by the visualizer compile path
+      }
+      if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
+      const partRefs = new Set(Object.keys(parsed.parts));
+      const pinToNets = new Map<string, string[]>();
+      if (isRecord(parsed.nets)) {
+        for (const [netName, pins] of Object.entries(parsed.nets)) {
+          if (!Array.isArray(pins)) continue;
+          for (const pin of pins) {
+            if (typeof pin !== 'string' || pin.trim() === '') continue;
+            const dot = pin.indexOf('.');
+            const partRef = dot > 0 ? pin.slice(0, dot) : pin;
+            if (dot <= 0 || !partRefs.has(partRef)) {
+              findings.push({
+                code: 'CIRCUIT_PIN_UNKNOWN_PART',
+                severity: 'error',
+                ref: `${circuit}#nets.${netName}`,
+                message: `Net ${netName} references a pin whose part is not declared in parts: ${pin}`,
+                expected: `pin of one of: ${[...partRefs].sort().join(', ') || '(no parts)'}`,
+                actual: pin,
+                next_action: 'Add the part to circuits/**/*.yaml parts or fix the pin reference',
+              });
+              continue;
+            }
+            const list = pinToNets.get(pin) ?? [];
+            list.push(netName);
+            pinToNets.set(pin, list);
+          }
+        }
+      }
+      for (const [pin, netNames] of pinToNets) {
+        if (netNames.length > 1) {
+          findings.push({
+            code: 'CIRCUIT_PIN_MULTI_NET',
+            severity: 'error',
+            ref: `${circuit}`,
+            message: `Pin ${pin} appears in multiple nets: ${netNames.join(', ')}`,
+            expected: 'Each pin belongs to at most one net (or unconnected)',
+            actual: netNames.join(', '),
+            next_action: 'Move the pin to a single net or remove the duplicate entry',
+          });
+        }
+      }
+      if (Array.isArray(parsed.unconnected)) {
+        for (const entry of parsed.unconnected) {
+          if (typeof entry !== 'string' || entry.trim() === '') continue;
+          const wildcard = entry.endsWith('.*');
+          const base = wildcard ? entry.slice(0, -2) : entry;
+          const dot = base.indexOf('.');
+          const partRef = dot > 0 ? base.slice(0, dot) : base;
+          if (!partRefs.has(partRef)) {
+            findings.push({
+              code: 'CIRCUIT_UNCONNECTED_UNKNOWN_PART',
+              severity: 'error',
+              ref: `${circuit}#unconnected`,
+              message: `Unconnected declaration references an undeclared part: ${entry}`,
+              expected: `part ref from: ${[...partRefs].sort().join(', ') || '(no parts)'}`,
+              actual: entry,
+              next_action: 'Add the part to parts or fix the unconnected reference',
+            });
+            continue;
+          }
+          if (!wildcard && pinToNets.has(entry)) {
+            findings.push({
+              code: 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED',
+              severity: 'error',
+              ref: `${circuit}#unconnected`,
+              message: `Pin ${entry} is declared connected in net(s) ${pinToNets.get(entry)!.join(', ')} and also in unconnected`,
+              expected: 'Connected pins are not listed in unconnected',
+              actual: entry,
+              next_action: 'Remove the pin from unconnected or from the net',
+            });
+          }
+        }
+      }
+    }
+  };
+  walk(circuitsDir);
 };
 
 const validateBom = (projectDir: string, findings: Finding[]): void => {
@@ -881,6 +1017,7 @@ export const validateProject = (projectDir: string): { findings: Finding[]; mani
     validateBom(root, findings);
     validateSpec(root, findings);
   }
+  validateCircuitNetlists(root, findings);
   validateLocks(root, findings);
   validateEda(root, manifest, findings);
   findings.push(...validateDatasheets(root));

@@ -201,6 +201,14 @@ export const staleReasonForLock = (projectDir: string, lock: ProjectLock): strin
     const pdfRel = typeof sidecar?.file === 'string' ? sidecar.file : null;
     const expected = typeof sidecar?.sha256 === 'string' ? sidecar.sha256 : null;
     if (!pdfRel || !expected) return `Evidence sidecar incomplete: ${shaFile}`;
+    const fetchedAt = typeof sidecar?.fetched_at === 'string' ? sidecar.fetched_at : null;
+    if (fetchedAt !== null && lock.locked_at !== null && fetchedAt > lock.locked_at) {
+      return `Datasheet sidecar ${shaFile} was fetched after lock timestamp`;
+    }
+    const evidenceDigest = typeof ev.sha256 === 'string' ? ev.sha256 : null;
+    if (evidenceDigest !== null && evidenceDigest.toLowerCase() !== expected.toLowerCase()) {
+      return `Lock evidence digest differs from ${shaFile}`;
+    }
     const pdfPath = path.join(projectDir, pdfRel);
     if (!existsSync(pdfPath)) continue; // PDF may be gitignored/absent: sidecar still matches
     try {

@@ -134,6 +134,20 @@ describe('hwb conventions v0', () => {
     expect(markdown).toContain('**[NEEDS YOU]**');
   });
 
+  it('ships JSON schemas for hwb.yaml and JSONL streams', () => {
+    const root = join(import.meta.dirname, '..');
+    const projectSchema = JSON.parse(
+      readFileSync(join(root, 'docs/conventions/schemas/hwb.project.schema.json'), 'utf8'),
+    );
+    expect(projectSchema.required).toEqual(['name', 'mode', 'adapters', 'visualizer']);
+    expect(projectSchema.$defs.adapter.enum).toEqual(['easyeda-mcp', 'kicad', 'skidl', 'import-only']);
+    const jsonlSchema = JSON.parse(
+      readFileSync(join(root, 'docs/conventions/schemas/jsonl-events.schema.json'), 'utf8'),
+    );
+    expect(jsonlSchema.$defs.decision.required).toEqual(['ts', 'kind', 'topic', 'decision']);
+    expect(jsonlSchema.$defs.bench.properties.result.enum).toEqual(['pass', 'fail', 'skip']);
+  });
+
   it('creates missing parent directories', () => {
     const parent = track(makeTempProject({ name: 'parent' }));
     const nested = join(parent, 'nested', 'child');
