@@ -35,6 +35,8 @@ Prefer `YYYY-MM-DD-<suffix>` (e.g. `2026-03-12-a`, `2026-03-18-b`); the harness 
 
 `bom/exports/<vendor>-<revision>-<timestamp>.csv` — treat as **immutable** once written; reference from `events/tool.jsonl`.
 
-## SBOM import
+## Supplier BOM / SBOM artifact + import
 
-Alternate path (PRODUCT); normalize into a new `versions/` file with `source: import` in metadata header comment.
+Normalized supplier BOM/SBOM artifact: `bom/sbom/<project>-sbom-<bomRev>.json` — schema `hwb.sbom.v0` with `sources` (BOM + vendor export + circuit/schematic hashes), normalized `items` (ref/mpn/qty/description/package + circuit/schematic mapping + supplier SKU/verification state), `warnings` (procurement draft, BOM-only refs, placeholder equivalents, order/bench waiver), and `order_mapping_resolution`. Resolve every BOM ref to circuit/schematic or explicitly mark `bom-only`; list unresolved refs explicitly (target 0 in PROOF).
+
+`hwb bom import` CLI (supplier CSV/JSON → new `bom/versions/<rev>.yaml` with `source: import` in metadata header comment, column normalization, duplicate/unknown/ambiguous-ref warnings) is a **Phase 2 follow-up** (P2.1/P2.7); PROOF uses the normalized artifact above and logs a precise follow-up when no external supplier SBOM exists (DS-2a waived physical-order path).

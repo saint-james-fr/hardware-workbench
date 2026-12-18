@@ -10,16 +10,16 @@ meta:
 parts:
   U1:
     type: dip
-    part: OPA2134PA
+    part: TL072CP
   U2:
     type: dip
     part: PT2399
   U3:
     type: dip
-    part: OPA2134PA
+    part: TL072CP
   U4:
     type: dip
-    part: OPA2134PA
+    part: TL072CP
   U5:
     type: lm78l05
   J1:

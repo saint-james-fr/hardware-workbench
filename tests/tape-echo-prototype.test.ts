@@ -13,7 +13,7 @@ describe('tape-echo PROOF prototype circuit', () => {
     expect(lvs.findings).toEqual([]);
     expect(doc.boards.map((b) => b.type)).toEqual(['bb830']);
     expect(doc.parts.find((p) => p.id === 'U2')?.def).toBe('PT2399');
-    expect(doc.parts.find((p) => p.id === 'U1')?.def).toBe('OPA2134PA');
+    expect(doc.parts.find((p) => p.id === 'U1')?.def).toBe('TL072CP');
     expect(doc.parts.find((p) => p.id === 'U5')?.def).toBe('LM78L05');
     const jack = doc.parts.find((p) => p.id === 'J1');
     expect(jack?.def).toBe('jack-6.35mm');

@@ -29,6 +29,7 @@ description: >-
 - Exports are immutable: `bom/exports/<vendor>-<revision>-<timestamp>.csv`; never edit after writing; reference them from `events/tool.jsonl`.
 - Orders: `orders/<timestamp>-<vendor>/index.yaml` links order lines → BOM revision + ref/MPN/qty; bulky PDFs/CSVs stay on disk (gitignored), manifest/index in git. Resolve mapping mismatches (`needs-human-check`).
 - Log material decisions in `decisions/log.jsonl` (`bom.revision`, `benchmark.parts`, etc.) and tool runs in `events/tool.jsonl`.
+- Normalized supplier BOM/SBOM artifact: `bom/sbom/<project>-sbom-<bomRev>.json` (`hwb.sbom.v0`) with sources+hashes, per-ref circuit/schematic mapping (`resolved` / `resolved-placeholder` / `bom-only` / unresolved), warnings (procurement draft, BOM-only refs, placeholder equivalents, order/bench waiver), and order-mapping resolution. `hwb bom import` CLI (supplier CSV/JSON → new `versions/` file `source: import` + warnings) is a logged Phase 2 follow-up.
 - `hwb validate` checks `bom/current.yaml` resolves to an existing version, revision filename match, reason/items shape, unique refs, and positive qty.
 
 ## Sourcing notes
