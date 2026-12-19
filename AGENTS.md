@@ -236,6 +236,7 @@ Do not import Three.js from `src/engine/compile/`.
 
 ## Agent skills & issue tracker
 
+- **HEA (Hardware Engineering Assistant):** vendored snapshot under [docs/workbench/hea/](docs/workbench/hea/) (MIT, 11 audit/DFM/isolation/testability skills + 3 deterministic calculators) with wrapper skill `.cursor/skills/hardware-engineering-assistant/SKILL.md`; use as advisory schematic/PCB review (verify datasheets/vendor facts, never promote to human locks).
 - **GitHub Issues** on [saint-james-fr/hardware-workbench](https://github.com/saint-james-fr/hardware-workbench)
   (`gh issue …`); see `docs/agents/issue-tracker.md`. Local `.scratch/` is deprecated.
 - Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` — see
