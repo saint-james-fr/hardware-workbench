@@ -34,6 +34,15 @@ description: >-
 - P2.1 wrappers: `hwb schematic plan` prints `spec/schematic-plan.md`; `hwb schematic emit` is a thin readiness report over adapter/project/index/manifest; `hwb schematic explain --net <net> --ref <ref>` is file-based over circuits/locks/datasheets with citations; `hwb bredbord audit` builds a structured report from current files.
 - Log every meaningful command/response (`doctor`, create/open, format validate, exports) in `events/tool.jsonl` and update `eda/manifest.yaml` (`last_opened_session`, `bridge_version`, exports hashes).
 - Do not edit `.eprj3` files on disk while the editor has the project open unless using its sync-aware API/CLI.
+- **VLab EasyEDA MCP bridge gaps (see `docs/workbench/easyeda-invoke/README.md` for fallbacks):**
+  sync/compare is active-schematic-page scoped and `importChanges()` needs `force:true` via official
+  CLI for headless multipage sync; `prepare_board_outline` fails because it uses Line instead of
+  Polyline on layer 11 (create outline via official CLI Polyline); native PCB coordinates are mil
+  while VLab often labels them mm; polygon-created board outlines and positive-Y components can be
+  on opposite Y signs, and VLab board-outline/placement summaries can report the opposite sign —
+  verify containment in 2D/3D, not placement report alone; VLab auto-layout can hang and leave a
+  stuck mutation lock; native auto-route job model returns progress and can complete with 0 traces.
+  Use `openPcb3DPreview` + `getCurrentRenderedAreaImage` for real 3D visual verification.
 
 ## PCB layout (Scene 6)
 
