@@ -66,6 +66,7 @@ export const workspaceUrls = {
   projects: apiUrls.projects,
   project: apiUrls.project,
   content: apiUrls.projectContent,
+  pdfInfo: apiUrls.workspacePdfInfo,
   overview: apiUrls.workspaceOverview,
   spec: apiUrls.workspaceSpec,
   bench: apiUrls.workspaceBench,
@@ -421,6 +422,14 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
 
     contentUrl(projectId: string, path: string): string {
       return workspaceUrls.content(projectId, path);
+    },
+
+    async pdfInfo(projectId: string, path: string): Promise<{ path: string; pages: number }> {
+      return requestJson<{ path: string; pages: number }>(
+        workspaceUrls.pdfInfo(projectId, path),
+        undefined,
+        `Could not read PDF info for ${path}`,
+      );
     },
   };
 }

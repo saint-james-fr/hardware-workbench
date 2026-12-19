@@ -32,6 +32,7 @@ import {
   writeWorkspaceNotes,
   writeWorkspaceSettings,
 } from '../src/harness/workspace-data.js';
+import { countPdfPages } from '../src/harness/pdf-pages.js';
 import { detectWorkspaceTools } from '../src/harness/workspace-tools.js';
 import { DirectoryListingError, listDirectories } from '../src/harness/workspace-fs.js';
 import { isWorkspaceSurfacePath } from '../src/shared/urls.js';
@@ -213,7 +214,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           const projectMatch =
-            /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|bom|bom-revision|bom-export|bom-import|variants|schematic-emit|order-attach|comments|doc-lock|decisions|content|reveal|notes|assets))?$/.exec(
+            /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|bom|bom-revision|bom-export|bom-import|variants|schematic-emit|order-attach|comments|doc-lock|decisions|content|pdf-info|reveal|notes|assets))?$/.exec(
               url.pathname,
             );
           if (!projectMatch) {
@@ -294,6 +295,23 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             res.setHeader('Content-Type', file.contentType);
             res.setHeader('X-Content-Type-Options', 'nosniff');
             res.end(file.data);
+            return;
+          }
+
+          if (action === 'pdf-info' && method === 'GET') {
+            const project = loadProject();
+            if (!project) return;
+            const rel = url.searchParams.get('path');
+            if (!rel) {
+              json(res, 400, { error: 'Missing path query' });
+              return;
+            }
+            const file = readWorkspaceContent(project.dir, rel);
+            if (file.contentType !== 'application/pdf') {
+              json(res, 400, { error: 'Path is not a PDF' });
+              return;
+            }
+            json(res, 200, { path: rel, pages: countPdfPages(file.data) });
             return;
           }
 

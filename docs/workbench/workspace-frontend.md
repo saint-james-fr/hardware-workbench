@@ -157,6 +157,13 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
     `reports/schematic/<variant>-schematic.pdf`, appends a `workspace schematic emit` tool event,
     and refreshes the page (counts/timestamp/Open PDF link). **Download PDF** builds the same PDF
     client-side.
+  - **In-app schematic PDF reader (multipage):** when the project has schematic PDF artifacts
+    (e.g. KiCad/EasyEDA exported PDFs under `reports/schematic/`), the page embeds them in a
+    native PDF frame with a PDF selector (default prefers the active variant and the canonical
+    non-archived file), Open/Download links and explicit **← / → page navigation** backed by
+    `GET /api/workspace/projects/:id/pdf-info?path=...` (`countPdfPages`). Archived comparison
+    PDFs (e.g. `*-single-page.pdf`) remain selectable for side-by-side review. The page never
+    drives the EDA editor; it only reads committed/exported artifacts served by the workspace API.
   - **EasyEDA/EDA handoff is agent-driven, never from the browser**: the page shows handoff state
     (adapter, project exists, stale netlist vs manifest `source_netlist`, parity/DRC chips) and a
     generated **agent handoff prompt** (`Copy agent prompt`, collapsed `<details>`) telling the

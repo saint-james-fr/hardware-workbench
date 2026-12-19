@@ -511,6 +511,8 @@ export const apiUrls = {
   workspaceProject: workspaceProjectBase,
   workspaceContent: (projectId: string, path: string): string =>
     `${workspaceProjectBase(projectId)}/content?path=${enc(path)}`,
+  workspacePdfInfo: (projectId: string, path: string): string =>
+    `${workspaceProjectBase(projectId)}/pdf-info?path=${enc(path)}`,
   workspaceOverview: (projectId: string, variant?: string | null): string => {
     const base = `${workspaceProjectBase(projectId)}/overview`;
     const clean = trimToNull(variant);
