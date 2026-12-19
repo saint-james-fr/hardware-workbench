@@ -2672,6 +2672,24 @@ table.data tr.bad-row td {
 .ws-notes-panel[hidden] {
   display: none !important;
 }
+/* Wide normal pages: dock notes as a third shell column (workspace-frontend.md). */
+@media (min-width: 1181px) {
+  .ws-shell.ws-notes-open:not(.ws-shell--desk) {
+    grid-template-columns: 232px minmax(0, 1fr) min(336px, 28vw);
+  }
+}
+/* Full-bleed desk pages: overlay notes on breadboard/bench at any viewport width. */
+.ws-shell--desk .ws-notes-panel:not([hidden]) {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(380px, 94vw);
+  height: auto;
+  z-index: 40;
+  border-left: 1px solid var(--line-2);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.16);
+}
 .notes-panel-head {
   flex: none;
   display: grid;

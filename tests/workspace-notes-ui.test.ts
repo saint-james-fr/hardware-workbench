@@ -220,6 +220,9 @@ describe('workspace notes + attachment wiring', () => {
 
     const css = src('src/workspace/workspace.css');
     expect(css).toContain('.ws-notes-panel');
+    expect(css).toContain('.ws-shell.ws-notes-open:not(.ws-shell--desk)');
+    expect(css).toMatch(/min-width:\s*1181px[\s\S]*grid-template-columns:[^;]+1fr[^;]+min\(336px/);
+    expect(css).toContain('.ws-shell--desk .ws-notes-panel:not([hidden])');
     expect(css).toContain('.notes-preview');
     expect(css).toContain('.md img');
     expect(css).toContain('.md-editor');

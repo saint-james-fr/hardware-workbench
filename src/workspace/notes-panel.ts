@@ -239,7 +239,13 @@ export class NotesPanel {
       return;
     }
     const notes = this.notes;
-    if (!notes) return;
+    if (!notes) {
+      if (!this.loading && !this.error) void this.load();
+      if (!this.error) {
+        this.host.append(el('div', { class: 'notes-panel-empty' }, 'Loading notes…'));
+      }
+      return;
+    }
 
     if (this.mode === 'preview') {
       const body = el('div', { class: 'notes-panel-body' });
