@@ -39,6 +39,9 @@ description: >-
 
 - Use **`hardware-pcb-layout`** skill + `hwb pcb plan|emit|export-sync` / MCP `hwb_pcb_*`.
 - Workspace **PCB page** copies a handoff prompt (greenfield vs existing `.epcb2`); invoke recipes: `docs/workbench/easyeda-invoke/README.md`.
+- **HEA is the reference** for pre-layout and pre-fab checks: `hwb hea status --project <dir> --variant <id>`, follow `docs/conventions/hea.md`, iterate on findings, and keep reports under `reports/hea/`.
+- **Footprint reporting rule:** when reporting custom / verify / online / missing footprints, always use Markdown bullet points (one bullet per group/ref with refs, footprint, status, required action).
+- **BOM ↔ PCB variant link:** PCB edits that change parts/footprints/DNP/LCSC substitutions require a new variant-scoped BOM revision (`hwb bom new-revision --variant <id> --reason ...`) and `eda/manifest.yaml` links (`schematic.bom_revision` / `pcb.bom_revision`); validate checks the links exist and warns if stale.
 
 ## Schematic/PCB evidence status (my-project)
 

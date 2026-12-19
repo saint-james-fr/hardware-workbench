@@ -11,6 +11,7 @@ import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import { schematicEmitReport } from './schematic.ts';
+import type { HeaAuditSummary } from './hea.ts';
 import {
   adaptersCompatible,
   manifestScopeForVariant,
@@ -54,6 +55,7 @@ export type PcbEmitReport = {
   pcbStatus: string | null;
   schematicStatus: string | null;
   schematicReady: boolean;
+  hea: HeaAuditSummary;
   exports: number;
   gerberPresent: boolean;
   status: PcbEmitStatus;
@@ -213,6 +215,7 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
     pcbStatus,
     schematicStatus: schematicReport.status,
     schematicReady,
+    hea: schematicReport.hea,
     exports: exportsCount,
     gerberPresent,
   };

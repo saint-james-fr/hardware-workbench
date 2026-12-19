@@ -38,6 +38,15 @@ import { checkFootprints } from '../src/harness/footprints.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 import {
+  buildHeaStatus,
+  formatHeaCatalogMarkdown,
+  formatHeaStatusMarkdown,
+  heaRootDir,
+  isHeaCalculatorId,
+  readHeaCatalog,
+  runHeaCalculator,
+} from '../src/harness/hea.ts';
+import {
   appendDecisionEvent,
   appendSessionEvent,
   appendToolEvent,
@@ -64,6 +73,10 @@ const usage = `Usage:
   npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
   npm run hwb -- pcb plan [--project <dir>] [--json]
   npm run hwb -- pcb emit [--variant <id>] [--project <dir>] [--json]
+  npm run hwb -- hea list [--json]
+  npm run hwb -- hea status [--variant <id>] [--project <dir>] [--json]
+  npm run hwb -- hea calc <ampacity|cpwg|thermal-tj> [calculator flags...]
+  npm run hwb -- hea template <electrical-audit|dfm-report>
   npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--variant <id>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- footprints check --variant <id> [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
@@ -408,6 +421,70 @@ if (command === 'prime') {
   process.exit(0);
 }
 
+if (command === 'hea' && args[1] === 'list') {
+  try {
+    const catalog = readHeaCatalog();
+    console.log(args.includes('--json') ? JSON.stringify(catalog, null, 2) : formatHeaCatalogMarkdown(catalog));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'hea' && args[1] === 'status') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const variant = flagValue('--variant');
+  try {
+    const status = buildHeaStatus(projectDir, variant);
+    console.log(args.includes('--json') ? JSON.stringify(status, null, 2) : formatHeaStatusMarkdown(status));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'hea' && args[1] === 'calc') {
+  const calculator = args[2];
+  if (!isHeaCalculatorId(calculator)) {
+    console.error('Usage: hwb hea calc <ampacity|cpwg|thermal-tj> [calculator flags...]');
+    process.exit(2);
+  }
+  try {
+    const result = runHeaCalculator(calculator, args.slice(3));
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+    process.exit(result.ok ? 0 : result.exitCode ?? 1);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+if (command === 'hea' && args[1] === 'template') {
+  const alias: Record<string, string> = {
+    electrical: 'electrical-audit-template.md',
+    'electrical-audit': 'electrical-audit-template.md',
+    dfm: 'dfm-report-template.md',
+    'dfm-report': 'dfm-report-template.md',
+  };
+  const requested = args[2] ?? '';
+  const file = alias[requested] ?? (requested.endsWith('.md') ? requested : `${requested}.md`);
+  if (!/^[A-Za-z0-9._-]+\.md$/.test(file)) {
+    console.error('Usage: hwb hea template <electrical-audit|dfm-report>');
+    process.exit(2);
+  }
+  const path = join(heaRootDir(), 'templates', file);
+  if (!existsSync(path)) {
+    console.error(`HEA template not found: ${file}`);
+    console.error('Available templates: electrical-audit, dfm-report');
+    process.exit(1);
+  }
+  process.stdout.write(readFileSync(path, 'utf8'));
+  process.exit(0);
+}
+
 if (command === 'bom' && args[1] === 'export') {
   const vendor = flagValue('--vendor');
   if (vendor === null) {
@@ -719,6 +796,10 @@ if (command === 'schematic' && args[1] === 'emit') {
         `Schematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}`,
       );
       console.log(`Exports hashed: ${report.exports}`);
+      console.log(
+        `HEA: electrical=${report.hea.electricalReport ?? 'missing'} dfm=${report.hea.dfmReport ?? 'missing'}`,
+      );
+      for (const line of report.hea.advisory) console.log(`HEA advisory: ${line}`);
       console.log(`Status: ${report.status}`);
     }
     process.exit(report.status === 'ready' ? 0 : 1);
@@ -766,6 +847,10 @@ if (command === 'pcb' && args[1] === 'emit') {
       console.log(`Gerber in manifest: ${report.gerberPresent}`);
       console.log(`Revision: ${report.revision ?? '—'} status=${report.pcbStatus ?? '—'}`);
       console.log(`Exports hashed: ${report.exports}`);
+      console.log(
+        `HEA: electrical=${report.hea.electricalReport ?? 'missing'} dfm=${report.hea.dfmReport ?? 'missing'}`,
+      );
+      for (const line of report.hea.advisory) console.log(`HEA advisory: ${line}`);
       console.log(`Status: ${report.status}`);
       console.log(report.message);
     }

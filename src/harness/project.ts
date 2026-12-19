@@ -53,6 +53,7 @@ import {
 } from './datasheet.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { validateBenchChecklist } from './bench.js';
+import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
 import { sidecarStale } from './desk-state.js';
 import { appendDecisionEvent } from './tool-log.js';
 import {
@@ -100,6 +101,7 @@ export type HwbContext = {
   locks: { ref: string; mpn: string; status: string }[];
   bom: { variant: string | null; revision: string | null; reason: string | null; versions: string[]; variants: string[] };
   edaManifest: Record<string, unknown> | null;
+  hea: HeaStatus;
   findings: Finding[];
 };
 
@@ -1925,6 +1927,57 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
         });
       }
       validateEdaExportList(projectDir, rawEntry.exports, `${entryRef}.exports`, findings);
+      // BOM is variant-scoped and layout/PCB edits can change parts/footprints/DNP.
+      // When the manifest links a variant schematic/PCB to a BOM revision, that link
+      // must resolve to a revision in this variant's own BOM chain.
+      for (const sectionKey of ['schematic', 'pcb'] as const) {
+        const section = rawEntry[sectionKey];
+        if (!isRecord(section) || section.bom_revision === undefined) continue;
+        const fieldRef = `${entryRef}.${sectionKey}.bom_revision`;
+        const bomRevision = section.bom_revision;
+        if (!isNonEmptyString(bomRevision) || !isValidBomRevisionId(bomRevision.trim())) {
+          findings.push({
+            code: 'EDA_BOM_REVISION_INVALID',
+            severity: 'error',
+            ref: fieldRef,
+            message: 'Manifest BOM revision link must look like YYYY-MM-DD-<suffix>',
+            actual: String(bomRevision),
+            next_action: `Create/link a revision under bom/variants/${variantId}/versions/ and update eda/manifest.yaml`,
+          });
+          continue;
+        }
+        const linkedRevision = bomRevision.trim();
+        let located: unknown = null;
+        try {
+          located = locateBomRevision(projectDir, linkedRevision, variantId);
+        } catch {
+          located = null;
+        }
+        if (located === null) {
+          findings.push({
+            code: 'EDA_BOM_REVISION_MISSING',
+            severity: 'error',
+            ref: fieldRef,
+            message: `Manifest links variant ${variantId} ${sectionKey} to missing BOM revision ${linkedRevision}`,
+            next_action: `Create the revision with \`hwb bom new-revision --variant ${variantId} --reason ...\` or fix the manifest link`,
+          });
+          continue;
+        }
+        const bomCurrent = readYamlObject(join(projectDir, bomVariantCurrentRel(variantId)));
+        const currentRevision =
+          bomCurrent !== null && isNonEmptyString(bomCurrent.revision) ? bomCurrent.revision.trim() : null;
+        if (currentRevision !== null && currentRevision !== linkedRevision) {
+          findings.push({
+            code: 'EDA_BOM_REVISION_STALE',
+            severity: 'warning',
+            ref: fieldRef,
+            message: `Manifest links ${sectionKey} to BOM revision ${linkedRevision}, but ${variantId} current BOM is ${currentRevision}`,
+            expected: currentRevision,
+            actual: linkedRevision,
+            next_action: `Review the BOM diff and update eda/manifest.yaml variants.${variantId}.${sectionKey}.bom_revision to ${currentRevision}`,
+          });
+        }
+      }
 
       const effective = resolveEffectiveEda(projectDir, { hwb: hwbRaw, variant: variantId });
       if (
@@ -2615,6 +2668,7 @@ export const buildContext = (projectDir: string): HwbContext => {
       variants: bomVariantIds,
     },
     edaManifest: readYamlObject(join(root, 'eda/manifest.yaml')),
+    hea: buildHeaStatus(root, bomVariant),
     findings,
   };
 };
@@ -2739,6 +2793,23 @@ export const formatContextMarkdown = (context: HwbContext): string => {
       `- **Exports in manifest:** ${exportCount}`,
     );
   }
+  lines.push('');
+
+  lines.push('## HEA reference & advisory', '');
+  lines.push(`- **Reference:** \`${context.hea.catalog.source}\` (${context.hea.catalog.skills.length} skills, ${context.hea.catalog.templates.length} templates, ${context.hea.catalog.calculators.length} calculators)`);
+  lines.push(`- **Variant scope:** \`${context.hea.variant ?? '(none)'}\``);
+  lines.push(
+    `- **Reports found:** ${context.hea.reports.length === 0 ? '(none)' : context.hea.reports.map((report) => `\`${report.path}\`${report.status ? ` (${report.status})` : ''}${report.stale ? ' STALE' : ''}`).join(', ')}`,
+  );
+  for (const item of context.hea.recommended) {
+    lines.push(`- **${item.kind}:** \`${item.path}\` (${item.present ? 'present' : 'missing'}; template \`${item.template}\`)`);
+  }
+  if (context.hea.advisory.length > 0) {
+    for (const line of context.hea.advisory) lines.push(`- ADVISORY: ${line}`);
+  } else {
+    lines.push('- ADVISORY: HEA reports present and current');
+  }
+  lines.push(`- **Rule:** ${HEA_ADVISORY_NOTE}`);
   lines.push('');
 
   const errors = context.findings.filter((finding) => finding.severity === 'error');

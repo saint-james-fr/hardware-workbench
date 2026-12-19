@@ -38,21 +38,25 @@ variants:
     adapter: kicad
     project_dir: eda/clocker-kicad
     git_policy: track
-    schematic: { source: eda/clocker-kicad/clocker-kicad.kicad_sch, revision: pcb-v2.1 }
-    pcb: { source: eda/clocker-kicad/clocker-kicad.kicad_pcb, revision: draft }
+    schematic: { source: eda/clocker-kicad/clocker-kicad.kicad_sch, revision: pcb-v2.1, bom_revision: 2026-12-19-b }
+    pcb: { source: eda/clocker-kicad/clocker-kicad.kicad_pcb, revision: draft, bom_revision: 2026-12-19-b }
     exports: []
   clocker-pcb-v2-easyeda:
     adapter: easyeda-mcp
     project_dir: eda/clocker-easyeda
     project_name: clocker-easyeda
     git_policy: track
-    schematic: { source_netlist: circuits/clocker-pcb-v2-easyeda.yaml, revision: 2026-12-19-a }
+    schematic: { source_netlist: circuits/clocker-pcb-v2-easyeda.yaml, revision: 2026-12-19-a, bom_revision: 2026-12-19-c }
     exports: []
 ```
 
 Top-level fields remain valid for projects/variants without an entry. `hwb pcb export-sync
 --variant <id>` updates only `variants.<id>.exports`/`.pcb`; `hwb validate` checks each entry's
-hashes, project dir and adapter against the effective variant config.
+hashes, project dir and adapter against the effective variant config. `schematic.bom_revision` /
+`pcb.bom_revision` link the variant EDA stage to a revision in that variant's own
+`bom/variants/<variant>/versions/` chain — see [`bom.md`](./bom.md#bom--pcb--eda-variant-workflow).
+`hwb validate` errors when a declared BOM revision is malformed/missing in the variant chain and
+warns when it is stale relative to the variant's current BOM.
 
 ## Schematic wiring convention: net labels always
 

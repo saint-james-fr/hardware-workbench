@@ -10,7 +10,7 @@ status: p2.3-write-parity-logging
 
 | Piece | Location | Status |
 | --- | --- | --- |
-| stdio MCP server | `scripts/hwb-mcp.ts` | 27 tools: 5 circuit tools + 22 project workflow/event tools (12 read/analyze, 9 write/workflow, `hwb_log`), mirrors `hwb` CLI; MCP tool annotations (`readOnlyHint`/`destructiveHint`) |
+| stdio MCP server | `scripts/hwb-mcp.ts` | 36 tools: 5 circuit tools + 31 project workflow/event tools (18 read/analyze, 12 write/workflow, `hwb_log`), mirrors `hwb` CLI; MCP tool annotations (`readOnlyHint`/`destructiveHint`) |
 | Pipeline | `src/engine/compile/pipeline.ts` | Same as CLI |
 | Write guard | `src/harness/safe-path.ts` | Centralized sandbox: rejects `..`/absolute paths, checks resolved + symlink containment; repo tools stay under `circuits/` or `agent-out/`; project outputs stay under intended dirs (`reports/`, `circuits/`, `bom/exports/`, `datasheets/`, `orders/`) and never overwrite `hwb.yaml`, `locks/**`, or `eda/manifest.yaml` |
 | Project tools | `hwb_*` workflow tools | Writable project workflow; **human-only physical-fact locks are NOT exposed**; BOM revision ids validated before path interpolation in CLI + MCP |
@@ -26,9 +26,9 @@ status: p2.3-write-parity-logging
 - Failures (path escapes, protected outputs, invalid arguments, LVS error findings, partial unmapped imports without `allowUnmapped`) return MCP `isError: true` with actionable text; `netlist_lvs` returns `structuredContent` (`ok`, `findings`) and `netlist_compile` returns `ok`, `artifact`, part/wire counts, and `lvs` findings.
 - `hwb_adapter_kicad_import` parses mapping JSON through `parseImportMapping` (flat ref/part keys or `{ "byRef": {...}, "byPart": {...} }`), reports warnings + unmapped refs in text and JSON, and supports `allowUnmapped` parity with `hwb adapter kicad-import --allow-unmapped`.
 
-**Project read/analyze tools (12):** `hwb_parts`, `hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`, `hwb_schematic_plan`, `hwb_schematic_emit`, `hwb_schematic_explain`, `hwb_adapter_list`, `hwb_model_gaps`, `hwb_bench_verify`.
+**Project read/analyze tools (18):** `hwb_parts`, `hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_desk_history`, `hwb_bom_diff`, `hwb_schematic_plan`, `hwb_schematic_emit`, `hwb_schematic_explain`, `hwb_pcb_plan`, `hwb_pcb_emit`, `hwb_footprints_check`, `hwb_adapter_list`, `hwb_model_gaps`, `hwb_bench_verify`, `hwb_hea_status`, `hwb_hea_calc`.
 
-**Project write/workflow tools (9):** `hwb_bom_new_revision`, `hwb_bom_export`, `hwb_bom_import`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`, `hwb_datasheet_fetch`, `hwb_datasheet_extract`, `hwb_project_new`.
+**Project write/workflow tools (12):** `hwb_variant_new`, `hwb_bom_new_revision`, `hwb_bom_export`, `hwb_bom_import`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_pcb_export_sync`, `hwb_adapter_kicad_import`, `hwb_datasheet_fetch`, `hwb_datasheet_extract`, `hwb_project_new`, `hwb_desk_commit`.
 
 **Event logging tool (1):** `hwb_log` — append-only writer for `decisions/log.jsonl` (`stream: "decision"`, `topic`, `decision`, optional `scene`, `by`, `rejected`, `refs`) or `events/session.jsonl` (`stream: "session"`, `kind`, `body`, optional `scene`, `by`, `needsYou`, `resolved`). Defaults `by: "agent"`, returns the JSON event, does not self-log a `tool.run` event. CLI parity: `hwb log decision` / `hwb log session`.
 
@@ -68,13 +68,14 @@ Mutating CLI and MCP write wrappers append **exactly one** schema-valid `tool.ru
 - `hwb models gaps --project <dir> [--json]` / MCP `hwb_model_gaps` — read-only 3D + simulation model-gap analysis (`3D_GAP`, `SIM_MODEL_GAP`, `3D_ASSET_OK`, manifest warnings); points to the `hardware-3d-model` skill. See [3d-models.md](../../docs/conventions/3d-models.md).
 - `hwb bench verify --project <dir> [--json]` / MCP `hwb_bench_verify` — advisory cross-check of `reports/debug-scenarios/*.yaml` `expect` ranges vs simulator/net rules (`BENCH_SIM_MISMATCH` warnings; physical human measurements remain authoritative). See [bench-checklist.md](../../docs/conventions/bench-checklist.md).
 - `hwb datasheet extract <mpn> [--pages ...] [--dry-run] [--project <dir>] [--json]` / MCP `hwb_datasheet_extract` — `pdftotext -layout` pin-table candidate extraction to `datasheets/extracted/<MPN>.json`; drafting aid only, never auto-locks. Lock evidence can carry `quote`/`pdf_page_text_sha256` for deterministic quote checks.
+- `hwb hea list|status|calc|template` / MCP `hwb_hea_status`, `hwb_hea_calc` — HEA advisory reference catalog/report status (skills, templates, calculators, `reports/hea/` report presence/staleness) and deterministic calculators (ampacity, cpwg, thermal-tj); read-only, no tool log. See [hea.md](../conventions/hea.md).
 - New project stream `events/locks.jsonl` records append-only lock/unlock events; `hwb log decision|session` (MCP `hwb_log`) appends decisions/session events without self-logging.
 
 ### Automated smoke tests
 
 `tests/mcp-roundtrip.test.ts` spawns `scripts/hwb-mcp.ts` over stdio and exercises:
 
-1. `initialize` → `tools/list` includes all 27 tools (circuit + project + `hwb_log` + model-gap/bench-verify/datasheet-extract) and read/write annotations
+1. `initialize` → `tools/list` includes all 36 tools (circuit + project + `hwb_log` + model-gap/bench-verify/datasheet-extract + HEA) and read/write annotations
 2. `netlist_lvs` inline + by `path` on the demo-pedal prototype → `LVS: OK`; `netlist_compile` spills PT2399 + jack defs to `agent-out/` (or explicit `deskJsonPath`) and returns the path + summary; LVS error findings return `isError: true` + structured findings
 3. Path traversal / absolute paths / protected outputs return `isError: true` without touching repo files; `hwb_adapter_kicad_import` rejects `hwb.yaml`, `locks/**`, `eda/manifest.yaml`, escapes, and non-`circuits/` output paths
 4. `hwb_validate` / `hwb_status` / `hwb_context` on a temp project (and missing-project finding); read-only tools create no `events/tool.jsonl`

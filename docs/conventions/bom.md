@@ -58,6 +58,29 @@ npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [-
 
 Exports are immutable under `bom/variants/<variant>/exports/`; re-running the same path is refused. DigiKey is `ref,mpn,quantity,description,package`; JLCPCB is fab-only (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`). `bom import` normalizes CSV/JSON (aliases; duplicate/unknown/quantity warnings against the selected variant’s circuit refs) into `source: import` revision. `order attach` copies files under `orders/<id>/` and writes `variant`, `bom_revision`, mapped `lines` and `mapping`; vendor CSV matching is heuristic.
 
+## BOM ↔ PCB / EDA variant workflow
+
+The circuit **variant** owns its BOM (`bom/variants/<variant>/...`) **and** its EDA/PCB variant
+(`circuits/<variant>.yaml` → `eda/manifest.yaml` `variants.<variant>`). Designing or editing a PCB
+commonly changes the BOM (parts, footprints, DNP, LCSC/EasyEDA library substitutions, jack/connector
+choices), so:
+
+1. Never edit an existing revision file. Make a **new revision for that variant**:
+   `hwb bom new-revision --variant <variant> --reason "<what changed and why>" --project <dir>`.
+2. Update the changed items in the new revision (or use `hwb bom import`), keep `links` pointing at
+   the circuit/schematic/EDA revision, and let `current.yaml` point at the new revision.
+3. Link the variant schematic and/or PCB to the BOM revision in `eda/manifest.yaml`:
+   `variants.<variant>.schematic.bom_revision` / `variants.<variant>.pcb.bom_revision`.
+4. `hwb validate` checks that declared links resolve to a revision in the **same variant's** BOM
+   chain (`EDA_BOM_REVISION_INVALID` / `EDA_BOM_REVISION_MISSING`) and warns when the declared
+   link is stale relative to the variant's current BOM (`EDA_BOM_REVISION_STALE`).
+5. Use `hwb bom diff <old> <new> --variant <variant>` to review the PCB-driven BOM delta before
+   ordering/fab.
+
+Other variants' BOMs are untouched: each variant maintains its own revision chain, orders, and
+exports. This is the standard way to handle PCB edits such as EasyEDA LCSC substitutions — make a
+new BOM revision, not a silent edit or a project-global BOM change.
+
 ## Supplier BOM / SBOM artifact
 
 Normalized supplier BOM/SBOM artifact remains `bom/sbom/<project>-sbom-<bomRev>.json` (schema `hwb.sbom.v0`); list unresolved refs explicitly and mark BOM-only refs.

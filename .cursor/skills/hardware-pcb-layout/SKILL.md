@@ -15,12 +15,19 @@ Use with **hardware-eda-sync** for EasyEDA guardrails (`easyeda-cli.mjs`, full F
 2. `hwb schematic emit` must be **ready**
 3. `hwb pcb emit` → copy readiness into your plan
 4. Workspace **PCB page** → **Copy agent prompt** (greenfield vs existing PCB)
+5. **HEA pre-layout reference loop:** `hwb hea status --project <dir> --variant <id>` → run the
+   HEA schematic review audit before placing/routing; before fab/order run the HEA `pcb-dfm-jlcpcb`
+   audit. Follow `docs/conventions/hea.md`, save reports under `reports/hea/`, and iterate until HEA
+   findings are fixed or explicitly waived.
 
 ## EasyEDA loop (easyeda-mcp)
 
 - Register **EasyEDA Pro MCP** (`--mcp stdio`) alongside **hardware-workbench** MCP
 - `doctor` → `open --path <abs>.eprj3 --headless true` → `invoke` recipes under `docs/workbench/easyeda-invoke/`
 - Iterate place/route → **PCB DRC** until clean; record `pcb.drc` in manifest
+- **PCB edits change the BOM:** create a new variant-scoped BOM revision
+  (`hwb bom new-revision --variant <id> --reason ...`) for any part/footprint/DNP/LCSC change and
+  link it in `eda/manifest.yaml` (`variants.<id>.pcb.bom_revision` / `schematic.bom_revision`).
 - Export Gerber + pick-place (MCP `discover` + `call`); **`hwb pcb export-sync`** into `pcb/versions/<revision>/`
 - `hwb bom export --vendor jlcpcb --revision <bom-rev>`
 - Log decisions + `events/tool.jsonl`; human **G7** before fab order
@@ -34,3 +41,6 @@ Adapter-specific PCB sources; same manifest + `pcb/versions/` export hashing pat
 - Launch EasyEDA from a sandboxed shell
 - Overwrite schematic from YAML when mode is **existing PCB**
 - Claim fab-ready without hashed exports in `eda/manifest.yaml`
+- Report custom/verify/online/missing footprints in prose — always use Markdown bullet points
+  (one bullet per group/ref with refs, footprint, status, required action)
+- Edit an old BOM revision or leave a PCB-derived BOM change unlinked — make a new variant revision

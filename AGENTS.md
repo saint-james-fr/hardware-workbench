@@ -25,6 +25,9 @@ under `src/engine/compile/` and a 3D breadboard desk.
 7. Hardware project conventions: [docs/conventions/README.md](docs/conventions/README.md).
    Agent routing / skills / issue tracker: [docs/agents/agent-routing.md](docs/agents/agent-routing.md),
    [docs/agents/domain.md](docs/agents/domain.md), [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+   - [docs/conventions/hea.md](docs/conventions/hea.md) — HEA reference audit workflow, report paths
+     (`reports/hea/<variant>-electrical-audit.md`, `reports/hea/<variant>-dfm-report.md`), rules and
+     CLI/MCP commands.
 8. Research (`docs/workbench/research/`) is benchmark input — non-normative unless cited by an ADR,
    catalog review, or product doc.
 
@@ -110,6 +113,20 @@ under `src/engine/compile/` and a 3D breadboard desk.
 - **When an item is done:** update the plan checklist/evidence and `PROJECT-BRIEF.md` / this file if the
   current state changed; run `npm run typecheck` and `npm test` (plus `npm run build` / `npm run lvs`
   when relevant); update docs for behavior/contract changes.
+- **HEA is the reference (schematic + PCB review):** load the vendored HEA skills under
+  `docs/workbench/hea/skills/`, follow their methodology/templates, run the HEA audit, fix or
+  explicitly waive every finding with a reason, and rerun until clean or PO-waived. Save reports in
+  `reports/hea/`; use `hwb hea status|list|calc|template` / MCP `hwb_hea_status|hwb_hea_calc`.
+  HEA is advisory and never promotes to human locks; verify datasheets/vendor facts. See
+  [docs/conventions/hea.md](docs/conventions/hea.md).
+- **Footprint reporting rule:** whenever reporting custom / verify / online / missing footprints,
+  use **Markdown bullet points** — one bullet per footprint group/ref (`refs — footprint — status —
+  required action`) — never prose or semicolon lists. See
+  [docs/conventions/footprints.md](docs/conventions/footprints.md).
+- **BOM ↔ PCB variant rule:** designing/editing a PCB changes the variant's BOM; never edit an old
+  revision. Create a new variant-scoped revision (`hwb bom new-revision --variant <id> --reason ...`),
+  link it in `eda/manifest.yaml` as `variants.<id>.schematic.bom_revision` / `pcb.bom_revision`, and
+  review with `hwb bom diff`. See [docs/conventions/bom.md](docs/conventions/bom.md).
 - **Git:** commit only your own files (explicit paths, never `git add -A` while another agent may have
   uncommitted work). Leave unrelated changes alone. Do not commit `dist/` or generated blobs unless asked.
 - **Boundaries:** git files are the source of truth; SQLite is optional derived; no in-app agent
@@ -143,6 +160,9 @@ npm run hwb -- bredbord audit --project <dir> [--dry-run] [--json]
 npm run hwb -- schematic plan|emit|explain --project <dir>
 npm run hwb -- pcb plan|emit|export-sync --project <dir>   # Scene 6 readiness + fab export ingest
 npm run hwb -- footprints check --variant <id> --project <dir>  # per-EDA footprint readiness table
+npm run hwb -- hea list|status [--variant <id>] --project <dir> [--json]  # HEA catalog + report status
+npm run hwb -- hea calc <ampacity|cpwg|thermal-tj> [flags]  # deterministic HEA calculators
+npm run hwb -- hea template <electrical-audit|dfm-report>   # print audit templates
 npm run hwb -- adapter list
 npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--out <yaml>]
 npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--project <dir>]
@@ -171,11 +191,11 @@ npm run dev                                   # http://localhost:5173/ → /work
 
 Headless pipeline: `compileFromYaml` / `lvsFromYaml` in `src/engine/compile/pipeline.ts` (no Three.js);
 the desk uses the same path via `UI.importYamlText`.
-MCP tools (34): circuit tools `circuits_list`, `circuit_read`, `circuit_write` (refuses to drop a
+MCP tools (36): circuit tools `circuits_list`, `circuit_read`, `circuit_write` (refuses to drop a
 desk-pinned layout unless `layoutReset`), `netlist_lvs`,
 `netlist_compile` (optional `deskJsonPath` under `circuits/` or `agent-out/`), read/analyze
 `hwb_parts`, `hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`,
-`hwb_schematic_*`, `hwb_pcb_plan/emit/export_sync`, `hwb_footprints_check`, `hwb_adapter_*`, `hwb_model_gaps`, `hwb_bench_verify`, `hwb_desk_history`, plus writable
+`hwb_schematic_*`, `hwb_pcb_plan/emit/export_sync`, `hwb_footprints_check`, `hwb_hea_status`, `hwb_hea_calc`, `hwb_adapter_*`, `hwb_model_gaps`, `hwb_bench_verify`, `hwb_desk_history`, plus writable
 project workflow tools (`hwb_variant_new`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`,
 `hwb_datasheet_fetch/extract`, `hwb_project_new`, `hwb_log`, `hwb_desk_commit`); human-only locks/gates are not exposed as MCP writes; resources `bredbord://agents`.
 
@@ -237,7 +257,7 @@ Do not import Three.js from `src/engine/compile/`.
 
 ## Agent skills & issue tracker
 
-- **HEA (Hardware Engineering Assistant):** vendored snapshot under [docs/workbench/hea/](docs/workbench/hea/) (MIT, 11 audit/DFM/isolation/testability skills + 3 deterministic calculators) with wrapper skill `.cursor/skills/hardware-engineering-assistant/SKILL.md`; use as advisory schematic/PCB review (verify datasheets/vendor facts, never promote to human locks).
+- **HEA (Hardware Engineering Assistant):** vendored snapshot under [docs/workbench/hea/](docs/workbench/hea/) (MIT, 11 audit/DFM/isolation/testability skills + 2 report templates + 3 deterministic calculators) with wrapper skill `.cursor/skills/hardware-engineering-assistant/SKILL.md`; **HEA is the reference** for schematic/PCB pre-layout and pre-fab review. Run it via `hwb hea ...` / MCP `hwb_hea_status` / `hwb_hea_calc`, iterate on findings, and save reports under `reports/hea/`; advisory only, verify datasheets/vendor facts, never promote to human locks. See [docs/conventions/hea.md](docs/conventions/hea.md).
 - **GitHub Issues** on [saint-james-fr/hardware-workbench](https://github.com/saint-james-fr/hardware-workbench)
   (`gh issue …`); see `docs/agents/issue-tracker.md`. Local `.scratch/` is deprecated.
 - Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` — see

@@ -39,6 +39,13 @@ import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../src/harness/pcb.ts
 import { checkFootprints } from '../src/harness/footprints.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
+import {
+  buildHeaStatus,
+  formatHeaStatusMarkdown,
+  heaCalculatorArgsFromInput,
+  isHeaCalculatorId,
+  runHeaCalculator,
+} from '../src/harness/hea.ts';
 import { compileFromYaml, lvsFromYaml } from '../src/engine/compile/pipeline.ts';
 import {
   resolveProjectInputPath,
@@ -150,8 +157,9 @@ Read resource bredbord://agents for full agent notes. Example netlist: resource 
 
 Workflow from another repo: circuit_write or edit circuits/*.yaml → netlist_compile → import JSON in app (File → Open) or placeNew via saved .breadboard.json.
 Catalog: hwb_parts lists supported YAML part types, desk DIP ids, desk palette and simulator-model availability.
-Project-level tools mirror the hwb CLI workflow (pass projectDir, e.g. /path/to/your-project): read/analyze (hwb_validate, hwb_status, hwb_context, hwb_prime, hwb_schematic_plan/explain/emit, hwb_bom_diff, hwb_adapter_list), write actions (hwb_bom_new_revision/export/import, hwb_order_attach, hwb_bredbord_audit, hwb_adapter_kicad_import, hwb_datasheet_fetch, hwb_project_new), and event logging (hwb_log → decisions/log.jsonl or events/session.jsonl; defaults by: agent).
-Auto-logging: successful mutating project write actions append one schema-valid tool.run event to <project>/events/tool.jsonl with inputs, artifact paths + sha256, exit status; dry-runs and read-only tools do not log; hwb_log does not self-log a tool event. 29 tools total.
+Project-level tools mirror the hwb CLI workflow (pass projectDir, e.g. /path/to/your-project): read/analyze (hwb_validate, hwb_status, hwb_context, hwb_prime, hwb_schematic_plan/explain/emit, hwb_bom_diff, hwb_adapter_list, hwb_hea_status, hwb_hea_calc), write actions (hwb_bom_new_revision/export/import, hwb_order_attach, hwb_bredbord_audit, hwb_adapter_kicad_import, hwb_datasheet_fetch, hwb_project_new), and event logging (hwb_log → decisions/log.jsonl or events/session.jsonl; defaults by: agent).
+HEA (Hardware Engineering Assistant) is the vendored advisory reference for pre-layout schematic audits and pre-fab DFM. Read skills/templates under docs/workbench/hea/, run the audit, iterate until findings are fixed or explicitly waived, and save reports under reports/hea/ (hwb_hea_status shows expected paths/status; hwb_hea_calc wraps the deterministic calculators).
+Auto-logging: successful mutating project write actions append one schema-valid tool.run event to <project>/events/tool.jsonl with inputs, artifact paths + sha256, exit status; dry-runs and read-only tools do not log; hwb_log does not self-log a tool event. 36 tools total.
 Desk versions: a human's desk is autosaved into the project variant YAML (placement/wires, meta.layout: desk) and versioned. When you edit a desk-pinned YAML, change parts/nets and leave placement/wires in place (new parts are placed around them); then call hwb_desk_commit with a one-line message so the human sees your change in History. hwb_desk_history lists versions.
 Human-only surfaces: physical-fact lock/unlock is NOT exposed as an agent MCP tool (human lock UI/API only); hwb_validate remains read-only.`,
   },
@@ -1385,6 +1393,45 @@ server.registerTool(
   async ({ projectDir }) => {
     const result = crossCheckBenchAgainstSimulator(resolveProjectDir(projectDir));
     return textResult(JSON.stringify(result, null, 2));
+  },
+);
+
+server.registerTool(
+  'hwb_hea_status',
+  {
+    description:
+      'HEA advisory reference status for a project variant: catalog of vendored skills/templates/calculators, audit report paths/status/staleness, and recommended next HEA loop (read-only)',
+    inputSchema: {
+      projectDir: z.string(),
+      variant: z.string().optional(),
+      json: z.boolean().optional(),
+    },
+    annotations: READ_ONLY,
+  },
+  async ({ projectDir, variant, json }) => {
+    const status = buildHeaStatus(resolveProjectDir(projectDir), variant ?? null);
+    return textResult(json === true ? JSON.stringify(status, null, 2) : formatHeaStatusMarkdown(status));
+  },
+);
+
+server.registerTool(
+  'hwb_hea_calc',
+  {
+    description:
+      'Run a deterministic HEA calculator (ampacity IPC-2152, cpwg impedance, thermal-tj regulator dissipation/junction temperature); read-only advisory text',
+    inputSchema: {
+      calculator: z.enum(['ampacity', 'cpwg', 'thermal-tj']),
+      args: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+      json: z.boolean().optional(),
+    },
+    annotations: READ_ONLY,
+  },
+  async ({ calculator, args, json }) => {
+    if (!isHeaCalculatorId(calculator)) throw new Error(`Unknown HEA calculator: ${String(calculator)}`);
+    const scriptArgs = heaCalculatorArgsFromInput(calculator, args ?? {});
+    const result = runHeaCalculator(calculator, scriptArgs);
+    const body = json === true ? JSON.stringify(result, null, 2) : `${result.stdout}${result.stderr ? `\n${result.stderr}` : ''}`.trim();
+    return result.ok ? textResult(body) : { ...textResult(body), isError: true };
   },
 );
 

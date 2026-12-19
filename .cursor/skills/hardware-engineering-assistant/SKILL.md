@@ -10,6 +10,8 @@ description: >-
 # HEA — Hardware Engineering Assistant (vendored)
 
 Source snapshot: [`docs/workbench/hea/`](../../../docs/workbench/hea/) (MIT, upstream commit in `UPSTREAM.md`).
+HEA is the **reference methodology** for pre-layout/pre-fab review; follow it and iterate on its
+findings rather than substituting ad-hoc judgment.
 
 ## When to use
 
@@ -19,27 +21,48 @@ Source snapshot: [`docs/workbench/hea/`](../../../docs/workbench/hea/) (MIT, ups
   advisory — verify current JLCPCB data).
 - For power/isolation/thermal questions on Clocker: load `industrial-emc-and-isolation`,
   `power-tree-and-thermal`, `mcu-strapping-and-pinout`, `design-for-testability-dft`.
+- For EasyEDA PCB experiments: map HEA checks to VLab MCP/CLI evidence where available and record
+  the iteration (finding → fix/waiver → rerun) in the report.
 
 ## How to run
 
-1. Read the relevant skill(s) under `docs/workbench/hea/skills/<name>/SKILL.md` and their
+1. `npm run hwb -- hea list` (or MCP `hwb_hea_status` / `hwb hea status --project <dir> --variant <id>`)
+   lists the vendored catalog and expected report paths/status for the project variant.
+2. Read the relevant skill(s) under `docs/workbench/hea/skills/<name>/SKILL.md` and their
    `references/*.md`.
-2. Use report templates in `docs/workbench/hea/templates/` (`electrical-audit-template.md`,
-   `dfm-report-template.md`).
-3. Run deterministic calculators from `docs/workbench/hea/scripts/` (they print advisory text):
-   - `calc_ampacity.py -i <A> -dt <C> -oz <oz> [--internal]`
-   - `calc_cpwg.py -w <mm> -s <mm> -H <mm> -e <er>`
-   - `calc_thermal_tj.py --vin <V> --vout <V> --iout <A> --pkg <pkg>`
-4. When using EasyEDA Pro MCP (`@vlabsoftware/easyeda-pro-mcp`, see
+3. Use report templates in `docs/workbench/hea/templates/` (`electrical-audit-template.md`,
+   `dfm-report-template.md`) — or print them with `hwb hea template electrical-audit|dfm-report`.
+   Save reports in **`reports/hea/`**:
+   `reports/hea/<variant>-electrical-audit.md` and `reports/hea/<variant>-dfm-report.md`.
+4. Run deterministic calculators via `hwb hea calc ...` / MCP `hwb_hea_calc` (or directly from
+   `docs/workbench/hea/scripts/`; they print advisory text):
+   - `hwb hea calc ampacity -i <A> -dt <C> -oz <oz> [--internal]`
+   - `hwb hea calc cpwg -w <mm> -s <mm> -H <mm> -e <er>`
+   - `hwb hea calc thermal-tj --vin <V> --vout <V> --iout <A> --pkg <pkg>`
+5. When using EasyEDA Pro MCP (`@vlabsoftware/easyeda-pro-mcp`, see
    `/tmp/easyeda_mcp` upstream or `docs/workbench/eda-mcp-research` notes), map the
    `easyeda_*` tool recipes to real tools; on KiCad/official EasyEDA CLI translate the
    checks to `kicad-cli` / netlist / schematic-inspection equivalents.
+6. **Iterate on HEA findings:** audit → fix or explicitly waive each finding with a concrete reason
+   → rerun the audit and refresh the report. Do not claim the design is ready while an HEA finding is
+   unaddressed or unexplained. `hwb status` / `hwb context` / `hwb schematic emit` / `hwb pcb emit`
+   show report presence/staleness (`hwb hea status --json` has full detail).
 
 ## Rules (HWB grounding)
 
-- HEA is **advisory promptware + simplified calculators** — verify every pin, rating, vendor
-  and pricing claim against datasheets/current vendor data and HWB locks.
+- **HEA is the reference methodology for pre-layout/pre-fab review; do not substitute ad-hoc
+  judgment for it.** Follow its skills, templates, and 6-stage audit process; iterate based on what
+  HEA reports.
+- HEA is **advisory reference material + deterministic calculators** — verify every pin, rating,
+  footprint, vendor, and pricing claim against datasheets/current vendor data and HWB locks.
 - Never mark a lock `locked_by: human` from HEA output; tag findings
   `[VERIFIED FACT]`, `[MANUFACTURING RISK]`, `[UNVERIFIED HYPOTHESIS]` per HEA template.
+- **Footprint reporting rule:** when reporting custom / verify / online / missing footprints, use
+  Markdown bullet points — one bullet per footprint group/ref (`refs — footprint — status —
+  required action`), never prose or semicolon lists.
+- **BOM/PCB loop:** PCB/layout edits that change parts, footprints, DNP, or LCSC substitutions
+  require a new **variant-scoped** BOM revision (`hwb bom new-revision --variant <id> --reason ...`)
+  and manifest link (`variants.<id>.schematic.bom_revision` / `pcb.bom_revision`); never edit old
+  revisions.
 - HEA's `high-speed-and-routing` references a mutating `prepare_pcb_net_constraint` call —
   treat as confirmation-gated and never run blindly.

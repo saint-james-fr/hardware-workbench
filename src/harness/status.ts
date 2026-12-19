@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { benchmarkState, buildContext, type Finding, type HwbContext } from './project';
+import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
 
 export type StatusNeedKind = 'validate' | 'lock' | 'open_question' | 'order_mapping';
 
@@ -36,6 +37,7 @@ export type HwbStatus = {
   findings: Finding[];
   counts: { decisions: number; toolRuns: number; bench: number; specFiles: number; exports: number };
   eda: { git_policy: string | null; project_dir: string | null; exports: number } | null;
+  hea: HeaStatus;
   next: string;
 };
 
@@ -218,6 +220,7 @@ export const buildStatus = (projectDir: string): HwbStatus => {
       exports: exportCount,
     },
     eda,
+    hea: buildHeaStatus(root, context.bom.variant),
     next,
   };
 };
@@ -235,6 +238,20 @@ export const formatStatusMarkdown = (status: HwbStatus): string => {
   lines.push('## Gates', '');
   for (const gate of status.gates) lines.push(`- ${gate.done ? 'PASS' : 'OPEN'} \`${gate.id}\` — ${gate.detail}`);
   lines.push('');
+  lines.push('## HEA reference', '');
+  lines.push(
+    `- **Catalog:** ${status.hea.catalog.skills.length} skills, ${status.hea.catalog.templates.length} templates, ${status.hea.catalog.calculators.length} calculators (\`${status.hea.catalog.source}\`)`,
+  );
+  lines.push(
+    `- **Reports:** ${status.hea.reports.length === 0 ? '(none)' : status.hea.reports.map((report) => `\`${report.path}\`${report.status ? ` (${report.status})` : ''}${report.stale ? ' STALE' : ''}`).join(', ')}`,
+  );
+  lines.push(
+    status.hea.advisory.length === 0
+      ? '- (none — HEA reports present and current)'
+      : status.hea.advisory.map((line) => `- ADVISORY: ${line}`).join('\n'),
+  );
+  lines.push(`- **Rule:** ${HEA_ADVISORY_NOTE}`);
+  lines.push('');
   lines.push('## Needs you', '');
   lines.push(status.needsYou.length === 0 ? '- (none)' : status.needsYou.map((need) => `- [${need.kind}] ${need.title} — ${need.detail}`).join('\n'));
   lines.push('');
@@ -244,10 +261,12 @@ export const formatStatusMarkdown = (status: HwbStatus): string => {
 
 export const PRIME_SKILLS = [
   'hardware-workbench',
+  'hardware-engineering-assistant',
   'hardware-datasheet',
   'hardware-pin-bridge',
   'hardware-bom-order',
   'hardware-eda-sync',
+  'hardware-pcb-layout',
   'bredbord-visualization',
 ] as const;
 
@@ -280,6 +299,9 @@ export const formatPrimeMarkdown = (prime: PrimeResult): string => {
     }`,
   );
   lines.push(`- **EDA:** ${status.eda?.git_policy ?? '—'} (${status.counts.exports} export(s) hashed)`);
+  lines.push(
+    `- **HEA:** ${status.hea.reports.length === 0 ? 'no reports yet' : `${status.hea.reports.length} report(s)`} — run \`hwb hea status\` before PCB handoff/fab`,
+  );
   lines.push(`- **Next:** ${status.next}`);
   lines.push('');
   lines.push('## Needs you', '');

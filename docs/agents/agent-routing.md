@@ -30,11 +30,12 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | Project `AGENTS.md` (from template) | Points here + conventions |
 | `GLOSSARY.md` in **hardware-workbench** (clone or MCP) | Same vocabulary |
 | `docs/conventions/` in **hardware-workbench** | Folder layout, gitignore vs scan, JSONL; **bench debug scenarios**: `docs/conventions/workspace-files.md` (`reports/debug-scenarios/<id>.yaml`, `instrument.mode`) + `docs/conventions/bench-checklist.md` |
+| `docs/conventions/hea.md` in **hardware-workbench** | HEA reference audit workflow, `reports/hea/<variant>-*.md`, CLI/MCP (`hwb hea ...` / `hwb_hea_*`) |
 
 | Skills (typical) | Purpose |
 | --- | --- |
 | `hardware-workbench` | scenes, gates, observability |
-| `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync` | Scenes 2–6 |
+| `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` + `hardware-pcb-layout` | Scenes 2–6; HEA is the reference for schematic/PCB audits |
 | `bredbord-visualization` | When editing `circuits/*.yaml` + LVS |
 
 GitHub Issues for **demo-pedal** track project work; Issues on **hardware-workbench** track the tool.
@@ -54,6 +55,8 @@ Project skill files live under `.cursor/skills/`:
 - `hardware-pin-bridge` — three-layer grounding: chip pinout ≠ breakout map ≠ netlist
 - `hardware-bom-order` — BOM revisions, exports, orders, reference benchmark before parts
 - `hardware-eda-sync` — EasyEDA Pro folder `.eprj3` CLI/API workflow + KiCad/SKiDL alternates
+- `hardware-engineering-assistant` — HEA reference audit skills/templates/calculators, `reports/hea/` reports, iteration loop
+- `hardware-pcb-layout` — PCB layout/fab workflow, BOM revision linkage, HEA DFM gate
 - `bredbord-visualization` — this repo's YAML netlist → desk/LVS loop + workspace/desk Bench debug scenarios + multimeter bridge
 
 Matt Pocock skills are installed in the user’s Cursor skill path; routing above tells agents **when** to prefer hardware-* vs engineering triage.

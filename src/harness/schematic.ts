@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { adaptersCompatible, manifestScopeForVariant, resolveEffectiveEda } from './eda-config.ts';
+import { buildHeaStatus, summarizeHea, type HeaAuditSummary } from './hea.ts';
 
 export type SchematicCitation = {
   datasheet?: string;
@@ -71,6 +72,7 @@ export type SchematicEmitReport = {
   schematicPage: string | null;
   revision: string | null;
   bomRevision: string | null;
+  hea: HeaAuditSummary;
   exports: number;
   status: SchematicEmitStatus;
   message: string;
@@ -438,6 +440,7 @@ export const schematicEmitReport = (projectDir: string, variant?: string | null)
   const schematicPage = typeof schematic?.page === 'string' ? schematic.page : null;
   const revision = typeof schematic?.revision === 'string' ? schematic.revision : null;
   const bomRevision = typeof schematic?.bom_revision === 'string' ? schematic.bom_revision : null;
+  const hea = summarizeHea(buildHeaStatus(root, variantId));
   const projectName = effective.project_name ?? root.split('/').filter(Boolean).at(-1) ?? 'project';
   const easyIndexPath =
     adapter === 'easyeda-mcp' && projectDirRel !== null ? `${projectDirRel}/${projectName}.eprj3` : null;
@@ -452,6 +455,7 @@ export const schematicEmitReport = (projectDir: string, variant?: string | null)
     schematicPage,
     revision,
     bomRevision,
+    hea,
     exports: exportsCount,
   };
   if (adapter === null) {

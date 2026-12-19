@@ -14,6 +14,7 @@ You are in (or advising) a **hardware project repo** (`~/hardware-projects/my-pr
 - Project `AGENTS.md` and `hwb.yaml`
 - `hardware-workbench/GLOSSARY.md`
 - `hardware-workbench/docs/conventions/` — especially [benchmark.md](https://github.com/saint-james-fr/hardware-workbench/blob/master/docs/conventions/benchmark.md)
+- `hardware-workbench/docs/conventions/hea.md` — HEA reference audit workflow, `reports/hea/` paths, CLI/MCP
 - `hardware-workbench/docs/agents/agent-routing.md` (section **B**)
 
 ## Check the tree before acting
@@ -80,10 +81,10 @@ scenarios are reported as `BENCH_SCHEMA_INVALID` and never run silently.
 | --- | --- | --- |
 | 1 Kickoff | Run short QCM question rounds → `spec/goals.md`, `signal-chain.md`, `power.md`, `open-questions.md`; **reference benchmark `spec/circuit-benchmark.md` before BOM/parts** | G0/G1; `decisions/log.jsonl` |
 | 2 BOM & orders | New revision files in `bom/versions/`, update `bom/current.yaml` (never overwrite), exports immutable, `orders/<ts>-<vendor>/index.yaml` links order line → BOM rev/ref | G2 inputs; tool events |
-| 3 Schematic | Plan → human review → **emit before explain** (adapter from `hwb.yaml`); annotations in `spec/notes/` | schematic rev linked to BOM rev |
+| 3 Schematic | Plan → **HEA schematic review audit** → human review → **emit before explain** (adapter from `hwb.yaml`); annotations in `spec/notes/` | schematic rev linked to BOM rev; HEA report under `reports/hea/<variant>-electrical-audit.md` |
 | 4 Bredbord | Datasheets + sha256 sidecars, audit findings, draft `locks/<ref>-<mpn>.yaml`, **human** locks pins; YAML netlist + LVS/compile (`circuits/*.yaml`) | G2/G3/G4 |
 | 5 Bench | Author `reports/debug-scenarios/<id>.yaml` (probes + `instrument: { kind: multimeter, mode }` + optional `expect`); human results in `events/bench.jsonl` with `scenario: <id>`; fix decision in `decisions/log.jsonl` | G5; **G6 first power-up human-only** |
-| 6 PCB | Adapter-native PCB artifacts under `pcb/versions/`, fab export, optional order attach, diff/DRC | G7; exports hashed in `eda/manifest.yaml` |
+| 6 PCB | Adapter-native PCB artifacts under `pcb/versions/`, HEA DFM review, fab export, optional order attach, diff/DRC; new BOM revision for any part/footprint/DNP change | G7; exports hashed in `eda/manifest.yaml`; BOM rev linked in manifest |
 | 7 Firmware | Rev-2 decision only (`decisions/log.jsonl`, `firmware` link in `hwb.yaml`) | No in-HWB firmware build |
 
 ## Hard rules
@@ -92,6 +93,9 @@ scenarios are reported as `BENCH_SCHEMA_INVALID` and never run silently.
 - **Git files are source of truth.** Append-only JSONL (`decisions/`, `events/`), immutable revisions/exports, `.gitkeep` for shells; bulky PDFs/order blobs stay ignored with path+hash trace.
 - **Human-only facts:** only a human sets `status: locked`, `locked_by: human`, `locked_at`; first power-up is never automated.
 - **No fake evidence.** Use `seeded: true` or clear status in docs; live evidence comes from real tool runs.
+- **HEA is the reference.** Before schematic handoff/PCB layout run the HEA schematic review audit; before fab/order run HEA DFM. Follow HEA skills/templates, fix or explicitly waive findings, rerun until clean/PO-waived; save reports in `reports/hea/`; use `hwb hea status|list|calc|template` / MCP `hwb_hea_status|hwb_hea_calc`. HEA never promotes to human locks; verify datasheets/vendor facts.
+- **Footprint reporting rule.** When reporting custom / verify / online / missing footprints, always use bullet points — one bullet per footprint group/ref (`refs — footprint — status — required action`), never prose/semicolon lists.
+- **BOM ↔ PCB variant rule.** Designing/editing a PCB changes the BOM. Never edit an old revision: create a new variant-scoped revision (`hwb bom new-revision --variant <id> --reason ...`), link it in `eda/manifest.yaml` (`variants.<id>.schematic.bom_revision` / `pcb.bom_revision`), and review with `hwb bom diff`.
 - **Bench checklists = `reports/debug-scenarios/<id>.yaml` only.** Do not create legacy `reports/bench-checklist-*.md` files; probe/ref checks and `hwb bench verify` read debug scenarios.
 - **Sourcing:** genuine ICs from reputable distributors (e.g. PT2399 fakes/factory rejects are common on cheap marketplaces).
 - **Don't edit on disk while EasyEDA is open** if you own the `.eprj3` folder unless using the editor's sync-aware API/CLI.
@@ -99,4 +103,4 @@ scenarios are reported as `BENCH_SCHEMA_INVALID` and never run silently.
 
 ## Skills in this set
 
-`hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, and `bredbord-visualization` (desk compile/LVS). Use `triage`/`to-tickets` against the hardware project's own GitHub Issues, not `hardware-workbench`'s, for pedal work.
+`hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` (HEA reference audit/calculators), `hardware-pcb-layout`, and `bredbord-visualization` (desk compile/LVS). Use `triage`/`to-tickets` against the hardware project's own GitHub Issues, not `hardware-workbench`'s, for pedal work.

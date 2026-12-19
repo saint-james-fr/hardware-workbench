@@ -57,3 +57,15 @@ problems remain. Problems: `FOOTPRINT_FILE_MISSING`, `FOOTPRINT_FILE_INVALID`,
 `FOOTPRINT_REF_UNMAPPED`, `FOOTPRINT_EDA_ENTRY_MISSING`, `FOOTPRINT_STATUS`,
 `FOOTPRINT_READY_DETAIL`, `FOOTPRINT_ONLINE_SOURCE` (warning), `FOOTPRINT_CUSTOM_GUIDANCE`,
 `FOOTPRINT_UNKNOWN_REF` (warning).
+
+## Reporting rule (canonical)
+
+When reporting custom / verify / online / missing footprints, **always use Markdown bullet
+points** — one bullet per footprint group or ref with refs, footprint, status, and required
+action. Do not compress them into prose or semicolon lists.
+
+Example:
+
+- `J1–J5` — `Switchcraft 35RAPC2AH3` — `create-custom` — create THT RA jack footprint; verify pad
+  1/2/3 ↔ tip/sleeve/switch.
+- `U3–U7` — `TLP2355` SSO-6 — `ready` — verify SSO-6 pad `2` is NC per datasheet.
