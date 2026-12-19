@@ -16,6 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { isDeskSkipped } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
+import {
+  VARIANT_ID_PATTERN,
+  adaptersCompatible,
+  isEdaAdapterId,
+  isEdaGitPolicy,
+  resolveEffectiveEda,
+} from './eda-config.ts';
 import { PART_LIST } from '../engine/parts.js';
 import {
   bomCurrentPath,
@@ -1391,6 +1398,89 @@ const validateCircuitNetlists = (
           next_action: 'Use Schematic/PCB pages and EDA exports for verification; do not chase bb830 auto-place errors',
         });
       }
+      const metaRaw = parsed.meta;
+      if (isRecord(metaRaw) && metaRaw.eda !== undefined) {
+        if (!isRecord(metaRaw.eda)) {
+          findings.push({
+            code: 'EDA_VARIANT_META_INVALID',
+            severity: 'error',
+            ref: `${circuit}#meta.eda`,
+            message: 'Variant meta.eda must be a mapping/object',
+            next_action: 'Use meta.eda: { adapters, project_dir, project_name, git_policy }',
+          });
+        } else {
+          const edaMeta = metaRaw.eda;
+          if (edaMeta.adapters !== undefined) {
+            if (!isRecord(edaMeta.adapters)) {
+              findings.push({
+                code: 'EDA_VARIANT_META_INVALID',
+                severity: 'error',
+                ref: `${circuit}#meta.eda.adapters`,
+                message: 'Variant meta.eda.adapters must be a mapping with schematic and/or pcb',
+                next_action: 'Set meta.eda.adapters.schematic / meta.eda.adapters.pcb',
+              });
+            } else {
+              for (const key of ['schematic', 'pcb'] as const) {
+                const value = edaMeta.adapters[key];
+                if (value === undefined) continue;
+                if (!isEdaAdapterId(value)) {
+                  findings.push({
+                    code: 'EDA_VARIANT_ADAPTER_INVALID',
+                    severity: 'error',
+                    ref: `${circuit}#meta.eda.adapters.${key}`,
+                    message: `meta.eda.adapters.${key} must be one of: ${[...ADAPTERS].join(', ')}`,
+                    actual: String(value),
+                    next_action: 'Fix the variant adapter id or remove the override',
+                  });
+                }
+              }
+            }
+          }
+          if (edaMeta.project_dir !== undefined) {
+            if (!isNonEmptyString(edaMeta.project_dir)) {
+              findings.push({
+                code: 'EDA_VARIANT_META_INVALID',
+                severity: 'error',
+                ref: `${circuit}#meta.eda.project_dir`,
+                message: 'meta.eda.project_dir must be a non-empty project-relative path',
+                actual: String(edaMeta.project_dir),
+              });
+            } else if (
+              isAbsolute(edaMeta.project_dir) ||
+              !isRelativePathInsideProject(projectDir, edaMeta.project_dir)
+            ) {
+              findings.push({
+                code: 'EDA_VARIANT_META_INVALID',
+                severity: 'error',
+                ref: `${circuit}#meta.eda.project_dir`,
+                message: 'meta.eda.project_dir must stay inside the project',
+                actual: edaMeta.project_dir,
+              });
+            }
+          }
+          if (edaMeta.project_name !== undefined) {
+            if (!isNonEmptyString(edaMeta.project_name) || !VARIANT_ID_PATTERN.test(edaMeta.project_name)) {
+              findings.push({
+                code: 'EDA_VARIANT_META_INVALID',
+                severity: 'error',
+                ref: `${circuit}#meta.eda.project_name`,
+                message: 'meta.eda.project_name must be a simple name (letters, digits, . _ -)',
+                actual: String(edaMeta.project_name),
+              });
+            }
+          }
+          if (edaMeta.git_policy !== undefined && !isEdaGitPolicy(edaMeta.git_policy)) {
+            findings.push({
+              code: 'EDA_VARIANT_META_INVALID',
+              severity: 'error',
+              ref: `${circuit}#meta.eda.git_policy`,
+              message: `meta.eda.git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
+              actual: String(edaMeta.git_policy),
+              next_action: 'Set track | ignore | manifest_only',
+            });
+          }
+        }
+      }
       const partRefs = new Set(Object.keys(parsed.parts));
       const pinToNets = new Map<string, string[]>();
       if (isRecord(parsed.nets)) {
@@ -1595,6 +1685,122 @@ const validateBom = (projectDir: string, findings: Finding[]): void => {
   findings.push(...validateBomRevisions(projectDir));
 };
 
+const validateEdaExportList = (
+  projectDir: string,
+  exportsValue: unknown,
+  refPrefix: string,
+  findings: Finding[],
+): void => {
+  if (exportsValue === undefined) return;
+  if (!Array.isArray(exportsValue)) {
+    findings.push({
+      code: 'EDA_EXPORTS_INVALID',
+      severity: 'error',
+      ref: refPrefix,
+      message: '`exports` must be a list',
+    });
+    return;
+  }
+  exportsValue.forEach((entry, index) => {
+    const ref = `${refPrefix}[${index}]`;
+    if (!isRecord(entry)) {
+      findings.push({
+        code: 'EDA_EXPORT_INVALID',
+        severity: 'error',
+        ref,
+        message: 'EDA export entry must be a mapping/object',
+      });
+      return;
+    }
+    for (const key of ['ts', 'kind', 'path'] as const) {
+      if (!isNonEmptyString(entry[key])) {
+        findings.push({
+          code: 'EDA_EXPORT_FIELD',
+          severity: 'error',
+          ref,
+          message: `EDA export requires non-empty \`${key}\``,
+        });
+      }
+    }
+    if (!isNonEmptyString(entry.sha256) || !/^[0-9a-f]{64}$/i.test(entry.sha256)) {
+      findings.push({
+        code: 'EDA_EXPORT_FIELD',
+        severity: 'error',
+        ref,
+        message: 'EDA export requires a 64-character hex `sha256`',
+        actual: String(entry.sha256),
+      });
+    }
+    if (isNonEmptyString(entry.path)) {
+      const abs = resolve(projectDir, entry.path);
+      if (!isRelativePathInsideProject(projectDir, entry.path)) {
+        findings.push({
+          code: 'EDA_EXPORT_PATH',
+          severity: 'error',
+          ref,
+          message: 'EDA export path must stay inside the project',
+          actual: entry.path,
+        });
+      } else if (!existsSync(abs)) {
+        findings.push({
+          code: 'EDA_EXPORT_MISSING',
+          severity: 'warning',
+          ref,
+          message: `EDA export file is missing on disk: ${entry.path}`,
+          next_action: 'Re-export the artifact or fix the manifest path',
+        });
+      } else if (isNonEmptyString(entry.sha256) && /^[0-9a-f]{64}$/i.test(entry.sha256)) {
+        const actual = createHash('sha256').update(readFileSync(abs)).digest('hex');
+        if (actual.toLowerCase() !== entry.sha256.toLowerCase()) {
+          findings.push({
+            code: 'EDA_EXPORT_HASH_MISMATCH',
+            severity: 'error',
+            ref,
+            message: `EDA export hash does not match ${entry.path}`,
+            expected: entry.sha256,
+            actual,
+            next_action: 'Re-export or update the manifest hash deliberately',
+          });
+        }
+      }
+    }
+  });
+};
+
+const collectVariantMetaEdaIds = (projectDir: string): string[] => {
+  const dir = join(projectDir, 'circuits');
+  if (!existsSync(dir)) return [];
+  const ids: string[] = [];
+  const walk = (current: string): void => {
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const abs = join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(abs);
+        continue;
+      }
+      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
+      try {
+        const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
+        if (!isRecord(parsed)) continue;
+        const meta = isRecord(parsed.meta) ? parsed.meta : null;
+        if (meta !== null && isRecord(meta.eda)) {
+          ids.push(entry.name.replace(/\.ya?ml$/i, ''));
+        }
+      } catch {
+        // parse errors are reported by validateCircuitNetlists
+      }
+    }
+  };
+  walk(dir);
+  return [...new Set(ids)].sort();
+};
+
 const validateEda = (projectDir: string, manifest: HwbManifest | null, findings: Finding[]): void => {
   const path = join(projectDir, 'eda/manifest.yaml');
   if (!existsSync(path)) {
@@ -1635,78 +1841,150 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
       });
     }
   }
-  if (eda.exports !== undefined) {
-    if (!Array.isArray(eda.exports)) {
+  validateEdaExportList(projectDir, eda.exports, 'eda/manifest.yaml#exports', findings);
+
+  const variantEntries = eda.variants === undefined ? null : isRecord(eda.variants) ? eda.variants : undefined;
+  if (variantEntries === undefined) {
+    findings.push({
+      code: 'EDA_VARIANTS_INVALID',
+      severity: 'error',
+      ref: 'eda/manifest.yaml#variants',
+      message: '`variants` must be a mapping keyed by variant id',
+      next_action: 'Use variants: { <variant-id>: { adapter, project_dir, git_policy, schematic, pcb, exports } }',
+    });
+  }
+  if (manifest !== null && variantEntries !== null && variantEntries !== undefined) {
+    const hwbRaw: Record<string, unknown> = {
+      name: manifest.name,
+      adapters: manifest.adapters,
+      ...(manifest.eda !== undefined ? { eda: manifest.eda } : {}),
+    };
+    for (const [variantId, rawEntry] of Object.entries(variantEntries)) {
+      const entryRef = `eda/manifest.yaml#variants.${variantId}`;
+      if (!VARIANT_ID_PATTERN.test(variantId)) {
+        findings.push({
+          code: 'EDA_VARIANT_ID',
+          severity: 'error',
+          ref: entryRef,
+          message: 'Variant manifest key must be a simple variant id (letters, digits, . _ -)',
+          actual: variantId,
+        });
+      }
+      if (!isRecord(rawEntry)) {
+        findings.push({
+          code: 'EDA_VARIANT_ENTRY_INVALID',
+          severity: 'error',
+          ref: entryRef,
+          message: 'Manifest variant entry must be a mapping/object',
+        });
+        continue;
+      }
+      if (rawEntry.adapter !== undefined && !isEdaAdapterId(rawEntry.adapter)) {
+        findings.push({
+          code: 'EDA_VARIANT_ADAPTER_INVALID',
+          severity: 'error',
+          ref: `${entryRef}.adapter`,
+          message: `Variant manifest adapter must be one of: ${[...ADAPTERS].join(', ')}`,
+          actual: String(rawEntry.adapter),
+        });
+      }
+      if (rawEntry.project_dir !== undefined) {
+        if (
+          !isNonEmptyString(rawEntry.project_dir) ||
+          isAbsolute(rawEntry.project_dir) ||
+          !isRelativePathInsideProject(projectDir, rawEntry.project_dir)
+        ) {
+          findings.push({
+            code: 'EDA_VARIANT_PROJECT_DIR_INVALID',
+            severity: 'error',
+            ref: `${entryRef}.project_dir`,
+            message: 'Variant manifest project_dir must be a project-relative path inside the project',
+            actual: String(rawEntry.project_dir),
+          });
+        }
+      }
+      if (
+        rawEntry.project_name !== undefined &&
+        (!isNonEmptyString(rawEntry.project_name) || !VARIANT_ID_PATTERN.test(rawEntry.project_name))
+      ) {
+        findings.push({
+          code: 'EDA_VARIANT_META_INVALID',
+          severity: 'error',
+          ref: `${entryRef}.project_name`,
+          message: 'Variant manifest project_name must be a simple name (letters, digits, . _ -)',
+          actual: String(rawEntry.project_name),
+        });
+      }
+      if (rawEntry.git_policy !== undefined && !isEdaGitPolicy(rawEntry.git_policy)) {
+        findings.push({
+          code: 'EDA_VARIANT_META_INVALID',
+          severity: 'error',
+          ref: `${entryRef}.git_policy`,
+          message: `Variant manifest git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
+          actual: String(rawEntry.git_policy),
+        });
+      }
+      validateEdaExportList(projectDir, rawEntry.exports, `${entryRef}.exports`, findings);
+
+      const effective = resolveEffectiveEda(projectDir, { hwb: hwbRaw, variant: variantId });
+      if (
+        isNonEmptyString(rawEntry.project_dir) &&
+        effective.project_dir !== null &&
+        rawEntry.project_dir !== effective.project_dir
+      ) {
+        findings.push({
+          code: 'EDA_PROJECT_DIR_MISMATCH',
+          severity: 'error',
+          ref: entryRef,
+          message: `variants.${variantId}.project_dir differs from effective EDA config`,
+          expected: effective.project_dir,
+          actual: rawEntry.project_dir,
+          next_action:
+            'Align circuits/' + variantId + '.yaml meta.eda.project_dir with eda/manifest.yaml variants.' + variantId,
+        });
+      }
+      if (
+        isNonEmptyString(rawEntry.git_policy) &&
+        effective.git_policy !== null &&
+        rawEntry.git_policy !== effective.git_policy
+      ) {
+        findings.push({
+          code: 'EDA_GIT_POLICY_MISMATCH',
+          severity: 'warning',
+          ref: entryRef,
+          message: `variants.${variantId}.git_policy differs from effective EDA git policy`,
+          expected: effective.git_policy,
+          actual: rawEntry.git_policy,
+          next_action:
+            'Align circuits/' + variantId + '.yaml meta.eda.git_policy with eda/manifest.yaml variants.' + variantId,
+        });
+      }
+      if (isNonEmptyString(rawEntry.adapter) && isEdaAdapterId(rawEntry.adapter)) {
+        const targets = [effective.adapters.schematic, effective.adapters.pcb].filter(
+          (value): value is string => value !== null,
+        );
+        if (targets.length > 0 && !targets.some((target) => adaptersCompatible(rawEntry.adapter as string, target))) {
+          findings.push({
+            code: 'EDA_VARIANT_ADAPTER_MISMATCH',
+            severity: 'error',
+            ref: entryRef,
+            message: `variants.${variantId}.adapter (${rawEntry.adapter}) does not match effective adapters (${targets.join(' / ')})`,
+            next_action: 'Align the variant manifest adapter with meta.eda.adapters / hwb.yaml adapters',
+          });
+        }
+      }
+    }
+  }
+  for (const variantId of collectVariantMetaEdaIds(projectDir)) {
+    const hasEntry =
+      variantEntries !== null && variantEntries !== undefined && isRecord(variantEntries[variantId]);
+    if (!hasEntry) {
       findings.push({
-        code: 'EDA_EXPORTS_INVALID',
-        severity: 'error',
-        ref: 'eda/manifest.yaml',
-        message: '`exports` must be a list',
-      });
-    } else {
-      eda.exports.forEach((entry, index) => {
-        const ref = `eda/manifest.yaml#exports[${index}]`;
-        if (!isRecord(entry)) {
-          findings.push({
-            code: 'EDA_EXPORT_INVALID',
-            severity: 'error',
-            ref,
-            message: 'EDA export entry must be a mapping/object',
-          });
-          return;
-        }
-        for (const key of ['ts', 'kind', 'path'] as const) {
-          if (!isNonEmptyString(entry[key])) {
-            findings.push({
-              code: 'EDA_EXPORT_FIELD',
-              severity: 'error',
-              ref,
-              message: `EDA export requires non-empty \`${key}\``,
-            });
-          }
-        }
-        if (!isNonEmptyString(entry.sha256) || !/^[0-9a-f]{64}$/i.test(entry.sha256)) {
-          findings.push({
-            code: 'EDA_EXPORT_FIELD',
-            severity: 'error',
-            ref,
-            message: 'EDA export requires a 64-character hex `sha256`',
-            actual: String(entry.sha256),
-          });
-        }
-        if (isNonEmptyString(entry.path)) {
-          const abs = resolve(projectDir, entry.path);
-          if (!isRelativePathInsideProject(projectDir, entry.path)) {
-            findings.push({
-              code: 'EDA_EXPORT_PATH',
-              severity: 'error',
-              ref,
-              message: 'EDA export path must stay inside the project',
-              actual: entry.path,
-            });
-          } else if (!existsSync(abs)) {
-            findings.push({
-              code: 'EDA_EXPORT_MISSING',
-              severity: 'warning',
-              ref,
-              message: `EDA export file is missing on disk: ${entry.path}`,
-              next_action: 'Re-export the artifact or fix the manifest path',
-            });
-          } else if (isNonEmptyString(entry.sha256) && /^[0-9a-f]{64}$/i.test(entry.sha256)) {
-            const actual = createHash('sha256').update(readFileSync(abs)).digest('hex');
-            if (actual.toLowerCase() !== entry.sha256.toLowerCase()) {
-              findings.push({
-                code: 'EDA_EXPORT_HASH_MISMATCH',
-                severity: 'error',
-                ref,
-                message: `EDA export hash does not match ${entry.path}`,
-                expected: entry.sha256,
-                actual,
-                next_action: 'Re-export or update the manifest hash deliberately',
-              });
-            }
-          }
-        }
+        code: 'EDA_VARIANT_MANIFEST_MISSING',
+        severity: 'warning',
+        ref: `circuits/${variantId}.yaml#meta.eda`,
+        message: `Variant ${variantId} declares meta.eda overrides but eda/manifest.yaml has no variants.${variantId} entry`,
+        next_action: `Add variants.${variantId} to eda/manifest.yaml`,
       });
     }
   }

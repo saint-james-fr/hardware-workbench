@@ -59,11 +59,11 @@ const usage = `Usage:
   npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [--variant <id>] [--kind parts|pcb-fab] [--order-id <id>] [--placed <iso>] [--note <text>] [--project <dir>]
   npm run hwb -- bredbord audit [--project <dir>] [--variant <id>] [--bom-revision <rev>] [--netlist <path>] [--out <reports/...>] [--dry-run] [--json] [--force]
   npm run hwb -- schematic plan [--project <dir>] [--json]
-  npm run hwb -- schematic emit [--project <dir>] [--json]
+  npm run hwb -- schematic emit [--variant <id>] [--project <dir>] [--json]
   npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
   npm run hwb -- pcb plan [--project <dir>] [--json]
-  npm run hwb -- pcb emit [--project <dir>] [--json]
-  npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--dry-run] [--project <dir>] [--json]
+  npm run hwb -- pcb emit [--variant <id>] [--project <dir>] [--json]
+  npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--variant <id>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
   npm run hwb -- parts [--json]
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
@@ -703,11 +703,13 @@ if (command === 'schematic' && args[1] === 'plan') {
 
 if (command === 'schematic' && args[1] === 'emit') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const variant = flagValue('--variant');
   try {
-    const report = schematicEmitReport(projectDir);
+    const report = schematicEmitReport(projectDir, variant);
     if (args.includes('--json')) {
       console.log(JSON.stringify(report, null, 2));
     } else {
+      if (report.variant) console.log(`Variant: ${report.variant}`);
       console.log(`Adapter: ${report.adapter ?? '(unconfigured)'}`);
       console.log(`Project: ${report.projectDir ?? '(missing)'}`);
       console.log(`Index: ${report.indexPath ?? '(missing)'} (${report.indexExists ? 'present' : 'missing'})`);
@@ -749,11 +751,13 @@ if (command === 'pcb' && args[1] === 'plan') {
 
 if (command === 'pcb' && args[1] === 'emit') {
   const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const variant = flagValue('--variant');
   try {
-    const report = pcbEmitReport(projectDir);
+    const report = pcbEmitReport(projectDir, variant);
     if (args.includes('--json')) {
       console.log(JSON.stringify(report, null, 2));
     } else {
+      if (report.variant) console.log(`Variant: ${report.variant}`);
       console.log(`Adapter: ${report.adapter ?? '(unconfigured)'}`);
       console.log(`Schematic ready: ${report.schematicReady} (${report.schematicStatus ?? '—'})`);
       console.log(`PCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})`);
@@ -797,11 +801,13 @@ if (command === 'pcb' && args[1] === 'export-sync') {
   }
   const dryRun = args.includes('--dry-run');
   const pcbStatus = flagValue('--pcb-status') ?? undefined;
+  const variant = flagValue('--variant');
   try {
     const result = syncPcbExports(projectDir, {
       revision,
       files,
       dryRun,
+      ...(variant !== null ? { variant } : {}),
       ...(pcbStatus !== undefined ? { pcbStatus } : {}),
     });
     if (!dryRun) {

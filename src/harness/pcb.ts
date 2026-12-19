@@ -11,6 +11,12 @@ import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import { schematicEmitReport } from './schematic.ts';
+import {
+  adaptersCompatible,
+  manifestScopeForVariant,
+  mutableManifestScopeForVariant,
+  resolveEffectiveEda,
+} from './eda-config.ts';
 import { resolveProjectOutput } from './safe-path.ts';
 import { sha256Artifact } from './tool-log.ts';
 
@@ -34,6 +40,7 @@ export type PcbEmitStatus =
   | 'draft';
 
 export type PcbEmitReport = {
+  variant: string | null;
   adapter: string | null;
   projectDir: string | null;
   indexPath: string | null;
@@ -157,28 +164,29 @@ export const getPcbPlan = (projectDir: string): PcbPlanResult => {
   return { path: rel, exists: true, markdown: readFileSync(abs, 'utf8') };
 };
 
-export const pcbEmitReport = (projectDir: string): PcbEmitReport => {
+export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbEmitReport => {
   const root = ensureProjectRoot(projectDir);
   const hwb = readYamlObject(join(root, 'hwb.yaml'));
-  const adapters = isRecord(hwb?.adapters) ? hwb.adapters : null;
-  const adapter = isNonEmptyString(adapters?.pcb) ? adapters.pcb : null;
-  const eda = isRecord(hwb?.eda) ? hwb.eda : null;
-  const projectDirRel = isNonEmptyString(eda?.project_dir) ? eda.project_dir : null;
+  const variantId = isNonEmptyString(variant) ? variant.trim() : null;
+  const effective = resolveEffectiveEda(root, { hwb, variant: variantId });
+  const adapter = effective.adapters.pcb;
+  const projectDirRel = effective.project_dir;
   const manifestRel = 'eda/manifest.yaml';
   const manifestAbs = join(root, manifestRel);
   const manifestExists = existsSync(manifestAbs);
   const manifest = readYamlObject(manifestAbs);
-  const manifestAdapter = isNonEmptyString(manifest?.adapter) ? manifest.adapter : null;
-  const pcbRaw = manifest && isRecord(manifest.pcb) ? manifest.pcb : null;
+  const scope = manifestScopeForVariant(manifest, variantId);
+  const manifestAdapter = scope && isNonEmptyString(scope.adapter) ? scope.adapter : null;
+  const pcbRaw = scope && isRecord(scope.pcb) ? scope.pcb : null;
   const revision = pcbRaw && isNonEmptyString(pcbRaw.revision) ? pcbRaw.revision.trim() : null;
   const pcbStatus = pcbRaw && isNonEmptyString(pcbRaw.status) ? pcbRaw.status.trim() : null;
-  const exportsValue = manifest?.exports;
+  const exportsValue = scope?.exports;
   const exportsCount = Array.isArray(exportsValue) ? exportsValue.length : 0;
-  const projectName = isNonEmptyString(hwb?.name) ? hwb.name : root.split('/').filter(Boolean).at(-1) ?? 'project';
+  const projectName = effective.project_name ?? root.split('/').filter(Boolean).at(-1) ?? 'project';
   const indexPath =
     adapter === 'easyeda-mcp' && projectDirRel !== null ? `${projectDirRel}/${projectName}.eprj3` : null;
   const indexExists = indexPath !== null && existsSync(join(root, indexPath));
-  const schematicReport = schematicEmitReport(root);
+  const schematicReport = schematicEmitReport(root, variantId);
   const schematicReady = schematicReport.status === 'ready';
 
   let pcbAbs: string | null = null;
@@ -188,9 +196,10 @@ export const pcbEmitReport = (projectDir: string): PcbEmitReport => {
     if (pcbAbs !== null) pcbRel = relative(root, pcbAbs).split('\\').join('/');
   }
   const pcbExists = pcbAbs !== null;
-  const gerberPresent = gerberInManifest(manifest);
+  const gerberPresent = gerberInManifest(scope);
 
   const base = {
+    variant: variantId,
     adapter,
     projectDir: projectDirRel,
     indexPath,
@@ -212,7 +221,9 @@ export const pcbEmitReport = (projectDir: string): PcbEmitReport => {
     return {
       ...base,
       status: 'unconfigured',
-      message: 'hwb.yaml adapters.pcb is not configured',
+      message: variantId
+        ? `hwb.yaml / ${variantId} meta.eda adapters.pcb is not configured`
+        : 'hwb.yaml adapters.pcb is not configured',
     };
   }
   if (manifest === null) {
@@ -222,11 +233,11 @@ export const pcbEmitReport = (projectDir: string): PcbEmitReport => {
       message: manifestExists ? `${manifestRel} is unreadable` : `${manifestRel} is missing`,
     };
   }
-  if (manifestAdapter !== null && manifestAdapter !== adapter) {
+  if (manifestAdapter !== null && !adaptersCompatible(manifestAdapter, adapter)) {
     return {
       ...base,
       status: 'adapter-mismatch',
-      message: `${manifestRel} declares adapter ${manifestAdapter} but hwb.yaml selects ${adapter}`,
+      message: `${manifestRel} declares adapter ${manifestAdapter} but ${variantId ? `variant ${variantId}` : 'hwb.yaml'} selects ${adapter}`,
     };
   }
   if (adapter === 'easyeda-mcp') {
@@ -243,7 +254,9 @@ export const pcbEmitReport = (projectDir: string): PcbEmitReport => {
         status: 'missing-index',
         message: indexPath
           ? `EasyEDA project index not found: ${indexPath}`
-          : 'hwb.yaml eda.project_dir is required for easyeda-mcp',
+          : variantId
+            ? `hwb.yaml / ${variantId} meta.eda project_dir is required for easyeda-mcp`
+            : 'hwb.yaml eda.project_dir is required for easyeda-mcp',
       };
     }
     if (!pcbExists) {
@@ -337,6 +350,7 @@ export const syncPcbExports = (
     files: PcbExportSyncFile[];
     dryRun?: boolean;
     pcbStatus?: string;
+    variant?: string | null;
   },
 ): PcbExportSyncResult => {
   const root = ensureProjectRoot(projectDir);
@@ -372,14 +386,16 @@ export const syncPcbExports = (
   const manifestAbs = join(root, manifestRel);
   const manifest = readYamlObject(manifestAbs);
   if (manifest === null) throw new Error(`${manifestRel} is missing or unreadable`);
+  const variantId = isNonEmptyString(options.variant) ? options.variant.trim() : null;
 
   const exportRows = copied.map((row) => ({ ts, kind: row.kind, path: row.path, sha256: row.sha256 }));
   if (!dryRun) {
-    appendManifestExports(manifest, exportRows, revision, pcbExportMap);
+    const scope = mutableManifestScopeForVariant(manifest, variantId);
+    appendManifestExports(scope, exportRows, revision, pcbExportMap);
     if (options.pcbStatus?.trim()) {
-      const pcb = isRecord(manifest.pcb) ? manifest.pcb : {};
+      const pcb = isRecord(scope.pcb) ? scope.pcb : {};
       pcb.status = options.pcbStatus.trim();
-      manifest.pcb = pcb;
+      scope.pcb = pcb;
     }
     writeFileSync(manifestAbs, stringifyYaml(manifest));
   }

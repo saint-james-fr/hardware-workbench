@@ -1,6 +1,9 @@
 # EDA adapters (pluggable, never forced)
 
-`hwb.yaml` chooses **one schematic + PCB adapter pair per project**. The harness never forces one EDA across projects:
+`hwb.yaml` chooses project-default **schematic + PCB adapters**; each variant may override them
+through `circuits/<variant>.yaml` → `meta.eda` (see [hwb-yaml.md](./hwb-yaml.md)), with a
+`variants.<id>` entry in `eda/manifest.yaml`. The harness never forces one EDA across projects or
+across variants:
 
 | Adapter | Role | Editable | PCB | Path |
 | --- | --- | --- | --- | --- |

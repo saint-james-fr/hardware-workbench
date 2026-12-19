@@ -43,7 +43,12 @@ function combinedArtifacts(summary: PcbSummary | null, overview: WorkspaceOvervi
 }
 
 function pcbAdapter(overview: WorkspaceOverview): string | null {
-  return overview.project.adapters?.pcb ?? overview.project.adapters?.schematic ?? null;
+  return (
+    overview.effectiveEda?.adapters?.pcb ??
+    overview.project.adapters?.pcb ??
+    overview.project.adapters?.schematic ??
+    null
+  );
 }
 
 function manifestPcbChips(summary: PcbSummary | null): HTMLElement[] {
@@ -136,7 +141,8 @@ function handoffPromptFor(
     variantId: ctx.variantId ?? overview.variantId,
     circuitPath,
     adapter: pcbAdapter(overview),
-    edaProjectDir: overview.schematic?.projectPath ?? null,
+    edaProjectDir: overview.effectiveEda?.projectDir ?? overview.schematic?.projectPath ?? null,
+    edaProjectName: overview.effectiveEda?.projectName ?? null,
     readiness,
     mode: detectPcbHandoffMode(readiness),
     bomRevision: overview.bom?.revision ?? overview.project.bomRevision ?? null,

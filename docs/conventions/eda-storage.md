@@ -24,6 +24,36 @@ easyeda:
 
 Agents append export rows from MCP `call` responses and `events/tool.jsonl`.
 
+### Variant-keyed manifest (`variants:` map)
+
+When variants use different EDAs (or different EDA project folders), add a `variants:` map keyed
+by variant id to `eda/manifest.yaml`. Each entry carries its own `adapter`, `project_dir`,
+`project_name` (optional EasyEDA index stem), `git_policy`, `schematic`, `pcb` and `exports`:
+
+```yaml
+project_dir: eda/clocker          # legacy default / fallback
+git_policy: track
+variants:
+  clocker-pcb-v2-kicad:
+    adapter: kicad
+    project_dir: eda/clocker-kicad
+    git_policy: track
+    schematic: { source: eda/clocker-kicad/clocker-kicad.kicad_sch, revision: pcb-v2.1 }
+    pcb: { source: eda/clocker-kicad/clocker-kicad.kicad_pcb, revision: draft }
+    exports: []
+  clocker-pcb-v2-easyeda:
+    adapter: easyeda-mcp
+    project_dir: eda/clocker-easyeda
+    project_name: clocker-easyeda
+    git_policy: track
+    schematic: { source_netlist: circuits/clocker-pcb-v2-easyeda.yaml, revision: 2026-12-19-a }
+    exports: []
+```
+
+Top-level fields remain valid for projects/variants without an entry. `hwb pcb export-sync
+--variant <id>` updates only `variants.<id>.exports`/`.pcb`; `hwb validate` checks each entry's
+hashes, project dir and adapter against the effective variant config.
+
 ## Schematic wiring convention: net labels always
 
 **PO decision: net labels are the standard wiring style — always.**

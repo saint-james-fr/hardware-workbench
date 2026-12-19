@@ -259,8 +259,18 @@ export type PcbSummary = {
   manifest: Record<string, unknown> | null;
 };
 
+/** Effective EDA configuration for the selected variant (hwb.yaml defaults + circuits/<variant>.yaml meta.eda). */
+export type EffectiveEdaView = {
+  variant: string | null;
+  adapters: { schematic: string | null; pcb: string | null };
+  projectDir: string | null;
+  projectName: string | null;
+  gitPolicy: string | null;
+};
+
 /** Read-only PCB emit readiness (hwb pcb emit); embedded in workspace overview. */
 export type PcbReadiness = {
+  variant?: string | null;
   adapter: string | null;
   projectDir: string | null;
   indexPath: string | null;
@@ -444,6 +454,7 @@ export type WorkspaceOverview = {
   schematic: SchematicSummary | null;
   pcb: PcbSummary | null;
   pcbReadiness: PcbReadiness | null;
+  effectiveEda: EffectiveEdaView;
   docLocks: Record<string, DocLock>;
   needsYou: Array<{ id: string; kind: string; title: string; detail: string; target?: string }>;
 };

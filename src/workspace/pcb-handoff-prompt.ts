@@ -91,6 +91,7 @@ export type PcbHandoffPromptInput = {
   circuitPath?: string | null;
   adapter?: string | null;
   edaProjectDir?: string | null;
+  edaProjectName?: string | null;
   readiness: PcbReadiness | null | undefined;
   mode: PcbHandoffMode;
   bomRevision?: string | null;
@@ -144,8 +145,10 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
   const variant = input.variantId || '<variant>';
   const circuit = input.circuitPath || `circuits/${variant}.yaml`;
   const edaDir = input.edaProjectDir || r?.projectDir || `eda/${name}`;
-  const indexRel = r?.indexPath || `${edaDir.replace(/\/+$/, '')}/${name}.eprj3`;
+  const edaName = input.edaProjectName || name;
+  const indexRel = r?.indexPath || `${edaDir.replace(/\/+$/, '')}/${edaName}.eprj3`;
   const indexAbs = joinForward(dir, indexRel);
+  const variantFlag = input.variantId ? ` --variant ${variant}` : '';
   const bomRev = input.bomRevision || '<bom-rev>';
   const modeLabel = input.mode === 'existing-pcb' ? 'existing PCB' : 'greenfield';
   const lockInfo = summarizePcbLocks(input.locks);
@@ -174,7 +177,7 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
   lines.push('## Read first (skills & project state)');
   lines.push(`- Read skills first: ${skills.map((s) => `\`${s}\``).join(', ')}.`);
   lines.push(
-    `- Run cold-start checks (CLI or \`hwb_*\` MCP): \`hwb status ${dir}\`, \`hwb schematic emit --project ${dir}\` (must be ready), \`hwb pcb plan --project ${dir}\`, and \`hwb pcb emit --project ${dir}\`.`,
+    `- Run cold-start checks (CLI or \`hwb_*\` MCP): \`hwb status ${dir}\`, \`hwb schematic emit --project ${dir}${variantFlag}\` (must be ready), \`hwb pcb plan --project ${dir}\`, and \`hwb pcb emit --project ${dir}${variantFlag}\`.`,
   );
   lines.push(
     `- Read source files: \`hwb.yaml\`, \`spec/pcb-plan.md\`, \`${circuit}\`, \`eda/manifest.yaml\`, \`locks/*.yaml\`, and \`events/tool.jsonl\`.`,
@@ -259,7 +262,7 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
       '4. Export Gerber zip + pick-and-place + DRC report (and optional JLCEDA netlist export for parity spot-check vs YAML). Close the headless session you opened.',
     );
     lines.push(
-      `5. Ingest & hash versioned exports into \`pcb/versions/<revision>/\` and \`eda/manifest.yaml\`: \`hwb pcb export-sync --project ${dir} --revision <rev> --file <abs-gerber.zip>:gerber --file <abs-cpl.csv>:pick-place --file <abs-drc.json>:drc\`.`,
+      `5. Ingest & hash versioned exports into \`pcb/versions/<revision>/\` and \`eda/manifest.yaml\`: \`hwb pcb export-sync --project ${dir}${variantFlag} --revision <rev> --file <abs-gerber.zip>:gerber --file <abs-cpl.csv>:pick-place --file <abs-drc.json>:drc\`.`,
     );
   } else if (adapter === 'kicad' || adapter === 'skidl') {
     lines.push(
@@ -269,14 +272,14 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
       '2. Run KiCad PCB DRC (`kicad-cli pcb drc`) until 0 errors and verify netlist parity against the YAML netlist.',
     );
     lines.push(
-      `3. Export Gerber zip, drill files, and pick-and-place, then ingest & hash them with \`hwb pcb export-sync --project ${dir} --revision <rev> --file <abs>:gerber ...\`.`,
+      `3. Export Gerber zip, drill files, and pick-and-place, then ingest & hash them with \`hwb pcb export-sync --project ${dir}${variantFlag} --revision <rev> --file <abs>:gerber ...\`.`,
     );
   } else {
     lines.push(
       `1. Emit/update PCB artifacts under \`${edaDir}\` per the \`${adapter}\` adapter workflow and \`spec/pcb-plan.md\`.`,
     );
     lines.push(
-      `2. Run adapter PCB DRC until 0 errors, then copy exports into \`pcb/versions/<revision>/\` and hash them with \`hwb pcb export-sync --project ${dir} --revision <rev> ...\`.`,
+      `2. Run adapter PCB DRC until 0 errors, then copy exports into \`pcb/versions/<revision>/\` and hash them with \`hwb pcb export-sync --project ${dir}${variantFlag} --revision <rev> ...\`.`,
     );
   }
   const fabStep = adapter === 'easyeda-mcp' ? 6 : adapter === 'kicad' || adapter === 'skidl' ? 4 : 3;
@@ -290,7 +293,7 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
     '- Update `eda/manifest.yaml` (`pcb.revision`, `pcb.status`, `pcb.drc`, `pcb.exports`, and `exports[]` sha256 rows), append commands/results to `events/tool.jsonl`, and log enclosure/fit/routing decisions in `decisions/log.jsonl`.',
   );
   lines.push(
-    `- Re-run \`hwb validate ${dir}\` and \`hwb pcb emit --project ${dir}\` to confirm readiness.`,
+    `- Re-run \`hwb validate ${dir}\` and \`hwb pcb emit --project ${dir}${variantFlag}\` to confirm readiness.`,
   );
   lines.push(
     '- Report back: project path, `hwb pcb emit` status, PCB DRC summary, versioned export paths + sha256, JLC CSV path, and remaining gaps / G7 items for human review.',

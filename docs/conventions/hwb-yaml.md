@@ -39,6 +39,44 @@ User switches policy in `hwb.yaml`; `.gitignore` in the project template matches
 | `proof.catalog` | Path or URL to capability catalog |
 | `links.firmware` | Path/URL to separate firmware repo (scene 7) |
 
+## Variant-scoped EDA overrides (`circuits/<variant>.yaml` → `meta.eda`)
+
+`hwb.yaml` `adapters` / `eda` are **project defaults**. A variant may carry hardware in a
+different EDA by adding a `meta.eda` block to `circuits/<variant>.yaml`; each field overrides the
+project default independently:
+
+```yaml
+meta:
+  variant: clocker-pcb-v2-kicad
+  layout: netlist
+  eda:
+    adapters: { schematic: kicad, pcb: kicad }   # optional, per key
+    project_dir: eda/clocker-kicad               # optional
+    project_name: clocker-kicad                  # optional EasyEDA index stem
+    git_policy: track                            # optional
+```
+
+Effective config for a variant = `hwb.yaml` defaults merged with `meta.eda`. `hwb schematic emit
+--variant <id>`, `hwb pcb emit --variant <id>` and `hwb pcb export-sync --variant <id>` (plus the
+workspace overview and `/workspace/?variant=<id>` pages) use that effective config.
+
+`eda/manifest.yaml` keeps the legacy top-level fields for single-EDA projects and adds a
+`variants:` map keyed by variant id for multi-EDA projects:
+
+```yaml
+variants:
+  clocker-pcb-v2-kicad:
+    adapter: kicad
+    project_dir: eda/clocker-kicad
+    git_policy: track
+    schematic: { source: eda/clocker-kicad/clocker-kicad.kicad_sch, revision: pcb-v2.1 }
+    pcb: { source: eda/clocker-kicad/clocker-kicad.kicad_pcb, revision: draft }
+    exports: []
+```
+
+Variants with `meta.eda` expect a matching `variants.<id>` entry (`hwb validate` warns when it is
+missing and errors on mismatched `project_dir` / adapter / exports hashes).
+
 ### Build medium
 
 `build_medium` is optional and only accepts `breadboard`, `perfboard`, or `pcb` (invalid values

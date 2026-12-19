@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { adaptersCompatible, manifestScopeForVariant, resolveEffectiveEda } from './eda-config.ts';
 
 export type SchematicCitation = {
   datasheet?: string;
@@ -59,6 +60,7 @@ export type SchematicEmitStatus =
   | 'missing-source';
 
 export type SchematicEmitReport = {
+  variant: string | null;
   adapter: string | null;
   projectDir: string | null;
   indexPath: string | null;
@@ -418,28 +420,30 @@ const isExistingFile = (path: string): boolean => {
   }
 };
 
-export const schematicEmitReport = (projectDir: string): SchematicEmitReport => {
+export const schematicEmitReport = (projectDir: string, variant?: string | null): SchematicEmitReport => {
   const root = ensureProjectRoot(projectDir);
   const hwb = readYamlObject(join(root, 'hwb.yaml'));
-  const adapters = isRecord(hwb?.adapters) ? hwb.adapters : null;
-  const adapter = isNonEmptyString(adapters?.schematic) ? adapters.schematic : null;
-  const eda = isRecord(hwb?.eda) ? hwb.eda : null;
-  const projectDirRel = isNonEmptyString(eda?.project_dir) ? eda.project_dir : null;
+  const variantId = isNonEmptyString(variant) ? variant.trim() : null;
+  const effective = resolveEffectiveEda(root, { hwb, variant: variantId });
+  const adapter = effective.adapters.schematic;
+  const projectDirRel = effective.project_dir;
   const manifestRel = 'eda/manifest.yaml';
   const manifest = readYamlObject(join(root, manifestRel));
   const manifestExists = existsSync(join(root, manifestRel));
-  const manifestAdapter = isNonEmptyString(manifest?.adapter) ? manifest.adapter : null;
-  const schematic = isRecord(manifest?.schematic) ? manifest.schematic : null;
-  const exportsValue = manifest?.exports;
+  const scope = manifestScopeForVariant(manifest, variantId);
+  const manifestAdapter = scope && isNonEmptyString(scope.adapter) ? scope.adapter : null;
+  const schematic = scope && isRecord(scope.schematic) ? scope.schematic : null;
+  const exportsValue = scope?.exports;
   const exportsCount = Array.isArray(exportsValue) ? exportsValue.length : 0;
   const schematicPage = typeof schematic?.page === 'string' ? schematic.page : null;
   const revision = typeof schematic?.revision === 'string' ? schematic.revision : null;
   const bomRevision = typeof schematic?.bom_revision === 'string' ? schematic.bom_revision : null;
-  const projectName = isNonEmptyString(hwb?.name) ? hwb.name : root.split('/').filter(Boolean).at(-1) ?? 'project';
+  const projectName = effective.project_name ?? root.split('/').filter(Boolean).at(-1) ?? 'project';
   const easyIndexPath =
     adapter === 'easyeda-mcp' && projectDirRel !== null ? `${projectDirRel}/${projectName}.eprj3` : null;
   const easyIndexExists = easyIndexPath !== null && existsSync(join(root, easyIndexPath));
   const base = {
+    variant: variantId,
     adapter,
     projectDir: projectDirRel,
     manifestPath: manifestRel,
@@ -456,7 +460,9 @@ export const schematicEmitReport = (projectDir: string): SchematicEmitReport => 
       indexPath: easyIndexPath,
       indexExists: easyIndexExists,
       status: 'unconfigured',
-      message: 'hwb.yaml adapters.schematic is not configured',
+      message: variantId
+        ? `hwb.yaml / ${variantId} meta.eda adapters.schematic is not configured`
+        : 'hwb.yaml adapters.schematic is not configured',
     };
   }
   if (manifest === null) {
@@ -468,7 +474,7 @@ export const schematicEmitReport = (projectDir: string): SchematicEmitReport => 
       message: manifestExists ? `${manifestRel} is unreadable` : `${manifestRel} is missing`,
     };
   }
-  if (manifestAdapter !== adapter) {
+  if (manifestAdapter === null || !adaptersCompatible(manifestAdapter, adapter)) {
     return {
       ...base,
       indexPath: easyIndexPath,
@@ -477,7 +483,7 @@ export const schematicEmitReport = (projectDir: string): SchematicEmitReport => 
       message:
         manifestAdapter === null
           ? `${manifestRel} does not declare an adapter (expected ${adapter})`
-          : `${manifestRel} declares adapter ${manifestAdapter} but hwb.yaml selects ${adapter}`,
+          : `${manifestRel} declares adapter ${manifestAdapter} but ${variantId ? `variant ${variantId}` : 'hwb.yaml'} selects ${adapter}`,
     };
   }
   if (adapter === 'easyeda-mcp') {
@@ -487,7 +493,9 @@ export const schematicEmitReport = (projectDir: string): SchematicEmitReport => 
         indexPath: null,
         indexExists: false,
         status: 'missing-project',
-        message: 'hwb.yaml eda.project_dir is required for easyeda-mcp',
+        message: variantId
+          ? `hwb.yaml / ${variantId} meta.eda project_dir is required for easyeda-mcp`
+          : 'hwb.yaml eda.project_dir is required for easyeda-mcp',
       };
     }
     const indexPath = easyIndexPath!;

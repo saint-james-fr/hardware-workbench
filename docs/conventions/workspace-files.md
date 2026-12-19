@@ -87,7 +87,10 @@ the netlist only via **Update netlist from desk**), `circuits/<variant>.desk.jso
   events/locks, newest first), `artifacts` (`updatedAt` from stat, stage, `url` =
   `/api/workspace/projects/:id/content?path=...`, `editable` for unlocked spec markdown), `bom` (variant-scoped current
   revision + parsed version items + versions/exports/orders), `schematic` & `pcb` (from
-  `eda/manifest.yaml`), `docLocks`, `needsYou`.
+  the selected variant's `eda/manifest.yaml` scope — `variants.<id>` when present, else top-level),
+  `pcbReadiness` (variant-scoped `hwb pcb emit` report), `effectiveEda` (merged `hwb.yaml` defaults
+  + `circuits/<variant>.yaml` `meta.eda`: adapters, projectDir, projectName, gitPolicy),
+  `docLocks`, `needsYou`.
 - Parsed `BomItem` fields: `ref, mpn, description, qty, footprint?, note?` plus optional
   `imageUrl`, `imageAlt`, `datasheetUrl`, `datasheetLabel`, `sourceUrl`, `sourceLabel`, and
   `searchUrl` (vendor search link). Images/datasheets come from the optional BOM asset manifest

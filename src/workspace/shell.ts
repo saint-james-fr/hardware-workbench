@@ -149,6 +149,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   const projectDir = (): string => state.project?.dir ?? state.overview?.project.dir ?? '';
   const displayDir = (): string => projectDir().replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
   const projectAdapters = (): { schematic: string | null; pcb: string | null } => {
+    if (state.overview?.effectiveEda?.adapters) return state.overview.effectiveEda.adapters;
     if (state.project?.adapters) return state.project.adapters;
     if (state.overview?.project.adapters) return state.overview.project.adapters;
     return { schematic: null, pcb: null };

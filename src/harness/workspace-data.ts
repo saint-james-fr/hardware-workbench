@@ -40,6 +40,7 @@ import { appendJsonlRecord } from './jsonl';
 import { compileFromYaml } from '../engine/compile/pipeline';
 import { drawSchematic, type Schematic } from '../engine/schematic/schematic';
 import { pcbEmitReport } from './pcb.ts';
+import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig } from './eda-config.ts';
 import { schematicPdf } from '../ui/pdf';
 import { partRef, supplyRef } from '../ui/refs';
 import { buildContext, createProject } from './project';
@@ -1213,8 +1214,8 @@ const isPcbExport = (kind: string, relPath: string): boolean =>
   PCB_EXPORT_KIND.test(kind) || relPath.startsWith('pcb/') || /pcb/i.test(relPath);
 
 const readSchematicSummary = (
-  project: ProjectSummary,
   manifest: Record<string, unknown> | null,
+  effectiveEda: EffectiveEdaConfig,
 ): SchematicSummary | null => {
   const entries = exportEntries(manifest);
   const artifacts = entries.filter((entry) => !isPcbExport(entry.kind, entry.path)).map((entry) => entry.path);
@@ -1227,8 +1228,9 @@ const readSchematicSummary = (
     urlCandidates.find((value): value is string => typeof value === 'string' && /^https?:\/\//i.test(value)) ?? null;
 
   return {
-    adapter: manifest && isNonEmptyString(manifest.adapter) ? manifest.adapter.trim() : project.adapters.schematic,
-    projectPath: manifest && isNonEmptyString(manifest.project_dir) ? manifest.project_dir.trim() : null,
+    adapter: manifest && isNonEmptyString(manifest.adapter) ? manifest.adapter.trim() : effectiveEda.adapters.schematic,
+    projectPath:
+      manifest && isNonEmptyString(manifest.project_dir) ? manifest.project_dir.trim() : effectiveEda.project_dir,
     manifest,
     artifacts,
     status: schematicRaw && isNonEmptyString(schematicRaw.status) ? schematicRaw.status.trim() : null,
@@ -1446,11 +1448,13 @@ export const readWorkspaceOverview = (
   const history = collectHistory(projectDir, detail, docLocks);
   const bom = readBomSummary(projectDir, detail.id, detail.docs, variantId);
   const edaManifest = detail.edaManifest;
-  const schematic = readSchematicSummary(detail, edaManifest);
-  const pcb = readPcbSummary(edaManifest);
+  const effectiveEda = resolveEffectiveEda(projectDir, { variant: variantId });
+  const manifestScope = manifestScopeForVariant(edaManifest, variantId);
+  const schematic = readSchematicSummary(manifestScope, effectiveEda);
+  const pcb = readPcbSummary(manifestScope);
   let pcbReadiness = null;
   try {
-    pcbReadiness = pcbEmitReport(projectDir);
+    pcbReadiness = pcbEmitReport(projectDir, variantId);
   } catch {
     pcbReadiness = null;
   }
@@ -1482,7 +1486,7 @@ export const readWorkspaceOverview = (
     bom?.currentFile ? mtimeIso(path.join(projectDir, bom.currentFile)) : null,
   ]);
 
-  const edaExports = exportEntries(edaManifest);
+  const edaExports = exportEntries(manifestScope);
   const edaUpdated = maxIso([
     mtimeIso(path.join(projectDir, 'eda/manifest.yaml')),
     ...edaExports.map((entry) => mtimeIso(path.join(projectDir, entry.path))),
@@ -1654,6 +1658,13 @@ export const readWorkspaceOverview = (
     schematic,
     pcb,
     pcbReadiness,
+    effectiveEda: {
+      variant: effectiveEda.variant,
+      adapters: effectiveEda.adapters,
+      projectDir: effectiveEda.project_dir,
+      projectName: effectiveEda.project_name,
+      gitPolicy: effectiveEda.git_policy,
+    },
     docLocks,
     needsYou: detail.needsYou,
   };

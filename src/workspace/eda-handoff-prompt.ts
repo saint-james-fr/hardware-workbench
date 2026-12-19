@@ -22,6 +22,7 @@ export type EdaHandoffPromptInput = {
   circuitPath?: string | null;
   adapter?: string | null;
   edaProjectDir?: string | null;
+  edaProjectName?: string | null;
   /** Concrete project file path (e.g. eda/demo-pedal/demo-pedal.eprj3) when known. */
   primaryPath?: string | null;
   hasProject?: boolean;
@@ -79,7 +80,8 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
   const variant = input.variantId || '<variant>';
   const circuit = input.circuitPath || `circuits/${variant}.yaml`;
   const edaDir = input.edaProjectDir || `eda/${name}`;
-  const defaultEprj = `${edaDir.replace(/\/+$/, '')}/${name}.eprj3`;
+  const edaName = input.edaProjectName || name;
+  const defaultEprj = `${edaDir.replace(/\/+$/, '')}/${edaName}.eprj3`;
   const targetEprjRel =
     input.primaryPath && input.primaryPath.endsWith('.eprj3') ? input.primaryPath : defaultEprj;
   const targetEprjAbs = joinForward(dir, targetEprjRel);

@@ -892,14 +892,14 @@ server.registerTool(
   'hwb_schematic_emit',
   {
     description: 'Report adapter/project/index/manifest readiness for schematic emit (read-only wrapper)',
-    inputSchema: { projectDir: z.string(), json: z.boolean().optional() },
+    inputSchema: { projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() },
     annotations: READ_ONLY,
   },
-  async ({ projectDir, json }) => {
-    const report = schematicEmitReport(resolveProjectDir(projectDir));
+  async ({ projectDir, variant, json }) => {
+    const report = schematicEmitReport(resolveProjectDir(projectDir), variant ?? null);
     if (json === true) return textResult(JSON.stringify(report, null, 2));
     return textResult(
-      `Adapter: ${report.adapter ?? '(unconfigured)'}\nProject: ${report.projectDir ?? '(missing)'}\nIndex: ${report.indexPath ?? '(missing)'} (${report.indexExists ? 'present' : 'missing'})\nSchematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}\nExports hashed: ${report.exports}\nStatus: ${report.status}`,
+      `${report.variant ? `Variant: ${report.variant}\n` : ''}Adapter: ${report.adapter ?? '(unconfigured)'}\nProject: ${report.projectDir ?? '(missing)'}\nIndex: ${report.indexPath ?? '(missing)'} (${report.indexExists ? 'present' : 'missing'})\nSchematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}\nExports hashed: ${report.exports}\nStatus: ${report.status}`,
     );
   },
 );
@@ -926,14 +926,14 @@ server.registerTool(
   'hwb_pcb_emit',
   {
     description: 'Report schematic gate, PCB document, and fab-export readiness (read-only)',
-    inputSchema: { projectDir: z.string(), json: z.boolean().optional() },
+    inputSchema: { projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() },
     annotations: READ_ONLY,
   },
-  async ({ projectDir, json }) => {
-    const report = pcbEmitReport(resolveProjectDir(projectDir));
+  async ({ projectDir, variant, json }) => {
+    const report = pcbEmitReport(resolveProjectDir(projectDir), variant ?? null);
     if (json === true) return textResult(JSON.stringify(report, null, 2));
     const exitOk = report.status === 'ready' || report.status === 'draft';
-    const body = `Adapter: ${report.adapter ?? '(unconfigured)'}\nSchematic ready: ${report.schematicReady}\nPCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})\nGerber in manifest: ${report.gerberPresent}\nStatus: ${report.status}\n${report.message}`;
+    const body = `${report.variant ? `Variant: ${report.variant}\n` : ''}Adapter: ${report.adapter ?? '(unconfigured)'}\nSchematic ready: ${report.schematicReady}\nPCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})\nGerber in manifest: ${report.gerberPresent}\nStatus: ${report.status}\n${report.message}`;
     return exitOk ? textResult(body) : { ...textResult(body), isError: true };
   },
 );
@@ -948,17 +948,19 @@ server.registerTool(
       revision: z.string(),
       files: z.array(z.object({ src: z.string(), kind: z.string(), destName: z.string().optional() })),
       pcbStatus: z.string().optional(),
+      variant: z.string().optional(),
       dryRun: z.boolean().optional(),
       json: z.boolean().optional(),
     },
     annotations: WRITE,
   },
-  async ({ projectDir, revision, files, pcbStatus, dryRun, json }) => {
+  async ({ projectDir, revision, files, pcbStatus, variant, dryRun, json }) => {
     const dir = resolveProjectDir(projectDir);
     const result = syncPcbExports(dir, {
       revision,
       files,
       dryRun: dryRun === true,
+      ...(variant !== undefined ? { variant } : {}),
       ...(pcbStatus !== undefined ? { pcbStatus } : {}),
     });
     if (dryRun !== true) {

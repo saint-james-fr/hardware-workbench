@@ -461,7 +461,7 @@ function handoffCard(
 ): HTMLElement {
   const projectId = overview.projectId || ctx.projectId || '';
   const summary = overview.schematic;
-  const adapter = summary?.adapter ?? overview.project.adapters?.schematic ?? null;
+  const adapter = adapterOf(overview);
   const target = resolveEdaProjectTarget(overview, summary, projectId, ctx);
   const schRaw = asRecord(summary?.manifest?.schematic);
   const sourceNetlist = typeof schRaw?.source_netlist === 'string' && schRaw.source_netlist.trim()
@@ -480,6 +480,7 @@ function handoffCard(
     circuitPath,
     adapter,
     edaProjectDir: summary?.projectPath ?? null,
+    edaProjectName: overview.effectiveEda?.projectName ?? null,
     primaryPath: target.primaryPath,
     hasProject,
     manifestSourceNetlist: sourceNetlist,
@@ -550,7 +551,7 @@ function detailsCard(
 ): HTMLElement {
   const projectId = overview.projectId || ctx.projectId || '';
   const summary = overview.schematic;
-  const adapter = summary?.adapter ?? overview.project.adapters?.schematic ?? null;
+  const adapter = adapterOf(overview);
   const target = resolveEdaProjectTarget(overview, summary, projectId, ctx);
   const details = el('details', { class: 'card pad stack-sm ws-schem-details', 'data-testid': 'schematic-handoff-details' });
   details.appendChild(el('summary', {}, 'Handoff & files'));
@@ -744,7 +745,10 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
 }
 
 const adapterOf = (overview: WorkspaceOverview): string | null =>
-  overview.schematic?.adapter ?? overview.project.adapters?.schematic ?? null;
+  overview.schematic?.adapter ??
+  overview.effectiveEda?.adapters?.schematic ??
+  overview.project.adapters?.schematic ??
+  null;
 
 async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   const projectId = ctx.projectId;

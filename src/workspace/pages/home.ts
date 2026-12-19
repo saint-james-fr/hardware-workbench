@@ -160,8 +160,12 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
   const recent = (overview.recent?.length ? overview.recent : (overview.history ?? [])).slice(0, 8);
   const variantLabel = ctx.variantId ?? overview.variantId ?? '—';
   const adapters = {
-    schematic: project.adapters?.schematic ?? ctx.project?.adapters.schematic ?? null,
-    pcb: project.adapters?.pcb ?? ctx.project?.adapters.pcb ?? null,
+    schematic:
+      overview.effectiveEda?.adapters?.schematic ??
+      project.adapters?.schematic ??
+      ctx.project?.adapters.schematic ??
+      null,
+    pcb: overview.effectiveEda?.adapters?.pcb ?? project.adapters?.pcb ?? ctx.project?.adapters.pcb ?? null,
   };
   const locks = project.locks ?? ctx.project?.locks ?? [];
   const docs = project.docs ?? ctx.project?.docs ?? [];
