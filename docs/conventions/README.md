@@ -60,6 +60,7 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | [3d-models.md](./3d-models.md) | Project 3D assets (`assets/parts/*.glb` + manifest), model gaps, `hardware-3d-model` skill |
 | [bench-checklist.md](./bench-checklist.md) | Bench debug scenarios (`reports/debug-scenarios/*.yaml`), expectations, validation codes, advisory simulator cross-check |
 | [circuit-desk.md](./circuit-desk.md) | When bredbord desk / geometry LVS is required vs skipped (`meta.layout: netlist`, `meta.desk: skip`) |
+| [footprints.md](./footprints.md) | Per-EDA footprint readiness manifest (`spec/footprint-assignments.yaml`, `hwb footprints check`) |
 | [verification-policy.md](./verification-policy.md) | PO verification modes: full bench measurements vs desk/datasheet-analysis verification |
 | [kickoff-questionnaire.md](./kickoff-questionnaire.md) | Scene-1 PO question format (short QCM rounds with pros/cons/links/recommendations), Round 1/2 banks, answer consequence map, recording procedure |
 

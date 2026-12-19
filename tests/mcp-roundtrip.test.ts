@@ -30,7 +30,7 @@ describe('bredbord MCP stdio round-trip', () => {
     const spillFiles: string[] = [];
     try {
       const tools = await client.listTools();
-      expect(tools.tools).toHaveLength(33);
+      expect(tools.tools).toHaveLength(34);
       expect(tools.tools.map((tool) => tool.name)).toEqual(
         expect.arrayContaining([
           'circuits_list',
@@ -48,6 +48,7 @@ describe('bredbord MCP stdio round-trip', () => {
           'hwb_pcb_plan',
           'hwb_pcb_emit',
           'hwb_pcb_export_sync',
+          'hwb_footprints_check',
         ]),
       );
       expect(tools.tools.find((tool) => tool.name === 'circuits_list')?.annotations?.readOnlyHint).toBe(true);

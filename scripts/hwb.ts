@@ -34,6 +34,7 @@ import { readRepoWorkspaceSettings } from '../src/harness/workspace-tools.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 import { resolveProjectOutput } from '../src/harness/safe-path.ts';
 import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../src/harness/pcb.ts';
+import { checkFootprints } from '../src/harness/footprints.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 import {
@@ -64,6 +65,7 @@ const usage = `Usage:
   npm run hwb -- pcb plan [--project <dir>] [--json]
   npm run hwb -- pcb emit [--variant <id>] [--project <dir>] [--json]
   npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--variant <id>] [--dry-run] [--project <dir>] [--json]
+  npm run hwb -- footprints check --variant <id> [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
   npm run hwb -- parts [--json]
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
@@ -860,6 +862,30 @@ if (command === 'schematic' && args[1] === 'explain') {
     process.exit(1);
   }
   process.exit(0);
+}
+
+if (command === 'footprints' && args[1] === 'check') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const variant = flagValue('--variant');
+  try {
+    const report = checkFootprints(projectDir, variant);
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      if (report.variant) console.log(`Variant: ${report.variant} (adapter ${report.adapter ?? '—'})`);
+      console.log(`${report.path}: ${report.coveredRefs}/${report.totalRefs} refs · ${report.message}`);
+      console.log(
+        `ready=${report.counts.ready} online=${report.counts.online} create-custom=${report.counts.createCustom}`,
+      );
+      for (const problem of report.problems) {
+        console.log(`  ${problem.severity.toUpperCase()} [${problem.code}] ${problem.ref}: ${problem.message}`);
+      }
+    }
+    process.exit(report.status === 'ok' ? 0 : 1);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
 }
 
 if (command === 'adapter' && args[1] === 'list') {

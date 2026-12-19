@@ -36,6 +36,7 @@ import { crossCheckBenchAgainstSimulator } from '../src/harness/bench.ts';
 import { attachOrder } from '../src/harness/orders.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../src/harness/pcb.ts';
+import { checkFootprints } from '../src/harness/footprints.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 import { compileFromYaml, lvsFromYaml } from '../src/engine/compile/pipeline.ts';
@@ -977,6 +978,22 @@ server.registerTool(
     }
     const payload = JSON.stringify(result, null, 2);
     return json === true ? textResult(payload) : textResult(`Synced ${result.files.length} file(s) into ${result.versionDir}`);
+  },
+);
+
+server.registerTool(
+  'hwb_footprints_check',
+  {
+    description:
+      'Validate spec/footprint-assignments.yaml against a variant circuit and effective EDA adapter (read-only)',
+    inputSchema: { projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() },
+    annotations: READ_ONLY,
+  },
+  async ({ projectDir, variant, json }) => {
+    const report = checkFootprints(resolveProjectDir(projectDir), variant ?? null);
+    if (json === true) return textResult(JSON.stringify(report, null, 2));
+    const body = `${report.path}: ${report.coveredRefs}/${report.totalRefs} refs · ${report.message}\nready=${report.counts.ready} online=${report.counts.online} create-custom=${report.counts.createCustom}`;
+    return report.status === 'ok' ? textResult(body) : { ...textResult(body), isError: true };
   },
 );
 

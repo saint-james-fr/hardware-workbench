@@ -1,0 +1,59 @@
+# Footprint readiness manifest (`spec/footprint-assignments.yaml`)
+
+Schematic handoff must make footprint decisions explicit before PCB layout: which footprints
+already exist (`ready`), which can be fetched online (`online` — LCSC/EasyEDA/URL), and which the
+human must create (`create-custom` — drawing/datasheet note).
+
+## Shape
+
+```yaml
+version: 2
+variants:
+  clocker-pcb-v2-kicad:
+    adapter: kicad
+    project_lib: eda/clocker-kicad/Clocker.pretty
+  clocker-pcb-v2-easyeda:
+    adapter: easyeda-mcp
+    project_dir: eda/clocker-easyeda
+groups:
+  - refs: [U1, U2]
+    mpn: SN74AHCT125DR
+    kicad:
+      footprint: "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+      status: ready
+      source: kicad-stock
+    easyeda:
+      status: online
+      source: lcsc
+      lcsc: C155176
+      footprint: SOIC-14
+  - refs: [J1, J2, J3, J4, J5]
+    mpn: Switchcraft 35RAPC2AH3
+    kicad: { footprint: "Clocker:Jack_Switchcraft_35RAPC2AH3_RA", status: ready, source: project-lib }
+    easyeda: { status: create-custom, note: "Create THT RA mono jack footprint from Switchcraft drawing" }
+```
+
+`groups[].refs` (or a top-level `refs:` mapping) covers every ref of
+`circuits/<variant>.yaml`. The EDA key is `kicad` for `kicad`/`skidl` adapters and `easyeda` for
+`easyeda-mcp`.
+
+## Status rules
+
+| Status | Meaning | Required detail |
+| --- | --- | --- |
+| `ready` | Footprint exists (KiCad stock, project lib, or user library) | `footprint` or `note` |
+| `online` | Fetch from LCSC / EasyEDA / URL | `lcsc` or `url` (warning if missing) |
+| `create-custom` | Human must create the footprint | `note` with drawing/datasheet instruction |
+
+## Check
+
+```bash
+hwb footprints check --project <dir> --variant <id> [--json]
+```
+
+Exit 0 only when all circuit refs have an entry for the effective variant EDA and no error
+problems remain. Problems: `FOOTPRINT_FILE_MISSING`, `FOOTPRINT_FILE_INVALID`,
+`FOOTPRINT_VARIANT_MISSING`, `FOOTPRINT_ADAPTER_MISMATCH`, `FOOTPRINT_CIRCUIT_MISSING`,
+`FOOTPRINT_REF_UNMAPPED`, `FOOTPRINT_EDA_ENTRY_MISSING`, `FOOTPRINT_STATUS`,
+`FOOTPRINT_READY_DETAIL`, `FOOTPRINT_ONLINE_SOURCE` (warning), `FOOTPRINT_CUSTOM_GUIDANCE`,
+`FOOTPRINT_UNKNOWN_REF` (warning).
