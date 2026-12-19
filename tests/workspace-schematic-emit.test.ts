@@ -91,7 +91,7 @@ describe('workspace schematic emit', () => {
     }
   });
 
-  it('builds an EasyEDA handoff prompt that points at the netlist and the guarded CLI wrapper', () => {
+  it('builds an EasyEDA handoff prompt with structured sections, skills, and live workspace snapshot', () => {
     const prompt = buildEdaHandoffPrompt({
       projectId: 'demo-pedal',
       name: 'demo-pedal',
@@ -100,12 +100,49 @@ describe('workspace schematic emit', () => {
       circuitPath: 'circuits/prototype-v1.yaml',
       adapter: 'easyeda-mcp',
       edaProjectDir: 'eda/demo-pedal',
+      primaryPath: 'eda/demo-pedal/demo-pedal.eprj3',
       hasProject: true,
+      manifestSourceNetlist: 'circuits/old.yaml',
+      stale: true,
+      bomRevision: '2026-12-18-d',
+      edaGitPolicy: 'track',
+      locks: [
+        { ref: 'U1', mpn: 'TL072CP', effectiveStatus: 'locked' },
+        { ref: 'U2', mpn: 'PT2399', effectiveStatus: 'stale', staleReason: 'datasheet hash changed' },
+      ],
+      needsYou: [{ title: 'Re-lock U2 pinout', detail: 'G2' }],
     });
+    expect(prompt).toContain('# EDA Schematic Handoff');
+    expect(prompt).toContain('## Read first (skills & project state)');
+    expect(prompt).toContain('.cursor/skills/hardware-eda-sync/SKILL.md');
+    expect(prompt).toContain('.cursor/skills/hardware-pin-bridge/SKILL.md');
+    expect(prompt).toContain('.cursor/skills/hardware-datasheet/SKILL.md');
     expect(prompt).toContain('circuits/prototype-v1.yaml');
+    expect(prompt).toContain('circuits/old.yaml');
+    expect(prompt).toContain('2026-12-18-d');
+    expect(prompt).toContain('U2 (PT2399) [stale: datasheet hash changed]');
+    expect(prompt).toContain('/tmp/demo-pedal/eda/demo-pedal/demo-pedal.eprj3');
     expect(prompt).toContain('node scripts/easyeda-cli.mjs');
     expect(prompt).toContain('net-label wiring');
     expect(prompt).toContain('eda/manifest.yaml');
     expect(prompt).toContain('never launch EasyEDA Pro from a sandboxed shell');
+  });
+
+  it('builds a KiCad/SKiDL schematic handoff prompt with adapter-specific steps', () => {
+    const prompt = buildEdaHandoffPrompt({
+      projectId: 'clocker',
+      name: 'clocker',
+      dir: '/tmp/clocker',
+      variantId: 'perfboard',
+      circuitPath: 'circuits/perfboard.yaml',
+      adapter: 'skidl',
+      edaProjectDir: 'eda/clocker',
+      bomRevision: '2026-12-18-b',
+      locks: [{ ref: 'U1', mpn: 'TLP2355', effectiveStatus: 'locked' }],
+    });
+    expect(prompt).toContain('skidl-circuit-design');
+    expect(prompt).toContain('1 human-locked (U1)');
+    expect(prompt).toContain('BOM revision `2026-12-18-b`');
+    expect(prompt).not.toContain('easyeda-cli.mjs');
   });
 });

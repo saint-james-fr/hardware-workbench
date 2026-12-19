@@ -470,6 +470,8 @@ function handoffCard(
   const stale = Boolean(sourceNetlist && circuitPath && sourceNetlist !== circuitPath);
   const hasProject = Boolean(target.primaryPath);
   const variant = variantOf(overview, ctx);
+  const gitPolicyRaw = summary?.manifest?.git_policy ?? overview.project.edaManifest?.git_policy;
+  const edaGitPolicy = typeof gitPolicyRaw === 'string' && gitPolicyRaw.trim() ? gitPolicyRaw.trim() : null;
   const prompt = buildEdaHandoffPrompt({
     projectId,
     name: overview.project.name,
@@ -478,7 +480,14 @@ function handoffCard(
     circuitPath,
     adapter,
     edaProjectDir: summary?.projectPath ?? null,
+    primaryPath: target.primaryPath,
     hasProject,
+    manifestSourceNetlist: sourceNetlist,
+    stale,
+    bomRevision: overview.bom?.revision ?? overview.project.bomRevision ?? null,
+    edaGitPolicy,
+    locks: overview.project.locks,
+    needsYou: overview.needsYou ?? overview.project.needsYou,
   });
 
   const card = el('section', { class: 'card pad stack-sm ws-schem-handoff', 'data-testid': 'schematic-handoff' });

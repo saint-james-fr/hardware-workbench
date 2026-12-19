@@ -1,0 +1,394 @@
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+
+import { schematicEmitReport } from './schematic.ts';
+import { resolveProjectOutput } from './safe-path.ts';
+import { sha256Artifact } from './tool-log.ts';
+
+const PCB_OUTPUT_DIRS = ['pcb/versions'] as const;
+
+export type PcbPlanResult = {
+  path: string;
+  exists: boolean;
+  markdown: string | null;
+};
+
+export type PcbEmitStatus =
+  | 'ready'
+  | 'unconfigured'
+  | 'missing-manifest'
+  | 'adapter-mismatch'
+  | 'schematic-not-ready'
+  | 'missing-index'
+  | 'missing-pcb'
+  | 'missing-exports'
+  | 'draft';
+
+export type PcbEmitReport = {
+  adapter: string | null;
+  projectDir: string | null;
+  indexPath: string | null;
+  indexExists: boolean;
+  pcbPath: string | null;
+  pcbExists: boolean;
+  manifestPath: string;
+  manifestExists: boolean;
+  manifestAdapter: string | null;
+  revision: string | null;
+  pcbStatus: string | null;
+  schematicStatus: string | null;
+  schematicReady: boolean;
+  exports: number;
+  gerberPresent: boolean;
+  status: PcbEmitStatus;
+  message: string;
+};
+
+export type PcbExportSyncFile = {
+  /** Absolute path to an export file the agent produced outside the project tree. */
+  src: string;
+  /** Relative name inside pcb/versions/<revision>/ (default: basename of src). */
+  destName?: string;
+  /** Manifest export kind (gerber, pick-place, drc-report, …). */
+  kind: string;
+};
+
+export type PcbExportSyncResult = {
+  revision: string;
+  versionDir: string;
+  files: Array<{ kind: string; path: string; sha256: string }>;
+  manifestPath: string;
+  dryRun: boolean;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+
+const readYamlObject = (path: string): Record<string, unknown> | null => {
+  if (!existsSync(path)) return null;
+  try {
+    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const ensureProjectRoot = (projectDir: string): string => {
+  const root = resolve(projectDir);
+  if (!existsSync(join(root, 'hwb.yaml'))) {
+    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
+  }
+  return root;
+};
+
+const walkFindFirst = (dir: string, suffix: string): string | null => {
+  if (!existsSync(dir)) return null;
+  const lowerSuffix = suffix.toLowerCase();
+  try {
+    if (statSync(dir).isFile() && dir.toLowerCase().endsWith(lowerSuffix)) return dir;
+  } catch {
+    return null;
+  }
+  let found: string | null = null;
+  const visit = (current: string): void => {
+    if (found !== null) return;
+    let names: string[];
+    try {
+      names = readdirSync(current);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (found !== null) return;
+      const abs = join(current, name);
+      let st;
+      try {
+        st = statSync(abs);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) visit(abs);
+      else if (st.isFile() && name.toLowerCase().endsWith(lowerSuffix)) found = abs;
+    }
+  };
+  try {
+    if (statSync(dir).isDirectory()) visit(dir);
+  } catch {
+    return null;
+  }
+  return found;
+};
+
+const gerberInManifest = (manifest: Record<string, unknown> | null): boolean => {
+  if (manifest === null) return false;
+  const pcbRaw = isRecord(manifest.pcb) ? manifest.pcb : null;
+  const pcbExports = pcbRaw && isRecord(pcbRaw.exports) ? pcbRaw.exports : null;
+  if (pcbExports) {
+    for (const value of Object.values(pcbExports)) {
+      if (typeof value === 'string' && /gerber|zip/i.test(value)) return true;
+    }
+  }
+  if (!Array.isArray(manifest.exports)) return false;
+  for (const raw of manifest.exports) {
+    if (!isRecord(raw)) continue;
+    const kind = typeof raw.kind === 'string' ? raw.kind : '';
+    const pathValue = typeof raw.path === 'string' ? raw.path : '';
+    if (/gerber/i.test(kind) || /gerber/i.test(pathValue)) return true;
+  }
+  return false;
+};
+
+export const getPcbPlan = (projectDir: string): PcbPlanResult => {
+  const root = ensureProjectRoot(projectDir);
+  const rel = 'spec/pcb-plan.md';
+  const abs = join(root, rel);
+  if (!existsSync(abs)) return { path: rel, exists: false, markdown: null };
+  return { path: rel, exists: true, markdown: readFileSync(abs, 'utf8') };
+};
+
+export const pcbEmitReport = (projectDir: string): PcbEmitReport => {
+  const root = ensureProjectRoot(projectDir);
+  const hwb = readYamlObject(join(root, 'hwb.yaml'));
+  const adapters = isRecord(hwb?.adapters) ? hwb.adapters : null;
+  const adapter = isNonEmptyString(adapters?.pcb) ? adapters.pcb : null;
+  const eda = isRecord(hwb?.eda) ? hwb.eda : null;
+  const projectDirRel = isNonEmptyString(eda?.project_dir) ? eda.project_dir : null;
+  const manifestRel = 'eda/manifest.yaml';
+  const manifestAbs = join(root, manifestRel);
+  const manifestExists = existsSync(manifestAbs);
+  const manifest = readYamlObject(manifestAbs);
+  const manifestAdapter = isNonEmptyString(manifest?.adapter) ? manifest.adapter : null;
+  const pcbRaw = manifest && isRecord(manifest.pcb) ? manifest.pcb : null;
+  const revision = pcbRaw && isNonEmptyString(pcbRaw.revision) ? pcbRaw.revision.trim() : null;
+  const pcbStatus = pcbRaw && isNonEmptyString(pcbRaw.status) ? pcbRaw.status.trim() : null;
+  const exportsValue = manifest?.exports;
+  const exportsCount = Array.isArray(exportsValue) ? exportsValue.length : 0;
+  const projectName = isNonEmptyString(hwb?.name) ? hwb.name : root.split('/').filter(Boolean).at(-1) ?? 'project';
+  const indexPath =
+    adapter === 'easyeda-mcp' && projectDirRel !== null ? `${projectDirRel}/${projectName}.eprj3` : null;
+  const indexExists = indexPath !== null && existsSync(join(root, indexPath));
+  const schematicReport = schematicEmitReport(root);
+  const schematicReady = schematicReport.status === 'ready';
+
+  let pcbAbs: string | null = null;
+  let pcbRel: string | null = null;
+  if (projectDirRel !== null) {
+    pcbAbs = walkFindFirst(join(root, projectDirRel), '.epcb2');
+    if (pcbAbs !== null) pcbRel = relative(root, pcbAbs).split('\\').join('/');
+  }
+  const pcbExists = pcbAbs !== null;
+  const gerberPresent = gerberInManifest(manifest);
+
+  const base = {
+    adapter,
+    projectDir: projectDirRel,
+    indexPath,
+    indexExists,
+    pcbPath: pcbRel,
+    pcbExists,
+    manifestPath: manifestRel,
+    manifestExists,
+    manifestAdapter,
+    revision,
+    pcbStatus,
+    schematicStatus: schematicReport.status,
+    schematicReady,
+    exports: exportsCount,
+    gerberPresent,
+  };
+
+  if (adapter === null) {
+    return {
+      ...base,
+      status: 'unconfigured',
+      message: 'hwb.yaml adapters.pcb is not configured',
+    };
+  }
+  if (manifest === null) {
+    return {
+      ...base,
+      status: 'missing-manifest',
+      message: manifestExists ? `${manifestRel} is unreadable` : `${manifestRel} is missing`,
+    };
+  }
+  if (manifestAdapter !== null && manifestAdapter !== adapter) {
+    return {
+      ...base,
+      status: 'adapter-mismatch',
+      message: `${manifestRel} declares adapter ${manifestAdapter} but hwb.yaml selects ${adapter}`,
+    };
+  }
+  if (adapter === 'easyeda-mcp') {
+    if (!schematicReady) {
+      return {
+        ...base,
+        status: 'schematic-not-ready',
+        message: `Schematic gate not ready (${schematicReport.status}): ${schematicReport.message}`,
+      };
+    }
+    if (projectDirRel === null || indexPath === null || !indexExists) {
+      return {
+        ...base,
+        status: 'missing-index',
+        message: indexPath
+          ? `EasyEDA project index not found: ${indexPath}`
+          : 'hwb.yaml eda.project_dir is required for easyeda-mcp',
+      };
+    }
+    if (!pcbExists) {
+      return {
+        ...base,
+        status: 'missing-pcb',
+        message: `No PCB document (.epcb2) under ${projectDirRel}; run Convert to PCB / create board via EasyEDA MCP`,
+      };
+    }
+    if (!gerberPresent) {
+      return {
+        ...base,
+        status: 'missing-exports',
+        message: 'PCB exists but no Gerber/fab export is recorded in eda/manifest.yaml yet',
+      };
+    }
+    if (pcbStatus !== null && /draft|wip|pending/i.test(pcbStatus)) {
+      return {
+        ...base,
+        status: 'draft',
+        message: `PCB exports present; pcb.status=${pcbStatus} (human review before fab order)`,
+      };
+    }
+    return {
+      ...base,
+      status: 'ready',
+      message: `${pcbRel} is present with hashed fab exports in ${manifestRel}`,
+    };
+  }
+
+  // KiCad / SKiDL / import-only: honesty = manifest + optional pcb source file
+  const declaredPcb = pcbRaw && isNonEmptyString(pcbRaw.source) ? pcbRaw.source.trim() : null;
+  if (declaredPcb !== null && !existsSync(join(root, declaredPcb))) {
+    return {
+      ...base,
+      status: 'missing-pcb',
+      message: `Declared PCB source not found: ${declaredPcb}`,
+    };
+  }
+  if (!gerberPresent && pcbExists) {
+    return {
+      ...base,
+      status: 'missing-exports',
+      message: 'PCB source present but no Gerber export recorded in manifest',
+    };
+  }
+  if (!pcbExists && declaredPcb === null) {
+    return {
+      ...base,
+      status: 'missing-pcb',
+      message: `${manifestRel} matches ${adapter} but no PCB source is declared under pcb.source`,
+    };
+  }
+  return {
+    ...base,
+    status: gerberPresent ? 'ready' : 'draft',
+    message: gerberPresent
+      ? `${manifestRel} matches ${adapter} with fab exports`
+      : `${manifestRel} matches ${adapter}; add exports before fab order`,
+  };
+};
+
+const assertSafePcbRevision = (revision: string): string => {
+  const clean = revision.trim();
+  if (!/^[\w][\w.-]{0,63}$/.test(clean)) {
+    throw new Error(`PCB revision id must be alphanumeric (got ${revision})`);
+  }
+  return clean;
+};
+
+const appendManifestExports = (
+  manifest: Record<string, unknown>,
+  entries: Array<{ ts: string; kind: string; path: string; sha256: string }>,
+  revision: string,
+  pcbExports: Record<string, string>,
+): void => {
+  const existing = Array.isArray(manifest.exports) ? [...manifest.exports] : [];
+  manifest.exports = [...existing, ...entries];
+  const pcb = isRecord(manifest.pcb) ? { ...manifest.pcb } : {};
+  pcb.revision = revision;
+  pcb.exports = { ...(isRecord(pcb.exports) ? pcb.exports : {}), ...pcbExports };
+  if (!isNonEmptyString(pcb.status)) pcb.status = 'draft';
+  manifest.pcb = pcb;
+};
+
+/** Copy agent-produced fab files into pcb/versions/<revision>/ and append hashed rows to eda/manifest.yaml. */
+export const syncPcbExports = (
+  projectDir: string,
+  options: {
+    revision: string;
+    files: PcbExportSyncFile[];
+    dryRun?: boolean;
+    pcbStatus?: string;
+  },
+): PcbExportSyncResult => {
+  const root = ensureProjectRoot(projectDir);
+  const revision = assertSafePcbRevision(options.revision);
+  if (options.files.length === 0) throw new Error('pcb export-sync requires at least one --file');
+  const versionRel = `pcb/versions/${revision}`;
+  const copied: Array<{ kind: string; path: string; sha256: string }> = [];
+  const pcbExportMap: Record<string, string> = {};
+  const ts = new Date().toISOString();
+  const dryRun = options.dryRun === true;
+
+  for (const file of options.files) {
+    const src = resolve(file.src);
+    if (!existsSync(src) || !statSync(src).isFile()) {
+      throw new Error(`Source file not found: ${file.src}`);
+    }
+    const destName = file.destName?.trim() || src.split('/').pop() || 'export.bin';
+    const relDest = `${versionRel}/${destName}`;
+    const absDest = dryRun
+      ? resolveProjectOutput(root, relDest, { allowedDirs: PCB_OUTPUT_DIRS })
+      : resolveProjectOutput(root, relDest, { allowedDirs: PCB_OUTPUT_DIRS });
+    if (!dryRun) {
+      mkdirSync(join(absDest, '..'), { recursive: true });
+      copyFileSync(src, absDest);
+    }
+    const sha256 = sha256Artifact(dryRun ? src : absDest);
+    const kind = file.kind.trim() || 'pcb-export';
+    copied.push({ kind, path: relDest, sha256 });
+    pcbExportMap[kind] = relDest;
+  }
+
+  const manifestRel = 'eda/manifest.yaml';
+  const manifestAbs = join(root, manifestRel);
+  const manifest = readYamlObject(manifestAbs);
+  if (manifest === null) throw new Error(`${manifestRel} is missing or unreadable`);
+
+  const exportRows = copied.map((row) => ({ ts, kind: row.kind, path: row.path, sha256: row.sha256 }));
+  if (!dryRun) {
+    appendManifestExports(manifest, exportRows, revision, pcbExportMap);
+    if (options.pcbStatus?.trim()) {
+      const pcb = isRecord(manifest.pcb) ? manifest.pcb : {};
+      pcb.status = options.pcbStatus.trim();
+      manifest.pcb = pcb;
+    }
+    writeFileSync(manifestAbs, stringifyYaml(manifest));
+  }
+
+  return {
+    revision,
+    versionDir: versionRel,
+    files: copied,
+    manifestPath: manifestRel,
+    dryRun,
+  };
+};

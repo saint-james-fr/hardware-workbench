@@ -141,6 +141,7 @@ npm run hwb -- bom import --file <csv|json> --reason "..." --project <dir> [--dr
 npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> --project <dir>
 npm run hwb -- bredbord audit --project <dir> [--dry-run] [--json]
 npm run hwb -- schematic plan|emit|explain --project <dir>
+npm run hwb -- pcb plan|emit|export-sync --project <dir>   # Scene 6 readiness + fab export ingest
 npm run hwb -- adapter list
 npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--out <yaml>]
 npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--project <dir>]
@@ -169,11 +170,11 @@ npm run dev                                   # http://localhost:5173/ → /work
 
 Headless pipeline: `compileFromYaml` / `lvsFromYaml` in `src/engine/compile/pipeline.ts` (no Three.js);
 the desk uses the same path via `UI.importYamlText`.
-MCP tools (30): circuit tools `circuits_list`, `circuit_read`, `circuit_write` (refuses to drop a
+MCP tools (33): circuit tools `circuits_list`, `circuit_read`, `circuit_write` (refuses to drop a
 desk-pinned layout unless `layoutReset`), `netlist_lvs`,
 `netlist_compile` (optional `deskJsonPath` under `circuits/` or `agent-out/`), read/analyze
 `hwb_parts`, `hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`,
-`hwb_schematic_*`, `hwb_adapter_*`, `hwb_model_gaps`, `hwb_bench_verify`, `hwb_desk_history`, plus writable
+`hwb_schematic_*`, `hwb_pcb_plan/emit/export_sync`, `hwb_adapter_*`, `hwb_model_gaps`, `hwb_bench_verify`, `hwb_desk_history`, plus writable
 project workflow tools (`hwb_variant_new`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`,
 `hwb_datasheet_fetch/extract`, `hwb_project_new`, `hwb_log`, `hwb_desk_commit`); human-only locks/gates are not exposed as MCP writes; resources `bredbord://agents`.
 

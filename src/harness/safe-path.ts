@@ -11,7 +11,14 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 export const REPO_PATH_PREFIXES = ['circuits', 'agent-out'] as const;
 
 /** Project-relative directories where harness commands may write generated artifacts. */
-export const PROJECT_OUTPUT_DIRS = ['reports', 'circuits', 'bom/exports', 'datasheets', 'orders'] as const;
+export const PROJECT_OUTPUT_DIRS = [
+  'reports',
+  'circuits',
+  'bom/exports',
+  'datasheets',
+  'orders',
+  'pcb/versions',
+] as const;
 
 /** Files that must never be overwritten by generic output paths. */
 const PROTECTED_PROJECT_FILES = ['hwb.yaml', 'eda/manifest.yaml'] as const;

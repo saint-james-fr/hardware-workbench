@@ -33,6 +33,7 @@ import { commitAgentVersion, labelVersion, listVersions, restoreVersion, type De
 import { readRepoWorkspaceSettings } from '../src/harness/workspace-tools.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 import { resolveProjectOutput } from '../src/harness/safe-path.ts';
+import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../src/harness/pcb.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 import {
@@ -60,6 +61,9 @@ const usage = `Usage:
   npm run hwb -- schematic plan [--project <dir>] [--json]
   npm run hwb -- schematic emit [--project <dir>] [--json]
   npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
+  npm run hwb -- pcb plan [--project <dir>] [--json]
+  npm run hwb -- pcb emit [--project <dir>] [--json]
+  npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
   npm run hwb -- parts [--json]
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
@@ -76,7 +80,7 @@ const usage = `Usage:
 
 Defaults: <project-dir> is the current directory; log events default --by agent (tool events use by: tool).
 Auto-logging: mutating project actions (bom new-revision/export/import non-dry-run, order attach, bredbord audit when writing a report, adapter kicad-import when --out writes a file, datasheet fetch, project new) append one schema-valid event to <project>/events/tool.jsonl with artifact paths + sha256, inputs, and exit status. Dry-run and read-only commands do not append; hwb log appends decisions/log.jsonl or events/session.jsonl and does not self-log a tool event.
-Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, bom/variants/<variant>/exports/, datasheets/, orders/) and never overwrite hwb.yaml, locks/**, or eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
+Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, bom/variants/<variant>/exports/, datasheets/, orders/, pcb/versions/) and never overwrite hwb.yaml or locks/**. hwb pcb export-sync alone may append export rows to eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
 `;
 
 const args = process.argv.slice(2);
@@ -714,6 +718,117 @@ if (command === 'schematic' && args[1] === 'emit') {
       console.log(`Status: ${report.status}`);
     }
     process.exit(report.status === 'ready' ? 0 : 1);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+if (command === 'pcb' && args[1] === 'plan') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const result = getPcbPlan(projectDir);
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+      process.exit(result.exists ? 0 : 1);
+    }
+    if (!result.exists || result.markdown === null) {
+      console.error(`PCB plan not found: ${result.path}`);
+      console.error(
+        'Create spec/pcb-plan.md before pcb layout (scene 6); see docs/plans/2026-12-19-pcb-agent-workflow.md',
+      );
+      process.exit(1);
+    }
+    console.log(result.markdown);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (command === 'pcb' && args[1] === 'emit') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  try {
+    const report = pcbEmitReport(projectDir);
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`Adapter: ${report.adapter ?? '(unconfigured)'}`);
+      console.log(`Schematic ready: ${report.schematicReady} (${report.schematicStatus ?? '—'})`);
+      console.log(`PCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})`);
+      console.log(`Gerber in manifest: ${report.gerberPresent}`);
+      console.log(`Revision: ${report.revision ?? '—'} status=${report.pcbStatus ?? '—'}`);
+      console.log(`Exports hashed: ${report.exports}`);
+      console.log(`Status: ${report.status}`);
+      console.log(report.message);
+    }
+    const exitOk = report.status === 'ready' || report.status === 'draft';
+    process.exit(exitOk ? 0 : 1);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+if (command === 'pcb' && args[1] === 'export-sync') {
+  const projectDir = resolve(flagValue('--project') ?? process.cwd());
+  const revision = flagValue('--revision');
+  if (revision === null) {
+    console.error('pcb export-sync requires --revision <id>');
+    process.exit(1);
+  }
+  const files: Array<{ src: string; kind: string }> = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--file' && args[i + 1]) {
+      const spec = args[i + 1]!;
+      const colon = spec.lastIndexOf(':');
+      if (colon <= 0) {
+        console.error(`--file must be <absolute-path>:<kind> (got ${spec})`);
+        process.exit(1);
+      }
+      files.push({ src: spec.slice(0, colon), kind: spec.slice(colon + 1) });
+      i += 1;
+    }
+  }
+  if (files.length === 0) {
+    console.error('pcb export-sync requires at least one --file <abs>:<kind>');
+    process.exit(1);
+  }
+  const dryRun = args.includes('--dry-run');
+  const pcbStatus = flagValue('--pcb-status') ?? undefined;
+  try {
+    const result = syncPcbExports(projectDir, {
+      revision,
+      files,
+      dryRun,
+      ...(pcbStatus !== undefined ? { pcbStatus } : {}),
+    });
+    if (!dryRun) {
+      appendToolEvent(projectDir, {
+        tool: 'hwb pcb export-sync',
+        inputs: { revision, files: files.map((f) => f.src), kinds: files.map((f) => f.kind), dryRun: false },
+        outputs: {
+          artifact: result.versionDir,
+          artifacts: result.files.map((f) => ({ path: f.path, sha256: f.sha256 })),
+        },
+        exit: 0,
+        note: `manifest ${result.manifestPath}`,
+      });
+    }
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(
+        dryRun
+          ? `Dry-run: would copy ${result.files.length} file(s) into ${result.versionDir}`
+          : `Synced ${result.files.length} file(s) into ${result.versionDir}; manifest updated`,
+      );
+      for (const row of result.files) {
+        console.log(`  ${row.kind}: ${row.path} sha256=${row.sha256}`);
+      }
+    }
+    process.exit(0);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

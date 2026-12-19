@@ -40,7 +40,7 @@ describe('hwb conventions v0', () => {
     expect(existsSync(join(project, 'circuits/.gitkeep'))).toBe(true);
     expect(readFileSync(join(project, 'hwb.yaml'), 'utf8')).toContain('name: test-pedal');
     expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toContain('# test-pedal');
-    expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toContain('30 tools');
+    expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toContain('33 tools');
     expect(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')).toContain('eda/test-pedal');
   });
 
@@ -233,6 +233,7 @@ describe('hwb conventions v0', () => {
       'spec/benchmark.md',
       'spec/goals.md',
       'spec/open-questions.md',
+      'spec/pcb-plan.md',
       'spec/power.md',
       'spec/signal-chain.md',
     ]);

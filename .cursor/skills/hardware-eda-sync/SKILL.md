@@ -35,6 +35,11 @@ description: >-
 - Log every meaningful command/response (`doctor`, create/open, format validate, exports) in `events/tool.jsonl` and update `eda/manifest.yaml` (`last_opened_session`, `bridge_version`, exports hashes).
 - Do not edit `.eprj3` files on disk while the editor has the project open unless using its sync-aware API/CLI.
 
+## PCB layout (Scene 6)
+
+- Use **`hardware-pcb-layout`** skill + `hwb pcb plan|emit|export-sync` / MCP `hwb_pcb_*`.
+- Workspace **PCB page** copies a handoff prompt (greenfield vs existing `.epcb2`); invoke recipes: `docs/workbench/easyeda-invoke/README.md`.
+
 ## Schematic/PCB evidence status (my-project)
 
 - Done: EasyEDA folder scaffold + **proof-only schematic P1 populated** from `circuits/prototype-v1.yaml` (28 library symbols + 83 net labels across 25 nets, format validate 0 errors, net-label names/counts exactly match prototype netlist, reopened/readback verified; manifest links schematic↔BOM rev D). **DS-1 accepted proof-only topology for v1 PROOF** (production deferred to PRODUCT/rev-2).

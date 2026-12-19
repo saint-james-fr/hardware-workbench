@@ -35,6 +35,7 @@ import { analyzeModelGaps } from '../src/harness/model-gaps.ts';
 import { crossCheckBenchAgainstSimulator } from '../src/harness/bench.ts';
 import { attachOrder } from '../src/harness/orders.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
+import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../src/harness/pcb.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status.ts';
 import { compileFromYaml, lvsFromYaml } from '../src/engine/compile/pipeline.ts';
@@ -900,6 +901,80 @@ server.registerTool(
     return textResult(
       `Adapter: ${report.adapter ?? '(unconfigured)'}\nProject: ${report.projectDir ?? '(missing)'}\nIndex: ${report.indexPath ?? '(missing)'} (${report.indexExists ? 'present' : 'missing'})\nSchematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}\nExports hashed: ${report.exports}\nStatus: ${report.status}`,
     );
+  },
+);
+
+server.registerTool(
+  'hwb_pcb_plan',
+  {
+    description: 'Read spec/pcb-plan.md for a project (read-only)',
+    inputSchema: { projectDir: z.string(), json: z.boolean().optional() },
+    annotations: READ_ONLY,
+  },
+  async ({ projectDir, json }) => {
+    const result = getPcbPlan(resolveProjectDir(projectDir));
+    if (json === true) return textResult(JSON.stringify(result, null, 2));
+    return textResult(
+      result.exists && result.markdown !== null
+        ? result.markdown
+        : `PCB plan not found: ${result.path}\nCreate spec/pcb-plan.md before pcb layout (scene 6).`,
+    );
+  },
+);
+
+server.registerTool(
+  'hwb_pcb_emit',
+  {
+    description: 'Report schematic gate, PCB document, and fab-export readiness (read-only)',
+    inputSchema: { projectDir: z.string(), json: z.boolean().optional() },
+    annotations: READ_ONLY,
+  },
+  async ({ projectDir, json }) => {
+    const report = pcbEmitReport(resolveProjectDir(projectDir));
+    if (json === true) return textResult(JSON.stringify(report, null, 2));
+    const exitOk = report.status === 'ready' || report.status === 'draft';
+    const body = `Adapter: ${report.adapter ?? '(unconfigured)'}\nSchematic ready: ${report.schematicReady}\nPCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})\nGerber in manifest: ${report.gerberPresent}\nStatus: ${report.status}\n${report.message}`;
+    return exitOk ? textResult(body) : { ...textResult(body), isError: true };
+  },
+);
+
+server.registerTool(
+  'hwb_pcb_export_sync',
+  {
+    description:
+      'Copy EasyEDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml',
+    inputSchema: {
+      projectDir: z.string(),
+      revision: z.string(),
+      files: z.array(z.object({ src: z.string(), kind: z.string(), destName: z.string().optional() })),
+      pcbStatus: z.string().optional(),
+      dryRun: z.boolean().optional(),
+      json: z.boolean().optional(),
+    },
+    annotations: WRITE,
+  },
+  async ({ projectDir, revision, files, pcbStatus, dryRun, json }) => {
+    const dir = resolveProjectDir(projectDir);
+    const result = syncPcbExports(dir, {
+      revision,
+      files,
+      dryRun: dryRun === true,
+      ...(pcbStatus !== undefined ? { pcbStatus } : {}),
+    });
+    if (dryRun !== true) {
+      appendToolEvent(dir, {
+        tool: 'hwb_pcb_export_sync',
+        inputs: { revision, files: files.map((f) => f.src), kinds: files.map((f) => f.kind) },
+        outputs: {
+          artifact: result.versionDir,
+          artifacts: result.files.map((f) => ({ path: f.path, sha256: f.sha256 })),
+        },
+        exit: 0,
+        note: `manifest ${result.manifestPath}`,
+      });
+    }
+    const payload = JSON.stringify(result, null, 2);
+    return json === true ? textResult(payload) : textResult(`Synced ${result.files.length} file(s) into ${result.versionDir}`);
   },
 );
 

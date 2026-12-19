@@ -259,6 +259,27 @@ export type PcbSummary = {
   manifest: Record<string, unknown> | null;
 };
 
+/** Read-only PCB emit readiness (hwb pcb emit); embedded in workspace overview. */
+export type PcbReadiness = {
+  adapter: string | null;
+  projectDir: string | null;
+  indexPath: string | null;
+  indexExists: boolean;
+  pcbPath: string | null;
+  pcbExists: boolean;
+  manifestPath: string;
+  manifestExists: boolean;
+  manifestAdapter: string | null;
+  revision: string | null;
+  pcbStatus: string | null;
+  schematicStatus: string | null;
+  schematicReady: boolean;
+  exports: number;
+  gerberPresent: boolean;
+  status: string;
+  message: string;
+};
+
 export type DocComment = {
   id: string;
   ts: string;
@@ -394,7 +415,14 @@ export type ProjectLike = {
   dir: string;
   mode: string | null;
   adapters: { schematic: string | null; pcb: string | null };
-  variants: Array<{ id: string; name: string; path: string; kind?: string; mirrorPath?: string | null }>;
+  variants: Array<{
+    id: string;
+    name: string;
+    path: string;
+    kind?: string;
+    deskLayoutMode?: 'desk' | 'skip' | 'auto' | 'partial';
+    mirrorPath?: string | null;
+  }>;
   bomRevision: string | null;
   locks: ProjectLockView[];
   needsYou: Array<{ id: string; kind: string; title: string; detail: string; target?: string }>;
@@ -415,6 +443,7 @@ export type WorkspaceOverview = {
   bom: BomSummary | null;
   schematic: SchematicSummary | null;
   pcb: PcbSummary | null;
+  pcbReadiness: PcbReadiness | null;
   docLocks: Record<string, DocLock>;
   needsYou: Array<{ id: string; kind: string; title: string; detail: string; target?: string }>;
 };

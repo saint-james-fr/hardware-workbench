@@ -39,6 +39,7 @@ import { appendToolEvent } from './tool-log';
 import { appendJsonlRecord } from './jsonl';
 import { compileFromYaml } from '../engine/compile/pipeline';
 import { drawSchematic, type Schematic } from '../engine/schematic/schematic';
+import { pcbEmitReport } from './pcb.ts';
 import { schematicPdf } from '../ui/pdf';
 import { partRef, supplyRef } from '../ui/refs';
 import { buildContext, createProject } from './project';
@@ -1447,6 +1448,12 @@ export const readWorkspaceOverview = (
   const edaManifest = detail.edaManifest;
   const schematic = readSchematicSummary(detail, edaManifest);
   const pcb = readPcbSummary(edaManifest);
+  let pcbReadiness = null;
+  try {
+    pcbReadiness = pcbEmitReport(projectDir);
+  } catch {
+    pcbReadiness = null;
+  }
   const artifacts = buildArtifacts(detail.id, projectDir, detail.docs, docLocks);
   const specDocs = readSpecDocs(projectDir);
   const openQuestions = detail.context?.openQuestions ?? [];
@@ -1646,6 +1653,7 @@ export const readWorkspaceOverview = (
     bom,
     schematic,
     pcb,
+    pcbReadiness,
     docLocks,
     needsYou: detail.needsYou,
   };

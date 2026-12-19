@@ -680,7 +680,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         { page: 'schematic', label: 'Schematic / EDA', sub: 'schematic · PDF · EDA handoff' },
         { page: 'bredbord', label: 'Bredbord', sub: 'live 3D desk' },
         { page: 'bench', label: 'Bench', sub: 'debug scenario · probe steps' },
-        { page: 'pcb', label: 'PCB & fab', sub: 'revision · exports · manifest' },
+        { page: 'pcb', label: 'PCB & fab', sub: 'layout handoff · fab checklist' },
         { page: 'history', label: 'History', sub: 'timeline · observability files' },
         { page: 'artifacts', label: 'Artifacts', sub: 'all project files' },
       ];

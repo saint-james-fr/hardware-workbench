@@ -515,6 +515,7 @@ describe('spec workspace', () => {
       'spec/goals.md',
       'spec/notes/clk.md',
       'spec/open-questions.md',
+      'spec/pcb-plan.md',
       'spec/power.md',
       'spec/signal-chain.md',
     ]);
