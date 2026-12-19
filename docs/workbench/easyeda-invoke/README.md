@@ -57,6 +57,10 @@ mutation is listed as broken. Always verify the actual canvas/3D state, not just
   CLI job model (`pcb_Document.startAutoRouting` → `getAutoJobStatus` → `getAutoJobLog`) returns
   progress and does not block; check `log.result.traces` — it can complete 100% with 0 traces and
   warnings like "pin is outside the board outline" if outline units/orientation are mismatched.
+  Once the board outline and components are Y-aligned, the same job model routes successfully
+  (Clocker E2 v2: `startAutoRouting({optimization:1,cornerStyle:0,existingPrimitiveMode:"remove"})`
+  → routability 1.0, 221 traces / 37 vias, native DRC 0/0, 0 airwires); read back tracks/vias and
+  run strict DRC after completion.
 - **3D preview / screenshots:** official CLI `dmt_EditorControl.openPcb3DPreview()` +
   `pcb_3DPreview.getEngineInfo/getCamera/setCamera` + `getCurrentRenderedAreaImage(tabId)`
   (returns Blob → FileReader dataURL) works for real 3D verification/screenshots. A 3D preview
