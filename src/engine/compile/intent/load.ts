@@ -24,6 +24,8 @@ import {
   unpackPlacement,
   type NetlistDoc,
 } from "./parse-doc.js";
+import { isDeskPinned, isDeskSkipped } from "./desk-policy.js";
+import { circuitForDeskSkipped } from "../solve/abstract-grid.js";
 import {
   FLEXIBLE_TYPES,
   RIGID_TYPES,
@@ -39,6 +41,7 @@ const fail: (message: string) => never = (message) => {
 };
 
 const circuitFromDoc = (doc: NetlistDoc): Circuit => {
+  if (isDeskSkipped(doc)) return circuitForDeskSkipped(doc);
   if (isNetlistOnly(doc)) {
     return solveNetlist(docToNetlist(doc));
   }
@@ -152,12 +155,7 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
   return fixes.length === 0 ? circuit : { ...circuit, autoFixes: fixes };
 };
 
-/**
- * A layout the desk wrote (`meta.layout: desk`): a human arranged it, an agent may since have
- * edited the netlist. Nothing the human placed moves; what no longer fits is dropped and said so;
- * what's new is placed and wired around the rest.
- */
-export const isDeskPinned = (doc: NetlistDoc): boolean => doc.meta?.layout === "desk";
+export { isDeskPinned, isDeskSkipped, deskLayoutMode, type DeskLayoutMode } from "./desk-policy.js";
 
 /**
  * `geometryOnly`: exactly what the layout says, nothing placed, routed or dropped (parts with no

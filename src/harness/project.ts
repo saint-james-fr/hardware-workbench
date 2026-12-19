@@ -14,6 +14,8 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { isDeskSkipped } from '../engine/compile/intent/desk-policy.js';
+import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { PART_LIST } from '../engine/parts.js';
 import {
   bomCurrentPath,
@@ -56,7 +58,7 @@ import {
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
 
-export type Severity = 'error' | 'warning';
+export type Severity = 'error' | 'warning' | 'info';
 
 export type Finding = {
   code: string;
@@ -1377,6 +1379,18 @@ const validateCircuitNetlists = (
         continue;
       }
       if (!isRecord(parsed.parts)) continue;
+      const netlistDoc = parsed as NetlistDoc;
+      if (isDeskSkipped(netlistDoc)) {
+        findings.push({
+          code: 'DESK_BREDBORD_SKIPPED',
+          severity: 'info',
+          ref: circuit,
+          message: 'Variant opts out of bredbord desk auto-place and geometry LVS (PCB/EDA-authoritative lane)',
+          expected: 'meta.layout: netlist or meta.desk: skip on PCB-only variants',
+          actual: 'bredbord desk skipped for this circuit',
+          next_action: 'Use Schematic/PCB pages and EDA exports for verification; do not chase bb830 auto-place errors',
+        });
+      }
       const partRefs = new Set(Object.keys(parsed.parts));
       const pinToNets = new Map<string, string[]>();
       if (isRecord(parsed.nets)) {
@@ -1470,6 +1484,29 @@ const validateDeskSidecars = (projectDir: string, findings: Finding[]): void => 
   if (!existsSync(circuitsDir)) return;
   for (const name of readdirSync(circuitsDir).filter((n) => n.endsWith('.yaml') && n !== 'library.yaml').sort()) {
     const rel = `circuits/${name}`;
+    const yamlAbs = join(circuitsDir, name);
+    let yamlDoc: NetlistDoc | null = null;
+    try {
+      const parsed: unknown = parseYaml(readFileSync(yamlAbs, 'utf8'));
+      yamlDoc = parsed !== null && typeof parsed === 'object' ? (parsed as NetlistDoc) : null;
+    } catch {
+      yamlDoc = null;
+    }
+    if (yamlDoc !== null && isDeskSkipped(yamlDoc)) {
+      const sidecar = join(projectDir, rel.replace(/\.ya?ml$/, '.desk.json'));
+      if (existsSync(sidecar)) {
+        findings.push({
+          code: 'DESK_SIDECAR_ON_SKIPPED',
+          severity: 'warning',
+          ref: relative(projectDir, sidecar).split('\\').join('/'),
+          message: 'A desk sidecar exists but this variant skips the bredbord desk (meta.layout: netlist / meta.desk: skip)',
+          expected: 'No desk autosave for PCB-only variants',
+          actual: 'circuits/*.desk.json present',
+          next_action: 'Remove the sidecar or open a breadboard/perfboard variant for desk work',
+        });
+      }
+      continue;
+    }
     if (!sidecarStale(projectDir, rel)) continue;
     findings.push({
       code: 'DESK_SIDECAR_STALE',
@@ -2540,6 +2577,7 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
     'spec/signal-chain.md',
     'spec/power.md',
     'spec/open-questions.md',
+    'spec/pcb-plan.md',
   ];
   for (const rel of replacementFiles) {
     const path = join(target, rel);

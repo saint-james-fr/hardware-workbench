@@ -29,8 +29,10 @@ export type NetlistDoc = {
   meta?: {
     project?: string;
     board?: string;
-    desk?: { boards: { id: string; type: string; x: number; z: number }[] };
-    /** `desk`: placement/wires were written by the desk; loading reconciles them with the netlist. */
+    desk?:
+      | 'skip'
+      | { skip?: boolean; boards?: { id: string; type: string; x: number; z: number }[] };
+    /** `desk`: human desk layout (reconcile on load). `netlist`: PCB/EDA-authoritative — skip bredbord desk + geometry LVS. */
     layout?: string;
   };
   board?: { splitRails?: boolean; kind?: string };
@@ -45,8 +47,13 @@ export type PlacementAt = string | [string, string];
 
 export type PlacementValue = PlacementAt | { board: string; at: PlacementAt };
 
-export const defaultBoardIdFromDoc = (doc: NetlistDoc): string =>
-  doc.meta?.desk?.boards?.[0]?.id ?? "b1";
+export const deskBoardsOf = (doc: NetlistDoc): { id: string; type: string; x: number; z: number }[] | undefined => {
+  const desk = doc.meta?.desk;
+  if (desk === undefined || desk === "skip") return undefined;
+  return desk.boards;
+};
+
+export const defaultBoardIdFromDoc = (doc: NetlistDoc): string => deskBoardsOf(doc)?.[0]?.id ?? "b1";
 
 export const unpackPlacement = (
   where: PlacementValue,
@@ -58,7 +65,7 @@ export const unpackPlacement = (
   return { boardId: defaultBoardId, at: where };
 };
 
-export const deskBoardCount = (doc: NetlistDoc): number => doc.meta?.desk?.boards?.length ?? 0;
+export const deskBoardCount = (doc: NetlistDoc): number => deskBoardsOf(doc)?.length ?? 0;
 
 export const resolveProfileFromDoc = (doc: NetlistDoc): CompileBoardProfile => {
   const fromMeta = doc.meta?.board?.trim();
@@ -70,7 +77,7 @@ export const resolveProfileFromDoc = (doc: NetlistDoc): CompileBoardProfile => {
 
 /** Resolve compile profile for a specific board id in a mixed multi-board desk. */
 export const profileForBoardId = (doc: NetlistDoc, boardId: string): CompileBoardProfile => {
-  const deskBoard = doc.meta?.desk?.boards?.find((b) => b.id === boardId);
+  const deskBoard = deskBoardsOf(doc)?.find((b) => b.id === boardId);
   if (deskBoard !== undefined) {
     try {
       return profileForKind(deskBoard.type);

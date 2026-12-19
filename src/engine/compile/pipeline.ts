@@ -1,6 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { emitCircuitDoc } from './emit/circuit-doc.js';
 import { loadNetlist } from './intent/load.js';
+import { isDeskSkipped } from './intent/desk-policy.js';
 import {
   boardOptionsFromDoc,
   docToNetlist,
@@ -9,6 +10,7 @@ import {
 } from './intent/parse-doc.js';
 import { lintDeclaredNetlist } from './lvs/netlist-lint.js';
 import { runLvs } from './lvs/lvs.js';
+import type { Extraction } from './lvs/extract.js';
 
 export const compileFromYaml = (text: string) => {
   const doc = parseYaml(text) as NetlistDoc;
@@ -19,9 +21,30 @@ export const compileFromYaml = (text: string) => {
   return { ...emitted, boardOpts };
 };
 
+const emptyExtraction = (): Extraction => ({
+  nets: [],
+  netOfPin: new Map(),
+  netOfNode: new Map(),
+  unplaced: [],
+});
+
 export const lvsFromYaml = (text: string) => {
   const doc = parseYaml(text) as NetlistDoc;
   if (doc === null || typeof doc !== 'object') throw new Error('YAML invalide');
+  if (isDeskSkipped(doc)) {
+    const lint = lintDeclaredNetlist(docToNetlist(doc));
+    const skippedNote = {
+      severity: 'warning' as const,
+      code: 'LVS_DESK_SKIPPED',
+      ref: doc.name ?? 'circuit',
+      message:
+        'Bredbord desk geometry LVS skipped (meta.layout: netlist or meta.desk: skip). Use schematic/PCB EDA verification for this variant.',
+    };
+    return {
+      findings: [...lint.findings, skippedNote],
+      extraction: emptyExtraction(),
+    };
+  }
   // Netlist-only YAML is auto-placed/routed by loadNetlist, so LVS checks the
   // actual solved geometry — never just the declared netlist. Declaration lint
   // still supplies diagnostics when a malformed netlist cannot be placed.

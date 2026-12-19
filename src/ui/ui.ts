@@ -921,9 +921,32 @@ export class UI {
         `No variant \`${variantId}\` in ${detail.id}. Known variants: ${variants.map((v) => v.id).join(', ')}`,
       );
     }
-    // The desk is the project's files: loaded from them, autosaved to them, versioned.
     clearCompileLvs();
     this.leaveProject();
+    if (variant.deskLayoutMode === 'skip') {
+      await this.swapIn(emptyDoc(), { project: true });
+      this.projectDetail = detail;
+      this.projectVariantId = variant.id;
+      this.docsDrawer.setProject(detail);
+      this.benchPanel.setProject(detail);
+      history.replaceState(null, '', updateDeskUrl(location.href, { project: detail.id, variant: variant.id }));
+      this.updateProjectContext();
+      showCompileLvs([
+        {
+          severity: 'warning',
+          code: 'LVS_DESK_SKIPPED',
+          ref: variant.id,
+          message:
+            'Bredbord desk skipped for this PCB-only variant — use workspace Schematic/PCB and EDA verification.',
+        },
+      ]);
+      this.toast(
+        `${variant.id} is PCB-only: bredbord desk and geometry LVS are not used for this variant.`,
+        10_000,
+      );
+      return;
+    }
+    // The desk is the project's files: loaded from them, autosaved to them, versioned.
     const sync = new DeskSync(this.store, detail.id, variant.id, {
       onStatus: (status) => this.deskSyncUI.status(status),
       onDrift: (drift) => this.deskSyncUI.setDrift(drift),

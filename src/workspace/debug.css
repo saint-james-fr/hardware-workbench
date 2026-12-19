@@ -225,6 +225,12 @@
 .desk-empty p {
   margin: 0;
 }
+.desk-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
 .desk-link {
   color: var(--dp-info);
   font-weight: var(--dp-fw-semibold);

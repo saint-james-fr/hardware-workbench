@@ -9,7 +9,7 @@ import {
 } from '../../circuit.js';
 import { boardProfile } from '../board/layout.js';
 import { deskBoardTypeForProfile } from '../board/profile.js';
-import { boardOptionsFromDoc } from '../intent/parse-doc.js';
+import { boardOptionsFromDoc, deskBoardsOf } from '../intent/parse-doc.js';
 import { nameExtractedNets, runLvs } from '../lvs/lvs.js';
 import { withWireRoles } from '../layout/colorise.js';
 import { roleToBredbordColor } from '../layout/net-colors.js';
@@ -21,6 +21,7 @@ import { PARTS, pinCount } from '../../parts.js';
 import { compileHoleToRef } from './holes.js';
 import { parseFarads, parseOhms } from '../intent/values.js';
 import type { NetlistDoc } from '../intent/parse-doc.js';
+import { isDeskSkipped } from '../intent/desk-policy.js';
 import { NetlistError } from '../intent/errors.js';
 
 const wireColor = (role: WireRole): WireColor =>
@@ -91,7 +92,7 @@ export const emitCircuitDoc = (
   const coloured = withWireRoles(circuit, lvsPreview.extraction, netNames);
 
   const base = createDoc();
-  const deskBoards = doc.meta?.desk?.boards;
+  const deskBoards = deskBoardsOf(doc);
   const resolvedMainBoardId = mainBoardId ?? deskBoards?.[0]?.id ?? 'b1';
   const defaultBoardType = deskBoardTypeForProfile(boardProfile(boardOpts));
   const boards =
@@ -190,6 +191,7 @@ export const emitCircuitDoc = (
     ...(doc.unconnected === undefined ? {} : { unconnected: [...doc.unconnected] }),
     ...(doc.board?.splitRails === true ? { splitRails: true } : {}),
     boardKind: boardProfile(boardOpts).kind,
+    ...(isDeskSkipped(doc) ? { deskSkipped: true } : {}),
   };
   out.compileMeta = compileMeta;
 

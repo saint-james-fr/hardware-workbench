@@ -9,6 +9,7 @@ export type ProjectVariant = {
   name: string;
   path: string;
   kind: 'netlist';
+  deskLayoutMode: 'desk' | 'skip' | 'auto' | 'partial';
   mirrorPath: string | null;
 };
 

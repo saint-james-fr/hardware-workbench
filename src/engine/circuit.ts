@@ -161,6 +161,8 @@ export type CompileMeta = {
   unconnected?: readonly string[];
   splitRails?: boolean;
   boardKind?: string;
+  /** PCB/EDA-authoritative variant: bredbord desk and geometry LVS are intentionally absent. */
+  deskSkipped?: boolean;
 };
 
 export interface CircuitDoc {

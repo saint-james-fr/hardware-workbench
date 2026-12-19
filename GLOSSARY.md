@@ -52,7 +52,7 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 | **G1** | Spec drafted (human approves) |
 | **G2** | Pinout + breakout maps + datasheet refs (**human locks**) |
 | **G3** | Netlist + LVS clean vs locks |
-| **G4** | Desk in visualizer |
+| **G4** | Desk in visualizer (waived when variant uses `meta.layout: netlist` — PCB-only lane; see `docs/conventions/circuit-desk.md`) |
 | **G5** | Bench checklist answered |
 | **G6** | First power-up — **never auto** |
 | **G7** | EDA order / PCB — after netlist/DRC policy |

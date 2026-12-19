@@ -47,14 +47,16 @@ description: >-
 | `circuits_list` | List `circuits/*.yaml` |
 | `circuit_read` | Read YAML (`path`: e.g. `circuits/foo.yaml`) |
 | `circuit_write` | Write under `circuits/` or `agent-out/` |
-| `netlist_lvs` | LVS on YAML string (no JSON) — runs solver+geometry LVS, lint merged |
+| `netlist_lvs` | LVS on YAML string — solver+geometry LVS for breadboard variants; **skipped** (`LVS_DESK_SKIPPED`) when `meta.layout: netlist` / `meta.desk: skip` |
 | `netlist_compile` | Compile; optional `deskJsonPath` (e.g. `agent-out/my-board.breadboard.json`) |
 
 Project workflow tools (`hwb_validate`, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_*`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_schematic_*`, `hwb_adapter_*`, `hwb_datasheet_fetch`, `hwb_project_new`) mirror the `hwb` CLI; human-only physical-fact locks/gates are **not** exposed as agent MCP writes (`hwb_validate` stays read-only).
 
 4. Resources: `bredbord://agents` (AGENTS.md), `bredbord://circuits/breadboard-debug.netlist.yaml`.
 
-**Typical agent loop:** `hwb_parts` to check supported parts → `circuit_write` → `netlist_lvs` (real solve+LVS on netlist-only YAML) until clean → `netlist_compile` with `deskJsonPath: agent-out/<slug>.breadboard.json` → start dev server → give user browser URL (below).
+**Typical agent loop:** `hwb_parts` → `circuit_write` → `netlist_lvs` until clean (geometry LVS skipped with `LVS_DESK_SKIPPED` on `meta.layout: netlist` PCB-only variants) → `netlist_compile` → dev server URL. For PCB-only variants, use workspace **Schematic/PCB** instead of the Bredbord embed.
+
+**PCB-only variant:** set `meta.layout: netlist` on `circuits/<variant>.yaml`; workspace Bredbord shows an empty state; do not chase bb830 auto-place failures.
 
 If MCP is unavailable, same pipeline via shell from repo root:
 

@@ -53,6 +53,7 @@ describe('project registry', () => {
         name: 'Prototype v1',
         path: 'circuits/prototype-v1.yaml',
         kind: 'netlist',
+        deskLayoutMode: 'auto',
         mirrorPath: null,
       },
     ]);
@@ -247,6 +248,7 @@ describe('project registry', () => {
       'spec/benchmark.md',
       'spec/goals.md',
       'spec/open-questions.md',
+      'spec/pcb-plan.md',
       'spec/power.md',
       'spec/signal-chain.md',
     ]);

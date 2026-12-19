@@ -48,6 +48,35 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
     return;
   }
 
+  const variantMeta = variantId
+    ? ctx.project?.variants.find((entry) => entry.id === variantId)
+    : ctx.project?.variants[0];
+  if (variantMeta?.deskLayoutMode === 'skip') {
+    const empty = el('div', 'desk-empty');
+    empty.dataset.testid = 'bredbord-desk-skipped';
+    empty.append(
+      el('p', '', 'This variant is PCB-only — the bredbord 3D desk is not used.'),
+      el(
+        'p',
+        'mut small',
+        'The netlist is authoritative for schematic and PCB (meta.layout: netlist). Breadboard auto-place and geometry LVS are intentionally skipped.',
+      ),
+    );
+    const actions = el('div', 'desk-empty-actions');
+    const schematic = el('a', 'desk-link', 'Open Schematic');
+    schematic.href = ctx.hrefFor('schematic', { project: projectId, variant: variantId });
+    const pcb = el('a', 'desk-link', 'Open PCB');
+    pcb.href = ctx.hrefFor('pcb', { project: projectId, variant: variantId });
+    actions.append(schematic, pcb);
+    empty.append(actions);
+    wrapper.append(empty);
+    root.replaceChildren(wrapper);
+    cleanup = () => {
+      wrapper.remove();
+    };
+    return;
+  }
+
   const url = buildDeskUrl(projectId, variantId, 'breadboard');
   // Accessible page heading without adding visible text/cards around the pure 3D desk.
   const heading = el('h1', 'sr-only', `Bredbord — ${projectId}${variantId ? ` · ${variantId}` : ''}`);

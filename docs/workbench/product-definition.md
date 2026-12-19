@@ -129,6 +129,8 @@ Use as a checklist for “does HWB offer X?” — **unordered**.
 
 ### Scene 4 — Bredbord & verification
 
+**User story (PCB-only variant):** As a builder with a second variant that never touches a breadboard (e.g. Clocker `clocker-pcb-v2`), I keep the same YAML netlist for BOM, locks, and schematic emit, mark it `meta.layout: netlist`, and the workspace **does not** pretend to auto-place on bb830 — Bredbord shows an intentional empty state while Schematic/PCB and EDA exports carry verification (`docs/conventions/circuit-desk.md`).
+
 - [x] `hwb datasheet fetch` — PDF + sha256 sidecar per MPN
 - [x] `hwb bredbord audit` — catalog, pins, bridges, stale vs PDF
 - [ ] Per-component attestation + structured findings

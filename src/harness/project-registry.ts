@@ -10,6 +10,8 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isContainedPath, parseStrictIsoTimestamp } from './datasheet.js';
 import { appendJsonlRecord } from './jsonl.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
+import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
+import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext, type HwbContext } from './project.js';
 import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds, migrateLegacyBom } from './bom.js';
 
@@ -19,6 +21,8 @@ export type ProjectVariant = {
   /** Project-relative netlist path, e.g. `circuits/prototype-v1.yaml` */
   path: string;
   kind: 'netlist';
+  /** Bredbord desk expectation for this variant (`skip` = PCB/EDA-authoritative netlist). */
+  deskLayoutMode: 'desk' | 'skip' | 'auto' | 'partial';
   /** Matching mirror in the visualizer repo, when present. */
   mirrorPath: string | null;
 };
@@ -188,7 +192,10 @@ const scanVariants = (dir: string, projectId: string, repoRoot: string | null, c
       const mirrorCandidate = repoRoot ? `circuits/${projectId}/${relPath}` : null;
       const mirrorPath =
         mirrorCandidate && repoRoot && existsSync(path.join(repoRoot, mirrorCandidate)) ? mirrorCandidate : null;
-      out.push({ id, name, path: pathInProject, kind: 'netlist', mirrorPath });
+      const doc = raw as NetlistDoc | null;
+      const layoutMode =
+        doc !== null && typeof doc === 'object' ? deskLayoutMode(doc) : ('auto' as const);
+      out.push({ id, name, path: pathInProject, kind: 'netlist', deskLayoutMode: layoutMode, mirrorPath });
     }
   };
   walk(base, '');

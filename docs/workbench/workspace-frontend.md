@@ -33,9 +33,9 @@ real workspace routes in dev.
 | `spec` | spec file editor + comments + Edited/locked doc freeze + central decisions |
 | `bom` | Spec-style revisions sidebar + main column (selected revision, diff vs previous, stable-width items table with photos (hover or keyboard-focus a thumbnail for a larger preview tooltip) + datasheet/manufacturer/DigiKey/Mouser links and a Compact/Expanded toggle — Expanded shows one row per ref, Compact merges identical components ignoring ref and sums qty with a ref-count hover; choice persists in localStorage); separate Exports & orders tab; direct header actions (New revision, Import supplier BOM…, Upload order…, Export DigiKey CSV, Exports ▾ menu with previous exports); BOM revisions are scoped to the active variant and the page header names it |
 | `schematic` | interactive schematic viewer drawn live from the variant netlist + `Emit` (saves `reports/schematic/<variant>-schematic.pdf`) + `Download PDF` + agent-driven EDA handoff prompt; details collapsed |
-| `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards) |
+| `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards). **PCB-only variants** (`meta.layout: netlist` on the active variant) show an intentional empty state with links to Schematic/PCB instead of a failing auto-place embed — see [circuit-desk.md](../conventions/circuit-desk.md). |
 | `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk |
-| `pcb` | PCB revision/manifest/artifacts/exports |
+| `pcb` | PCB handoff prompt + fabrication checklist, readiness (`pcbReadiness`), revision/manifest/artifacts/exports (agent-driven EasyEDA layout) |
 | `history` | compact timeline + Copy resume prompt + Observability files tab |
 | `artifacts` | file index with search/stage filter/sort and open links |
 

@@ -14,6 +14,8 @@ import {
 } from './bom';
 import { isBomExtraKind } from './bom-extras';
 import { analyzeModelGaps } from './model-gaps';
+import { isDeskSkipped } from '../engine/compile/intent/desk-policy.js';
+import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext } from './project';
 import { resolveInsideRoot, resolveProjectOutput } from './safe-path';
 
@@ -236,6 +238,17 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
         next_action: 'None — keep BOM extra kinds consistent with this build medium',
       });
     }
+  }
+
+  if (circuitDoc !== null && isDeskSkipped(circuitDoc as NetlistDoc)) {
+    add({
+      severity: 'info',
+      code: 'DESK_BREDBORD_SKIPPED',
+      ref: circuit ?? 'circuits/',
+      expected: 'PCB/EDA lane — bredbord desk and geometry LVS not required',
+      actual: 'meta.layout: netlist or meta.desk: skip',
+      next_action: 'Rely on schematic/PCB EDA verification and manifest exports for Scene 4/6',
+    });
   }
 
   if (netlistAbs === null) {
