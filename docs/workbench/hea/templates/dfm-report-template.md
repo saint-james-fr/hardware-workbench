@@ -54,7 +54,9 @@
 ## 4. Copper & Fabrication Heuristics Check
 
 - [ ] **GND Plane Continuity:** Solid reference plane beneath signal layers without major slots.
+- [ ] **Copper Islands / Dead Copper:** No isolated/unconnected copper islands or orphan pour fragments on any layer (deleted or stitched to the proper net with vias); no acute-angle etchant traps.
 - [ ] **Thermal Reliefs:** Pads connected to large copper planes have thermal relief spokes to prevent cold solder joints.
+- [ ] **Trace Routing Angles:** No $90^\circ$ or acute trace corners — $45^\circ$ miters or smooth arcs ($R \ge 3 \times W$) on all routed traces.
 - [ ] **Fiducial Marks:** At least 2 (preferably 3) fiducial marks on opposite corners for SMT optical alignment.
 - [ ] **Tooling Holes:** At least 3 unplated tooling holes ($\varnothing 1.15$ mm or $2.0$ mm) on panel rails or board corners.
 - [ ] **Silkscreen on Pads:** No silkscreen ink overlaps exposed copper pads or test points.

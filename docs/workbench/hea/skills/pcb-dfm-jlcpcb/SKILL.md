@@ -56,6 +56,8 @@ When working with an active EDA session (such as `easyeda-pro` MCP):
 2. **Via Geometry:** Enforce minimum drill $\ge 0.3\,\text{mm}$ and outer pad $\ge 0.6\,\text{mm}$. Flag any via where the annular ring drops below $0.13\,\text{mm}$.
 3. **Board Edge Pull-Back:** Check that all copper polygons and traces maintain at least $0.3\,\text{mm}$ distance from the outline ($0.5\,\text{mm}$ if V-cut scoring is used).
 4. **Thermal Reliefs:** Verify that SMT and THT pads connecting to ground planes use thermal spokes (4 spokes, $0.25\text{--}0.4\,\text{mm}$ width) rather than direct solid connect, to avoid heat sinking during reflow/hand soldering.
+5. **Copper Islands / Dead Copper:** Verify there are no isolated (unconnected) copper islands, orphaned pour fragments, or floating copper on any layer. Delete them in the EDA, or stitch them to the correct net (usually GND) with vias; also remove acute-angle etchant traps (acid traps) where traces meet pads or pours.
+6. **Trace Routing Angles (45° Rule):** Avoid $90^\circ$ and acute trace corners on **all** routed PCB traces — use $45^\circ$ mitered bends or smooth arcs (bending radius $R \ge 3 \times W$ where space allows). Sharp $90^\circ$ corners widen the trace locally ($\sqrt{2} \approx 1.414 \times W$), create an impedance discontinuity on fast edges, and are harder to etch cleanly.
 
 ### Step 2: Solder Mask & Silkscreen Integrity
 1. **Silkscreen over Copper Pads:** Identify any silkscreen lines, labels, or polarity markings printed directly over exposed solder pads or test points. Solder mask will be clipped by the CAM operator or ink will contaminate the solder joint.
@@ -84,3 +86,4 @@ JLCPCB charges a setup fee ($\approx \$3.00\,\text{USD}$) for every **Extended P
 
 - [JLCPCB Tolerances & Stackup Reference](./references/jlcpcb-tolerances-table.md)
 - [DFM Pre-Flight Report Template](../../templates/dfm-report-template.md)
+- [High-Speed Routing Rules](../high-speed-and-routing/references/high-speed-routing-rules.md) (90° corner impedance dip and RF/high-speed corner rules)
