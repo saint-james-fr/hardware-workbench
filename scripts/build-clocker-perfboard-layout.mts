@@ -21,7 +21,6 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
   formatHole,
   holePosition,
-  isPerfUpperRow,
   isUpperRow,
   mainHolesOfNode,
   nodeId,
@@ -273,7 +272,8 @@ const solveDocument = (
   const opts: BoardOptions = { profile: spec.profile };
   const netlist = docToNetlist(doc);
   const multiBoard = spec.boards.length > 1;
-  const deskBoardPos = new Map((doc.meta?.desk?.boards ?? []).map((b) => [b.id, { x: b.x, z: b.z }]));
+  const deskBoards = doc.meta?.desk && typeof doc.meta.desk === 'object' ? (doc.meta.desk.boards ?? []) : [];
+  const deskBoardPos = new Map<string, { x: number; z: number }>(deskBoards.map((b) => [b.id, { x: b.x, z: b.z }]));
 
   const distMm = (board: string, a: Hole, b: Hole): number => {
     const bo = optsOf(board);

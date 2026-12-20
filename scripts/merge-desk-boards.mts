@@ -47,14 +47,14 @@ const bParts = b.parts.map((part) => ({
 
 const bWires = b.wires.map((wire) => ({
   ...wire,
-  from:
-    typeof wire.from === 'object' && wire.from !== null && 'board' in wire.from
-      ? { ...wire.from, board: remapBoard(String(wire.from.board)) }
-      : wire.from,
-  to:
-    typeof wire.to === 'object' && wire.to !== null && 'board' in wire.to
-      ? { ...wire.to, board: remapBoard(String(wire.to.board)) }
-      : wire.to,
+  a:
+    typeof wire.a === 'object' && wire.a !== null && 'board' in wire.a
+      ? { ...wire.a, board: remapBoard(String(wire.a.board)) }
+      : wire.a,
+  b:
+    typeof wire.b === 'object' && wire.b !== null && 'board' in wire.b
+      ? { ...wire.b, board: remapBoard(String(wire.b.board)) }
+      : wire.b,
 }));
 
 const merged: CircuitDoc = {

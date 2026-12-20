@@ -79,7 +79,9 @@ const remapPlacement = (placement: NetlistDoc['placement']) => {
           if (!x.includes('>')) return remapBareHole(x) ?? x;
           return x;
         });
-      out[ref] = holes;
+      if (holes.length >= 2) {
+        out[ref] = [holes[0]!, holes[1]!];
+      }
       continue;
     }
     out[ref] = val;
@@ -87,9 +89,15 @@ const remapPlacement = (placement: NetlistDoc['placement']) => {
   return out;
 };
 
-const wires = (src.wires ?? [])
-  .map((w) => w.map((h) => remapHole(String(h))).filter((h): h is string => h !== null))
-  .filter((w) => w.length >= 2);
+const wires: NonNullable<NetlistDoc['wires']> = [];
+for (const w of src.wires ?? []) {
+  const mapped = w.map((h) => remapHole(String(h)));
+  if (mapped.some((h) => h === null)) continue;
+  const a = mapped[0]!;
+  const b = mapped[1]!;
+  if (w.length > 2 && w[2] === 'solder') wires.push([a, b, 'solder']);
+  else wires.push([a, b]);
+}
 
 const outDoc: NetlistDoc = {
   ...dst,
