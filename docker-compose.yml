@@ -1,0 +1,19 @@
+services:
+  hardware-workbench:
+    build: .
+    image: hardware-workbench:local
+    ports:
+      - '127.0.0.1:5173:5173'
+    environment:
+      HOST: 0.0.0.0
+      PORT: '5173'
+      HWB_CONFIG_DIR: /data
+      HWB_PROJECT_ROOTS: ${HWB_PROJECT_ROOTS:-/projects}
+    volumes:
+      - ${HWB_HOST_PROJECTS:-./hardware-projects}:${HWB_CONTAINER_PROJECTS:-/projects}
+      - hwb-config:/data
+    restart: unless-stopped
+    init: true
+
+volumes:
+  hwb-config:

@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "hardware-workbench": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-v",
+        "/absolute/path/to/hardware-projects:/absolute/path/to/hardware-projects",
+        "-v",
+        "/absolute/path/to/hardware-workbench-config:/data",
+        "-e",
+        "HWB_PROJECT_ROOTS=/absolute/path/to/hardware-projects",
+        "hardware-workbench:local",
+        "./node_modules/.bin/tsx",
+        "scripts/hwb-mcp.ts"
+      ]
+    }
+  }
+}

@@ -75,6 +75,7 @@ npm install
 npm test                    # vitest suite (DOM workspace tests use happy-dom)
 npm run typecheck           # src + scripts + tests
 npm run build
+npm run serve               # production server for dist/ + APIs (container CMD; docs/workbench/docker.md)
 npm run format:check
 npm run lvs -- circuits/breadboard-debug.yaml
 npm run compile -- circuits/foo.yaml -o out.json

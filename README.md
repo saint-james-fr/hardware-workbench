@@ -22,6 +22,25 @@ npm run dev
 
 Open **http://localhost:5173/** — the workspace. Stop the server with `Ctrl+C`.
 
+### Docker (build the image manually)
+
+If you would rather not install Node/Python/poppler locally, build the appliance image and run it:
+
+```bash
+docker build -t hardware-workbench:local .
+docker run --rm -p 127.0.0.1:5173:5173 \
+  -v "$HOME/hardware-projects:$HOME/hardware-projects" \
+  -e HWB_PROJECT_ROOTS="$HOME/hardware-projects" \
+  -v hwb-config:/data \
+  hardware-workbench:local
+```
+
+Then open `http://localhost:5173/`. The image includes the production server, `hwb` CLI, stdio MCP,
+`pdftotext` and Python 3 for HEA calculators. EasyEDA Pro/KiCad desktop tooling stays on the host.
+See [docs/workbench/docker.md](docs/workbench/docker.md) for Compose, CLI/MCP container usage,
+volumes, permissions and limitations; MCP config example:
+[`.mcp.docker.json.example`](.mcp.docker.json.example).
+
 ## Use it
 
 ### 1. Start a project
@@ -101,6 +120,7 @@ Agents and power users can drive every workflow step from the CLI. Commands acce
 | `npm run hwb -- sim probe --kind dcv --red <net|REF.pin> [--black …]` | Advisory headless circuit probe (simulator + net rules; physical measurements remain authoritative) |
 | `npm run hwb -- ops [--json]` | Print the generated MCP/CLI operation inventory |
 | `npm run mcp` | Start the stdio MCP server (inventory in [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md)) |
+| `npm run serve` | Standalone production server for built `dist/` (also the Docker `CMD`) |
 
 ## Repository docs
 

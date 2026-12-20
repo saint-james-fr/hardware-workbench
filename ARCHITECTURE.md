@@ -22,6 +22,7 @@ hardware-workbench/                    (this repo)
 ├── circuits/            YAML netlists (source of truth); hardware-project mirrors under circuits/<project>/
 ├── catalog/             Part extensions (Clocker, …)
 ├── scripts/             hwb CLI, compile CLI, stdio MCP, layout generators, Vite dev APIs
+├── Dockerfile           manual image build (production server + CLI/MCP)
 ├── docs/workbench/      Product architecture + research benchmark
 ├── docs/conventions/    Hardware-project conventions, JSON schemas, project template
 ├── agent-out/           Dev desk snapshots (gitignored)
@@ -48,9 +49,13 @@ scripts/  →  CLI/MCP/Vite adapters; may combine harness/ + engine/compile/pipe
 | Command | Output |
 | --- | --- |
 | `npm run dev` | `http://localhost:5173/` → `/workspace/` project workspace (dev APIs); standalone desk at `/app/` |
+| `npm run serve` | Standalone production server for `dist/` + APIs (`HOST`/`PORT`; container `CMD`) |
 | `npm run compile` / `lvs` | Headless YAML → JSON / LVS |
 | `npm run mcp` | stdio MCP for agents (generated inventory: `docs/workbench/mcp-tools.md`) |
 | `npm run hwb -- validate\|context\|status\|prime\|file\|bom\|order\|bredbord\|schematic\|pcb\|footprints\|hea\|adapter\|datasheet\|models\|bench\|sim\|log\|desk\|project` | Hardware Workbench harness CLI (active) |
+
+Docker image (built manually): `docker build -t hardware-workbench:local .` — see
+[docs/workbench/docker.md](docs/workbench/docker.md).
 
 Production build: **workbench + embed only** (`vite.config.ts`).
 
