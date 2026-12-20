@@ -22,7 +22,9 @@ Use with **hardware-eda-sync** for EasyEDA guardrails (`easyeda-cli.mjs`, full F
 
 ## EasyEDA loop (easyeda-mcp)
 
-- Register **EasyEDA Pro MCP** (`--mcp stdio`) alongside **hardware-workbench** MCP
+- Install/register EasyEDA Pro + **EasyEDA Pro MCP** (`--mcp stdio`) alongside **hardware-workbench**
+  MCP (and optionally the VLab extension for read/DRC helpers) via
+  [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md)
 - Always drive EasyEDA via `node scripts/easyeda-cli.mjs` with **full filesystem access**, use
   absolute forward-slash paths, and **close headless sessions** (`session close --session <id>`)
 - `doctor` → `open --path <abs>.eprj3 --headless true` → `invoke` recipes under
@@ -46,7 +48,10 @@ Use with **hardware-eda-sync** for EasyEDA guardrails (`easyeda-cli.mjs`, full F
 
 ## KiCad / SKiDL (PRODUCT)
 
-Adapter-specific PCB sources; same manifest + `pcb/versions/` export hashing pattern.
+Adapter-specific PCB sources; same manifest + `pcb/versions/` export hashing pattern. Install KiCad
+(`kicad-cli`), SKiDL and optional `kicad-mcp-pro` using
+[docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md); import netlists with
+`hwb adapter kicad-import`, run `kicad-cli` DRC/exports, then hash with `hwb pcb export-sync`.
 
 ## Do not
 

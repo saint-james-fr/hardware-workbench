@@ -65,6 +65,10 @@ The workspace is where you steer and verify; your coding agent does the research
 
 To connect an MCP client (Cursor, Claude Code, etc.) to the stdio server, copy [`.mcp.json.example`](.mcp.json.example) or [`.cursor/mcp.json.example`](.cursor/mcp.json.example) to the local ignored config and adjust the absolute paths (run `npm install` first). `npm run mcp` starts the same server from the repo root, and the project skills live under `.cursor/skills/`. The generated tool list and per-tool descriptions live in [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md) (`npm run --silent ops`).
 
+Full agent installation guide (Hardware Workbench MCP, EasyEDA Pro official CLI/MCP and the VLab
+extension, KiCad / SKiDL / optional `kicad-mcp-pro`, skills and verification):
+[docs/workbench/agent-setup.md](docs/workbench/agent-setup.md).
+
 ```json
 {
   "mcpServers": {

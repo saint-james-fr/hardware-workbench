@@ -20,6 +20,7 @@ const ACTIVE_DOCS = [
   'docs/workbench/00-global-architecture.md',
   'docs/workbench/catalog-review-v1.md',
   'docs/workbench/agent-loop.md',
+  'docs/workbench/agent-setup.md',
   'docs/workbench/mcp-proof.md',
   'docs/workbench/workspace-frontend.md',
 ] as const;

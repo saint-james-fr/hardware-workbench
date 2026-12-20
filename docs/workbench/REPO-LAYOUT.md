@@ -25,7 +25,7 @@ short historical pointer after the clean re-init.
 | `src/harness/` | Node-only harness core behind `hwb` CLI + dev project API; `operations/` is the single CLI/MCP registry; `workspace/` is the split workspace server behind `workspace-data.ts` |
 | `src/shared/` | Pure shared helpers (`urls.ts`, `bench-checklist.ts`, `project-links.ts`, `refs.ts`, `pictures.ts`, `bom.ts`) |
 | `circuits/`, `catalog/` | Netlists + Clocker extensions |
-| `scripts/` | `hwb` CLI, MCP, compile CLI, layout generators, Vite dev APIs |
+| `scripts/` | `hwb` CLI, MCP, compile CLI, production server (`serve.ts`), layout generators, Vite dev APIs |
 | `docs/workbench/` | Product canon + research; `docs/conventions/` hardware-project conventions + schemas/template |
 | `tests/` | Vitest suite |
 

@@ -91,6 +91,9 @@ Additional coverage: `tests/project-file-ops.test.ts` (project file read/write, 
 ### Cursor registration
 
 Tracked configs are **examples only**: copy `.mcp.json.example` or `.cursor/mcp.json.example` to the gitignored local file `.mcp.json` / `.cursor/mcp.json` and adjust absolute paths. Never commit machine-local paths or secrets. Restart Cursor MCP, then smoke-call `circuits_list` and `hwb_status` with `{ "projectDir": "~/hardware-projects/demo-pedal" }`.
+Full installation steps for all surfaces (local/Docker `hardware-workbench` MCP, EasyEDA Pro
+official CLI/MCP + VLab extension, KiCad CLI/SKiDL + optional `kicad-mcp-pro`, skills, verification
+and troubleshooting) live in [agent-setup.md](./agent-setup.md).
 
 ### Skills review / template sync
 
@@ -115,7 +118,7 @@ See [agent-loop.md](./agent-loop.md): write YAML or edit project files (`hwb fil
 | Global skills installed under `~/.cursor/skills` | Local reviewed copies exist; user can copy/symlink |
 | Read-only vs author profile tiers | Deferred (not coded; brainstorm idea) |
 | Human-channel token strength | Dev-only token injected into the served app page; not a multi-user auth boundary |
-| Full EDA editor MCP proxy inside hardware-workbench | Out of scope; EasyEDA has its own MCP (`EasyEDA-Pro --mcp stdio`) documented in research notes |
+| Full EDA editor MCP proxy inside hardware-workbench | Out of scope; EasyEDA official (`EasyEDA-Pro --mcp stdio`), VLab extension, KiCad CLI and optional KiCad MCP install/registration are documented in [agent-setup.md](./agent-setup.md) |
 
 ## Honest summary
 

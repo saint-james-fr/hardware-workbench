@@ -15,6 +15,7 @@ You are in (or advising) a **hardware project repo** (`~/hardware-projects/my-pr
 - `hardware-workbench/GLOSSARY.md`
 - `hardware-workbench/docs/conventions/` — especially [benchmark.md](https://github.com/saint-james-fr/hardware-workbench/blob/master/docs/conventions/benchmark.md)
 - `hardware-workbench/docs/conventions/hea.md` — HEA reference audit workflow, `reports/hea/` paths, CLI/MCP
+- `hardware-workbench/docs/workbench/agent-setup.md` — MCP/skill installation, EasyEDA Pro official CLI/MCP + VLab extension, KiCad/SKiDL + optional KiCad MCP
 - `hardware-workbench/docs/agents/agent-routing.md` (section **B**)
 
 ## Check the tree before acting

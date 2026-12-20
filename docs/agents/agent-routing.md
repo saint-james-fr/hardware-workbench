@@ -11,6 +11,7 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | `AGENTS.md` | Commands, MCP, compile pipeline |
 | `GLOSSARY.md` | Shared vocabulary |
 | `docs/workbench/` | Product canon (not a roadmap) |
+| `docs/workbench/agent-setup.md` | Install/register HWB MCP, EasyEDA Pro CLI/MCP + VLab extension, KiCad/SKiDL (+ optional KiCad MCP), skills |
 | `docs/plans/2026-12-18-proof-then-product-roadmap.md` | Work order + single state snapshot |
 
 | Skills (typical) | Purpose |
@@ -31,6 +32,7 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | `GLOSSARY.md` in **hardware-workbench** (clone or MCP) | Same vocabulary |
 | `docs/conventions/` in **hardware-workbench** | Folder layout, gitignore vs scan, JSONL; **bench debug scenarios**: `docs/conventions/workspace-files.md` (`reports/debug-scenarios/<id>.yaml`, `instrument.mode`) + `docs/conventions/bench-checklist.md` |
 | `docs/conventions/hea.md` in **hardware-workbench** | HEA reference audit workflow, `reports/hea/<variant>-*.md`, CLI/MCP (`hwb hea ...` / `hwb_hea_*`) |
+| `docs/workbench/agent-setup.md` in **hardware-workbench** | Agent installation: HWB MCP config, EasyEDA Pro official CLI/MCP + VLab extension, KiCad/SKiDL/`kicad-mcp-pro`, smoke tests |
 
 | Skills (typical) | Purpose |
 | --- | --- |

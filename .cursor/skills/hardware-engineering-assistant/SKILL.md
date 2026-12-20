@@ -39,10 +39,12 @@ findings rather than substituting ad-hoc judgment.
    - `hwb hea calc ampacity -i <A> -dt <C> -oz <oz> [--internal]`
    - `hwb hea calc cpwg -w <mm> -s <mm> -H <mm> -e <er>`
    - `hwb hea calc thermal-tj --vin <V> --vout <V> --iout <A> --pkg <pkg>`
-5. When using EasyEDA Pro MCP (`@vlabsoftware/easyeda-pro-mcp`, see
-   `/tmp/easyeda_mcp` upstream or `docs/workbench/eda-mcp-research` notes), map the
+5. When using EasyEDA Pro MCP (`@vlabsoftware/easyeda-pro-mcp`, extension + server setup in
+   [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md)), map the
    `easyeda_*` tool recipes to real tools; on KiCad/official EasyEDA CLI translate the
-   checks to `kicad-cli` / netlist / schematic-inspection equivalents.
+   checks to `kicad-cli` / netlist / schematic-inspection equivalents. Installation and
+   verification for the hardware-workbench MCP, EasyEDA official CLI/MCP + VLab extension, and
+   KiCad/SKiDL + optional `kicad-mcp-pro` are in that same setup guide.
 6. **Iterate on HEA findings:** audit → fix or explicitly waive each finding with a concrete reason
    → rerun the audit and refresh the report. Do not claim the design is ready while an HEA finding is
    unaddressed or unexplained. `hwb status` / `hwb context` / `hwb schematic emit` / `hwb pcb emit`

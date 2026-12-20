@@ -14,6 +14,10 @@ across variants:
 
 `hwb adapter list` prints the matrix as markdown (or `--json`).
 
+Installation and MCP/client registration for the adapters is documented in
+[docs/workbench/agent-setup.md](../workbench/agent-setup.md) (Hardware Workbench MCP, EasyEDA Pro
+official CLI/MCP + VLab extension, KiCad/SKiDL + optional `kicad-mcp-pro`).
+
 ## KiCad / SKiDL import-only path (P2.5)
 
 `scripts/kicad-net-to-bredbord-yaml.mts` is the **Clocker reference** project-specific mapping (3-board perfboard split, TLP2355 breakout pin map, off-board jacks). For generic projects use the harness importer:

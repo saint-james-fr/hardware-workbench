@@ -115,6 +115,9 @@ Desktop on macOS/Windows usually handles bind ownership transparently.
 Not installed in the base image: `kicad-cli`, SKiDL Python packages, and EasyEDA Pro desktop. The
 container's core harness/visualizer does not need them; use the host's KiCad/EasyEDA/SKiDL setup for
 those scenes, or extend the runtime image yourself if you want them baked in.
+Host-side installation and MCP registration for EasyEDA Pro (official CLI/MCP and VLab extension) and
+KiCad/SKiDL (+ optional `kicad-mcp-pro`) are covered in
+[agent-setup.md](./agent-setup.md).
 
 ## Production server
 

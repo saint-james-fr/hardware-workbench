@@ -10,6 +10,11 @@ description: >-
 
 `hwb.yaml` names the adapters (`adapters.schematic`, `adapters.pcb`). For **my-project PROOF** the adapter is **`easyeda-mcp`**; KiCad/SKiDL are PRODUCT alternates. Bredbord/LVS stays YAML-first regardless of EDA editor.
 
+**Install / register the tools first:** [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md)
+covers the `hardware-workbench` MCP, EasyEDA Pro desktop + official CLI/MCP (`--mcp stdio`), the optional
+VLab EasyEDA Pro MCP extension (`@vlabsoftware/easyeda-pro-mcp` + `easyeda_mcp_bridge.eext`), and
+KiCad / SKiDL / optional `kicad-mcp-pro` installation, configuration, verification and troubleshooting.
+
 ## EasyEDA Pro CLI/MCP (this Mac)
 
 **HARD RULE — never launch EasyEDA from a sandboxed shell.** EasyEDA Pro must write its own user data (`~/Documents/EasyEDA-Pro/` — logs, database, libraries, projects — and `~/.config/EasyEDA-Pro/`). Running its CLI from a workspace-write / file-sandboxed shell makes Electron pop the **"File Permission Denied"** dialog inside EasyEDA. That is always our fault, never the user's.
@@ -47,6 +52,9 @@ description: >-
   and positive-Y components can be on opposite Y signs. Always use
   `node scripts/easyeda-cli.mjs` with full filesystem access, close headless sessions, and verify
   real canvas/3D/export state.
+  VLab extension/server install and `easyeda_doctor` checks live in
+  [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md); VLab is optional for
+  read/inspect/DRC/context use, while official CLI recipes are authoritative for mutations.
 
 ## PCB layout (Scene 6)
 
@@ -64,6 +72,11 @@ description: >-
 
 ## KiCad / SKiDL alternates
 
+- **Install/register:** install KiCad (`kicad-cli` on PATH or Settings -> Local toolchain), optionally
+  create a SKiDL venv (`pip install skidl`) or register third-party `kicad-mcp-pro` (start
+  `readonly`); step-by-step commands and configs are in
+  [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md). The built-in HWB path is
+  `kicad-cli` + `hwb adapter kicad-import` + `hwb pcb export-sync`; a KiCad MCP server is optional.
 - **P2.5 adapter depth / P2.6 grounding fixture:** `hwb adapter list` shows the matrix (`easyeda-mcp` PROOF; `kicad`/`skidl` PRODUCT; `import-only` reader). Generic KiCad/SKiDL import: `hwb adapter kicad-import --file board.net --mapping mapping.json --out circuits/board.yaml` (SKiDL `N$N` NC nets → `unconnected`, anchored passive auto-map only for `R\d+`/`C\d+`/`LED\d+`/`D\d+` so `RV1`/`CN1`/`DC1`/`RN1` warn unless mapped, warn/skip unmapped parts; `pins` maps chip/SOIC pins to breakout/DIP pins; `unconnected` lists package pads already in DIP numbering and is NOT remapped). Mapping JSON accepts `{ byRef, byPart }` or a flat ref/part-keyed object via `parseImportMapping` in `src/harness/adapters.ts`; `doc.meta` is `{ adapter: 'kicad-import', warnings: <count>, unmapped_refs: [...] }` with detailed warnings in `result.warnings`/`unmappedRefs`. Clocker's `scripts/kicad-net-to-bredbord-yaml.mts` stays the project-specific mapping example; TLP2355 BOB-13655 lesson is regression-pinned in `tests/tlp2355-grounding.test.ts` (source `hardware/perfboard/composants.md`; DS-3 cannot catch correct keys with swapped function values — datasheet/human review still required). `schematic emit` is honest for all adapters: requires `eda/manifest.yaml` with matching `adapter`; kicad/skidl/import-only need no EasyEDA `.eprj3` (and report `indexPath: null`/`indexExists: false`), while a declared schematic page/source must exist on disk (`missing-manifest`/`adapter-mismatch`/`missing-source` otherwise). `schematic explain --block <name>` matches circuit block/meta.block/name or part block/group and rejects unknown blocks.
 - Keep them adapter-driven (PRODUCT: Clocker-style). Don't force KiCad on EasyEDA-first projects or vice versa.
 - Commit exports/artifacts per platform conventions; keep human gates on order URLs and DRC/sign-off.

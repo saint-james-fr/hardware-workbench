@@ -27,6 +27,9 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
    no GitHub Issues or triage labels are configured. `.scratch/` is removed.
 8. Research under `docs/workbench/research/` and older brainstorms are background unless cited by ADR,
    catalog review, or product docs.
+9. Agent installation/setup: [docs/workbench/agent-setup.md](docs/workbench/agent-setup.md) —
+   `hardware-workbench` MCP, EasyEDA Pro official CLI/MCP + VLab extension,
+   KiCad/SKiDL/`kicad-mcp-pro`, skills and smoke checks.
 
 ## How we work here
 

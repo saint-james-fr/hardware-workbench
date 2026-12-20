@@ -70,6 +70,8 @@ snapshot. Do not copy live status into this brief.
    (simulation/instruments/current flow/Pico options) and lane 05 (lock UI).
 10. Conventions (hardware projects): [../conventions/README.md](../conventions/README.md).
 11. Agent routing: [../agents/agent-routing.md](../agents/agent-routing.md).
+12. Agent installation/setup: [agent-setup.md](./agent-setup.md) — Hardware Workbench MCP, EasyEDA
+    Pro official CLI/MCP + VLab extension, KiCad/SKiDL + optional KiCad MCP, skills and verification.
 
 ## Locked principles / decisions
 

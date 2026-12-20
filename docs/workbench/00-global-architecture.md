@@ -141,6 +141,8 @@ Hooks (Claude/Codex) call `hwb validate` after netlist edits — **accelerator o
 | [research/README.md](./research/README.md) | Benchmark index |
 | [bredbord-fork-trim-list.md](./bredbord-fork-trim-list.md) | Remove vs keep in fork |
 | [mcp-proof.md](./mcp-proof.md) | MCP status & proof plan |
+| [agent-setup.md](./agent-setup.md) | Install/register HWB MCP, EasyEDA Pro CLI/MCP + VLab extension, KiCad/SKiDL + optional KiCad MCP |
+| [docker.md](./docker.md) | Manually built Docker appliance image, Compose, container CLI/MCP |
 | [verification-flow-options.md](./verification-flow-options.md) | Datasheet session flows |
 | [product-definition.md](./product-definition.md) | Features, observability, delay-pedal validation |
 | [catalog-review-v1.md](./catalog-review-v1.md) | v1 tags: PROOF vs LATER (PO sign-off) |
