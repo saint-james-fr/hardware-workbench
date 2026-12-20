@@ -5,7 +5,7 @@ import { renderMarkdownHtml } from '../src/ui/markdown';
 import { PROJECT_IMAGE_PATH_RE, renderProjectMarkdownHtml } from '../src/workspace/markdown-preview';
 import { canonicalMarkdown } from '../src/workspace/markdown-editor';
 import { isSupportedImageFile, markdownImageRef, relativeMarkdownAssetPath } from '../src/workspace/attachments';
-import { buildBenchLogInput, buildDiagnosisPrompt, eventImagePaths } from '../src/workspace/pages/bench';
+import { buildBenchLogInput, buildDiagnosisPrompt, eventImagePaths } from '../src/workspace/pages/bench-model';
 import type { WorkspaceApi } from '../src/workspace/types';
 
 const src = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');

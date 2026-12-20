@@ -20,11 +20,11 @@ import {
   formatProbeLabel,
   isTrustedDeskEvent,
   mapDebugProbeToDesk,
-  page as benchPage,
   selectionSummary,
   selectionTokens,
   stepKey,
-} from '../src/workspace/pages/bench.js';
+} from '../src/workspace/pages/bench-model.js';
+import { page as benchPage } from '../src/workspace/pages/bench.js';
 import { page as bredbordPage } from '../src/workspace/pages/bredbord.js';
 
 const src = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
@@ -69,7 +69,9 @@ describe('workspace page module contracts', () => {
 
   it('wires the Bench page to the real bridge, bench API and file conventions', () => {
     const bench = src('src/workspace/pages/bench.ts');
-    const half = (needle: string): void => expect(bench).toContain(needle);
+    const model = src('src/workspace/pages/bench-model.ts');
+    const half = (needle: string): void => expect(bench.includes(needle) || model.includes(needle)).toBe(true);
+    expect(bench).toContain("from './bench-model'");
     half('isDeskToWorkspaceMessage');
     half('postMessage');
     half("'hwb:focus'");
