@@ -7,7 +7,7 @@ status: active
 # Golden agent loop (Hardware Workbench)
 
 1. **Orient:** `hwb prime <project>` (skills list + project state) and `hwb context <project>` (cold-agent resume pack). Read `docs/plans/2026-12-18-proof-then-product-roadmap.md` §1 before choosing work.
-2. **Author YAML:** edit `circuits/*.yaml` (or MCP `circuit_write` under `circuits/` / `agent-out/`).
+2. **Author YAML:** edit `circuits/*.yaml` (or MCP `circuit_write` under `circuits/` / `agent-out/` for repo desks; for linked hardware projects use `hwb_project_file_read/write` / `hwb file read|write` — sandboxed to `spec/`, `notes/notes.md`, `reports/debug-scenarios/` and `circuits/*.yaml`, preserving desk-pinned layouts unless `layoutReset: true`).
 2b. **Inspect catalog (optional):** `hwb parts [--json]` (or MCP `hwb_parts`) lists supported YAML part types, desk DIP ids, and simulator-model availability. YAML now exposes `lcd-1602`, `7seg-cc`/`7seg-ca`, `bargraph`, `button`, `slide-switch`, `push-switch`, `dip-switch-4/8`, `nano`, `power`; compile rejects unknown desk defs.
 3. **Validate first:** `hwb validate <project>` — conventions, DS-3 lock↔circuit gate, stale locks, circuit netlist sanity, BOM/datasheet/EDA manifest checks. Fix errors before trusting layout/LVS.
 4. **LVS / compile:** `npm run lvs -- circuits/<file>.yaml` or MCP `netlist_lvs` (auto-places/routes netlist-only YAML and runs real geometry LVS; declaration lint merged); `npm run compile -- circuits/<file>.yaml -o agent-out/<slug>.breadboard.json` or MCP `netlist_compile` (rejects unknown desk defs).

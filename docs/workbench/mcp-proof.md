@@ -65,7 +65,7 @@ Mutating CLI/MCP operations append **exactly one** schema-valid `tool.run` event
 
 - Event shape: `ts`, `kind: "tool.run"`, `by: "tool"`, `tool`, `inputs`, `outputs` (primary `artifact` + `sha256`, `artifacts` list, counts/warnings), `exit`, optional `note`.
 - **Dry-runs do not log** (`bom import --dry-run`, `bredbord audit --dry-run`, `pcb export-sync --dry-run`, `datasheet extract --dry-run`); adapter import logs only when it writes a file; read-only actions and `hwb_log`/`hwb log` (decisions/session only) never self-log. Repo-level circuit writes have no linked project stream.
-- Append-only and schema-validated against `docs/conventions/schemas/jsonl-events.schema.json`. **Repair script for legacy projects:** `hwb bom migrate` (lazy migration also runs on read/write/validate).
+- Append-only and schema-validated against `docs/conventions/schemas/jsonl-events.schema.json`. **Legacy BOM migration:** `hwb bom migrate` (lazy migration also runs on read/write/validate).
 
 ### Model-gap, bench, datasheet and HEA helpers (CLI + MCP)
 
