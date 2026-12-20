@@ -50,10 +50,9 @@ const importsFrom = (edges: ImportEdge[], prefix: string, forbidden: string[]): 
     .filter((edge) => forbidden.some((dep) => edge.to.startsWith(dep)))
     .map((edge) => `${edge.from} -> ${edge.to}`);
 
-const runtimeCycles = (edges: ImportEdge[]): string[] => {
+const findCycles = (edges: ImportEdge[]): string[] => {
   const graph = new Map<string, string[]>();
   for (const edge of edges) {
-    if (edge.typeOnly) continue;
     const list = graph.get(edge.from) ?? [];
     list.push(edge.to);
     graph.set(edge.from, list);
@@ -80,7 +79,6 @@ const runtimeCycles = (edges: ImportEdge[]): string[] => {
 describe('architecture dependency rules', () => {
   const files = listTsFiles(SRC);
   const allEdges = collectEdges(files, 'all');
-  const runtimeEdges = collectEdges(files, 'runtime');
 
   it('keeps compile isolated from Three.js, UI, app, harness and workspace layers', () => {
     expect(importsFrom(allEdges, 'engine/compile/', ['view/', 'ui/', 'app/', 'harness/', 'workspace/'])).toEqual([]);
@@ -98,7 +96,7 @@ describe('architecture dependency rules', () => {
     expect(importsFrom(allEdges, 'shared/', ['ui/', 'view/', 'app/', 'harness/', 'workspace/'])).toEqual([]);
   });
 
-  it('has no runtime circular imports', () => {
-    expect(runtimeCycles(runtimeEdges)).toEqual([]);
+  it('has no circular imports (including type-only edges)', () => {
+    expect(findCycles(allEdges)).toEqual([]);
   });
 });

@@ -9,7 +9,8 @@
 // handed bytes whole (`word`) instead of following the clock. Where all its signals come from a Pico that runs on
 // a thread of its own, the controller runs there with it (see pico/apart.ts) and what it has drawn comes here whole (`show`).
 
-import type { ChipIO, ChipModel, ChipState } from './chips';
+import type { ChipIO, ChipModel, ChipState, TftState } from './types';
+export type { TftState } from './types';
 
 /** The panel, as the controller addresses it: 128 columns, 160 rows. */
 export const TFT_PANEL_W = 128;
@@ -23,34 +24,6 @@ const SDA = 4;
 const RES = 5;
 const DC = 6;
 const CS = 7;
-
-export interface TftState {
-  /** The panel's memory, RGB 5-6-5 by row from the top left, red in the top bits. */
-  ram: Uint16Array;
-  cmd: number;
-  args: number[];
-  xs: number;
-  xe: number;
-  ys: number;
-  ye: number;
-  x: number;
-  y: number;
-  madctl: number;
-  /** Bits per pixel: 16, or 18 sent as three bytes. */
-  depth: 16 | 18;
-  /** The bytes of a pixel so far, and how many. */
-  part: number;
-  parts: number;
-  asleep: boolean;
-  on: boolean;
-  inverted: boolean;
-  /** Counts changes to what's shown, so a picture is only redrawn when it's changed. */
-  seq: number;
-  /** A byte coming in bit by bit. */
-  bits: number;
-  acc: number;
-  reset: boolean;
-}
 
 export function freshTft(): TftState {
   return {

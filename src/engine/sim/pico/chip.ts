@@ -14,7 +14,7 @@
 
 import type { Id, PartDoc } from '../../circuit';
 import { PICO_PIN_NAMES, PICO_POWER } from '../../parts';
-import type { BusLink, ChipIO, ChipModel } from '../chips';
+import type { BusLink, ChipIO, ChipModel } from '../types';
 import type { Jit } from 'rp2040-wasm/jit';
 import type { FromPico, PicoPicture, ToPico } from './apart';
 import {

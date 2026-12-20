@@ -14,7 +14,8 @@
 // - V0 sits on the module's bias divider, about 10 kΩ up to VDD: left unconnected it rides at VDD
 //   and the screen is blank; a resistor of a couple of kΩ to ground, or a pot, sets the contrast.
 
-import type { ChipIO, ChipModel, ChipState } from './chips';
+import type { ChipIO, ChipModel, ChipState, LcdState } from './types';
+export type { LcdState } from './types';
 
 export const LCD_COLS = 16;
 export const LCD_ROWS = 2;
@@ -33,35 +34,6 @@ const T_INSTRUCTION = 37e-6;
 const T_SLOW = 1.52e-3;
 /** The power-up reset keeps it busy this long before it takes anything. */
 const T_POWER_UP = 10e-3;
-
-export interface LcdState {
-  /** Display data RAM, by address (0x00–0x27 and 0x40–0x67 in two-line mode). */
-  ddram: Uint8Array;
-  /** Character generator RAM: 8 user characters of 8 rows, 5 dots each (bit 4 is the left dot). */
-  cgram: Uint8Array;
-  /** Address counter, and whether it points into CGRAM rather than DDRAM. */
-  ac: number;
-  cg: boolean;
-  /** Entry mode: count up (I/D) and shift the display on each write (S). */
-  increment: boolean;
-  shiftOnWrite: boolean;
-  /** Display control: display on (D), underline cursor (C), blinking block (B). */
-  display: boolean;
-  cursor: boolean;
-  blink: boolean;
-  /** Function set: 8-bit bus (DL), two lines (N). */
-  eightBit: boolean;
-  twoLines: boolean;
-  /** Left shifts of the display, so column c shows address c + shift along its line. */
-  shift: number;
-  /** A program has sent a function set since power-up (until then the top row shows as blocks). */
-  configured: boolean;
-  /** 4-bit mode: the high nibble waiting for its low half, and which half a read is on. */
-  nibble: number | null;
-  readLow: boolean;
-  /** Circuit time the current instruction finishes. */
-  busyUntil: number;
-}
 
 function powerUp(now: number): LcdState {
   return {
