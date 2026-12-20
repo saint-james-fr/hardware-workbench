@@ -15,6 +15,12 @@ import type {
 } from '../../shared/workspace-types';
 import { supplierUrls } from '../../shared/urls';
 import { groupBomItems, type BomItemGroup, type BomViewMode } from '../bom-group';
+import {
+  readBomItemsViewPreference,
+  resolveBomArtifactHref,
+  saveBomItemsViewPreference,
+  type BomPageState,
+} from './bom-model';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
   copyWithToast,
@@ -22,7 +28,6 @@ import {
   el,
   errorBlock,
   fileTypeLabel,
-  findArtifactByPath,
   formatTimestamp,
   icon,
   loadingBlock,
@@ -39,36 +44,6 @@ let closeActiveModal: (() => void) | null = null;
 
 const PAGE_LEAD = 'Browse revisions, compare changes, open part links and reach exports and orders.';
 
-type BomTabId = 'bom' | 'exports';
-type BomActionId = 'export-digikey' | 'export-jlcpcb' | 'import' | 'order' | 'new-revision' | null;
-
-type BomPageState = {
-  overview: WorkspaceOverview;
-  view: BomWorkspaceView;
-  busyRevision: string | null;
-  busyAction: BomActionId;
-  activeTab: BomTabId;
-  itemsView: BomViewMode;
-};
-
-const ITEMS_VIEW_STORAGE_KEY = 'hwb.bom.itemsView';
-
-function readItemsViewPreference(): BomViewMode {
-  try {
-    return localStorage.getItem(ITEMS_VIEW_STORAGE_KEY) === 'compact' ? 'compact' : 'expanded';
-  } catch {
-    return 'expanded';
-  }
-}
-
-function saveItemsViewPreference(mode: BomViewMode): void {
-  try {
-    localStorage.setItem(ITEMS_VIEW_STORAGE_KEY, mode);
-  } catch {
-    // preference persistence is best-effort
-  }
-}
-
 type BomHandlers = {
   onSelectRevision: (revision: string) => void;
   onNewRevision: () => void;
@@ -79,26 +54,17 @@ type BomHandlers = {
   onItemsViewChange: (mode: BomViewMode) => void;
 };
 
-const looksLikeFile = (value: string): boolean => {
-  const trimmed = value.trim();
-  if (!trimmed) return false;
-  if (/^https?:\/\//i.test(trimmed)) return true;
-  return /\.[a-z0-9]{1,8}($|[?#])/i.test(trimmed);
-};
-
 function artifactHref(
   ctx: WorkspacePageContext,
   projectId: string,
   artifacts: ArtifactEntry[],
   value: string,
 ): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const exact = findArtifactByPath(artifacts, trimmed);
-  if (exact?.url) return exact.url;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (looksLikeFile(trimmed)) return ctx.api.contentUrl(projectId, trimmed);
-  return null;
+  return resolveBomArtifactHref({
+    artifacts,
+    value,
+    contentUrl: (path) => ctx.api.contentUrl(projectId, path),
+  });
 }
 
 function fileToDataUrl(file: File): Promise<string> {
@@ -1543,7 +1509,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
     busyRevision: null,
     busyAction: null,
     activeTab: 'bom',
-    itemsView: readItemsViewPreference(),
+    itemsView: readBomItemsViewPreference(),
   };
   let tabsController: TabsController | null = null;
 
@@ -1735,7 +1701,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
         onItemsViewChange: (mode) => {
           if (state.itemsView === mode) return;
           state.itemsView = mode;
-          saveItemsViewPreference(mode);
+          saveBomItemsViewPreference(mode);
           render();
           root
             .querySelector<HTMLButtonElement>(

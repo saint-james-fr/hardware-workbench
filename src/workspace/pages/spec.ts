@@ -2,12 +2,11 @@
 // doc lock/freeze (distinct from physical-fact locks), open questions and agent handoff.
 // All writes go through the token-protected workspace API; unsaved drafts survive reloads.
 
-import type { DecisionEntry, DocLock, SpecDocView, SpecWorkspaceView } from '../../shared/workspace-types';
+import type { SpecDocView, SpecWorkspaceView } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { canonicalMarkdown, createMarkdownEditor, type MarkdownEditorHandle } from '../markdown-editor';
 import { bindImageAttach, pickImage } from '../attachments';
 import {
-  buildSpecHandoffPrompt,
   copyWithToast,
   el,
   errorBlock,
@@ -18,6 +17,16 @@ import {
   sectionTitle,
   statusChip,
 } from '../ui';
+import {
+  SPEC_PAGE_LEAD,
+  decisionStates,
+  decisionTopic,
+  lockSummaryText,
+  sameDocPath,
+  specHandoffPrompt,
+  specQuestionsPrompt,
+  splitCsv,
+} from './spec-model';
 
 let alive = false;
 let mountSeq = 0;
@@ -33,79 +42,10 @@ type SpecState = {
   docError: string | null;
 };
 
-const PAGE_LEAD = 'Edit spec files and decisions in place, comment on them, and freeze documents to block agent edits.';
-
-function decisionTopic(decision: DecisionEntry): string {
-  if (typeof decision.topic === 'string' && decision.topic.trim()) return decision.topic.trim();
-  if (typeof decision.id === 'string' && decision.id.trim()) return decision.id.trim();
-  return 'decision';
-}
-
-function decisionStates(decision: DecisionEntry, locks: Record<string, DocLock>): { locked: boolean; edited: boolean } {
-  const decisionLogLocked = locks['decisions/log.jsonl']?.locked === true;
-  const locked =
-    decision.locked === true || decision.frozen === true || decisionLogLocked || decision.kind === 'decision.lock';
-  const edited = decision.edited === true || decision.seeded === false || decision.kind === 'decision.edit';
-  return { locked, edited };
-}
-
-function sameDocPath(a: string, b: string): boolean {
-  const clean = (value: string): string => value.trim().replace(/^\.\//, '');
-  const left = clean(a);
-  const right = clean(b);
-  return left === right || left.replace(/^spec\//, '') === right.replace(/^spec\//, '');
-}
-
-function splitCsv(value: string): string[] {
-  return value
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
-function lockSummaryText(lock: DocLock | null): string {
-  if (!lock) return '';
-  const who = lock.by ? ` by ${lock.by}` : '';
-  const when = lock.at ? ` at ${formatTimestamp(lock.at)}` : '';
-  const note = lock.note ? ` — ${lock.note}` : '';
-  return `${who}${when}${note}`;
-}
-
-function handoffPrompt(ctx: WorkspacePageContext, view: SpecWorkspaceView | null): string {
-  return buildSpecHandoffPrompt({
-    projectId: ctx.projectId,
-    dir: ctx.project?.dir ?? '',
-    docs: view?.docs ?? [],
-    openQuestions: view?.openQuestions ?? [],
-    decisions: view?.decisions ?? [],
-  });
-}
-
-function questionsPrompt(ctx: WorkspacePageContext, view: SpecWorkspaceView): string {
-  const lines: string[] = [
-    `Open questions for project "${ctx.projectId ?? 'project'}" at ${ctx.project?.dir || '<project folder>'}.`,
-    '',
-  ];
-  if (!view.openQuestions.length) {
-    lines.push('No open questions are currently recorded in the workspace.');
-  } else {
-    view.openQuestions.forEach((question, index) => {
-      const info = openQuestionInfo(question);
-      const flags = info.needsYou === true ? ' [needs you]' : info.needsYou === false ? ' [resolved]' : '';
-      lines.push(`${index + 1}. ${info.title}${flags}${info.detail ? ` — ${info.detail}` : ''}`);
-    });
-    lines.push(
-      '',
-      'Discuss and decide these with the human, then write outcomes to spec/*.md, decisions/log.jsonl and events/session.jsonl. Respect doc freezes and human-only physical-fact locks.',
-    );
-  }
-  return lines.join('\n');
-}
-
 async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   if (!ctx.projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: 'Spec & decisions', lead: PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: 'Spec & decisions', lead: SPEC_PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
@@ -195,7 +135,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     return pageHead({
       eyebrow: 'PROJECT',
       title: 'Spec & decisions',
-      lead: PAGE_LEAD,
+      lead: SPEC_PAGE_LEAD,
     });
   }
 
@@ -230,7 +170,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     if (selectedDoc && state.selectedPath !== selectedDoc.path) {
       state.selectedPath = selectedDoc.path;
     }
-    const handoff = handoffPrompt(ctx, view);
+    const handoff = specHandoffPrompt(ctx, view);
     const openQuestions = view.openQuestions ?? [];
     const unresolvedQuestions = openQuestions.filter((q) => openQuestionInfo(q).needsYou !== false).length;
 
@@ -906,7 +846,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       questionsCard.appendChild(questionList);
       const copyQuestions = el('button', { type: 'button', class: 'btn sm' }, 'Copy questions prompt');
       copyQuestions.addEventListener('click', () => {
-        void copyWithToast(ctx, questionsPrompt(ctx, view), 'Questions prompt copied');
+        void copyWithToast(ctx, specQuestionsPrompt(ctx, view), 'Questions prompt copied');
       });
       questionsCard.appendChild(el('div', { class: 'actions' }, copyQuestions));
     }

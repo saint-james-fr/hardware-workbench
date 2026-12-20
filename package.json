@@ -47,6 +47,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.20.5",
     "@types/three": "^0.187.0",
+    "happy-dom": "^21.0.4",
     "prettier": "3.9.10",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
