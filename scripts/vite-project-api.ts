@@ -134,9 +134,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
             const event = appendBenchEvent(project.dir, {
               step: body.step as number | string,
               result: body.result as 'pass' | 'fail' | 'skip',
-              ...(typeof body.scenario === 'string' && body.scenario.trim()
-                ? { scenario: body.scenario.trim() }
-                : {}),
+              ...(typeof body.scenario === 'string' && body.scenario.trim() ? { scenario: body.scenario.trim() } : {}),
               ...(body.measurement !== undefined ? { measurement: body.measurement as Record<string, unknown> } : {}),
               ...(typeof body.note === 'string' ? { note: body.note } : {}),
               ...(Array.isArray(body.selection) ? { selection: body.selection as string[] } : {}),

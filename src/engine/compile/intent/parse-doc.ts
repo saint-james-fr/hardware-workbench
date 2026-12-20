@@ -1,13 +1,9 @@
-import { parse as parseYaml } from "yaml";
-import type { DeclaredNet } from "../layout/types.js";
-import {
-  BB830_PROFILE,
-  profileForKind,
-  type CompileBoardProfile,
-} from "../board/profile.js";
-import type { BoardOptions } from "../board/layout.js";
-import { parsePinRef } from "./hole-ref.js";
-import { NetlistError } from "./errors.js";
+import { parse as parseYaml } from 'yaml';
+import type { DeclaredNet } from '../layout/types.js';
+import { BB830_PROFILE, profileForKind, type CompileBoardProfile } from '../board/profile.js';
+import type { BoardOptions } from '../board/layout.js';
+import { parsePinRef } from './hole-ref.js';
+import { NetlistError } from './errors.js';
 import {
   FLEXIBLE_TYPES,
   RIGID_TYPES,
@@ -15,9 +11,9 @@ import {
   offBoardFromSpec,
   rigidDef,
   type PartSpec,
-} from "./parts-from-spec.js";
-import type { Netlist } from "../solve/netlist.js";
-import { solveNetlist } from "../solve/index.js";
+} from './parts-from-spec.js';
+import type { Netlist } from '../solve/netlist.js';
+import { solveNetlist } from '../solve/index.js';
 
 const fail: (message: string) => never = (message) => {
   throw new NetlistError(message);
@@ -29,9 +25,7 @@ export type NetlistDoc = {
   meta?: {
     project?: string;
     board?: string;
-    desk?:
-      | 'skip'
-      | { skip?: boolean; boards?: { id: string; type: string; x: number; z: number }[] };
+    desk?: 'skip' | { skip?: boolean; boards?: { id: string; type: string; x: number; z: number }[] };
     /** `desk`: human desk layout (reconcile on load). `netlist`: PCB/EDA-authoritative — skip bredbord desk + geometry LVS. */
     layout?: string;
   };
@@ -40,7 +34,7 @@ export type NetlistDoc = {
   nets?: Record<string, string[]>;
   unconnected?: string[];
   placement?: Record<string, PlacementValue>;
-  wires?: ([string, string] | [string, string, "solder"])[];
+  wires?: ([string, string] | [string, string, 'solder'])[];
 };
 
 export type PlacementAt = string | [string, string];
@@ -49,17 +43,17 @@ export type PlacementValue = PlacementAt | { board: string; at: PlacementAt };
 
 export const deskBoardsOf = (doc: NetlistDoc): { id: string; type: string; x: number; z: number }[] | undefined => {
   const desk = doc.meta?.desk;
-  if (desk === undefined || desk === "skip") return undefined;
+  if (desk === undefined || desk === 'skip') return undefined;
   return desk.boards;
 };
 
-export const defaultBoardIdFromDoc = (doc: NetlistDoc): string => deskBoardsOf(doc)?.[0]?.id ?? "b1";
+export const defaultBoardIdFromDoc = (doc: NetlistDoc): string => deskBoardsOf(doc)?.[0]?.id ?? 'b1';
 
 export const unpackPlacement = (
   where: PlacementValue,
   defaultBoardId: string,
 ): { boardId: string; at: PlacementAt } => {
-  if (typeof where === "object" && where !== null && !Array.isArray(where) && "board" in where) {
+  if (typeof where === 'object' && where !== null && !Array.isArray(where) && 'board' in where) {
     return { boardId: where.board, at: where.at };
   }
   return { boardId: defaultBoardId, at: where };
@@ -69,9 +63,9 @@ export const deskBoardCount = (doc: NetlistDoc): number => deskBoardsOf(doc)?.le
 
 export const resolveProfileFromDoc = (doc: NetlistDoc): CompileBoardProfile => {
   const fromMeta = doc.meta?.board?.trim();
-  if (fromMeta !== undefined && fromMeta !== "") return profileForKind(fromMeta);
+  if (fromMeta !== undefined && fromMeta !== '') return profileForKind(fromMeta);
   const fromBoard = doc.board?.kind?.trim();
-  if (fromBoard !== undefined && fromBoard !== "") return profileForKind(fromBoard);
+  if (fromBoard !== undefined && fromBoard !== '') return profileForKind(fromBoard);
   return BB830_PROFILE;
 };
 
@@ -94,12 +88,12 @@ export const boardOptionsFromDoc = (doc: NetlistDoc): BoardOptions => ({
 });
 
 export const docToNetlist = (doc: NetlistDoc): Netlist => {
-  const parts = doc.parts ?? fail("Il manque la section « parts: »");
+  const parts = doc.parts ?? fail('Il manque la section « parts: »');
   const board = boardOptionsFromDoc(doc);
 
-  const rigid: Netlist["rigid"][number][] = [];
-  const flexible: Netlist["flexible"][number][] = [];
-  const offBoard: Netlist["offBoard"][number][] = [];
+  const rigid: Netlist['rigid'][number][] = [];
+  const flexible: Netlist['flexible'][number][] = [];
+  const offBoard: Netlist['offBoard'][number][] = [];
 
   for (const [ref, spec] of Object.entries(parts)) {
     if (spec.offBoard !== undefined) {
@@ -144,14 +138,14 @@ export const docToNetlist = (doc: NetlistDoc): Netlist => {
   }
 
   const unconnected = (doc.unconnected ?? []).flatMap((entry) => {
-    if (!entry.endsWith(".*")) return [entry];
+    if (!entry.endsWith('.*')) return [entry];
     const ref = entry.slice(0, -2);
     const pins = pinsOfPart.get(ref) ?? fail(`« ${entry} » : aucune pièce nommée ${ref}`);
     return pins.filter((pin) => !declared.has(pin));
   });
 
   return {
-    name: doc.name ?? "sans titre",
+    name: doc.name ?? 'sans titre',
     ...(doc.source === undefined ? {} : { source: doc.source }),
     board,
     rigid,
@@ -167,8 +161,8 @@ export const isNetlistOnly = (doc: NetlistDoc): boolean =>
   (doc.wires === undefined || doc.wires.length === 0);
 
 export const parseNetlistYaml = (text: string): Netlist => {
-  const doc: NetlistDoc = parseYaml(text) ?? fail("Fichier vide ou illisible");
-  if (typeof doc !== "object") fail("Le fichier ne décrit pas un montage");
+  const doc: NetlistDoc = parseYaml(text) ?? fail('Fichier vide ou illisible');
+  if (typeof doc !== 'object') fail('Le fichier ne décrit pas un montage');
   return docToNetlist(doc);
 };
 

@@ -9,17 +9,12 @@ import { solveNetlist } from '../src/engine/compile/solve/index.js';
 import { extractNets } from '../src/engine/compile/lvs/extract.js';
 import { compileFromYaml } from '../src/engine/compile/pipeline.js';
 
-const netlistYaml = readFileSync(
-  join(import.meta.dirname, '../circuits/breadboard-debug.netlist.yaml'),
-  'utf8',
-);
+const netlistYaml = readFileSync(join(import.meta.dirname, '../circuits/breadboard-debug.netlist.yaml'), 'utf8');
 
 describe('placeur-routeur', () => {
   it('produit un montage sans collision composant/composant', () => {
     const circuit = solveNetlist(parseNetlistYaml(netlistYaml));
-    const errors = checkPlacement(circuit).filter(
-      (f) => f.severity === 'error' && f.code !== 'trou-occupé',
-    );
+    const errors = checkPlacement(circuit).filter((f) => f.severity === 'error' && f.code !== 'trou-occupé');
     expect(errors).toEqual([]);
   });
 

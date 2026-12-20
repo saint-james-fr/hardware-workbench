@@ -58,7 +58,9 @@ const writeLockBody = (project: string, lines: string[]): void => {
   writeFileSync(join(project, 'locks/u2-pt2399.yaml'), [...lines, ''].join('\n'));
 };
 
-const lockBase = (opts: { status?: string; package?: string; evidence?: string[]; lockedAt?: string; lockedBy?: string } = {}): string[] => [
+const lockBase = (
+  opts: { status?: string; package?: string; evidence?: string[]; lockedAt?: string; lockedBy?: string } = {},
+): string[] => [
   'ref: U2',
   'mpn: PT2399',
   ...(opts.package !== undefined ? [`package: ${opts.package}`] : []),
@@ -93,7 +95,9 @@ describe('lock evidence binding and timestamps', () => {
     const newSha = seedSidecar(project, 'PT2399', { fetched_at: '2026-12-18T09:00:00Z', sha256: 'b'.repeat(64) });
     expect(newSha).not.toBe(oldSha);
     const findings = validateProject(project).findings;
-    expect(findings.some((f) => f.code === 'LOCK_STALE_EVIDENCE' && f.expected === newSha && f.actual === oldSha)).toBe(true);
+    expect(findings.some((f) => f.code === 'LOCK_STALE_EVIDENCE' && f.expected === newSha && f.actual === oldSha)).toBe(
+      true,
+    );
     expect(findings.some((f) => f.code === 'LOCK_EVIDENCE_UNBOUND')).toBe(false);
   });
 
@@ -101,14 +105,13 @@ describe('lock evidence binding and timestamps', () => {
     const project = track(makeTempProject({ name: 'unbound' }));
     writeCircuit(project, standardCircuit);
     seedSidecar(project);
-    writeLockBody(project, lockBase({
-      package: 'DIP-16',
-      evidence: [
-        '  - type: datasheet',
-        '    page: 3',
-        '    sha256_file: datasheets/PT2399.sha256.json',
-      ],
-    }));
+    writeLockBody(
+      project,
+      lockBase({
+        package: 'DIP-16',
+        evidence: ['  - type: datasheet', '    page: 3', '    sha256_file: datasheets/PT2399.sha256.json'],
+      }),
+    );
     const findings = validateProject(project).findings;
     expect(findings.some((f) => f.code === 'LOCK_EVIDENCE_UNBOUND' && f.severity === 'warning')).toBe(true);
   });
@@ -137,10 +140,13 @@ describe('lock evidence binding and timestamps', () => {
     let findings = validateProject(project).findings;
     expect(findings.some((f) => f.code === 'LOCK_EVIDENCE_MPN_MISMATCH')).toBe(true);
 
-    writeLockBody(project, lockBase({
-      package: 'DIP-16',
-      evidence: ['  - type: datasheet', '    sha256_file: other/PT2399.sha256.json', `    sha256: "${SHA}"`],
-    }));
+    writeLockBody(
+      project,
+      lockBase({
+        package: 'DIP-16',
+        evidence: ['  - type: datasheet', '    sha256_file: other/PT2399.sha256.json', `    sha256: "${SHA}"`],
+      }),
+    );
     expect(lockCodes(project)).toContain('LOCK_EVIDENCE_PATH');
 
     // A filename containing two dots is not a traversal; containment uses relative().
@@ -156,14 +162,13 @@ describe('lock evidence binding and timestamps', () => {
       }),
       'utf8',
     );
-    writeLockBody(project, lockBase({
-      package: 'DIP-16',
-      evidence: [
-        '  - type: datasheet',
-        '    sha256_file: datasheets/PT2399..v2.sha256.json',
-        `    sha256: "${SHA}"`,
-      ],
-    }));
+    writeLockBody(
+      project,
+      lockBase({
+        package: 'DIP-16',
+        evidence: ['  - type: datasheet', '    sha256_file: datasheets/PT2399..v2.sha256.json', `    sha256: "${SHA}"`],
+      }),
+    );
     findings = validateProject(project).findings;
     expect(findings.some((f) => f.code === 'LOCK_EVIDENCE_PATH')).toBe(false);
 
@@ -225,16 +230,19 @@ describe('circuit YAML and sanity edges', () => {
 
   it('dedupes duplicate same-pin-in-same-net and aligns wildcard semantics with the compiler', () => {
     const project = track(makeTempProject({ name: 'circuit-edges' }));
-    writeCircuit(project, [
-      'name: edges',
-      'parts:',
-      '  U2: { type: dip, part: PT2399 }',
-      'nets:',
-      '  N1: [U2.1, U2.1]',
-      'unconnected:',
-      '  - U2.*',
-      '',
-    ].join('\n'));
+    writeCircuit(
+      project,
+      [
+        'name: edges',
+        'parts:',
+        '  U2: { type: dip, part: PT2399 }',
+        'nets:',
+        '  N1: [U2.1, U2.1]',
+        'unconnected:',
+        '  - U2.*',
+        '',
+      ].join('\n'),
+    );
     let findings = validateProject(project).findings;
     expect(findings.some((f) => f.code === 'CIRCUIT_PIN_MULTI_NET')).toBe(false);
     // `U2.*` covers only remaining pins (compiler semantics); connected U2.1 is NOT a conflict.
@@ -242,17 +250,20 @@ describe('circuit YAML and sanity edges', () => {
     expect(findings.some((f) => f.code === 'CIRCUIT_UNCONNECTED_UNKNOWN_PART')).toBe(false);
 
     // An explicit unconnected pin that is also in a net is still a contradiction.
-    writeCircuit(project, [
-      'name: edges',
-      'parts:',
-      '  U2: { type: dip, part: PT2399 }',
-      'nets:',
-      '  N1: [U2.1]',
-      'unconnected:',
-      '  - U2.1',
-      '  - U9.*',
-      '',
-    ].join('\n'));
+    writeCircuit(
+      project,
+      [
+        'name: edges',
+        'parts:',
+        '  U2: { type: dip, part: PT2399 }',
+        'nets:',
+        '  N1: [U2.1]',
+        'unconnected:',
+        '  - U2.1',
+        '  - U9.*',
+        '',
+      ].join('\n'),
+    );
     findings = validateProject(project).findings;
     expect(findings.some((f) => f.code === 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED')).toBe(true);
     expect(findings.some((f) => f.code === 'CIRCUIT_UNCONNECTED_UNKNOWN_PART')).toBe(true);

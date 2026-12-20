@@ -29,8 +29,7 @@ function pinRef(def: string, pin: number): HoleRef {
   return at(p.row, p.col);
 }
 
-const railHoles = (name: RailName): HoleRef[] =>
-  spec.holes.filter((h) => h.rail === name).map((h) => hole(h.name));
+const railHoles = (name: RailName): HoleRef[] => spec.holes.filter((h) => h.rail === name).map((h) => hole(h.name));
 
 interface Need {
   from: HoleRef[];

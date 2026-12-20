@@ -3858,7 +3858,6 @@ a.primary {
   opacity: 0.35;
 }
 
-
 /* ---------- project docs drawer (read-only project artifacts over the desk) ---------- */
 .docs-drawer {
   position: fixed;
@@ -3999,16 +3998,33 @@ a.primary {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.md h1, .md h2, .md h3, .md h4 {
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
   margin: 12px 0 6px;
   line-height: 1.25;
 }
-.md h1 { font-size: 17px; }
-.md h2 { font-size: 14px; }
-.md h3 { font-size: 13px; }
-.md p { margin: 0 0 8px; }
-.md ul, .md ol { margin: 0 0 8px; padding-left: 20px; }
-.md li { margin: 2px 0; }
+.md h1 {
+  font-size: 17px;
+}
+.md h2 {
+  font-size: 14px;
+}
+.md h3 {
+  font-size: 13px;
+}
+.md p {
+  margin: 0 0 8px;
+}
+.md ul,
+.md ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.md li {
+  margin: 2px 0;
+}
 .md blockquote {
   margin: 0 0 8px;
   padding: 6px 10px;
@@ -4029,11 +4045,28 @@ a.primary {
   background: var(--raised);
   overflow-x: auto;
 }
-.md pre code { background: none; padding: 0; }
-.md .md-cont { margin: 0 0 8px; color: var(--ink-2); }
-.md hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
-.md a { color: var(--ink); text-decoration: underline; }
-.md .md-missing { color: var(--ink-3); text-decoration: underline dotted; cursor: help; }
+.md pre code {
+  background: none;
+  padding: 0;
+}
+.md .md-cont {
+  margin: 0 0 8px;
+  color: var(--ink-2);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+}
+.md a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.md .md-missing {
+  color: var(--ink-3);
+  text-decoration: underline dotted;
+  cursor: help;
+}
 .md img {
   display: block;
   max-width: 100%;
@@ -4042,7 +4075,10 @@ a.primary {
   border-radius: 6px;
   border: 1px solid var(--line);
 }
-.drawer-locks { display: grid; gap: 10px; }
+.drawer-locks {
+  display: grid;
+  gap: 10px;
+}
 .lock-card {
   display: grid;
   gap: 6px;
@@ -4051,8 +4087,15 @@ a.primary {
   background: var(--card);
   border: 1px solid var(--line);
 }
-.lock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.lock-head strong { font-size: 12px; }
+.lock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lock-head strong {
+  font-size: 12px;
+}
 .state {
   display: inline-flex;
   align-items: center;
@@ -4063,9 +4106,18 @@ a.primary {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.state.locked { background: var(--ok-bg); color: var(--ok); }
-.state.draft { background: var(--warn-bg); color: var(--warn); }
-.state.stale { background: var(--bad-bg); color: var(--bad); }
+.state.locked {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.state.draft {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.state.stale {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
 .drawer-evidence {
   margin: 0;
   padding: 8px;
@@ -4074,9 +4126,15 @@ a.primary {
   font: 10px/1.5 var(--mono);
   white-space: pre-wrap;
 }
-.lock-card .mut { margin: 0; font-size: 11px; }
-.lock-actions { display: flex; gap: 8px; justify-content: flex-end; }
-
+.lock-card .mut {
+  margin: 0;
+  font-size: 11px;
+}
+.lock-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
 
 /* Inspector project lock chip + evidence */
 .insp-lock {
@@ -4109,7 +4167,6 @@ a.primary {
   color: var(--bad);
   font-size: 11px;
 }
-
 
 /* ---------- bench panel (scene 5 checklist + selection context) ---------- */
 .bench-panel {
@@ -4166,8 +4223,12 @@ a.primary {
   background: var(--card);
   border: 1px solid var(--line);
 }
-.bench-step.pass { border-color: rgba(29, 122, 75, 0.35); }
-.bench-step.fail { border-color: rgba(176, 42, 32, 0.35); }
+.bench-step.pass {
+  border-color: rgba(29, 122, 75, 0.35);
+}
+.bench-step.fail {
+  border-color: rgba(176, 42, 32, 0.35);
+}
 .bench-step-head {
   display: flex;
   align-items: center;
@@ -4184,9 +4245,18 @@ a.primary {
   background: var(--raised);
   color: var(--ink-3);
 }
-.bench-chip.pass { background: var(--ok-bg); color: var(--ok); }
-.bench-chip.fail { background: var(--bad-bg); color: var(--bad); }
-.bench-chip.skip { background: var(--warn-bg); color: var(--warn); }
+.bench-chip.pass {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.bench-chip.fail {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.bench-chip.skip {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
 .bench-step-detail {
   margin: 0;
   font-size: 11px;
@@ -4220,7 +4290,6 @@ a.primary {
   font-size: 12px;
 }
 
-
 /* Inspector Bench fold */
 .bench-fold-row {
   display: grid;
@@ -4237,7 +4306,6 @@ a.primary {
   margin-top: 8px;
   width: 100%;
 }
-
 
 /* Pin trace edge-case messages (NC wired, unplaced, off-board, no compileMeta) */
 .pin-trace-msg {

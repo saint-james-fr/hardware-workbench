@@ -26,8 +26,7 @@ export const adaptersCompatible = (manifestAdapter: string, effectiveAdapter: st
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length > 0;
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const readYamlObject = (path: string): Record<string, unknown> | null => {
   if (!existsSync(path)) return null;
@@ -117,12 +116,9 @@ export const resolveEffectiveEda = (
   return {
     variant,
     adapters: { schematic: pickAdapter('schematic'), pcb: pickAdapter('pcb') },
-    project_dir:
-      overrides.project_dir ?? (isNonEmptyString(hwbEda?.project_dir) ? hwbEda.project_dir.trim() : null),
-    project_name:
-      overrides.project_name ?? (isNonEmptyString(hwb?.name) ? hwb.name.trim() : null),
-    git_policy:
-      overrides.git_policy ?? (isNonEmptyString(hwbEda?.git_policy) ? hwbEda.git_policy.trim() : null),
+    project_dir: overrides.project_dir ?? (isNonEmptyString(hwbEda?.project_dir) ? hwbEda.project_dir.trim() : null),
+    project_name: overrides.project_name ?? (isNonEmptyString(hwb?.name) ? hwb.name.trim() : null),
+    git_policy: overrides.git_policy ?? (isNonEmptyString(hwbEda?.git_policy) ? hwbEda.git_policy.trim() : null),
   };
 };
 

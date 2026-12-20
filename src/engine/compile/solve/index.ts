@@ -1,23 +1,23 @@
-import { resolveClearance } from "../lvs/resolve-clearance.js";
-import { nodeId, type Hole } from "../board/layout.js";
-import type { RigidPlacement } from "../layout/parts-types.js";
+import { resolveClearance } from '../lvs/resolve-clearance.js';
+import { nodeId, type Hole } from '../board/layout.js';
+import type { RigidPlacement } from '../layout/parts-types.js';
 import {
   isBoardHole,
   type Circuit,
   type FlexibleItem,
   type OffBoardPart,
   type WirePlacement,
-} from "../layout/types.js";
-import type { Netlist } from "./netlist.js";
-import { placeFlexibleParts } from "./place-flex.js";
-import { placeRigidParts } from "./place-rigid.js";
-import { routeWires } from "./route.js";
+} from '../layout/types.js';
+import type { Netlist } from './netlist.js';
+import { placeFlexibleParts } from './place-flex.js';
+import { placeRigidParts } from './place-rigid.js';
+import { routeWires } from './route.js';
 
 /** The board every solver works on; a reconciled layout maps its main board onto it. */
-export const SOLVE_BOARD_ID = "b1";
+export const SOLVE_BOARD_ID = 'b1';
 
 export class SolveError extends Error {
-  override name = "SolveError";
+  override name = 'SolveError';
 }
 
 /**
@@ -62,13 +62,13 @@ export const solveIncremental = (netlist: Netlist, fixed: FixedLayout): Circuit 
   const wireHoles: Hole[] = [];
   for (const f of fixed.flexible) {
     if (f.boardId !== SOLVE_BOARD_ID) continue;
-    for (const hole of f.at) if (hole.kind !== "rail") blocked.add(nodeId(hole, netlist.board));
+    for (const hole of f.at) if (hole.kind !== 'rail') blocked.add(nodeId(hole, netlist.board));
   }
   for (const w of fixed.wires) {
     for (const end of [w.from, w.to]) {
       if (!isBoardHole(end) || end.boardId !== SOLVE_BOARD_ID) continue;
       wireHoles.push(end.hole);
-      if (end.hole.kind !== "rail") blocked.add(nodeId(end.hole, netlist.board));
+      if (end.hole.kind !== 'rail') blocked.add(nodeId(end.hole, netlist.board));
     }
   }
   const rigid = placeRigidParts(netlist, fixed.rigid, blocked);

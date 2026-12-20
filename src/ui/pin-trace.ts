@@ -80,17 +80,14 @@ export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): 
   const meta = doc.compileMeta;
   const refName = pinKey.split('.')[0] ?? '';
   const declaredNc =
-    meta?.unconnected?.includes(pinKey) === true ||
-    meta?.unconnected?.includes(`${refName}.*`) === true;
+    meta?.unconnected?.includes(pinKey) === true || meta?.unconnected?.includes(`${refName}.*`) === true;
   const declaredName = declaredNetForPin(doc, pinKey);
   const declared = declaredName !== null;
   const unplaced = extraction.unplaced.includes(pinKey) || isUnplacedLabel(hole);
   const offBoard = isOffBoardLabel(hole);
   const hasDeclared = (meta?.declaredNets.length ?? 0) > 0;
   const peers =
-    netId === undefined
-      ? []
-      : (extraction.nets.find((n) => n.id === netId)?.pins ?? []).filter((p) => p !== pinKey);
+    netId === undefined ? [] : (extraction.nets.find((n) => n.id === netId)?.pins ?? []).filter((p) => p !== pinKey);
 
   if (netId === undefined) {
     if (unplaced) {
@@ -196,17 +193,11 @@ const stripFromHole = (hole: string, boardOpts: BoardOptions): string | null => 
   }
 };
 
-const peersOnNet = (
-  pinKey: string,
-  circuit: Circuit,
-  extraction: Extraction,
-): { pin: string; hole: string }[] => {
+const peersOnNet = (pinKey: string, circuit: Circuit, extraction: Extraction): { pin: string; hole: string }[] => {
   const netId = extraction.netOfPin.get(pinKey);
   if (netId === undefined) return [];
   const net = extraction.nets.find((n) => n.id === netId);
-  return (net?.pins ?? [])
-    .filter((p) => p !== pinKey)
-    .map((pin) => ({ pin, hole: holeLabelForPinKey(circuit, pin) }));
+  return (net?.pins ?? []).filter((p) => p !== pinKey).map((pin) => ({ pin, hole: holeLabelForPinKey(circuit, pin) }));
 };
 
 export const localWiresForPin = (
@@ -270,10 +261,7 @@ export const renderPinTrace = (
 
   if (view.layoutShort) {
     const short = el('p', 'pin-trace-short');
-    setText(
-      short,
-      `Layout ties ${view.layoutShort} on the same copper (fix wiring or re-import YAML).`,
-    );
+    setText(short, `Layout ties ${view.layoutShort} on the same copper (fix wiring or re-import YAML).`);
     root.append(short);
   }
 

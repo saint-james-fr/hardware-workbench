@@ -69,14 +69,20 @@ describe('bench events + measurement helpers', () => {
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0]!).measurement).toEqual({ v_dc: 4.52 });
     expect(JSON.parse(lines[0]!).scenario).toBe('j2-continuity');
-    expect(() =>
-      appendBenchEvent(dir, { step: 2, result: 'maybe' as unknown as 'pass' }),
-    ).toThrow(/pass/);
+    expect(() => appendBenchEvent(dir, { step: 2, result: 'maybe' as unknown as 'pass' })).toThrow(/pass/);
   });
 
   it('builds selection context with refs, nets and holes from a compiled-style doc', () => {
     const doc = createDoc();
-    doc.parts.push({ id: 'U4', def: 'resistor', pins: [{ board: 'b1', hole: 'a10' }, { board: 'b1', hole: 'a14' }], value: 1000 });
+    doc.parts.push({
+      id: 'U4',
+      def: 'resistor',
+      pins: [
+        { board: 'b1', hole: 'a10' },
+        { board: 'b1', hole: 'a14' },
+      ],
+      value: 1000,
+    });
     doc.compileMeta = {
       declaredNets: [{ name: 'MIX_OUT', pins: ['U4.1'] }],
     };

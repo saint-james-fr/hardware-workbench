@@ -41,11 +41,7 @@ function workspaceEasyedaCli() {
   }
 }
 
-const cli =
-  process.env.HWB_EASYEDA_CLI ||
-  process.env.EASYEDA_PRO_CLI ||
-  workspaceEasyedaCli() ||
-  DEFAULT_CLI;
+const cli = process.env.HWB_EASYEDA_CLI || process.env.EASYEDA_PRO_CLI || workspaceEasyedaCli() || DEFAULT_CLI;
 const home = process.env.HOME || homedir();
 
 const userDataDirs = [

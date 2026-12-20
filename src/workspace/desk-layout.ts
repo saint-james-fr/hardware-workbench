@@ -7,10 +7,7 @@ export type ControlsRect = { left: number; right: number; top: number };
 export type FrameRect = { left: number; top: number };
 
 /** Pure geometry: controls' right/top expressed in the iframe's own viewport coordinates. */
-export function controlsOffsetInFrame(
-  controls: ControlsRect,
-  frame: FrameRect,
-): { right: number; top: number } {
+export function controlsOffsetInFrame(controls: ControlsRect, frame: FrameRect): { right: number; top: number } {
   return {
     right: Math.max(0, Math.round(controls.right - frame.left)),
     top: Math.max(0, Math.round(controls.top - frame.top)),
@@ -23,10 +20,7 @@ export function trackDeskControls(frame: HTMLIFrameElement, controls: HTMLElemen
   const send = (): void => {
     const win = frame.contentWindow;
     if (!win) return;
-    const offset = controlsOffsetInFrame(
-      controls.getBoundingClientRect(),
-      frame.getBoundingClientRect(),
-    );
+    const offset = controlsOffsetInFrame(controls.getBoundingClientRect(), frame.getBoundingClientRect());
     const msg: WorkspaceToDeskMessage = { type: 'hwb:controls', right: offset.right, top: offset.top };
     try {
       win.postMessage(msg, window.location.origin);

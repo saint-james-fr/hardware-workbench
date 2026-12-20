@@ -136,10 +136,7 @@ describe('hwb conventions v0', () => {
         .filter((f) => f.code === 'DOC_LINK_MISSING')
         .map((f) => `${f.ref} -> ${f.actual}`)
         .sort(),
-    ).toEqual([
-      'spec/goals.md -> ../reports/audit.md',
-      'spec/goals.md -> missing.md',
-    ]);
+    ).toEqual(['spec/goals.md -> ../reports/audit.md', 'spec/goals.md -> missing.md']);
     expect(
       findings
         .filter((f) => f.code === 'BOM_LINK_MISSING')

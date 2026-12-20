@@ -55,7 +55,12 @@ describe('desk state', () => {
   it('saves layout + sidecar, refuses a stale base (409) and netlist edits without permission (422)', () => {
     const state = readDeskState(dir, 'v1', REL);
     const doc = { ...emptyDoc(), name: 'desk' };
-    const saved = saveDeskState(dir, 'v1', REL, { yaml: withLayout('10a, 15a'), doc, baseHash: state.yamlHash, now: t0 });
+    const saved = saveDeskState(dir, 'v1', REL, {
+      yaml: withLayout('10a, 15a'),
+      doc,
+      baseHash: state.yamlHash,
+      now: t0,
+    });
     expect(readFileSync(path.join(dir, REL), 'utf8')).toContain('placement');
     const again = readDeskState(dir, 'v1', REL);
     expect(again.sidecar?.doc.name).toBe('desk');
@@ -76,9 +81,19 @@ describe('desk state', () => {
     let hash = readDeskState(dir, 'v1', REL).yamlHash;
     const doc = emptyDoc();
     hash = saveDeskState(dir, 'v1', REL, { yaml: withLayout('10a, 15a'), doc, baseHash: hash, now: t0 }).yamlHash;
-    hash = saveDeskState(dir, 'v1', REL, { yaml: withLayout('11a, 16a'), doc, baseHash: hash, now: later(5_000) }).yamlHash;
+    hash = saveDeskState(dir, 'v1', REL, {
+      yaml: withLayout('11a, 16a'),
+      doc,
+      baseHash: hash,
+      now: later(5_000),
+    }).yamlHash;
     expect(listVersions(dir, 'v1', REL)).toHaveLength(2);
-    saveDeskState(dir, 'v1', REL, { yaml: withLayout('12a, 17a'), doc, baseHash: hash, now: later(COALESCE_MS + 10_000) });
+    saveDeskState(dir, 'v1', REL, {
+      yaml: withLayout('12a, 17a'),
+      doc,
+      baseHash: hash,
+      now: later(COALESCE_MS + 10_000),
+    });
     const versions = listVersions(dir, 'v1', REL);
     expect(versions).toHaveLength(3);
     expect(versions[0]!.summary).toMatch(/Moved R1/);
@@ -175,9 +190,9 @@ describe('desk state', () => {
   });
 
   it('summarises wires and nets', () => {
-    expect(summarizeChange(withLayout('10a, 15a'), `${withLayout('10a, 15a')}`.replace('wires: []', 'wires:\n  - [1a, 2a]'))).toBe(
-      '1 wire added',
-    );
+    expect(
+      summarizeChange(withLayout('10a, 15a'), `${withLayout('10a, 15a')}`.replace('wires: []', 'wires:\n  - [1a, 2a]')),
+    ).toBe('1 wire added');
     expect(summarizeChange(YAML, YAML.replace('A: [R1.1]', 'A: [R1.1]\n  Z: []'))).toBe('1 net changed');
   });
 });

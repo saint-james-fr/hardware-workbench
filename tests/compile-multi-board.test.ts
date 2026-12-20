@@ -13,5 +13,4 @@ describe('multi-board compile', () => {
     expect(r1?.pins?.every((pin) => typeof pin === 'object' && pin.board === 'card-a')).toBe(true);
     expect(r2?.pins?.every((pin) => typeof pin === 'object' && pin.board === 'card-b')).toBe(true);
   });
-
 });

@@ -90,11 +90,7 @@ export const validateBomItemExtras = (
       message: 'BOM item `order_qty` requires `qty` (qty is the purchased quantity used by exports)',
       next_action: 'Set qty to the purchased quantity (order_qty may document the same value)',
     });
-  } else if (
-    isPositiveNumber(item.order_qty) &&
-    isPositiveNumber(item.qty) &&
-    item.order_qty !== item.qty
-  ) {
+  } else if (isPositiveNumber(item.order_qty) && isPositiveNumber(item.qty) && item.order_qty !== item.qty) {
     push({
       code: 'BOM_ITEM_ORDER_QTY_MISMATCH',
       severity: 'warning',

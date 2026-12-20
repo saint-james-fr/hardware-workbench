@@ -233,7 +233,10 @@ export const appendDecisionEvent = (projectDir: string, event: DecisionEventInpu
   const kind = event.kind === undefined ? 'decision' : ensureNonEmptyString(event.kind, 'kind', label);
   const topic = ensureNonEmptyString(event.topic, 'topic', label);
   const decision = ensureNonEmptyString(event.decision, 'decision', label);
-  ensureOptionalCommon({ scene: event.scene, by: event.by ?? 'agent', actor: event.actor, seeded: event.seeded }, label);
+  ensureOptionalCommon(
+    { scene: event.scene, by: event.by ?? 'agent', actor: event.actor, seeded: event.seeded },
+    label,
+  );
   ensureOptionalStringArray(event.rejected, 'rejected', label);
   ensureOptionalStringArray(event.refs, 'refs', label);
 
@@ -259,7 +262,10 @@ export const appendSessionEvent = (projectDir: string, event: SessionEventInput)
   const ts = event.ts === undefined ? new Date().toISOString() : ensureTimestamp(event.ts, label);
   const kind = ensureNonEmptyString(event.kind, 'kind', label);
   const body = ensureNonEmptyString(event.body, 'body', label);
-  ensureOptionalCommon({ scene: event.scene, by: event.by ?? 'agent', actor: event.actor, seeded: event.seeded }, label);
+  ensureOptionalCommon(
+    { scene: event.scene, by: event.by ?? 'agent', actor: event.actor, seeded: event.seeded },
+    label,
+  );
   ensureOptionalBoolean(event.needs_you, 'needs_you', label);
   ensureOptionalBoolean(event.resolved, 'resolved', label);
 

@@ -1,26 +1,19 @@
-import {
-  boardProfile,
-  formatHole,
-  nodeId,
-  railNear,
-  type BoardOptions,
-  type MainHole,
-} from "../board/layout.js";
-import { extractNets } from "../lvs/extract.js";
-import { boardHole, holeFrom, mainFrom } from "../layout/board-endpoint.js";
-import type { Circuit, Endpoint, WirePlacement } from "../layout/types.js";
-import { isBoardHole } from "../layout/types.js";
-import { parseHole, parsePinRef } from "../intent/hole-ref.js";
-import { pinHole } from "../layout/parts-types.js";
-import { dupontLanding } from "./landing.js";
+import { boardProfile, formatHole, nodeId, railNear, type BoardOptions, type MainHole } from '../board/layout.js';
+import { extractNets } from '../lvs/extract.js';
+import { boardHole, holeFrom, mainFrom } from '../layout/board-endpoint.js';
+import type { Circuit, Endpoint, WirePlacement } from '../layout/types.js';
+import { isBoardHole } from '../layout/types.js';
+import { parseHole, parsePinRef } from '../intent/hole-ref.js';
+import { pinHole } from '../layout/parts-types.js';
+import { dupontLanding } from './landing.js';
 
-const SOLVE_BOARD_ID = "b1";
+const SOLVE_BOARD_ID = 'b1';
 
 /** MCU rails only — never strap GND_ISO / +5V_ISO to the shared +/- power rails. */
-const mainRailPolarity = (netName: string): "+" | "-" | null => {
+const mainRailPolarity = (netName: string): '+' | '-' | null => {
   if (/^GND_ISO/i.test(netName) || /^\+5V_ISO/i.test(netName)) return null;
-  if (/^(GND|VSS|AGND)$/i.test(netName)) return "-";
-  if (/^(VBUS|VCC|\+5V|VSYS)$/i.test(netName)) return "+";
+  if (/^(GND|VSS|AGND)$/i.test(netName)) return '-';
+  if (/^(VBUS|VCC|\+5V|VSYS)$/i.test(netName)) return '+';
   return null;
 };
 
@@ -56,7 +49,7 @@ const pinEndpoint = (circuit: Circuit, pinRef: string): Endpoint | null => {
     if (index >= 0) return boardHole(flex.boardId, flex.at[index]!);
   }
   if (circuit.offBoard.some((p) => p.ref === part)) {
-    return { kind: "off-board", ref: pinRef };
+    return { kind: 'off-board', ref: pinRef };
   }
   return null;
 };
@@ -66,7 +59,7 @@ const mainOf = (endpoint: Endpoint): MainHole | null => mainFrom(endpoint);
 const wireBetween = (from: Endpoint, to: Endpoint): WirePlacement => ({
   from,
   to,
-  role: "signal",
+  role: 'signal',
 });
 
 const wireLandings = (wires: WirePlacement[]): Set<string> => {
@@ -94,11 +87,7 @@ const dedupeWires = (wires: WirePlacement[]): WirePlacement[] => {
   return out;
 };
 
-const groupsOfNet = (
-  circuit: Circuit,
-  options: BoardOptions,
-  netName: string,
-): Map<string, string[]> => {
+const groupsOfNet = (circuit: Circuit, options: BoardOptions, netName: string): Map<string, string[]> => {
   const declared = circuit.nets.find((n) => n.name === netName);
   if (declared === undefined) return new Map();
   const { netOfPin } = extractNets(circuit, options);
@@ -140,21 +129,11 @@ const bridgeGroups = (
 
   const boardA = isBoardHole(endA) ? endA.boardId : SOLVE_BOARD_ID;
   const boardB = isBoardHole(endB) ? endB.boardId : SOLVE_BOARD_ID;
-  const from =
-    mainOf(endA) === null
-      ? endA
-      : boardHole(boardA, dupontLanding(mainOf(endA)!, taken));
-  const to =
-    mainOf(endB) === null
-      ? endB
-      : boardHole(boardB, dupontLanding(mainOf(endB)!, taken));
+  const from = mainOf(endA) === null ? endA : boardHole(boardA, dupontLanding(mainOf(endA)!, taken));
+  const to = mainOf(endB) === null ? endB : boardHole(boardB, dupontLanding(mainOf(endB)!, taken));
   const fromMain = mainOf(from);
   const toMain = mainOf(to);
-  if (
-    fromMain !== null &&
-    toMain !== null &&
-    formatHole(fromMain) === formatHole(toMain)
-  ) {
+  if (fromMain !== null && toMain !== null && formatHole(fromMain) === formatHole(toMain)) {
     return wires;
   }
   if (fromMain !== null) taken.add(formatHole(fromMain));
@@ -184,14 +163,14 @@ const powerToRails = (
   netName: string,
   wires: WirePlacement[],
   taken: Set<string>,
-  polarity: "+" | "-",
+  polarity: '+' | '-',
   onlyRefs?: ReadonlySet<string>,
 ): WirePlacement[] => {
   const declared = circuit.nets.find((n) => n.name === netName);
   if (declared === undefined) return wires;
 
   let current = wires;
-  const plus = polarity === "+";
+  const plus = polarity === '+';
 
   for (const pin of declared.pins) {
     if (onlyRefs !== undefined && !onlyRefs.has(parsePinRef(pin).part)) continue;
@@ -199,16 +178,13 @@ const powerToRails = (
     if (endpoint === null) continue;
     const main = mainOf(endpoint);
     const hole = holeFrom(endpoint);
-    if (main === null || hole === null || hole.kind === "rail") continue;
+    if (main === null || hole === null || hole.kind === 'rail') continue;
     const boardId = isBoardHole(endpoint) ? endpoint.boardId : SOLVE_BOARD_ID;
     const landing = dupontLanding(main, taken);
-    const rail = plus ? railNear("top", "+", main.col) : railNear("bottom", "-", main.col);
+    const rail = plus ? railNear('top', '+', main.col) : railNear('bottom', '-', main.col);
     if (nodeId(landing, options) === nodeId(rail, options)) continue;
 
-    const candidate = wireBetween(
-      boardHole(boardId, landing),
-      boardHole(boardId, rail),
-    );
+    const candidate = wireBetween(boardHole(boardId, landing), boardHole(boardId, rail));
     const key = JSON.stringify(candidate);
     if (current.some((w) => JSON.stringify(w) === key)) continue;
     taken.add(formatHole(landing));
@@ -226,7 +202,7 @@ const wireOffBoard = (
 ): WirePlacement[] => {
   let current = wires;
   for (const net of circuit.nets) {
-    const offPins = net.pins.filter((pin) => pinEndpoint(circuit, pin)?.kind === "off-board");
+    const offPins = net.pins.filter((pin) => pinEndpoint(circuit, pin)?.kind === 'off-board');
     if (offPins.length === 0) continue;
     const { netOfPin } = extractNets({ ...circuit, wires: current }, options);
     for (const off of offPins) {
@@ -287,12 +263,20 @@ export const routeWires = (
   const taken = wireLandings(wires);
   reservePartHoles(circuit, taken);
 
-  const skipMainRails = boardProfile(options).kind === "perma1609";
+  const skipMainRails = boardProfile(options).kind === 'perma1609';
 
   for (const net of circuit.nets) {
     const rail = skipMainRails ? null : mainRailPolarity(net.name);
     if (rail !== null) {
-      wires = powerToRails(circuit, options, net.name, wires, taken, rail, incremental ? (newRefs ?? new Set()) : undefined);
+      wires = powerToRails(
+        circuit,
+        options,
+        net.name,
+        wires,
+        taken,
+        rail,
+        incremental ? (newRefs ?? new Set()) : undefined,
+      );
     } else {
       wires = mergeNet(circuit, options, net.name, wires, taken);
     }

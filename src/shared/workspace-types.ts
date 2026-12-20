@@ -1,6 +1,12 @@
 // Shared workspace/frontend data contracts (client + dev API). No Node imports here.
 
-import type { EdaGitPolicy, ProjectAdapterId, VerificationMode, WorkspaceSettingsResponse, WorkspaceToolStatus } from './workspace-settings';
+import type {
+  EdaGitPolicy,
+  ProjectAdapterId,
+  VerificationMode,
+  WorkspaceSettingsResponse,
+  WorkspaceToolStatus,
+} from './workspace-settings';
 
 export * from './workspace-settings';
 

@@ -1,7 +1,4 @@
-import {
-  BB830_PROFILE,
-  type CompileBoardProfile,
-} from "./profile.js";
+import { BB830_PROFILE, type CompileBoardProfile } from './profile.js';
 import {
   COLUMNS,
   PITCH,
@@ -14,20 +11,20 @@ import {
   ROWS,
   UPPER_ROWS,
   type Row,
-} from "./spec.js";
+} from './spec.js';
 
 export type Point3 = { x: number; y: number; z: number };
 
-export type Bank = "top" | "bottom";
-export type Polarity = "+" | "-";
+export type Bank = 'top' | 'bottom';
+export type Polarity = '+' | '-';
 
-export type MainHole = { kind: "main"; col: number; row: Row };
-export type RailHole = { kind: "rail"; bank: Bank; polarity: Polarity; index: number };
+export type MainHole = { kind: 'main'; col: number; row: Row };
+export type RailHole = { kind: 'rail'; bank: Bank; polarity: Polarity; index: number };
 /** Uniform 2.54 mm perfboard hole: col 1..26 (A..Z), row 1..18 (1 at top/-z, 18 at bottom/+z). */
-export type PerfHole = { kind: "perf"; col: number; row: number };
+export type PerfHole = { kind: 'perf'; col: number; row: number };
 export type Hole = MainHole | RailHole | PerfHole;
 
-export const PERF_COL_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export const PERF_COL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const PERF_COLS = 26;
 export const PERF_ROWS = 18;
 
@@ -69,8 +66,7 @@ const railSpan = (railHoles: number): number => {
 const RAIL_GROUP_PITCH = (RAIL_GROUP_SIZE - 1) * PITCH + RAIL_GROUP_GAP;
 const RAIL_SPAN_BB830 = railSpan(RAIL_HOLES);
 
-export const isUpperRow = (row: Row): boolean =>
-  (UPPER_ROWS as readonly string[]).includes(row);
+export const isUpperRow = (row: Row): boolean => (UPPER_ROWS as readonly string[]).includes(row);
 
 export const rowZ = (row: Row): number => {
   const i = ROWS.indexOf(row);
@@ -96,12 +92,12 @@ export const railHoleX = (index: number, railHoles: number = RAIL_HOLES): number
 };
 
 export const railZ = (bank: Bank, polarity: Polarity): number => {
-  const magnitude = polarity === "+" ? RAIL_OUTER_Z : RAIL_INNER_Z;
-  return bank === "top" ? magnitude : -magnitude;
+  const magnitude = polarity === '+' ? RAIL_OUTER_Z : RAIL_INNER_Z;
+  return bank === 'top' ? magnitude : -magnitude;
 };
 
 export const holePosition = (hole: Hole, options: BoardOptions = {}): Point3 => {
-  if (hole.kind === "perf") {
+  if (hole.kind === 'perf') {
     return {
       x: (hole.col - 1 - (PERF_COLS - 1) / 2) * PITCH,
       y: 0,
@@ -109,7 +105,7 @@ export const holePosition = (hole: Hole, options: BoardOptions = {}): Point3 => 
     };
   }
   const profile = boardProfile(options);
-  return hole.kind === "main"
+  return hole.kind === 'main'
     ? { x: colX(hole.col, profile.columns), y: 0, z: rowZ(hole.row) }
     : {
         x: railHoleX(hole.index, profile.railHoles),
@@ -125,52 +121,44 @@ export const holePosition = (hole: Hole, options: BoardOptions = {}): Point3 => 
  */
 export type BoardOptions = { splitRails?: boolean; profile?: CompileBoardProfile };
 
-export const boardProfile = (options: BoardOptions = {}): CompileBoardProfile =>
-  options.profile ?? BB830_PROFILE;
+export const boardProfile = (options: BoardOptions = {}): CompileBoardProfile => options.profile ?? BB830_PROFILE;
 
 export const nodeId = (hole: Hole, options: BoardOptions = {}): NodeId => {
-  if (hole.kind === "perf") {
+  if (hole.kind === 'perf') {
     return `perf:${hole.col}r${hole.row}`;
   }
-  if (hole.kind === "main") {
-    return `${hole.col}${isUpperRow(hole.row) ? "u" : "l"}`;
+  if (hole.kind === 'main') {
+    return `${hole.col}${isUpperRow(hole.row) ? 'u' : 'l'}`;
   }
   const { railHoles } = boardProfile(options);
-  const segment =
-    options.splitRails === true ? (hole.index <= railHoles / 2 ? "L" : "R") : "";
+  const segment = options.splitRails === true ? (hole.index <= railHoles / 2 ? 'L' : 'R') : '';
   return `rail:${hole.bank}${hole.polarity}${segment}`;
 };
 
 export const sameNode = (a: Hole, b: Hole, options: BoardOptions = {}): boolean =>
   nodeId(a, options) === nodeId(b, options);
 
-export const mainHolesOfNode = (col: number, half: "u" | "l"): MainHole[] =>
-  (half === "u" ? UPPER_ROWS : ROWS.slice(5))
-    .map((row) => ({ kind: "main", col, row }) as MainHole);
+export const mainHolesOfNode = (col: number, half: 'u' | 'l'): MainHole[] =>
+  (half === 'u' ? UPPER_ROWS : ROWS.slice(5)).map((row) => ({ kind: 'main', col, row }) as MainHole);
 
 export const allMainHoles = function* (): Generator<MainHole> {
   for (let col = 1; col <= COLUMNS; col++) {
-    for (const row of ROWS) yield { kind: "main", col, row };
+    for (const row of ROWS) yield { kind: 'main', col, row };
   }
 };
 
 export const allRailHoles = function* (): Generator<RailHole> {
-  for (const bank of ["top", "bottom"] as const) {
-    for (const polarity of ["+", "-"] as const) {
+  for (const bank of ['top', 'bottom'] as const) {
+    for (const polarity of ['+', '-'] as const) {
       for (let index = 1; index <= RAIL_HOLES; index++) {
-        yield { kind: "rail", bank, polarity, index };
+        yield { kind: 'rail', bank, polarity, index };
       }
     }
   }
 };
 
 /** Le trou de rail le plus proche d'une abscisse : on branche en face, pas au hasard. */
-export const nearestRailHole = (
-  bank: Bank,
-  polarity: Polarity,
-  x: number,
-  options: BoardOptions = {},
-): RailHole => {
+export const nearestRailHole = (bank: Bank, polarity: Polarity, x: number, options: BoardOptions = {}): RailHole => {
   const { railHoles } = boardProfile(options);
   let best = 1;
   let bestDistance = Infinity;
@@ -181,23 +169,18 @@ export const nearestRailHole = (
       best = index;
     }
   }
-  return { kind: "rail", bank, polarity, index: best };
+  return { kind: 'rail', bank, polarity, index: best };
 };
 
-export const railNear = (
-  bank: Bank,
-  polarity: Polarity,
-  col: number,
-  options: BoardOptions = {},
-): RailHole => {
+export const railNear = (bank: Bank, polarity: Polarity, col: number, options: BoardOptions = {}): RailHole => {
   const { columns } = boardProfile(options);
   return nearestRailHole(bank, polarity, colX(col, columns), options);
 };
 
 export const formatHole = (hole: Hole): string =>
-  hole.kind === "perf"
+  hole.kind === 'perf'
     ? `${perfColLetter(hole.col)}${hole.row}`
-    : hole.kind === "main"
+    : hole.kind === 'main'
       ? `${hole.col}${hole.row}`
       : `${hole.bank}${hole.polarity}${hole.index}`;
 

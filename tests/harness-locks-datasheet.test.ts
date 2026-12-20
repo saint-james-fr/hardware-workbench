@@ -4,11 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { canonicalizePdfPageText, pdfPageTextSha256, readPdfPageText } from '../src/harness/datasheet';
-import {
-  extractDatasheet,
-  parsePdfPageCount,
-  parsePinTableText,
-} from '../src/harness/datasheet-extract';
+import { extractDatasheet, parsePdfPageCount, parsePinTableText } from '../src/harness/datasheet-extract';
 import {
   canonicalEvidenceJson,
   canonicalPinoutJson,
@@ -19,11 +15,7 @@ import {
 } from '../src/harness/lock-hashes';
 import { importDatasheetFile } from '../src/harness/datasheet';
 import { makeTempProject, validateProject } from '../src/harness/project';
-import {
-  discoverProjects,
-  readProjectLocks,
-  setProjectLock,
-} from '../src/harness/project-registry';
+import { discoverProjects, readProjectLocks, setProjectLock } from '../src/harness/project-registry';
 
 const temps: string[] = [];
 const track = (dir: string): string => {
@@ -130,12 +122,8 @@ describe('canonical lock hashes', () => {
     expect(h1).toMatch(/^[0-9a-f]{64}$/);
     expect(canonicalEvidenceJson([other, entryB])).toContain('"page":"3"');
     // Optional page-text hash is part of the canonical evidence binding too.
-    expect(
-      evidenceSha256([{ ...other, pdf_page_text_sha256: 'b'.repeat(64) }]),
-    ).not.toBe(evidenceSha256([other]));
-    expect(evidenceSha256([{ ...other, quote: 'different quote' }])).not.toBe(
-      evidenceSha256([other]),
-    );
+    expect(evidenceSha256([{ ...other, pdf_page_text_sha256: 'b'.repeat(64) }])).not.toBe(evidenceSha256([other]));
+    expect(evidenceSha256([{ ...other, quote: 'different quote' }])).not.toBe(evidenceSha256([other]));
   });
 });
 
@@ -457,11 +445,7 @@ describe('datasheet pin-table extraction', () => {
       { page: 3, pin: '4', name: 'LPF2-OUT' },
     ]);
 
-    const generic = [
-      'Pin | Name | Description',
-      '1 | VCC | Supply voltage',
-      '2 | GND | Ground',
-    ].join('\n');
+    const generic = ['Pin | Name | Description', '1 | VCC | Supply voltage', '2 | GND | Ground'].join('\n');
     expect(parsePinTableText(generic, 1)).toEqual([
       { page: 1, pin: '1', name: 'VCC', description: 'Supply voltage' },
       { page: 1, pin: '2', name: 'GND', description: 'Ground' },

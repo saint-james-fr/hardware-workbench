@@ -108,8 +108,7 @@ const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
 /** Top-level dirs a project file endpoint may serve (read-only docs drawer). */
 const READABLE_PREFIXES = [...Object.keys(DOC_GROUPS), 'assets'];
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const readText = (file: string): string | null => {
   try {
@@ -165,7 +164,12 @@ const projectIdFromManifest = (dir: string, manifest: Record<string, unknown> | 
   return name || path.basename(dir);
 };
 
-const scanVariants = (dir: string, projectId: string, repoRoot: string | null, circuitsDir: string): ProjectVariant[] => {
+const scanVariants = (
+  dir: string,
+  projectId: string,
+  repoRoot: string | null,
+  circuitsDir: string,
+): ProjectVariant[] => {
   const base = path.join(dir, circuitsDir);
   if (!existsSync(base)) return [];
   const out: ProjectVariant[] = [];
@@ -193,8 +197,7 @@ const scanVariants = (dir: string, projectId: string, repoRoot: string | null, c
       const mirrorPath =
         mirrorCandidate && repoRoot && existsSync(path.join(repoRoot, mirrorCandidate)) ? mirrorCandidate : null;
       const doc = raw as NetlistDoc | null;
-      const layoutMode =
-        doc !== null && typeof doc === 'object' ? deskLayoutMode(doc) : ('auto' as const);
+      const layoutMode = doc !== null && typeof doc === 'object' ? deskLayoutMode(doc) : ('auto' as const);
       out.push({ id, name, path: pathInProject, kind: 'netlist', deskLayoutMode: layoutMode, mirrorPath });
     }
   };
@@ -261,7 +264,12 @@ export const staleReasonForLock = (projectDir: string, lock: ProjectLock): strin
     const expected = typeof sidecar.sha256 === 'string' && sidecar.sha256.trim() ? sidecar.sha256 : null;
     const fetchedAt = typeof sidecar.fetched_at === 'string' && sidecar.fetched_at.trim() ? sidecar.fetched_at : null;
     if (!pdfRel || !expected) return `Evidence sidecar incomplete: ${shaFile}`;
-    if (typeof sidecar.mpn === 'string' && sidecar.mpn.trim() && lock.mpn.trim() && sidecar.mpn.trim().toUpperCase() !== lock.mpn.trim().toUpperCase()) {
+    if (
+      typeof sidecar.mpn === 'string' &&
+      sidecar.mpn.trim() &&
+      lock.mpn.trim() &&
+      sidecar.mpn.trim().toUpperCase() !== lock.mpn.trim().toUpperCase()
+    ) {
       return `Evidence sidecar MPN ${sidecar.mpn} differs from lock MPN ${lock.mpn}`;
     }
     if (fetchedAt === null) return `Evidence sidecar incomplete (missing fetched_at): ${shaFile}`;
@@ -310,9 +318,7 @@ export const readProjectLocks = (projectDir: string): ProjectLock[] => {
     if (isRecord(raw.pinout)) {
       for (const [k, v] of Object.entries(raw.pinout)) pinout[k] = String(v);
     }
-    const evidence = Array.isArray(raw.evidence)
-      ? raw.evidence.filter(isRecord)
-      : [];
+    const evidence = Array.isArray(raw.evidence) ? raw.evidence.filter(isRecord) : [];
     const status = raw.status === 'locked' || raw.status === 'stale' ? raw.status : 'draft';
     const lock: ProjectLock = {
       path: rel,
@@ -430,10 +436,7 @@ const readOrderMappingNeeds = (projectDir: string): NeedsYouItem[] => {
   return items;
 };
 
-const collectNeedsYou = (
-  projectDir: string,
-  locks: ProjectLock[],
-): NeedsYouItem[] => {
+const collectNeedsYou = (projectDir: string, locks: ProjectLock[]): NeedsYouItem[] => {
   const items: NeedsYouItem[] = [];
   const locksDir = path.join(projectDir, 'locks');
   if (existsSync(locksDir)) {
@@ -521,9 +524,8 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
       }
     }
   }
-  const focusVariant =
-    variants.find((variant) => bomRevisions[variant.id] !== null) ?? variants[0] ?? null;
-  const bomRevision = focusVariant ? bomRevisions[focusVariant.id] ?? null : null;
+  const focusVariant = variants.find((variant) => bomRevisions[variant.id] !== null) ?? variants[0] ?? null;
+  const bomRevision = focusVariant ? (bomRevisions[focusVariant.id] ?? null) : null;
   void bomVariantCurrentRel;
   return {
     id,

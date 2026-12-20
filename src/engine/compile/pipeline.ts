@@ -2,12 +2,7 @@ import { parse as parseYaml } from 'yaml';
 import { emitCircuitDoc } from './emit/circuit-doc.js';
 import { loadNetlist } from './intent/load.js';
 import { isDeskSkipped } from './intent/desk-policy.js';
-import {
-  boardOptionsFromDoc,
-  docToNetlist,
-  isNetlistOnly,
-  type NetlistDoc,
-} from './intent/parse-doc.js';
+import { boardOptionsFromDoc, docToNetlist, isNetlistOnly, type NetlistDoc } from './intent/parse-doc.js';
 import { lintDeclaredNetlist } from './lvs/netlist-lint.js';
 import { runLvs } from './lvs/lvs.js';
 import type { Extraction } from './lvs/extract.js';

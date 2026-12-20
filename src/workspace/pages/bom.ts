@@ -348,9 +348,7 @@ function fileRow(args: {
   href: string | null;
   ariaLabel?: string;
 }): HTMLElement {
-  const children: Array<Node | HTMLElement> = [
-    el('span', { class: 'fi', 'aria-hidden': 'true' }, args.badge),
-  ];
+  const children: Array<Node | HTMLElement> = [el('span', { class: 'fi', 'aria-hidden': 'true' }, args.badge)];
   const grow = el('span', { class: 'grow' });
   grow.appendChild(el('span', { class: 'title mono' }, args.title));
   grow.appendChild(el('span', { class: 'sub' }, args.sub));
@@ -381,10 +379,7 @@ function listCard(
 ): HTMLElement {
   const card = el('section', { class: 'card', ...(testId ? { 'data-testid': testId } : {}) });
   const cardHead = el('div', { class: 'card-h' });
-  cardHead.append(
-    el('h2', {}, title),
-    count === null ? el('span') : el('span', { class: 'mut small' }, String(count)),
-  );
+  cardHead.append(el('h2', {}, title), count === null ? el('span') : el('span', { class: 'mut small' }, String(count)));
   card.appendChild(cardHead);
   if (!rows.length) {
     card.appendChild(el('div', { class: 'card-b' }, el('p', { class: 'small mut' }, emptyText)));
@@ -536,11 +531,7 @@ function buildHead(
   exportMenuPanel.appendChild(jlcBtn);
   exportMenuPanel.appendChild(el('div', { class: 'bom-menu-sep' }));
   exportMenuPanel.appendChild(
-    el(
-      'div',
-      { class: 'bom-menu-label' },
-      `Previous exports (${state.view.exports.length})`,
-    ),
+    el('div', { class: 'bom-menu-label' }, `Previous exports (${state.view.exports.length})`),
   );
   if (exportRows.length) {
     for (const row of exportRows) exportMenuPanel.appendChild(row);
@@ -562,11 +553,7 @@ function buildHead(
   const menuDetails = el(
     'details',
     { class: 'bom-menu' },
-    el(
-      'summary',
-      { class: 'btn', 'data-testid': 'bom-exports-menu' },
-      `Exports (${state.view.exports.length}) ▾`,
-    ),
+    el('summary', { class: 'btn', 'data-testid': 'bom-exports-menu' }, `Exports (${state.view.exports.length}) ▾`),
     exportMenuPanel,
   );
 
@@ -591,9 +578,7 @@ function renderSelected(
   const selected = view.selected;
   const card = el('section', { class: 'card', id: 'bom-revision', 'data-testid': 'bom-selected' });
   if (!selected) {
-    card.appendChild(
-      el('div', { class: 'card-b' }, el('p', { class: 'small mut' }, 'No BOM revision selected.')),
-    );
+    card.appendChild(el('div', { class: 'card-b' }, el('p', { class: 'small mut' }, 'No BOM revision selected.')));
     return card;
   }
   const cardHead = el('div', { class: 'card-h' });
@@ -1353,7 +1338,11 @@ function openOrderDialog(options: OrderDialogOptions): void {
     accept: '.pdf,.csv,.tsv,.json,.png,.jpg,.jpeg,.webp',
   }) as HTMLInputElement;
   fileField.appendChild(fileInput);
-  const fileHint = el('p', { class: 'meta-line' }, 'Attach one or more files. PDFs and CSVs stay recoverable under orders/.');
+  const fileHint = el(
+    'p',
+    { class: 'meta-line' },
+    'Attach one or more files. PDFs and CSVs stay recoverable under orders/.',
+  );
   fileField.appendChild(fileHint);
   form.appendChild(fileField);
 
@@ -1533,10 +1522,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   let overview: WorkspaceOverview;
   let view: BomWorkspaceView;
   try {
-    [overview, view] = await Promise.all([
-      ctx.api.overview(projectId, variant),
-      ctx.api.bom(projectId, null, variant),
-    ]);
+    [overview, view] = await Promise.all([ctx.api.overview(projectId, variant), ctx.api.bom(projectId, null, variant)]);
   } catch (error) {
     if (!alive || token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);

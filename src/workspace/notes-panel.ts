@@ -5,11 +5,7 @@ import type { ProjectNotes } from '../shared/workspace-types';
 import type { ToastTone, WorkspaceApi } from './types';
 import { el, formatTimestamp, icon } from './ui';
 import { renderProjectMarkdownHtml } from './markdown-preview';
-import {
-  canonicalMarkdown,
-  createMarkdownEditor,
-  type MarkdownEditorHandle,
-} from './markdown-editor';
+import { canonicalMarkdown, createMarkdownEditor, type MarkdownEditorHandle } from './markdown-editor';
 import { pickImage } from './attachments';
 
 export type NotesPanelToast = (message: string, tone?: ToastTone) => void;
@@ -184,12 +180,16 @@ export class NotesPanel {
     const top = el('div', { class: 'notes-panel-top' });
     const title = el('div', { class: 'notes-panel-title' });
     title.append(icon('notes'), el('span', {}, 'Notes'), el('span', { class: 'chip soft' }, 'project notebook'));
-    const closeBtn = el('button', {
-      type: 'button',
-      class: 'notes-panel-close',
-      'aria-label': 'Close notes panel',
-      title: 'Close notes',
-    }, '✕');
+    const closeBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'notes-panel-close',
+        'aria-label': 'Close notes panel',
+        title: 'Close notes',
+      },
+      '✕',
+    );
     closeBtn.addEventListener('click', () => this.close());
     top.append(title, closeBtn);
     head.append(top);
@@ -199,26 +199,39 @@ export class NotesPanel {
     const saved = el('span', { class: `notes-panel-saved${this.saving ? ' is-saving' : ''}` });
     saved.append(el('i', { 'aria-hidden': 'true' }), el('span', {}, this.saving ? 'Saving…' : 'Saved'));
     sub.append(saved);
-    const previewBtn = el('button', {
-      type: 'button',
-      class: `notes-mode-btn${this.mode === 'preview' ? ' on' : ''}`,
-      'aria-pressed': String(this.mode === 'preview'),
-      'data-testid': 'notes-mode-preview',
-    }, 'Preview');
-    const editBtn = el('button', {
-      type: 'button',
-      class: `notes-mode-btn${this.mode === 'edit' ? ' on' : ''}`,
-      'aria-pressed': String(this.mode === 'edit'),
-      'data-testid': 'notes-mode-edit',
-    }, 'Edit');
+    const previewBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: `notes-mode-btn${this.mode === 'preview' ? ' on' : ''}`,
+        'aria-pressed': String(this.mode === 'preview'),
+        'data-testid': 'notes-mode-preview',
+      },
+      'Preview',
+    );
+    const editBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: `notes-mode-btn${this.mode === 'edit' ? ' on' : ''}`,
+        'aria-pressed': String(this.mode === 'edit'),
+        'data-testid': 'notes-mode-edit',
+      },
+      'Edit',
+    );
     previewBtn.addEventListener('click', () => this.setMode('preview'));
     editBtn.addEventListener('click', () => this.setMode('edit'));
-    sub.append(el('span', { class: 'notes-panel-modes', role: 'group', 'aria-label': 'Notes view' }, previewBtn, editBtn));
+    sub.append(
+      el('span', { class: 'notes-panel-modes', role: 'group', 'aria-label': 'Notes view' }, previewBtn, editBtn),
+    );
     head.append(sub);
     this.host.append(head);
 
-    const noteBar = el('div', { class: 'notes-panel-bar' },
-      'One project notebook — files in notes/notes.md, images in assets/notes/.');
+    const noteBar = el(
+      'div',
+      { class: 'notes-panel-bar' },
+      'One project notebook — files in notes/notes.md, images in assets/notes/.',
+    );
     this.host.append(noteBar);
 
     // ---- Error banner ----
@@ -259,8 +272,14 @@ export class NotesPanel {
         body.append(preview);
       } else {
         body.append(
-          el('div', { class: 'notes-panel-empty' },
-            el('p', {}, 'No notes yet. Write a note below — paste or drop a screenshot to store it under assets/notes/.'),
+          el(
+            'div',
+            { class: 'notes-panel-empty' },
+            el(
+              'p',
+              {},
+              'No notes yet. Write a note below — paste or drop a screenshot to store it under assets/notes/.',
+            ),
           ),
         );
       }

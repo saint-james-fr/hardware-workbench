@@ -80,7 +80,11 @@ describe('workspace schematic emit', () => {
   it('rejects a malformed netlist with SCHEMATIC_COMPILE_FAILED', () => {
     const project = tempProject('ws-schem-emit-compile');
     mkdirSync(join(project, 'circuits'), { recursive: true });
-    writeFileSync(join(project, 'circuits/broken.yaml'), 'name: broken\nparts:\n  U9: { type: dip, part: NOPE }\nnets: {}\n', 'utf8');
+    writeFileSync(
+      join(project, 'circuits/broken.yaml'),
+      'name: broken\nparts:\n  U9: { type: dip, part: NOPE }\nnets: {}\n',
+      'utf8',
+    );
     const summary = summaryFor(project);
     try {
       emitWorkspaceSchematic(summary, { variantId: 'broken' });

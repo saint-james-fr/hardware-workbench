@@ -5,8 +5,7 @@ import { compileFromYaml } from '../src/engine/compile/pipeline.js';
 import { PARTS } from '../src/engine/parts.js';
 import { NetlistError } from '../src/engine/compile/intent/errors.js';
 
-const readCircuit = (name: string) =>
-  readFileSync(join(import.meta.dirname, '../circuits', name), 'utf8');
+const readCircuit = (name: string) => readFileSync(join(import.meta.dirname, '../circuits', name), 'utf8');
 
 describe('emit CircuitDoc', () => {
   it('produces a valid doc from breadboard-debug', () => {
@@ -29,9 +28,7 @@ describe('emit CircuitDoc', () => {
   });
 
   it('exporte les valeurs des électrolytiques clocker', () => {
-    const { doc } = compileFromYaml(
-      readCircuit('clocker/clocker-perfboard-card-a.yaml'),
-    );
+    const { doc } = compileFromYaml(readCircuit('clocker/clocker-perfboard-card-a.yaml'));
     expect(doc.parts.find((p) => p.id === 'C14')?.value).toBeCloseTo(10e-6);
     expect(doc.parts.find((p) => p.id === 'C1')?.value).toBeCloseTo(100e-9);
   });

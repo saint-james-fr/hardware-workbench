@@ -17,21 +17,13 @@ describe('merge-desk-boards', () => {
       parts: cardB.parts.map((part) => ({
         ...part,
         pins: part.pins?.map((pin) =>
-          typeof pin === 'object' && pin !== null && 'board' in pin
-            ? { ...pin, board: 'card-a' }
-            : pin,
+          typeof pin === 'object' && pin !== null && 'board' in pin ? { ...pin, board: 'card-a' } : pin,
         ),
       })),
       wires: cardB.wires.map((wire) => ({
         ...wire,
-        a:
-          typeof wire.a === 'object' && wire.a !== null && 'board' in wire.a
-            ? { ...wire.a, board: 'card-a' }
-            : wire.a,
-        b:
-          typeof wire.b === 'object' && wire.b !== null && 'board' in wire.b
-            ? { ...wire.b, board: 'card-a' }
-            : wire.b,
+        a: typeof wire.a === 'object' && wire.a !== null && 'board' in wire.a ? { ...wire.a, board: 'card-a' } : wire.a,
+        b: typeof wire.b === 'object' && wire.b !== null && 'board' in wire.b ? { ...wire.b, board: 'card-a' } : wire.b,
       })),
     };
 
@@ -42,11 +34,10 @@ describe('merge-desk-boards', () => {
     writeFileSync(pathA, JSON.stringify(cardA, null, 2));
     writeFileSync(pathB, JSON.stringify(cardB, null, 2));
 
-    execFileSync(
-      'npx',
-      ['tsx', 'scripts/merge-desk-boards.mts', pathA, pathB, '-o', pathOut],
-      { cwd: process.cwd(), stdio: 'pipe' },
-    );
+    execFileSync('npx', ['tsx', 'scripts/merge-desk-boards.mts', pathA, pathB, '-o', pathOut], {
+      cwd: process.cwd(),
+      stdio: 'pipe',
+    });
 
     const merged = JSON.parse(readFileSync(pathOut, 'utf8')) as CircuitDoc;
     expect(merged.boards).toHaveLength(2);

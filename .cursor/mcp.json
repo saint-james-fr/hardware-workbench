@@ -2,9 +2,7 @@
   "mcpServers": {
     "hardware-workbench": {
       "command": "/Users/maxencerobinet/code/apps/hardware-workbench/node_modules/.bin/tsx",
-      "args": [
-        "/Users/maxencerobinet/code/apps/hardware-workbench/scripts/hwb-mcp.ts"
-      ],
+      "args": ["/Users/maxencerobinet/code/apps/hardware-workbench/scripts/hwb-mcp.ts"],
       "cwd": "/Users/maxencerobinet/code/apps/hardware-workbench"
     }
   }

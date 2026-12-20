@@ -71,9 +71,7 @@ describe('design-lab mock suite', () => {
     const files = readdirSync(MOCK_DIR).filter((f) => f.endsWith('.html'));
     for (const file of files) {
       const html = readFileSync(join(MOCK_DIR, file), 'utf8');
-      expect(html, `${file} links PT2399 to the wrong TI datasheet`).not.toContain(
-        'ti.com/lit/ds/symlink/pt2399.pdf',
-      );
+      expect(html, `${file} links PT2399 to the wrong TI datasheet`).not.toContain('ti.com/lit/ds/symlink/pt2399.pdf');
       expect(html, `${file} uses a stale EDA project path`).not.toContain('eda/demo-pedal.eprj3');
     }
   });

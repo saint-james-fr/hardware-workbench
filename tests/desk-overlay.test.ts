@@ -6,8 +6,24 @@ const base = (): CircuitDoc => ({
   version: 1,
   boards: [{ id: 'b1', type: 'bb830', x: 0, z: 0 }],
   parts: [
-    { id: 'R1', def: 'resistor', pins: [{ board: 'b1', hole: 'a1' }, { board: 'b1', hole: 'a5' }], value: 1000 },
-    { id: 'RV1', def: 'pot', pins: [{ board: 'b1', hole: 'e10' }, { board: 'b1', hole: 'e11' }, { board: 'b1', hole: 'e12' }] },
+    {
+      id: 'R1',
+      def: 'resistor',
+      pins: [
+        { board: 'b1', hole: 'a1' },
+        { board: 'b1', hole: 'a5' },
+      ],
+      value: 1000,
+    },
+    {
+      id: 'RV1',
+      def: 'pot',
+      pins: [
+        { board: 'b1', hole: 'e10' },
+        { board: 'b1', hole: 'e11' },
+        { board: 'b1', hole: 'e12' },
+      ],
+    },
   ],
   wires: [{ id: 'w1', a: { board: 'b1', hole: 'b1' }, b: { board: 'b1', hole: 'b20' }, color: 'red' }],
   nextId: 2,
@@ -29,7 +45,14 @@ describe('overlayDesk', () => {
 
   it('keeps parts that only ever lived on the desk, drops parts the netlist edit removed', () => {
     const old = base();
-    old.parts.push({ id: 'p9', def: 'led-red', pins: [{ board: 'b1', hole: 'h30' }, { board: 'b1', hole: 'h31' }] });
+    old.parts.push({
+      id: 'p9',
+      def: 'led-red',
+      pins: [
+        { board: 'b1', hole: 'h30' },
+        { board: 'b1', hole: 'h31' },
+      ],
+    });
     const fresh = base();
     fresh.parts = fresh.parts.filter((p) => p.id !== 'RV1');
     const out = overlayDesk(fresh, old, new Set(['R1', 'RV1']));

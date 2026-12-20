@@ -236,11 +236,7 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
   needsSection.appendChild(sectionTitle(`Needs you (${needsYou.length})`));
   if (!needsYou.length) {
     needsSection.appendChild(
-      el(
-        'div',
-        { class: 'card pad' },
-        el('p', { class: 'small mut' }, 'Nothing needs you right now.'),
-      ),
+      el('div', { class: 'card pad' }, el('p', { class: 'small mut' }, 'Nothing needs you right now.')),
     );
   } else {
     const queue = el('div', { class: 'queue' });

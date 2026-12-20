@@ -1,4 +1,4 @@
-name: "clocker-perfboard (3 boards: A + B + ISO)"
+name: 'clocker-perfboard (3 boards: A + B + ISO)'
 source: /Users/maxencerobinet/code/micro/clocker/hardware/skidl/generated/perfboard/clocker-perfboard.net
 meta:
   project: clocker
@@ -124,11 +124,11 @@ parts:
   J6:
     type: din5
     terminals:
-      - "1"
-      - "2"
-      - "3"
-      - "4"
-      - "5"
+      - '1'
+      - '2'
+      - '3'
+      - '4'
+      - '5'
     offBoard:
       x: 152
       y: 0
@@ -136,11 +136,11 @@ parts:
   J7:
     type: din5
     terminals:
-      - "1"
-      - "2"
-      - "3"
-      - "4"
-      - "5"
+      - '1'
+      - '2'
+      - '3'
+      - '4'
+      - '5'
     offBoard:
       x: 152
       y: 0
@@ -150,10 +150,10 @@ parts:
     part: 2N7000
   R1:
     type: resistor
-    value: "680"
+    value: '680'
   R10:
     type: resistor
-    value: "68"
+    value: '68'
   R11:
     type: resistor
     value: 1k
@@ -171,7 +171,7 @@ parts:
     value: 1k
   R2:
     type: resistor
-    value: "680"
+    value: '680'
   R21:
     type: resistor
     value: 100k
@@ -189,7 +189,7 @@ parts:
     value: 100k
   R26:
     type: resistor
-    value: "100"
+    value: '100'
   R27:
     type: resistor
     value: 100k
@@ -198,28 +198,28 @@ parts:
     value: 100k
   R29:
     type: resistor
-    value: "220"
+    value: '220'
   R3:
     type: resistor
-    value: "680"
+    value: '680'
   R4:
     type: resistor
-    value: "680"
+    value: '680'
   R5:
     type: resistor
-    value: "680"
+    value: '680'
   R6:
     type: resistor
-    value: "220"
+    value: '220'
   R7:
     type: resistor
-    value: "10"
+    value: '10'
   R8:
     type: resistor
-    value: "220"
+    value: '220'
   R9:
     type: resistor
-    value: "68"
+    value: '68'
   RV1:
     type: potentiometer
     value: 10k

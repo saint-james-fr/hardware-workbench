@@ -20,8 +20,7 @@ import {
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 /** Repository-root workspace settings file (`.hwb/workspace-settings.json`, gitignored). */
-export const repoWorkspaceSettingsPath = (): string =>
-  path.join(REPO_ROOT, '.hwb', 'workspace-settings.json');
+export const repoWorkspaceSettingsPath = (): string => path.join(REPO_ROOT, '.hwb', 'workspace-settings.json');
 
 /** Read repo-root workspace settings; missing/malformed files fall back to template defaults. */
 export const readRepoWorkspaceSettings = (): WorkspaceSettings => {
@@ -54,7 +53,9 @@ const isExecutableFile = (file: string): boolean => {
 
 const findOnPath = (command: string, envPath = process.env.PATH ?? ''): string | null => {
   const extensions =
-    process.platform === 'win32' ? ['', ...(process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean)] : [''];
+    process.platform === 'win32'
+      ? ['', ...(process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean)]
+      : [''];
   for (const dir of envPath.split(path.delimiter)) {
     if (!dir.trim()) continue;
     for (const ext of extensions) {
@@ -187,7 +188,16 @@ type SkidlVenv = { binary: string; version: string | null };
 
 /** Search workspace project roots for a `.venv`/`venv` with SKiDL installed. */
 const findSkidlVenv = (searchRoots: string[], home: string): SkidlVenv | null => {
-  const skipDirs = new Set(['node_modules', '.git', 'dist', 'build', 'target', '.cache', '.pytest_cache', '.mypy_cache']);
+  const skipDirs = new Set([
+    'node_modules',
+    '.git',
+    'dist',
+    'build',
+    'target',
+    '.cache',
+    '.pytest_cache',
+    '.mypy_cache',
+  ]);
   const maxDepth = 6;
   for (const rawRoot of searchRoots) {
     const root = path.resolve(expandHome(rawRoot, home));
@@ -209,9 +219,7 @@ const findSkidlVenv = (searchRoots: string[], home: string): SkidlVenv | null =>
         if (!isDirectory(full)) continue;
         if (name === '.venv' || name === 'venv') {
           const binary =
-            process.platform === 'win32'
-              ? path.join(full, 'Scripts', 'python.exe')
-              : path.join(full, 'bin', 'python');
+            process.platform === 'win32' ? path.join(full, 'Scripts', 'python.exe') : path.join(full, 'bin', 'python');
           if (!isExecutableFile(binary)) continue;
           const version = skidlVersionForBinary(binary);
           if (version !== null) return { binary, version };
@@ -295,7 +303,7 @@ const probeVersion = (
       version: null,
       detail: missingModule
         ? 'Python found, but SKiDL is not installed — run: python3 -m pip install skidl'
-        : firstLine(stderr) ?? result.error?.message ?? 'SKiDL check failed',
+        : (firstLine(stderr) ?? result.error?.message ?? 'SKiDL check failed'),
     };
   }
   // pdftotext -v writes its version to stderr; kicad-cli --version writes to stdout.

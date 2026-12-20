@@ -4,11 +4,7 @@
 
 import type { DecisionEntry, DocLock, SpecDocView, SpecWorkspaceView } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
-import {
-  canonicalMarkdown,
-  createMarkdownEditor,
-  type MarkdownEditorHandle,
-} from '../markdown-editor';
+import { canonicalMarkdown, createMarkdownEditor, type MarkdownEditorHandle } from '../markdown-editor';
 import { bindImageAttach, pickImage } from '../attachments';
 import {
   buildSpecHandoffPrompt,
@@ -37,8 +33,7 @@ type SpecState = {
   docError: string | null;
 };
 
-const PAGE_LEAD =
-  'Edit spec files and decisions in place, comment on them, and freeze documents to block agent edits.';
+const PAGE_LEAD = 'Edit spec files and decisions in place, comment on them, and freeze documents to block agent edits.';
 
 function decisionTopic(decision: DecisionEntry): string {
   if (typeof decision.topic === 'string' && decision.topic.trim()) return decision.topic.trim();
@@ -46,20 +41,11 @@ function decisionTopic(decision: DecisionEntry): string {
   return 'decision';
 }
 
-function decisionStates(
-  decision: DecisionEntry,
-  locks: Record<string, DocLock>,
-): { locked: boolean; edited: boolean } {
+function decisionStates(decision: DecisionEntry, locks: Record<string, DocLock>): { locked: boolean; edited: boolean } {
   const decisionLogLocked = locks['decisions/log.jsonl']?.locked === true;
   const locked =
-    decision.locked === true ||
-    decision.frozen === true ||
-    decisionLogLocked ||
-    decision.kind === 'decision.lock';
-  const edited =
-    decision.edited === true ||
-    decision.seeded === false ||
-    decision.kind === 'decision.edit';
+    decision.locked === true || decision.frozen === true || decisionLogLocked || decision.kind === 'decision.lock';
+  const edited = decision.edited === true || decision.seeded === false || decision.kind === 'decision.edit';
   return { locked, edited };
 }
 
@@ -105,8 +91,7 @@ function questionsPrompt(ctx: WorkspacePageContext, view: SpecWorkspaceView): st
   } else {
     view.openQuestions.forEach((question, index) => {
       const info = openQuestionInfo(question);
-      const flags =
-        info.needsYou === true ? ' [needs you]' : info.needsYou === false ? ' [resolved]' : '';
+      const flags = info.needsYou === true ? ' [needs you]' : info.needsYou === false ? ' [resolved]' : '';
       lines.push(`${index + 1}. ${info.title}${flags}${info.detail ? ` — ${info.detail}` : ''}`);
     });
     lines.push(
@@ -158,8 +143,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   function reconcileSelection(view: SpecWorkspaceView): void {
     const docs = view.docs ?? [];
     if (!state.selectedPath || !docs.some((doc) => doc.path === state.selectedPath)) {
-      const preferred =
-        docs.find((doc) => doc.path === 'spec/goals.md') ?? docs[0] ?? null;
+      const preferred = docs.find((doc) => doc.path === 'spec/goals.md') ?? docs[0] ?? null;
       state.selectedPath = preferred?.path ?? null;
     }
     for (const path of Array.from(state.drafts.keys())) {
@@ -242,8 +226,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     if (!view) return;
     const docs = view.docs ?? [];
     const lockedMap = view.docLocks ?? {};
-    let selectedDoc: SpecDocView | null =
-      docs.find((doc) => doc.path === state.selectedPath) ?? docs[0] ?? null;
+    let selectedDoc: SpecDocView | null = docs.find((doc) => doc.path === state.selectedPath) ?? docs[0] ?? null;
     if (selectedDoc && state.selectedPath !== selectedDoc.path) {
       state.selectedPath = selectedDoc.path;
     }
@@ -462,9 +445,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           if (!isCurrent()) return;
           state.busy = null;
           ctx.toast(
-            locked
-              ? 'Document unfrozen — edits mark it Edited'
-              : 'Document frozen for agents until unfrozen',
+            locked ? 'Document unfrozen — edits mark it Edited' : 'Document frozen for agents until unfrozen',
             'ok',
           );
           await reloadAfterMutation();
@@ -509,9 +490,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       });
       body.appendChild(el('div', { class: 'actions' }, docAttachBtn, saveBtn, cancelBtn));
 
-      const commentsForDoc = (view.comments ?? []).filter((comment) =>
-        sameDocPath(comment.doc, doc.path),
-      );
+      const commentsForDoc = (view.comments ?? []).filter((comment) => sameDocPath(comment.doc, doc.path));
       const meta = el('div', { class: 'doc-meta' });
       meta.append(
         el('span', {}, `Updated ${formatTimestamp(doc.updatedAt)}`),
@@ -529,9 +508,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       }
       for (const comment of commentsForDoc) {
         const item = el('div', { class: 'comment' });
-        item.appendChild(
-          el('span', { class: 'c-avatar', 'aria-hidden': 'true' }, comment.by === 'agent' ? 'A' : 'H'),
-        );
+        item.appendChild(el('span', { class: 'c-avatar', 'aria-hidden': 'true' }, comment.by === 'agent' ? 'A' : 'H'));
         const inner = el('div');
         const commentHead = el('div', { class: 'c-head' });
         commentHead.append(
@@ -605,11 +582,15 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
               loading: 'lazy',
             }),
           );
-          const remove = el('button', {
-            type: 'button',
-            class: 'attach-remove',
-            'aria-label': 'Remove attached image',
-          }, '✕');
+          const remove = el(
+            'button',
+            {
+              type: 'button',
+              class: 'attach-remove',
+              'aria-label': 'Remove attached image',
+            },
+            '✕',
+          );
           remove.addEventListener('click', () => {
             const index = pendingImages.indexOf(imagePath);
             if (index >= 0) pendingImages.splice(index, 1);
@@ -705,10 +686,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     const decisionsCard = el('section', { class: 'card', id: 'decisions' });
     const decisionsHead = el('div', { class: 'card-h' });
     const decisionsLeft = el('div', { class: 'row wrap' });
-    decisionsLeft.append(
-      el('h2', {}, 'Decisions'),
-      el('span', { class: 'mut small mono' }, 'decisions/log.jsonl'),
-    );
+    decisionsLeft.append(el('h2', {}, 'Decisions'), el('span', { class: 'mut small mono' }, 'decisions/log.jsonl'));
     decisionsHead.append(decisionsLeft);
     decisionsCard.appendChild(decisionsHead);
     const decisionList = el('div', { class: 'decision-list' });
@@ -772,20 +750,12 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     // ---- Add decision form ----
     const formCard = el('section', { class: 'card' });
     const formHead = el('div', { class: 'card-h' });
-    formHead.append(
-      el('h2', {}, 'Add decision'),
-      el('span', { class: 'mut small' }, 'appends to decisions/log.jsonl'),
-    );
+    formHead.append(el('h2', {}, 'Add decision'), el('span', { class: 'mut small' }, 'appends to decisions/log.jsonl'));
     formCard.appendChild(formHead);
     const decisionForm = el('form', { class: 'card-b stack', novalidate: 'true' });
     const grid = el('div', { class: 'form-grid' });
 
-    const makeField = (
-      id: string,
-      label: string,
-      control: HTMLElement,
-      opts: { full?: boolean } = {},
-    ): HTMLElement => {
+    const makeField = (id: string, label: string, control: HTMLElement, opts: { full?: boolean } = {}): HTMLElement => {
       const field = el('div', { class: `field${opts.full ? ' full' : ''}` });
       field.append(el('label', { for: id }, label), control);
       return field;
@@ -916,10 +886,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
     const questionsCard = el('div', { class: 'card pad stack-sm', id: 'questions' });
     questionsCard.appendChild(
-      sectionTitle(
-        'Open questions',
-        el('span', { class: 'mut small' }, `${unresolvedQuestions} open`),
-      ),
+      sectionTitle('Open questions', el('span', { class: 'mut small' }, `${unresolvedQuestions} open`)),
     );
     if (!openQuestions.length) {
       questionsCard.appendChild(el('p', { class: 'small mut' }, 'No open questions recorded yet.'));
@@ -966,11 +933,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     rail.appendChild(handoffCard);
 
     rail.appendChild(
-      el(
-        'p',
-        { class: 'meta-line' },
-        'Comments and freezes live with the project files; agents read them directly.',
-      ),
+      el('p', { class: 'meta-line' }, 'Comments and freezes live with the project files; agents read them directly.'),
     );
 
     const layout = el('div', { class: 'doc-shell' });

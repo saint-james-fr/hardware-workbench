@@ -199,7 +199,11 @@ export const validateDatasheets = (projectDir: string): Finding[] => {
         actual: String(record.bytes),
       });
     }
-    if (record.fetched_at !== undefined && record.fetched_at !== null && parseStrictIsoTimestamp(record.fetched_at) === null) {
+    if (
+      record.fetched_at !== undefined &&
+      record.fetched_at !== null &&
+      parseStrictIsoTimestamp(record.fetched_at) === null
+    ) {
       findings.push({
         code: 'DATASHEET_FETCHED_AT_FORMAT',
         severity: 'error',
@@ -264,10 +268,8 @@ export const validateDatasheets = (projectDir: string): Finding[] => {
   return findings;
 };
 
-
 /** Normalize whitespace/case for evidence quote substring matching. */
-export const normalizeQuoteForMatch = (text: string): string =>
-  text.replace(/\s+/g, ' ').trim().toLowerCase();
+export const normalizeQuoteForMatch = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** True when `quote` appears in `pageText` after whitespace/case normalization. */
 export const quoteMatchesPageText = (quote: string, pageText: string): boolean => {
@@ -316,11 +318,11 @@ export const readPdfPageText = (
   }
   const binary = resolvePdfToTextBinary(options.pdftotext);
   try {
-    const text = execFileSync(
-      binary,
-      ['-layout', '-f', String(page), '-l', String(page), pdfPath, '-'],
-      { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+    const text = execFileSync(binary, ['-layout', '-f', String(page), '-l', String(page), pdfPath, '-'], {
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     return { ok: true, text };
   } catch (error) {
     const err = error as NodeJS.ErrnoException & { stderr?: string | Buffer };

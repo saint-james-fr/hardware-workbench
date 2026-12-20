@@ -24,13 +24,9 @@ import type { NetlistDoc } from '../intent/parse-doc.js';
 import { isDeskSkipped } from '../intent/desk-policy.js';
 import { NetlistError } from '../intent/errors.js';
 
-const wireColor = (role: WireRole): WireColor =>
-  roleToBredbordColor(role) as WireColor;
+const wireColor = (role: WireRole): WireColor => roleToBredbordColor(role) as WireColor;
 
-const endpointRef = (
-  endpoint: Endpoint,
-  offTerminals: ReadonlySet<string>,
-): { board: string; hole: string } | null => {
+const endpointRef = (endpoint: Endpoint, offTerminals: ReadonlySet<string>): { board: string; hole: string } | null => {
   if (isBoardHole(endpoint)) return compileHoleToRef(endpoint.hole, endpoint.boardId);
   const terminal = endpoint.ref;
   if (!offTerminals.has(terminal)) return null;
@@ -44,10 +40,7 @@ const partValue = (ref: string, doc: NetlistDoc): number | undefined => {
   if (spec?.type === 'resistor' && spec.value !== undefined) {
     return typeof spec.value === 'number' ? spec.value : parseOhms(String(spec.value));
   }
-  if (
-    (spec?.type === 'cap-ceramic' || spec?.type === 'cap-electrolytic') &&
-    spec.value !== undefined
-  ) {
+  if ((spec?.type === 'cap-ceramic' || spec?.type === 'cap-electrolytic') && spec.value !== undefined) {
     return parseFarads(spec.value);
   }
   return undefined;
@@ -81,11 +74,7 @@ export type EmitResult = {
   lvs: ReturnType<typeof runLvs>;
 };
 
-export const emitCircuitDoc = (
-  circuit: Circuit,
-  doc: NetlistDoc,
-  mainBoardId?: string,
-): EmitResult => {
+export const emitCircuitDoc = (circuit: Circuit, doc: NetlistDoc, mainBoardId?: string): EmitResult => {
   const boardOpts = boardOptionsFromDoc(doc);
   const lvsPreview = runLvs(circuit, boardOpts);
   const netNames = nameExtractedNets(circuit, lvsPreview.extraction);
@@ -112,16 +101,12 @@ export const emitCircuitDoc = (
     wires: [],
   };
 
-  const offTerminals = new Set(
-    circuit.offBoard.flatMap((p) => p.terminals.map((t) => `${p.ref}.${t}`)),
-  );
+  const offTerminals = new Set(circuit.offBoard.flatMap((p) => p.terminals.map((t) => `${p.ref}.${t}`)));
 
   for (const placement of coloured.rigid) {
     const spec = doc.parts?.[placement.ref];
     const defId = bredbordDefForYamlType(spec?.type ?? 'dip', spec?.part, { color: spec?.color });
-    const pins = placement.def.pins.map((pin) =>
-      compileHoleToRef(pinHole(placement, pin.id), placement.boardId),
-    );
+    const pins = placement.def.pins.map((pin) => compileHoleToRef(pinHole(placement, pin.id), placement.boardId));
     requireDeskDef(placement.ref, spec?.type ?? 'dip', spec?.part, defId, pins.length);
     const part: PartDoc = {
       id: placement.ref,

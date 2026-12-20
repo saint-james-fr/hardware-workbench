@@ -3,11 +3,7 @@ import { planBenchInstrument, meterModePowerAction } from '../src/embed/bench-in
 import { withoutBenchLeads, type CircuitDoc, type WireDoc } from '../src/engine/circuit';
 import type { DeskProbePlacement } from '../src/shared/desk-bridge';
 
-const placement = (
-  role: 'red' | 'black',
-  hole: string,
-  board = 'perma-iso',
-): DeskProbePlacement => ({
+const placement = (role: 'red' | 'black', hole: string, board = 'perma-iso'): DeskProbePlacement => ({
   role,
   targetLabel: role === 'red' ? 'U9.2' : 'U9.1',
   targetHole: { board, hole: role === 'red' ? 'f4' : 'f3' },

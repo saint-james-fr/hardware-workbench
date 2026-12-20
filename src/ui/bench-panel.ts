@@ -13,11 +13,7 @@ import {
   type BenchStepId,
   type BenchStepKind,
 } from '../shared/bench-checklist';
-import type {
-  BenchWorkspaceView,
-  DebugProbePoint,
-  DebugScenarioView,
-} from '../shared/workspace-types';
+import type { BenchWorkspaceView, DebugProbePoint, DebugScenarioView } from '../shared/workspace-types';
 import { benchSelectionContext, type BenchSelectionContext, type Pick } from './bench-context';
 import type { Store } from '../app/store';
 import type { Tools } from '../app/tools/tools';
@@ -37,9 +33,7 @@ const probeLabel = (point: DebugProbePoint | undefined): string => {
   if (typeof point.hole === 'string' && point.hole.trim()) return `hole ${point.hole.trim()}`;
   if (typeof point.ref === 'string' && point.ref.trim()) {
     const ref = point.ref.trim();
-    return point.pin !== undefined && String(point.pin).trim() !== ''
-      ? `${ref} pin ${String(point.pin).trim()}`
-      : ref;
+    return point.pin !== undefined && String(point.pin).trim() !== '' ? `${ref} pin ${String(point.pin).trim()}` : ref;
   }
   return '—';
 };
@@ -262,16 +256,13 @@ export class BenchPanel {
       let numericInput: HTMLInputElement | null = null;
       let suggestion: HTMLElement | null = null;
       const wantsNumeric =
-        step.expect !== undefined &&
-        (step.expect.min !== undefined || step.expect.max !== undefined);
+        step.expect !== undefined && (step.expect.min !== undefined || step.expect.max !== undefined);
       if (wantsNumeric) {
         numericInput = el('input', 'bench-numeric-input');
         numericInput.type = 'number';
         numericInput.step = 'any';
         numericInput.inputMode = 'decimal';
-        numericInput.placeholder = step.expect?.unit
-          ? `answer (${step.expect.unit})`
-          : 'numeric answer';
+        numericInput.placeholder = step.expect?.unit ? `answer (${step.expect.unit})` : 'numeric answer';
         numericInput.setAttribute('aria-label', `Numeric answer for step ${String(step.step)}`);
         suggestion = el('span', 'bench-suggestion mut', 'suggested: enter a value to compare with range');
         const expect = step.expect;
@@ -285,11 +276,7 @@ export class BenchPanel {
           }
           const evaluation = evaluateBenchMeasurement(expect, value, expect?.unit);
           const label =
-            evaluation.verdict === 'pass'
-              ? 'PASS'
-              : evaluation.verdict === 'fail'
-                ? 'FAIL'
-                : 'INCONCLUSIVE';
+            evaluation.verdict === 'pass' ? 'PASS' : evaluation.verdict === 'fail' ? 'FAIL' : 'INCONCLUSIVE';
           setText(suggestion, `suggested: ${label} — ${evaluation.reason}`);
         });
         const numericRow = el('div', 'bench-numeric-row');
@@ -306,8 +293,9 @@ export class BenchPanel {
         const b = el('button', `btn bench-result ${r}`);
         b.type = 'button';
         setText(b, r.toUpperCase());
-        b.addEventListener('click', () =>
-          void this.log(scenario.id, step.step, r, input.value, kind, step.expect, numericInput?.value ?? ''),
+        b.addEventListener(
+          'click',
+          () => void this.log(scenario.id, step.step, r, input.value, kind, step.expect, numericInput?.value ?? ''),
         );
         row.append(b);
       }

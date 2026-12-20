@@ -659,7 +659,6 @@ export function nanoTopTexture(
   return nanoTexture;
 }
 
-
 let picoTexture: THREE.CanvasTexture | null = null;
 
 /** The top of a Raspberry Pi Pico, `lengthMm` long with the USB end at the left: green solder mask, castellated pads and the GPIO numbers. */
@@ -701,7 +700,6 @@ export function picoTopTexture(
   picoTexture = toTexture(canvas);
   return picoTexture;
 }
-
 
 let bobTexture: THREE.CanvasTexture | null = null;
 

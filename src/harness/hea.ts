@@ -124,7 +124,9 @@ const CALCULATORS: Record<HeaCalculatorId, HeaCalculatorInfo> = {
   },
 };
 
-const readFrontmatter = (markdown: string): { name: string | null; description: string | null; version: string | null } => {
+const readFrontmatter = (
+  markdown: string,
+): { name: string | null; description: string | null; version: string | null } => {
   if (!markdown.startsWith('---')) return { name: null, description: null, version: null };
   const end = markdown.indexOf('\n---', 3);
   if (end < 0) return { name: null, description: null, version: null };
@@ -191,13 +193,21 @@ const variantFromReportPath = (projectDir: string, relPath: string, variants: st
   }
   if (best !== null) return best;
   const base = relative(join(projectDir, 'reports'), join(projectDir, relPath)).replace(/\\/g, '/');
-  const guess = base.split('/').at(-1)?.match(/^([A-Za-z0-9._-]+?)-(?:electrical|dfm|hea|audit)/)?.[1];
+  const guess = base
+    .split('/')
+    .at(-1)
+    ?.match(/^([A-Za-z0-9._-]+?)-(?:electrical|dfm|hea|audit)/)?.[1];
   if (!guess) return null;
   if (variants.includes(guess)) return guess;
   return variants.length === 0 ? guess : null;
 };
 
-const parseReport = (projectDir: string, relPath: string, variants: string[], legacyPath: boolean): HeaReportInfo | null => {
+const parseReport = (
+  projectDir: string,
+  relPath: string,
+  variants: string[],
+  legacyPath: boolean,
+): HeaReportInfo | null => {
   const abs = join(projectDir, relPath);
   if (!existsSync(abs)) return null;
   let markdown: string;
@@ -209,12 +219,17 @@ const parseReport = (projectDir: string, relPath: string, variants: string[], le
     return null;
   }
   const firstHeading = markdown.split(/\r?\n/).find((line) => /^#\s+/.test(line));
-  const title = firstHeading ? firstHeading.replace(/^#\s+/, '').trim() : relPath.split('/').at(-1) ?? relPath;
+  const title = firstHeading ? firstHeading.replace(/^#\s+/, '').trim() : (relPath.split('/').at(-1) ?? relPath);
   const field = (label: string): string | null => {
     const re = new RegExp(`\\*\\*${label}:\\*\\*\\s*([^\\n]+)`, 'i');
     const match = re.exec(markdown);
     if (!match) return null;
-    return match[1]!.replace(/\s*<!--.*?-->\s*$/i, '').replace(/^`|`$/g, '').trim() || null;
+    return (
+      match[1]!
+        .replace(/\s*<!--.*?-->\s*$/i, '')
+        .replace(/^`|`$/g, '')
+        .trim() || null
+    );
   };
   const statusMatch = /\*\*Overall Status:\*\*\s*([^\n]+)/i.exec(markdown);
   const statusText = statusMatch
@@ -274,7 +289,9 @@ const discoverHeaReports = (projectDir: string, variants: string[]): HeaReportIn
     if (!existsSync(absDir)) return;
     let names: string[];
     try {
-      names = readdirSync(absDir).filter((name) => /\.md$/i.test(name) && predicate(name)).sort();
+      names = readdirSync(absDir)
+        .filter((name) => /\.md$/i.test(name) && predicate(name))
+        .sort();
     } catch {
       return;
     }
@@ -319,7 +336,9 @@ export const readHeaCatalog = (): HeaCatalog => {
   }
   const templates: HeaTemplateInfo[] = [];
   if (existsSync(templatesDir)) {
-    for (const name of readdirSync(templatesDir).filter((entry) => /\.md$/i.test(entry)).sort()) {
+    for (const name of readdirSync(templatesDir)
+      .filter((entry) => /\.md$/i.test(entry))
+      .sort()) {
       let markdown = '';
       try {
         markdown = readFileSync(join(templatesDir, name), 'utf8');
@@ -376,9 +395,7 @@ export const buildHeaStatus = (projectDir: string, variant: string | null = null
     );
   }
   if (!hasDfm) {
-    advisory.push(
-      `No HEA PCB DFM report yet — run the pcb-dfm-jlcpcb skill before fab/order and save ${dfmPath}.`,
-    );
+    advisory.push(`No HEA PCB DFM report yet — run the pcb-dfm-jlcpcb skill before fab/order and save ${dfmPath}.`);
   }
   const stale = reports.filter((report) => report.stale);
   for (const report of stale) {
@@ -401,7 +418,9 @@ export const formatHeaCatalogMarkdown = (catalog: HeaCatalog): string => {
   lines.push(`Source: \`${catalog.source}\` (vendored snapshot, MIT; advisory reference).`, '');
   lines.push('## Skills', '');
   for (const skill of catalog.skills) {
-    lines.push(`- \`${skill.name}\` — ${skill.description || '(no description)'}${skill.references.length > 0 ? ` (${skill.references.length} reference file(s))` : ''}`);
+    lines.push(
+      `- \`${skill.name}\` — ${skill.description || '(no description)'}${skill.references.length > 0 ? ` (${skill.references.length} reference file(s))` : ''}`,
+    );
   }
   lines.push('', '## Templates', '');
   for (const template of catalog.templates) {
@@ -418,9 +437,15 @@ export const formatHeaCatalogMarkdown = (catalog: HeaCatalog): string => {
 export const formatHeaStatusMarkdown = (status: HeaStatus): string => {
   const lines: string[] = [];
   lines.push(`# HEA status — ${status.variant ?? 'project'}`, '');
-  lines.push(`- **Reference:** \`${status.catalog.source}\` — ${status.catalog.skills.length} skills, ${status.catalog.templates.length} templates, ${status.catalog.calculators.length} calculators`);
-  lines.push(`- **Electrical audit:** ${status.recommended.find((r) => r.kind === 'electrical-audit')?.present ? 'present' : 'MISSING'}`);
-  lines.push(`- **DFM report:** ${status.recommended.find((r) => r.kind === 'dfm-report')?.present ? 'present' : 'MISSING'}`);
+  lines.push(
+    `- **Reference:** \`${status.catalog.source}\` — ${status.catalog.skills.length} skills, ${status.catalog.templates.length} templates, ${status.catalog.calculators.length} calculators`,
+  );
+  lines.push(
+    `- **Electrical audit:** ${status.recommended.find((r) => r.kind === 'electrical-audit')?.present ? 'present' : 'MISSING'}`,
+  );
+  lines.push(
+    `- **DFM report:** ${status.recommended.find((r) => r.kind === 'dfm-report')?.present ? 'present' : 'MISSING'}`,
+  );
   lines.push('');
   lines.push('## Reports', '');
   lines.push(
@@ -440,7 +465,11 @@ export const formatHeaStatusMarkdown = (status: HeaStatus): string => {
   }
   lines.push('');
   lines.push('## Advisory', '');
-  lines.push(...(status.advisory.length === 0 ? ['- (none — HEA reports present and current)'] : status.advisory.map((line) => `- ${line}`)));
+  lines.push(
+    ...(status.advisory.length === 0
+      ? ['- (none — HEA reports present and current)']
+      : status.advisory.map((line) => `- ${line}`)),
+  );
   lines.push('');
   lines.push(`Reference rule: ${HEA_ADVISORY_NOTE}`);
   lines.push('');
@@ -477,7 +506,8 @@ const parseScriptArgs = (calculator: HeaCalculatorId, args: readonly unknown[]):
     const token = String(raw);
     if (/[\r\n\0]/.test(token)) throw new Error('HEA calculator argument contains invalid characters');
     if (!token.startsWith('-')) throw new Error(`Unexpected HEA calculator value: ${token}; use ${meta.usage}`);
-    if (!allowed.has(token)) throw new Error(`Unknown flag ${token} for ${calculator}; allowed: ${meta.allowedFlags.join(', ')}`);
+    if (!allowed.has(token))
+      throw new Error(`Unknown flag ${token} for ${calculator}; allowed: ${meta.allowedFlags.join(', ')}`);
     out.push(token);
     if (bools.has(token)) continue;
     const value = args[i + 1];
@@ -492,10 +522,7 @@ const parseScriptArgs = (calculator: HeaCalculatorId, args: readonly unknown[]):
   return out;
 };
 
-export const heaCalculatorArgsFromInput = (
-  calculator: HeaCalculatorId,
-  input: Record<string, unknown>,
-): string[] => {
+export const heaCalculatorArgsFromInput = (calculator: HeaCalculatorId, input: Record<string, unknown>): string[] => {
   const meta = CALCULATORS[calculator];
   const map: Record<string, string> = {
     current: '-i',
@@ -544,7 +571,10 @@ export const heaCalculatorArgsFromInput = (
   return parseScriptArgs(calculator, args);
 };
 
-export const runHeaCalculator = (calculator: HeaCalculatorId, rawArgs: readonly unknown[] = []): HeaCalculatorResult => {
+export const runHeaCalculator = (
+  calculator: HeaCalculatorId,
+  rawArgs: readonly unknown[] = [],
+): HeaCalculatorResult => {
   const meta = CALCULATORS[calculator];
   if (!meta) throw new Error(`Unknown HEA calculator: ${String(calculator)}`);
   const root = heaRootDir();

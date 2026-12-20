@@ -142,8 +142,7 @@ const ICON_BODIES: Record<string, string> = {
   clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/>',
   folder: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
-  trash:
-    '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/>',
+  trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   up: '<path d="M8 13V3M4 6.5 8 2.5l4 4"/>',

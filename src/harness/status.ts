@@ -70,10 +70,7 @@ const readOrders = (root: string): StatusOrder[] => {
       /\bseeded\b/i.test(mappingNote) ||
       /\bseeded\b/i.test(livePhysical);
     const waived =
-      mapping?.waived === true ||
-      /\bwaiv/i.test(livePhysical) ||
-      /\bwaiv/i.test(mappingNote) ||
-      raw?.waived === true;
+      mapping?.waived === true || /\bwaiv/i.test(livePhysical) || /\bwaiv/i.test(mappingNote) || raw?.waived === true;
     out.push({
       path: rel,
       order_id: typeof raw?.order_id === 'string' ? raw.order_id : null,
@@ -154,7 +151,7 @@ export const buildStatus = (projectDir: string): HwbStatus => {
         ? 'no benchmark doc (scene 1)'
         : benchmark.placeholder
           ? `${benchmark.path} is still the template placeholder — complete the scene-1 reference benchmark`
-          : benchmark.path ?? 'benchmark ready',
+          : (benchmark.path ?? 'benchmark ready'),
     },
     { id: 'bom', done: context.bom.revision !== null, detail: context.bom.revision ?? 'no current BOM' },
     {
@@ -197,7 +194,8 @@ export const buildStatus = (projectDir: string): HwbStatus => {
     else if (first.kind === 'open_question') next = `Resolve open question: ${first.title}`;
     else next = `${first.title} (update orders mapping before treating as PROOF)`;
   } else if (!benchmark.ready) {
-    next = 'Complete scene-1 kickoff: fill the circuit/parts reference benchmark (`spec/benchmark.md`, see docs/conventions/benchmark.md), then create the BOM (`hwb bom new-revision --reason ...`)';
+    next =
+      'Complete scene-1 kickoff: fill the circuit/parts reference benchmark (`spec/benchmark.md`, see docs/conventions/benchmark.md), then create the BOM (`hwb bom new-revision --reason ...`)';
   } else if (context.bom.revision === null) {
     next = 'Create a BOM revision (`hwb bom new-revision --reason ...`)';
   }
@@ -253,7 +251,11 @@ export const formatStatusMarkdown = (status: HwbStatus): string => {
   lines.push(`- **Rule:** ${HEA_ADVISORY_NOTE}`);
   lines.push('');
   lines.push('## Needs you', '');
-  lines.push(status.needsYou.length === 0 ? '- (none)' : status.needsYou.map((need) => `- [${need.kind}] ${need.title} — ${need.detail}`).join('\n'));
+  lines.push(
+    status.needsYou.length === 0
+      ? '- (none)'
+      : status.needsYou.map((need) => `- [${need.kind}] ${need.title} — ${need.detail}`).join('\n'),
+  );
   lines.push('');
   lines.push(`**Next:** ${status.next}`, '');
   return lines.join('\n');
@@ -289,8 +291,12 @@ export const formatPrimeMarkdown = (prime: PrimeResult): string => {
   for (const skill of skills) lines.push(`- \`${skill}\``);
   lines.push('');
   lines.push('## Project state', '');
-  lines.push(`- **Adapters:** schematic=\`${context.manifest?.adapters.schematic ?? '—'}\`, pcb=\`${context.manifest?.adapters.pcb ?? '—'}\``);
-  lines.push(`- **BOM:** ${status.bomRevision ?? '(none)'}${status.bomReason !== null ? ` — ${status.bomReason}` : ''}`);
+  lines.push(
+    `- **Adapters:** schematic=\`${context.manifest?.adapters.schematic ?? '—'}\`, pcb=\`${context.manifest?.adapters.pcb ?? '—'}\``,
+  );
+  lines.push(
+    `- **BOM:** ${status.bomRevision ?? '(none)'}${status.bomReason !== null ? ` — ${status.bomReason}` : ''}`,
+  );
   lines.push(
     `- **Locks:** ${
       status.locks.length === 0
@@ -305,7 +311,11 @@ export const formatPrimeMarkdown = (prime: PrimeResult): string => {
   lines.push(`- **Next:** ${status.next}`);
   lines.push('');
   lines.push('## Needs you', '');
-  lines.push(status.needsYou.length === 0 ? '- (none)' : status.needsYou.map((need) => `- ${need.title} — ${need.detail}`).join('\n'));
+  lines.push(
+    status.needsYou.length === 0
+      ? '- (none)'
+      : status.needsYou.map((need) => `- ${need.title} — ${need.detail}`).join('\n'),
+  );
   lines.push('');
   lines.push('## Recent decisions', '');
   const recent = context.decisions.slice(-5);

@@ -11,9 +11,7 @@ const ROOT = join(import.meta.dirname, '..');
 const TOKEN = 'test-workspace-session-token';
 
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => unknown;
-type ConfigureHook =
-  | ((this: unknown, server: unknown) => void)
-  | { handler: (this: unknown, server: unknown) => void };
+type ConfigureHook = ((this: unknown, server: unknown) => void) | { handler: (this: unknown, server: unknown) => void };
 
 const temps: string[] = [];
 const originalRoots = process.env.HWB_PROJECT_ROOTS;
@@ -125,15 +123,15 @@ describe('workspaceApi token injection', () => {
     expect(
       transform.call(plugin, html, { path: '/workspace/index.html', filename: join(ROOT, 'workspace/index.html') }),
     ).toContain(expected);
-    expect(
-      transform.call(plugin, html, { path: '/other', filename: join(ROOT, 'workspace/index.html') }),
-    ).toContain(expected);
-    expect(
-      transform.call(plugin, html, { path: '/app/', filename: join(ROOT, 'app/index.html') }),
-    ).not.toContain('hwb-workspace-token');
-    expect(
-      transform.call(plugin, html, { path: '/embed/', filename: join(ROOT, 'embed/index.html') }),
-    ).not.toContain('hwb-workspace-token');
+    expect(transform.call(plugin, html, { path: '/other', filename: join(ROOT, 'workspace/index.html') })).toContain(
+      expected,
+    );
+    expect(transform.call(plugin, html, { path: '/app/', filename: join(ROOT, 'app/index.html') })).not.toContain(
+      'hwb-workspace-token',
+    );
+    expect(transform.call(plugin, html, { path: '/embed/', filename: join(ROOT, 'embed/index.html') })).not.toContain(
+      'hwb-workspace-token',
+    );
 
     const extract = (instance: ReturnType<typeof workspaceApi>): string => {
       const hook = instance.transformIndexHtml as unknown as (
@@ -236,7 +234,9 @@ describe('workspaceApi read endpoints', () => {
       url: '/api/workspace/projects/ws-api/bom?revision=2026-12-19-a',
     });
     expect(first.status).toBe(200);
-    const firstBody = parse<{ selected: { revision: string }; previousRevision: string | null; diff: unknown[] }>(first.body);
+    const firstBody = parse<{ selected: { revision: string }; previousRevision: string | null; diff: unknown[] }>(
+      first.body,
+    );
     expect(firstBody.selected.revision).toBe('2026-12-19-a');
     expect(firstBody.previousRevision).toBeNull();
     expect(firstBody.diff).toEqual([]);
@@ -293,14 +293,21 @@ describe('workspaceApi read endpoints', () => {
     });
     expect(imported.status).toBe(200);
     expect(parse<{ revision: string }>(imported.body).revision).toBe('2026-12-19-b');
-    expect(readFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
+    expect(readFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).toContain(
+      'revision: 2026-12-19-b',
+    );
 
     const order = await invoke(middleware, {
       method: 'POST',
       url: '/api/workspace/projects/ws-api/order-attach',
       headers: jsonHeaders(TOKEN),
       body: JSON.stringify({
-        files: [{ name: 'invoice.pdf', dataUrl: `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n').toString('base64')}` }],
+        files: [
+          {
+            name: 'invoice.pdf',
+            dataUrl: `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n').toString('base64')}`,
+          },
+        ],
         vendor: 'digikey',
         bomRevision: '2026-12-19-b',
         kind: 'parts',
@@ -421,9 +428,9 @@ describe('workspaceApi mutation auth + writes', () => {
       body: JSON.stringify({ path: specRel, content: '# Goals\n\nedited\n', summary: 'edit goals' }),
     });
     expect(edited.status).toBe(200);
-    const editedDoc = parse<{ doc: { path: string; title: string; content: string; edited: boolean; locked: boolean } }>(
-      edited.body,
-    ).doc;
+    const editedDoc = parse<{
+      doc: { path: string; title: string; content: string; edited: boolean; locked: boolean };
+    }>(edited.body).doc;
     expect(editedDoc).toMatchObject({
       path: specRel,
       title: 'Goals',
@@ -454,9 +461,10 @@ describe('workspaceApi mutation auth + writes', () => {
       body: JSON.stringify({ locked: true, note: 'freeze' }),
     });
     expect(lock.status).toBe(200);
-    const lockBody = parse<{ lock: { locked: boolean; by: string; at: string; note?: string }; docLocks: Record<string, unknown> }>(
-      lock.body,
-    );
+    const lockBody = parse<{
+      lock: { locked: boolean; by: string; at: string; note?: string };
+      docLocks: Record<string, unknown>;
+    }>(lock.body);
     expect(lockBody.lock).toMatchObject({ locked: true, by: 'human', note: 'freeze' });
     expect(lockBody.docLocks[specRel]).toEqual(lockBody.lock);
     expect(readFileSync(join(project, 'doc-locks.json'), 'utf8')).toContain('"version": 1');
@@ -812,12 +820,7 @@ describe('workspaceApi settings + scaffold options', () => {
       effectiveRoots: [process.env.HWB_PROJECT_ROOTS],
     });
     const initialTools = parse<{ toolsStatus: Array<{ key: string; available: boolean }> }>(initial.body).toolsStatus;
-    expect(initialTools.map((tool) => tool.key)).toEqual([
-      'pdftotext',
-      'easyedaCli',
-      'kicadCli',
-      'skidlPython',
-    ]);
+    expect(initialTools.map((tool) => tool.key)).toEqual(['pdftotext', 'easyedaCli', 'kicadCli', 'skidlPython']);
     expect(initialTools.every((tool) => typeof tool.available === 'boolean')).toBe(true);
 
     const forged = await invoke(middleware, {
@@ -933,9 +936,7 @@ describe('workspaceApi settings + scaffold options', () => {
     expect(defaultsManifest).toMatch(/^\s*pcb:\s*skidl(?:\s+#.*)?$/m);
     expect(defaultsManifest).toMatch(/^\s*git_policy:\s*manifest_only(?:\s+#.*)?$/m);
     expect(existsSync(join(root, 'settings-pedal', 'circuits', 'prototype-v1.yaml'))).toBe(true);
-    expect(readFileSync(join(root, 'settings-pedal', 'decisions', 'log.jsonl'), 'utf8')).toContain(
-      'verification.mode',
-    );
+    expect(readFileSync(join(root, 'settings-pedal', 'decisions', 'log.jsonl'), 'utf8')).toContain('verification.mode');
 
     const overridden = await invoke(middleware, {
       method: 'POST',

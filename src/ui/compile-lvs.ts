@@ -10,8 +10,7 @@ let current: LvsStatus | null = null;
 let installed = false;
 const listeners = new Set<(status: LvsStatus | null) => void>();
 
-const panelButton = (): HTMLButtonElement | null =>
-  document.querySelector<HTMLButtonElement>('#lvs-status');
+const panelButton = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('#lvs-status');
 
 const paint = (): void => {
   paintLvsStatusButton(panelButton(), current);
@@ -59,9 +58,7 @@ export const hideCompileLvs = (): void => clearCompileLvs();
 export const getCompileLvsStatus = (): LvsStatus | null => current;
 
 /** Subscribe to LVS status changes (used by the embed bridge). */
-export const onCompileLvsChange = (
-  listener: (status: LvsStatus | null) => void,
-): (() => void) => {
+export const onCompileLvsChange = (listener: (status: LvsStatus | null) => void): (() => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };

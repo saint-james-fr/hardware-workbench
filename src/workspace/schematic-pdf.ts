@@ -65,31 +65,47 @@ export const buildSchematicPdfCard = (
   for (const entry of entries) {
     select.appendChild(el('option', { value: entry.path }, `${shortPdfLabel(entry.path)} — ${entry.path}`));
   }
-  const openLink = el('a', {
-    class: 'btn sm',
-    target: '_blank',
-    rel: 'noopener',
-    'data-testid': 'schematic-pdf-open',
-  }, 'Open PDF ↗');
-  const downloadLink = el('a', {
-    class: 'btn sm',
-    'data-testid': 'schematic-pdf-download',
-  }, 'Download');
+  const openLink = el(
+    'a',
+    {
+      class: 'btn sm',
+      target: '_blank',
+      rel: 'noopener',
+      'data-testid': 'schematic-pdf-open',
+    },
+    'Open PDF ↗',
+  );
+  const downloadLink = el(
+    'a',
+    {
+      class: 'btn sm',
+      'data-testid': 'schematic-pdf-download',
+    },
+    'Download',
+  );
 
-  const prevBtn = el('button', {
-    type: 'button',
-    class: 'btn sm',
-    'data-testid': 'schematic-pdf-prev',
-    'aria-label': 'Previous PDF page',
-    title: 'Previous page',
-  }, '←') as HTMLButtonElement;
-  const nextBtn = el('button', {
-    type: 'button',
-    class: 'btn sm',
-    'data-testid': 'schematic-pdf-next',
-    'aria-label': 'Next PDF page',
-    title: 'Next page',
-  }, '→') as HTMLButtonElement;
+  const prevBtn = el(
+    'button',
+    {
+      type: 'button',
+      class: 'btn sm',
+      'data-testid': 'schematic-pdf-prev',
+      'aria-label': 'Previous PDF page',
+      title: 'Previous page',
+    },
+    '←',
+  ) as HTMLButtonElement;
+  const nextBtn = el(
+    'button',
+    {
+      type: 'button',
+      class: 'btn sm',
+      'data-testid': 'schematic-pdf-next',
+      'aria-label': 'Next PDF page',
+      title: 'Next page',
+    },
+    '→',
+  ) as HTMLButtonElement;
   const pageLabel = el('span', { class: 'mut small mono', 'data-testid': 'schematic-pdf-page' }, 'Page 1 / 1');
 
   const frame = el('iframe', {

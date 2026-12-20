@@ -63,7 +63,11 @@ export function markdownImageRef(alt: string, href: string): string {
 }
 
 /** Insert text at the textarea selection (optionally on its own markdown block), then notify input listeners. */
-export function insertTextIntoTextarea(textarea: HTMLTextAreaElement, text: string, opts: { block?: boolean } = {}): void {
+export function insertTextIntoTextarea(
+  textarea: HTMLTextAreaElement,
+  text: string,
+  opts: { block?: boolean } = {},
+): void {
   const value = textarea.value;
   const focused = typeof document !== 'undefined' && document.activeElement === textarea;
   let start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : value.length;

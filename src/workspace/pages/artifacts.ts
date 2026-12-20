@@ -50,7 +50,8 @@ export function filterAndSortArtifacts(
   const filtered = artifacts.filter((artifact) => {
     if (stage !== 'all' && artifact.stage !== stage) return false;
     if (!terms.length) return true;
-    const hay = `${artifact.path} ${artifact.label ?? ''} ${artifact.group ?? ''} ${artifact.kind ?? ''} ${artifact.stage ?? ''}`.toLowerCase();
+    const hay =
+      `${artifact.path} ${artifact.label ?? ''} ${artifact.group ?? ''} ${artifact.kind ?? ''} ${artifact.stage ?? ''}`.toLowerCase();
     return terms.every((term) => hay.includes(term));
   });
   const sorted = filtered.slice();
@@ -131,14 +132,15 @@ function renderArtifacts(
   overview: { dir: string; artifacts: ArtifactEntry[] },
 ): void {
   const allArtifacts = overview.artifacts.slice();
-  const pageHeader = head(ctx, overview.dir, allArtifacts.map((a) => a.path));
+  const pageHeader = head(
+    ctx,
+    overview.dir,
+    allArtifacts.map((a) => a.path),
+  );
 
   const card = el('section', { class: 'card' });
   const cardHead = el('div', { class: 'card-h' });
-  cardHead.append(
-    el('h2', {}, 'Files'),
-    el('span', { class: 'mut small mono' }, overview.dir || '—'),
-  );
+  cardHead.append(el('h2', {}, 'Files'), el('span', { class: 'mut small mono' }, overview.dir || '—'));
   card.appendChild(cardHead);
 
   const toolbar = el('div', { class: 'file-toolbar' });

@@ -940,10 +940,7 @@ export class UI {
             'Bredbord desk skipped for this PCB-only variant — use workspace Schematic/PCB and EDA verification.',
         },
       ]);
-      this.toast(
-        `${variant.id} is PCB-only: bredbord desk and geometry LVS are not used for this variant.`,
-        10_000,
-      );
+      this.toast(`${variant.id} is PCB-only: bredbord desk and geometry LVS are not used for this variant.`, 10_000);
       return;
     }
     // The desk is the project's files: loaded from them, autosaved to them, versioned.

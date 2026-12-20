@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileFromYaml } from '../src/engine/compile/pipeline.js';
 import { bredbordDefForYamlType } from '../src/engine/compile/catalog/registry.js';
-import {
-  KNOWN_DIPS,
-  listYamlPartTypes,
-  RIGID_TYPES,
-  rigidDef,
-} from '../src/engine/compile/intent/parts-from-spec.js';
+import { KNOWN_DIPS, listYamlPartTypes, RIGID_TYPES, rigidDef } from '../src/engine/compile/intent/parts-from-spec.js';
 import { readDoc } from '../src/engine/document.js';
 import { PARTS, pinCount } from '../src/engine/parts.js';
 

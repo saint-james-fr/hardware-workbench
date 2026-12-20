@@ -250,29 +250,18 @@
     "declaredNets": [
       {
         "name": "GP15",
-        "pins": [
-          "PICO.20",
-          "R1.1"
-        ]
+        "pins": ["PICO.20", "R1.1"]
       },
       {
         "name": "LED_A",
-        "pins": [
-          "R1.2",
-          "D1.a"
-        ]
+        "pins": ["R1.2", "D1.a"]
       },
       {
         "name": "GND",
-        "pins": [
-          "D1.k",
-          "PICO.3"
-        ]
+        "pins": ["D1.k", "PICO.3"]
       }
     ],
-    "unconnected": [
-      "PICO.*"
-    ],
+    "unconnected": ["PICO.*"],
     "boardKind": "bb830"
   }
 }

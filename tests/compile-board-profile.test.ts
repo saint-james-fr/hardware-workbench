@@ -58,10 +58,15 @@ describe('compile board profile', () => {
       const netlist = parseNetlistYaml(text);
       for (const { ref, def } of netlist.rigid) {
         if (def.type !== 'tlp-optocoupler') continue;
-        const [ground, supply, output] = ref === 'U8'
-          ? ['GND', '3V3', 'MIDI_RX']
-          : ['GND_ISO', '+5V_ISO', ref === 'U7' ? 'RUN_ISO' : `CLK${Number(ref.slice(1)) - 2}_ISO`];
-        for (const [pin, expected] of [[6, ground], [7, output], [8, supply]] as const) {
+        const [ground, supply, output] =
+          ref === 'U8'
+            ? ['GND', '3V3', 'MIDI_RX']
+            : ['GND_ISO', '+5V_ISO', ref === 'U7' ? 'RUN_ISO' : `CLK${Number(ref.slice(1)) - 2}_ISO`];
+        for (const [pin, expected] of [
+          [6, ground],
+          [7, output],
+          [8, supply],
+        ] as const) {
           const endpoint = `${ref}.${pin}`;
           const nets = netlist.nets.filter(({ pins }) => pins.includes(endpoint)).map(({ name }) => name);
           // On card B alone the off-board MIDI RX connection is intentionally unconnected.
@@ -78,8 +83,9 @@ describe('compile board profile', () => {
       }
     }
 
-    expect(readFileSync('public/circuits/clocker-breadboard-3x30.yaml', 'utf8'))
-      .toBe(readFileSync(`${dir}/clocker-breadboard-3x30.yaml`, 'utf8'));
+    expect(readFileSync('public/circuits/clocker-breadboard-3x30.yaml', 'utf8')).toBe(
+      readFileSync(`${dir}/clocker-breadboard-3x30.yaml`, 'utf8'),
+    );
   });
 
   it('auto-solves breadboard-debug netlist with geometric LVS clean', () => {

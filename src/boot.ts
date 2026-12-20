@@ -42,5 +42,16 @@ const hwbDesk = installDeskBridge({ store, tools, view, sync, overlay: debugOver
 
 // Handy from the browser console while developing.
 Object.assign(window, {
-  bb: { view, store, sync, sim, tools, ui, stress: () => runStressTest(store, sync, view), benchDoc, debugOverlay, hwbDesk },
+  bb: {
+    view,
+    store,
+    sync,
+    sim,
+    tools,
+    ui,
+    stress: () => runStressTest(store, sync, view),
+    benchDoc,
+    debugOverlay,
+    hwbDesk,
+  },
 });

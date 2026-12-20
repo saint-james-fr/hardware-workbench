@@ -108,13 +108,9 @@ export const deskToYamlLayout = (desk: CircuitDoc, netlist: NetlistDoc): YamlLay
   const unexpressed: string[] = [];
   const boardIds = new Set(desk.boards.map((b) => b.id));
   const main = desk.boards.find((b) => !b.on) ?? desk.boards[0];
-  const single =
-    desk.boards.length === 1 && main !== undefined && main.id === 'b1' && main.x === 0 && main.z === 0;
+  const single = desk.boards.length === 1 && main !== undefined && main.id === 'b1' && main.x === 0 && main.z === 0;
   const keepDeskMeta = netlist.meta?.desk !== undefined;
-  const boards =
-    single && !keepDeskMeta
-      ? null
-      : desk.boards.map((b) => ({ id: b.id, type: b.type, x: b.x, z: b.z }));
+  const boards = single && !keepDeskMeta ? null : desk.boards.map((b) => ({ id: b.id, type: b.type, x: b.x, z: b.z }));
   const defaultBoardId = boards?.[0]?.id ?? main?.id ?? 'b1';
   const scoped = (boardId: string, hole: Hole): string =>
     boardId === defaultBoardId ? formatHole(hole) : `${boardId}>${formatHole(hole)}`;
@@ -174,7 +170,9 @@ export const deskToYamlLayout = (desk: CircuitDoc, netlist: NetlistDoc): YamlLay
       /* unreadable hole */
     }
     if (a === null || b === null) {
-      unexpressed.push(`fil ${w.a.board}:${w.a.hole}↔${w.b.board}:${w.b.hole} (vers un instrument ou une pièce hors netlist)`);
+      unexpressed.push(
+        `fil ${w.a.board}:${w.a.hole}↔${w.b.board}:${w.b.hole} (vers un instrument ou une pièce hors netlist)`,
+      );
       continue;
     }
     wires.push(w.solder ? [a, b, 'solder'] : [a, b]);
@@ -253,8 +251,16 @@ const yamlValue = (spec: PartSpec): number | undefined => {
 export const formatSiValue = (value: number, kind: 'ohm' | 'farad'): string => {
   const steps =
     kind === 'ohm'
-      ? ([[1e6, 'M'], [1e3, 'k'], [1, '']] as const)
-      : ([[1e-6, 'u'], [1e-9, 'n'], [1e-12, 'p']] as const);
+      ? ([
+          [1e6, 'M'],
+          [1e3, 'k'],
+          [1, ''],
+        ] as const)
+      : ([
+          [1e-6, 'u'],
+          [1e-9, 'n'],
+          [1e-12, 'p'],
+        ] as const);
   for (const [scale, suffix] of steps) {
     if (value >= scale * 0.999) return `${Number((value / scale).toPrecision(3))}${suffix}`;
   }

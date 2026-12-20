@@ -51,7 +51,12 @@ import {
   type PlacementValue,
 } from '../src/engine/compile/intent/parse-doc.js';
 import { boardHole } from '../src/engine/compile/layout/board-endpoint.js';
-import { pinHole, type FlexiblePart, type RigidAnchor, type RigidPlacement } from '../src/engine/compile/layout/parts-types.js';
+import {
+  pinHole,
+  type FlexiblePart,
+  type RigidAnchor,
+  type RigidPlacement,
+} from '../src/engine/compile/layout/parts-types.js';
 import {
   isBoardHole,
   type Circuit,
@@ -116,17 +121,50 @@ const PERF_RIGID: Readonly<Record<string, { board: string; at: string }>> = {
 };
 
 const PERF_FLEX: Readonly<Record<string, string>> = {
-  D1: 'card-a', R8: 'card-a', R21: 'card-a', R22: 'card-a', R23: 'card-a',
-  R24: 'card-a', R27: 'card-a', C1: 'card-a', C14: 'card-a', C15: 'card-a',
+  D1: 'card-a',
+  R8: 'card-a',
+  R21: 'card-a',
+  R22: 'card-a',
+  R23: 'card-a',
+  R24: 'card-a',
+  R27: 'card-a',
+  C1: 'card-a',
+  C14: 'card-a',
+  C15: 'card-a',
 
-  D2: 'card-b', R6: 'card-b', R7: 'card-b', R9: 'card-b', R10: 'card-b',
-  R25: 'card-b', R26: 'card-b', R28: 'card-b', C2: 'card-b', C12: 'card-b',
-  C13: 'card-b', C16: 'card-b',
+  D2: 'card-b',
+  R6: 'card-b',
+  R7: 'card-b',
+  R9: 'card-b',
+  R10: 'card-b',
+  R25: 'card-b',
+  R26: 'card-b',
+  R28: 'card-b',
+  C2: 'card-b',
+  C12: 'card-b',
+  C13: 'card-b',
+  C16: 'card-b',
 
-  R1: 'board-iso', R2: 'board-iso', R3: 'board-iso', R4: 'board-iso', R5: 'board-iso',
-  R11: 'board-iso', R12: 'board-iso', R13: 'board-iso', R14: 'board-iso', R15: 'board-iso',
-  R29: 'board-iso', C3: 'board-iso', C4: 'board-iso', C5: 'board-iso', C6: 'board-iso',
-  C7: 'board-iso', C8: 'board-iso', C9: 'board-iso', C10: 'board-iso', C11: 'board-iso',
+  R1: 'board-iso',
+  R2: 'board-iso',
+  R3: 'board-iso',
+  R4: 'board-iso',
+  R5: 'board-iso',
+  R11: 'board-iso',
+  R12: 'board-iso',
+  R13: 'board-iso',
+  R14: 'board-iso',
+  R15: 'board-iso',
+  R29: 'board-iso',
+  C3: 'board-iso',
+  C4: 'board-iso',
+  C5: 'board-iso',
+  C6: 'board-iso',
+  C7: 'board-iso',
+  C8: 'board-iso',
+  C9: 'board-iso',
+  C10: 'board-iso',
+  C11: 'board-iso',
 };
 
 const PERF_RAILS: Readonly<Record<string, RailMap>> = {
@@ -157,16 +195,49 @@ const BB830_RIGID: Readonly<Record<string, { board: string; at: string }>> = {
 };
 
 const BB830_FLEX: Readonly<Record<string, string>> = {
-  D1: 'bb-mcu', R8: 'bb-mcu', R21: 'bb-mcu', R22: 'bb-mcu', R23: 'bb-mcu',
-  R24: 'bb-mcu', R27: 'bb-mcu', C1: 'bb-mcu', C14: 'bb-mcu', C15: 'bb-mcu',
-  D2: 'bb-mcu', R6: 'bb-mcu', R7: 'bb-mcu', R9: 'bb-mcu', R10: 'bb-mcu',
-  R25: 'bb-mcu', R26: 'bb-mcu', R28: 'bb-mcu', C2: 'bb-mcu', C12: 'bb-mcu',
-  C13: 'bb-mcu', C16: 'bb-mcu',
+  D1: 'bb-mcu',
+  R8: 'bb-mcu',
+  R21: 'bb-mcu',
+  R22: 'bb-mcu',
+  R23: 'bb-mcu',
+  R24: 'bb-mcu',
+  R27: 'bb-mcu',
+  C1: 'bb-mcu',
+  C14: 'bb-mcu',
+  C15: 'bb-mcu',
+  D2: 'bb-mcu',
+  R6: 'bb-mcu',
+  R7: 'bb-mcu',
+  R9: 'bb-mcu',
+  R10: 'bb-mcu',
+  R25: 'bb-mcu',
+  R26: 'bb-mcu',
+  R28: 'bb-mcu',
+  C2: 'bb-mcu',
+  C12: 'bb-mcu',
+  C13: 'bb-mcu',
+  C16: 'bb-mcu',
 
-  R1: 'bb-iso', R2: 'bb-iso', R3: 'bb-iso', R4: 'bb-iso', R5: 'bb-iso',
-  R11: 'bb-iso', R12: 'bb-iso', R13: 'bb-iso', R14: 'bb-iso', R15: 'bb-iso',
-  R29: 'bb-iso', C3: 'bb-iso', C4: 'bb-iso', C5: 'bb-iso', C6: 'bb-iso',
-  C7: 'bb-iso', C8: 'bb-iso', C9: 'bb-iso', C10: 'bb-iso', C11: 'bb-iso',
+  R1: 'bb-iso',
+  R2: 'bb-iso',
+  R3: 'bb-iso',
+  R4: 'bb-iso',
+  R5: 'bb-iso',
+  R11: 'bb-iso',
+  R12: 'bb-iso',
+  R13: 'bb-iso',
+  R14: 'bb-iso',
+  R15: 'bb-iso',
+  R29: 'bb-iso',
+  C3: 'bb-iso',
+  C4: 'bb-iso',
+  C5: 'bb-iso',
+  C6: 'bb-iso',
+  C7: 'bb-iso',
+  C8: 'bb-iso',
+  C9: 'bb-iso',
+  C10: 'bb-iso',
+  C11: 'bb-iso',
 };
 
 const BB830_RAILS: Readonly<Record<string, RailMap>> = {
@@ -202,9 +273,7 @@ const solveDocument = (
   const opts: BoardOptions = { profile: spec.profile };
   const netlist = docToNetlist(doc);
   const multiBoard = spec.boards.length > 1;
-  const deskBoardPos = new Map(
-    (doc.meta?.desk?.boards ?? []).map((b) => [b.id, { x: b.x, z: b.z }]),
-  );
+  const deskBoardPos = new Map((doc.meta?.desk?.boards ?? []).map((b) => [b.id, { x: b.x, z: b.z }]));
 
   const distMm = (board: string, a: Hole, b: Hole): number => {
     const bo = optsOf(board);
@@ -277,14 +346,7 @@ const solveDocument = (
   const boardHolesCache = new Map(spec.boards.map((b) => [b, allBoardHoles(b)]));
 
   /** Point-to-segment distance in XZ plane (mm) for checking axial/disc bodies over holes. */
-  const pointToSegMm = (
-    px: number,
-    pz: number,
-    ax: number,
-    az: number,
-    bx: number,
-    bz: number,
-  ): number => {
+  const pointToSegMm = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => {
     const dx = bx - ax;
     const dz = bz - az;
     const len2 = dx * dx + dz * dz;
@@ -395,9 +457,7 @@ const solveDocument = (
       anchor,
     };
     rigidPlacements.push(placed);
-    placementOut[item.ref] = multiBoard
-      ? { board: anchorSpec.board, at: anchorSpec.at }
-      : anchorSpec.at;
+    placementOut[item.ref] = multiBoard ? { board: anchorSpec.board, at: anchorSpec.at } : anchorSpec.at;
 
     for (const pin of item.def.pins) {
       const pinRef = `${item.ref}.${pin.id}`;
@@ -448,8 +508,7 @@ const solveDocument = (
     return out;
   };
 
-  const mainHorizontalBodies = (board: string) =>
-    horizontalBodies(flexPlacements.filter((f) => f.boardId === board));
+  const mainHorizontalBodies = (board: string) => horizontalBodies(flexPlacements.filter((f) => f.boardId === board));
 
   const spanIsLegal = (board: string, def: FlexiblePart, a: Hole, b: Hole): boolean => {
     const d = distMm(board, a, b);
@@ -462,19 +521,21 @@ const solveDocument = (
       return Math.min(Math.abs(h.row - 1), Math.abs(18 - h.row));
     }
     const pref: Record<Row, number> = {
-      a: 1, b: 2, c: 4, d: 5, e: 6,
-      f: 6, g: 5, h: 4, i: 2, j: 1,
+      a: 1,
+      b: 2,
+      c: 4,
+      d: 5,
+      e: 6,
+      f: 6,
+      g: 5,
+      h: 4,
+      i: 2,
+      j: 1,
     };
     return pref[h.row];
   };
 
-  const pickFlexPair = (
-    board: string,
-    ref: string,
-    def: FlexiblePart,
-    net0: string,
-    net1: string,
-  ): [Hole, Hole] => {
+  const pickFlexPair = (board: string, ref: string, def: FlexiblePart, net0: string, net1: string): [Hole, Hole] => {
     const bo = optsOf(board);
     const busNets = powerBusNetsOf(board);
     const allowRail0 = busNets.includes(net0);
@@ -518,8 +579,7 @@ const solveDocument = (
       }
     }
     const targetX =
-      spec.flexTargetX?.[ref] ??
-      (anchorXs.length > 0 ? anchorXs.reduce((a, b) => a + b, 0) / anchorXs.length : 0);
+      spec.flexTargetX?.[ref] ?? (anchorXs.length > 0 ? anchorXs.reduce((a, b) => a + b, 0) / anchorXs.length : 0);
 
     let best: { pair: [Hole, Hole]; score: number } | null = null;
 
@@ -547,25 +607,18 @@ const solveDocument = (
         if (spec.isoBoards.has(board)) {
           const isIsoNet = (n: string) => /(_ISO|_OUT)$/.test(n);
           const isUpperSide = (h: Hole) =>
-            h.kind === 'perf'
-              ? h.row <= 8
-              : h.kind === 'rail'
-                ? h.bank === 'top'
-                : isUpperRow(h.row);
+            h.kind === 'perf' ? h.row <= 8 : h.kind === 'rail' ? h.bank === 'top' : isUpperRow(h.row);
           if (isIsoNet(net0) !== isUpperSide(a)) isoPenalty += 500;
           if (isIsoNet(net1) !== isUpperSide(b)) isoPenalty += 500;
         }
 
         const overlapBodyPenalty =
-          profileOf(board).kind === 'perf-az18' &&
-          coveredNow.some((h) => blockedByBody.has(holeKey(board, h)))
+          profileOf(board).kind === 'perf-az18' && coveredNow.some((h) => blockedByBody.has(holeKey(board, h)))
             ? 30
             : 0;
         const reuseBonus = (ownedA ? -40 : 0) + (ownedB ? -40 : 0);
         const railCapBonus =
-          (def.type === 'cap-ceramic' || def.type === 'cap-electrolytic') &&
-          a.kind === 'rail' &&
-          b.kind === 'rail'
+          (def.type === 'cap-ceramic' || def.type === 'cap-electrolytic') && a.kind === 'rail' && b.kind === 'rail'
             ? -60
             : 0;
         const aligned =
@@ -591,9 +644,7 @@ const solveDocument = (
     }
 
     if (best === null) {
-      throw new Error(
-        `No valid placement for ${ref} (${def.type}) on ${board} connecting ${net0} ↔ ${net1}`,
-      );
+      throw new Error(`No valid placement for ${ref} (${def.type}) on ${board} connecting ${net0} ↔ ${net1}`);
     }
     return best.pair;
   };
@@ -674,12 +725,7 @@ const solveDocument = (
     addWire(parsePresetEndpoint(pw.from), parsePresetEndpoint(pw.to), !!pw.solder);
   }
 
-  const freeRailHole = (
-    board: string,
-    bank: 'top' | 'bottom',
-    polarity: '+' | '-',
-    preferIndex: number,
-  ): RailHole => {
+  const freeRailHole = (board: string, bank: 'top' | 'bottom', polarity: '+' | '-', preferIndex: number): RailHole => {
     const rCount = profileOf(board).railHoles;
     for (let delta = 0; delta < rCount; delta++) {
       for (const idx of [preferIndex - delta, preferIndex + delta]) {
@@ -778,9 +824,7 @@ const solveDocument = (
         const rIdx = ROWS.indexOf(h.row);
         // Maximize minimum row distance from every occupied/body hole on this strip (exploit full 5-hole strip!).
         const minRowGap =
-          occupiedRowsInStrip.length > 0
-            ? Math.min(...occupiedRowsInStrip.map((o) => Math.abs(rIdx - o)))
-            : 4;
+          occupiedRowsInStrip.length > 0 ? Math.min(...occupiedRowsInStrip.map((o) => Math.abs(rIdx - o))) : 4;
         return { h, adjacent, cost: (adjacent ? 100 : 0) - minRowGap * 12 + rowCost(h) };
       })
       .filter((c) => allowAdjacentToFlex || !c.adjacent)
@@ -789,9 +833,7 @@ const solveDocument = (
   };
 
   const islandMeanWorldX = (pins: readonly string[]): number | undefined => {
-    const xs = pins
-      .map((p) => endpointWorldX(pinEndpoint(p)))
-      .filter((x): x is number => x !== undefined);
+    const xs = pins.map((p) => endpointWorldX(pinEndpoint(p))).filter((x): x is number => x !== undefined);
     return xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined;
   };
 
@@ -814,30 +856,28 @@ const solveDocument = (
     preferWorldZ?: number,
   ): Endpoint => {
     const eps = pins.map(pinEndpoint);
-    const sortedBoardEps = eps
-      .filter(isBoardHole)
-      .sort((a, b) => {
-        const pa = preferredBoard && a.boardId === preferredBoard ? 0 : 1;
-        const pb = preferredBoard && b.boardId === preferredBoard ? 0 : 1;
-        if (pa !== pb) return pa - pb;
-        const ra = a.hole.kind === 'rail' ? 0 : 1;
-        const rb = b.hole.kind === 'rail' ? 0 : 1;
-        if (ra !== rb) return ra - rb;
-        if (preferWorldX !== undefined) {
-          const wa = endpointWorldXZ(a) ?? { x: 0, z: 0 };
-          const wb = endpointWorldXZ(b) ?? { x: 0, z: 0 };
-          const da =
-            preferWorldZ !== undefined
-              ? Math.hypot(wa.x - preferWorldX, wa.z - preferWorldZ)
-              : Math.abs(wa.x - preferWorldX);
-          const db =
-            preferWorldZ !== undefined
-              ? Math.hypot(wb.x - preferWorldX, wb.z - preferWorldZ)
-              : Math.abs(wb.x - preferWorldX);
-          return da - db;
-        }
-        return 0;
-      });
+    const sortedBoardEps = eps.filter(isBoardHole).sort((a, b) => {
+      const pa = preferredBoard && a.boardId === preferredBoard ? 0 : 1;
+      const pb = preferredBoard && b.boardId === preferredBoard ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      const ra = a.hole.kind === 'rail' ? 0 : 1;
+      const rb = b.hole.kind === 'rail' ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      if (preferWorldX !== undefined) {
+        const wa = endpointWorldXZ(a) ?? { x: 0, z: 0 };
+        const wb = endpointWorldXZ(b) ?? { x: 0, z: 0 };
+        const da =
+          preferWorldZ !== undefined
+            ? Math.hypot(wa.x - preferWorldX, wa.z - preferWorldZ)
+            : Math.abs(wa.x - preferWorldX);
+        const db =
+          preferWorldZ !== undefined
+            ? Math.hypot(wb.x - preferWorldX, wb.z - preferWorldZ)
+            : Math.abs(wb.x - preferWorldX);
+        return da - db;
+      }
+      return 0;
+    });
 
     for (const allowAdj of [false, true]) {
       for (const ep of sortedBoardEps) {
@@ -861,12 +901,7 @@ const solveDocument = (
       for (const board of spec.boards) {
         for (const h of boardHolesCache.get(board) ?? []) {
           if (h.kind === 'rail' || isUnderPico(board, h)) continue;
-          if (
-            h.kind === 'main' &&
-            board === spec.picoBoard &&
-            spec.picoColRange &&
-            h.col <= spec.picoColRange[1]
-          ) {
+          if (h.kind === 'main' && board === spec.picoBoard && spec.picoColRange && h.col <= spec.picoColRange[1]) {
             continue;
           }
           const hk = holeKey(board, h);
@@ -913,13 +948,9 @@ const solveDocument = (
         const sk = stripKey(board, ep.hole);
         if (stripsWiredToRail.has(sk)) continue;
 
-        const landing =
-          pickFreeHoleInStrip(board, ep.hole, false) ?? pickFreeHoleInStrip(board, ep.hole, true);
+        const landing = pickFreeHoleInStrip(board, ep.hole, false) ?? pickFreeHoleInStrip(board, ep.hole, true);
         if (!landing) continue;
-        const nearIdx = Math.min(
-          bp.railHoles,
-          Math.max(1, Math.round((ep.hole.col / bp.columns) * bp.railHoles)),
-        );
+        const nearIdx = Math.min(bp.railHoles, Math.max(1, Math.round((ep.hole.col / bp.columns) * bp.railHoles)));
         const rHole = freeRailHole(board, bank, polarity, nearIdx);
         addWire(boardHole(board, landing), boardHole(board, rHole));
         stripsWiredToRail.add(sk);
@@ -972,9 +1003,15 @@ const solveDocument = (
       };
 
       const primaryBoards = new Set(
-        primary.map(pinEndpoint).filter(isBoardHole).map((e) => e.boardId),
+        primary
+          .map(pinEndpoint)
+          .filter(isBoardHole)
+          .map((e) => e.boardId),
       );
-      const secondaryBoard = secondary.map(pinEndpoint).filter(isBoardHole).map((e) => e.boardId)[0];
+      const secondaryBoard = secondary
+        .map(pinEndpoint)
+        .filter(isBoardHole)
+        .map((e) => e.boardId)[0];
       const prefBoard = secondaryBoard && primaryBoards.has(secondaryBoard) ? secondaryBoard : undefined;
 
       const secX = islandMeanWorldX(secondary);
@@ -988,9 +1025,7 @@ const solveDocument = (
 
   const finalCircuit = currentCircuit();
   const lvs = runLvs(finalCircuit, boardOptionsFromDoc(doc));
-  const placeFindings = checkPlacement(finalCircuit, boardOptionsFromDoc(doc)).filter(
-    (f) => f.severity === 'error',
-  );
+  const placeFindings = checkPlacement(finalCircuit, boardOptionsFromDoc(doc)).filter((f) => f.severity === 'error');
   if (lvs.findings.length > 0 || placeFindings.length > 0) {
     const msgs = [
       ...lvs.findings.map((f) => `LVS ${f.severity} [${f.code}] ${f.ref}: ${f.message}`),
@@ -1019,9 +1054,7 @@ const auditEmittedYaml = (yamlText: string, label: string, spec: LayoutSpec): vo
   if (lvs.findings.length > 0) {
     throw new Error(`${label}: LVS findings after compileFromYaml`);
   }
-  const placeErrors = checkPlacement(layout, { profile: spec.profile }).filter(
-    (f) => f.severity === 'error',
-  );
+  const placeErrors = checkPlacement(layout, { profile: spec.profile }).filter((f) => f.severity === 'error');
   if (placeErrors.length > 0) {
     throw new Error(
       `${label}: placement errors after compileFromYaml:\n${placeErrors.map((f) => f.message).join('\n')}`,
@@ -1233,9 +1266,7 @@ if (process.env.CLOCKER_LAYOUT_SKIP_BB830 !== '1') {
   const outFile = 'circuits/clocker/clocker-breadboard-2x830.yaml';
   auditEmittedYaml(yamlText, outFile, bbSpec);
   writeFileSync(resolve(root, outFile), yamlText);
-  console.log(
-    `OK ${outFile} — ${Object.keys(placement).length} placed parts, ${wires.length} wires (audited clean)`,
-  );
+  console.log(`OK ${outFile} — ${Object.keys(placement).length} placed parts, ${wires.length} wires (audited clean)`);
 }
 
 // ---- 2b) 2× Adafruit Perma-Proto Full (60 cols): same partition as bb830, RV1 shifted inboard ----
@@ -1252,10 +1283,7 @@ const PERMA_FULL_RIGID: Readonly<Record<string, { board: string; at: string }>> 
 );
 
 const PERMA_FULL_FLEX: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(BB830_FLEX).map(([ref, board]) => [
-    ref,
-    board === 'bb-mcu' ? 'perma-mcu' : 'perma-iso',
-  ]),
+  Object.entries(BB830_FLEX).map(([ref, board]) => [ref, board === 'bb-mcu' ? 'perma-mcu' : 'perma-iso']),
 );
 
 const PERMA_FULL_RAILS: Readonly<Record<string, RailMap>> = {
@@ -1318,9 +1346,7 @@ if (process.env.CLOCKER_LAYOUT_SKIP_PERMA !== '1') {
     mkdirSync(output, { recursive: true });
     writeFileSync(resolve(output, 'clocker-perma-full-2x.breadboard.json'), jsonText);
   }
-  console.log(
-    `OK ${outFile} — ${Object.keys(placement).length} placed parts, ${wires.length} wires (audited clean)`,
-  );
+  console.log(`OK ${outFile} — ${Object.keys(placement).length} placed parts, ${wires.length} wires (audited clean)`);
 }
 
 // ---- 3) 3-board bench prototype (2× bb400 + 1× perf-az18 A–Z × 1–18) ----
@@ -1361,17 +1387,50 @@ if (process.env.CLOCKER_LAYOUT_SKIP_3X30 !== '1') {
   };
 
   const BENCH_3X30_FLEX: Readonly<Record<string, string>> = {
-    D1: 'bb-mcu', R8: 'bb-mcu', R21: 'bb-mcu', R22: 'bb-mcu', R23: 'bb-mcu',
-    R24: 'bb-mcu', R27: 'bb-mcu', C1: 'bb-mcu', C14: 'bb-mcu', C15: 'bb-mcu',
+    D1: 'bb-mcu',
+    R8: 'bb-mcu',
+    R21: 'bb-mcu',
+    R22: 'bb-mcu',
+    R23: 'bb-mcu',
+    R24: 'bb-mcu',
+    R27: 'bb-mcu',
+    C1: 'bb-mcu',
+    C14: 'bb-mcu',
+    C15: 'bb-mcu',
 
-    D2: 'bb-run', R6: 'bb-run', R7: 'bb-run', R9: 'bb-run', R10: 'bb-run',
-    R25: 'bb-run', R26: 'bb-run', R28: 'bb-run', C2: 'bb-run', C12: 'bb-run',
-    C13: 'bb-run', C16: 'bb-run',
+    D2: 'bb-run',
+    R6: 'bb-run',
+    R7: 'bb-run',
+    R9: 'bb-run',
+    R10: 'bb-run',
+    R25: 'bb-run',
+    R26: 'bb-run',
+    R28: 'bb-run',
+    C2: 'bb-run',
+    C12: 'bb-run',
+    C13: 'bb-run',
+    C16: 'bb-run',
 
-    R1: 'bb-iso', R2: 'bb-iso', R3: 'bb-iso', R4: 'bb-iso', R5: 'bb-iso',
-    R11: 'bb-iso', R12: 'bb-iso', R13: 'bb-iso', R14: 'bb-iso', R15: 'bb-iso',
-    R29: 'bb-iso', C3: 'bb-iso', C4: 'bb-iso', C5: 'bb-iso', C6: 'bb-iso',
-    C7: 'bb-iso', C8: 'bb-iso', C9: 'bb-iso', C10: 'bb-iso', C11: 'bb-iso',
+    R1: 'bb-iso',
+    R2: 'bb-iso',
+    R3: 'bb-iso',
+    R4: 'bb-iso',
+    R5: 'bb-iso',
+    R11: 'bb-iso',
+    R12: 'bb-iso',
+    R13: 'bb-iso',
+    R14: 'bb-iso',
+    R15: 'bb-iso',
+    R29: 'bb-iso',
+    C3: 'bb-iso',
+    C4: 'bb-iso',
+    C5: 'bb-iso',
+    C6: 'bb-iso',
+    C7: 'bb-iso',
+    C8: 'bb-iso',
+    C9: 'bb-iso',
+    C10: 'bb-iso',
+    C11: 'bb-iso',
   };
 
   const BENCH_3X30_RAILS: Readonly<Record<string, RailMap>> = {
@@ -1419,34 +1478,97 @@ if (process.env.CLOCKER_LAYOUT_SKIP_3X30 !== '1') {
   const BENCH_3X30_PRESET_WIRES: readonly PresetWire[] = [
     // --- ISO side underside solder traces (100% planar, zero crossings!) ---
     // +5V_ISO spine along row 6 + column drops from BOB DIP 8 (VCC).
-    s('A6', 'B6'), s('B6', 'D6'), s('D6', 'E6'), s('E6', 'G6'), s('G6', 'I6'), s('I6', 'K6'), s('K6', 'M6'),
-    s('M6', 'O6'), s('O6', 'Q6'), s('Q6', 'S6'), s('S6', 'U6'), s('U6', 'W6'),
-    s('E8', 'E6'), s('I8', 'I6'), s('M8', 'M6'), s('Q8', 'Q6'), s('U8', 'U6'),
+    s('A6', 'B6'),
+    s('B6', 'D6'),
+    s('D6', 'E6'),
+    s('E6', 'G6'),
+    s('G6', 'I6'),
+    s('I6', 'K6'),
+    s('K6', 'M6'),
+    s('M6', 'O6'),
+    s('O6', 'Q6'),
+    s('Q6', 'S6'),
+    s('S6', 'U6'),
+    s('U6', 'W6'),
+    s('E8', 'E6'),
+    s('I8', 'I6'),
+    s('M8', 'M6'),
+    s('Q8', 'Q6'),
+    s('U8', 'U6'),
     // GND_ISO spine along row 4 + R29 drop (A2→B2→B4 around R29) + jack sleeve pads on row 2.
-    s('A2', 'B2'), s('B2', 'B4'), s('B4', 'C4'), s('C4', 'D4'), s('D4', 'E4'), s('E4', 'G4'),
-    s('G4', 'I4'), s('I4', 'K4'), s('K4', 'M4'), s('M4', 'O4'), s('O4', 'Q4'), s('Q4', 'S4'),
-    s('S4', 'U4'), s('U4', 'W4'),
-    s('E4', 'E2'), s('I4', 'I2'), s('M4', 'M2'), s('Q4', 'Q2'), s('U4', 'U2'),
+    s('A2', 'B2'),
+    s('B2', 'B4'),
+    s('B4', 'C4'),
+    s('C4', 'D4'),
+    s('D4', 'E4'),
+    s('E4', 'G4'),
+    s('G4', 'I4'),
+    s('I4', 'K4'),
+    s('K4', 'M4'),
+    s('M4', 'O4'),
+    s('O4', 'Q4'),
+    s('Q4', 'S4'),
+    s('S4', 'U4'),
+    s('U4', 'W4'),
+    s('E4', 'E2'),
+    s('I4', 'I2'),
+    s('M4', 'M2'),
+    s('Q4', 'Q2'),
+    s('U4', 'U2'),
     s('C11', 'C8'),
     // BOB DIP 6 (GND_ISO) → dedicated top-side jumper pads on row 7.
-    s('G8', 'G7'), s('K8', 'K7'), s('O8', 'O7'), s('S8', 'S7'), s('W8', 'W7'),
+    s('G8', 'G7'),
+    s('K8', 'K7'),
+    s('O8', 'O7'),
+    s('S8', 'S7'),
+    s('W8', 'W7'),
     // BOB DIP 7 (VO, row 8) → R11..R15.1 (row 7), R11..R15.2 (row 3) → jack tip pads (row 2).
-    s('F8', 'F7'), s('J8', 'J7'), s('N8', 'N7'), s('R8', 'R7'), s('V8', 'V7'),
-    s('F3', 'F2'), s('J3', 'J2'), s('N3', 'N2'), s('R3', 'R2'), s('V3', 'V2'),
+    s('F8', 'F7'),
+    s('J8', 'J7'),
+    s('N8', 'N7'),
+    s('R8', 'R7'),
+    s('V8', 'V7'),
+    s('F3', 'F2'),
+    s('J3', 'J2'),
+    s('N3', 'N2'),
+    s('R3', 'R2'),
+    s('V3', 'V2'),
 
     // --- MCU side underside solder traces (100% planar, zero crossings!) ---
     // VBUS / MCU GND off U9 SIP pins via underside only (top-side wires never share pin holes)
     s('B11', 'B13'),
-    s('V12', 'V15'), s('V15', 'V16'), s('V16', 'V17'),
-    s('A11', 'A13'), s('A13', 'A18'),
+    s('V12', 'V15'),
+    s('V15', 'V16'),
+    s('V16', 'V17'),
+    s('A11', 'A13'),
+    s('A13', 'A18'),
     s('D11', 'D6'),
     // GND column drops (G, K, O, S, W) → unobstructed row 18 bus; decoupler GND at Z14/Z16
-    s('W15', 'W18'), s('W17', 'W18'), s('A18', 'B18'),
-    s('G11', 'G18'), s('K11', 'K18'), s('O11', 'O18'), s('S11', 'S18'), s('W11', 'W18'),
-    s('B18', 'D18'), s('D18', 'G18'), s('G18', 'K18'), s('K18', 'O18'), s('O18', 'S18'), s('S18', 'W18'),
+    s('W15', 'W18'),
+    s('W17', 'W18'),
+    s('A18', 'B18'),
+    s('G11', 'G18'),
+    s('K11', 'K18'),
+    s('O11', 'O18'),
+    s('S11', 'S18'),
+    s('W11', 'W18'),
+    s('B18', 'D18'),
+    s('D18', 'G18'),
+    s('G18', 'K18'),
+    s('K18', 'O18'),
+    s('O18', 'S18'),
+    s('S18', 'W18'),
     // 1-pad solder bridges: LED anode (pin 1, row 11) → R1..R5.2 (row 12), R1..R5.1 (row 16) → input pads (row 17)
-    s('E11', 'E12'), s('I11', 'I12'), s('M11', 'M12'), s('Q11', 'Q12'), s('U11', 'U12'),
-    s('E16', 'E17'), s('I16', 'I17'), s('M16', 'M17'), s('Q16', 'Q17'), s('U16', 'U17'),
+    s('E11', 'E12'),
+    s('I11', 'I12'),
+    s('M11', 'M12'),
+    s('Q11', 'Q12'),
+    s('U11', 'U12'),
+    s('E16', 'E17'),
+    s('I16', 'I17'),
+    s('M16', 'M17'),
+    s('Q16', 'Q17'),
+    s('U16', 'U17'),
 
     // --- Top-side insulated jumpers on bb-iso (every end in its OWN exclusive empty hole!) ---
     j('bb-iso>B13', 'bb-iso>V12'),
@@ -1458,11 +1580,16 @@ if (process.env.CLOCKER_LAYOUT_SKIP_3X30 !== '1') {
     j('bb-iso>S7', 'bb-iso>S4'),
     j('bb-iso>W7', 'bb-iso>W4'),
     // 10 straight panel jack leads from row 2 dedicated empty pads to J1..J5
-    j('bb-iso>E2', 'J1.sleeve'), j('bb-iso>F2', 'J1.tip'),
-    j('bb-iso>I2', 'J2.sleeve'), j('bb-iso>J2', 'J2.tip'),
-    j('bb-iso>M2', 'J3.sleeve'), j('bb-iso>N2', 'J3.tip'),
-    j('bb-iso>Q2', 'J4.sleeve'), j('bb-iso>R2', 'J4.tip'),
-    j('bb-iso>U2', 'J5.sleeve'), j('bb-iso>V2', 'J5.tip'),
+    j('bb-iso>E2', 'J1.sleeve'),
+    j('bb-iso>F2', 'J1.tip'),
+    j('bb-iso>I2', 'J2.sleeve'),
+    j('bb-iso>J2', 'J2.tip'),
+    j('bb-iso>M2', 'J3.sleeve'),
+    j('bb-iso>N2', 'J3.tip'),
+    j('bb-iso>Q2', 'J4.sleeve'),
+    j('bb-iso>R2', 'J4.tip'),
+    j('bb-iso>U2', 'J5.sleeve'),
+    j('bb-iso>V2', 'J5.tip'),
   ];
 
   const BENCH_3X30_PERF_LANDING_PADS: Readonly<Record<string, { board: string; hole: string }>> = {

@@ -74,11 +74,7 @@ export const normalizeRelativePath = (input: string, label = 'Path'): string => 
 };
 
 /** Resolve `relPath` inside `rootDir` and verify both lexical and symlink containment. */
-export const resolveInsideRoot = (
-  rootDir: string,
-  relPath: string,
-  options: { label?: string } = {},
-): string => {
+export const resolveInsideRoot = (rootDir: string, relPath: string, options: { label?: string } = {}): string => {
   const label = options.label ?? 'Path';
   const root = resolve(rootDir);
   const normalized = normalizeRelativePath(relPath, label);
@@ -116,8 +112,7 @@ export const resolveRepoFilePath = (
 
 /** Resolve a project-relative input file path (absolute paths and `~` allowed for read-only inputs). */
 export const resolveProjectInputPath = (projectDir: string, file: string): string => {
-  const expanded =
-    file === '~' ? homedir() : file.startsWith('~/') ? join(homedir(), file.slice(2)) : file;
+  const expanded = file === '~' ? homedir() : file.startsWith('~/') ? join(homedir(), file.slice(2)) : file;
   return isAbsolute(expanded) ? resolve(expanded) : resolve(resolve(projectDir), expanded);
 };
 
@@ -130,11 +125,7 @@ export type ProjectOutputOptions = {
  * Resolve a project-relative output file: must stay inside the project, inside one of the
  * intended directories, and never target hwb.yaml / locks/** / eda/manifest.yaml.
  */
-export const resolveProjectOutput = (
-  projectDir: string,
-  relPath: string,
-  options: ProjectOutputOptions,
-): string => {
+export const resolveProjectOutput = (projectDir: string, relPath: string, options: ProjectOutputOptions): string => {
   const label = options.label ?? 'Output path';
   const normalized = normalizeRelativePath(relPath, label);
   const lower = normalized.toLowerCase();
@@ -161,11 +152,7 @@ export const assertSafeRevisionId = (revision: string, label = 'BOM revision'): 
 };
 
 /** Resolve `bom/versions/<revision>.yaml` safely (validates the revision id and containment). */
-export const resolveBomVersionPath = (
-  projectDir: string,
-  revision: string,
-  label = 'BOM revision',
-): string => {
+export const resolveBomVersionPath = (projectDir: string, revision: string, label = 'BOM revision'): string => {
   const valid = assertSafeRevisionId(revision, label);
   return resolveInsideRoot(projectDir, `bom/versions/${valid}.yaml`, { label });
 };

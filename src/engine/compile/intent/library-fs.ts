@@ -19,9 +19,7 @@ const circuitsDir = join(ROOT, 'circuits');
 const SKIP_NETLIST = new Set(['library.yaml']);
 
 export const loadLibraryFromDisk = (): LibraryEntry[] => {
-  const files = readdirSync(circuitsDir).filter(
-    (f) => f.endsWith('.yaml') && !SKIP_NETLIST.has(f),
-  );
+  const files = readdirSync(circuitsDir).filter((f) => f.endsWith('.yaml') && !SKIP_NETLIST.has(f));
   return files
     .map((file): LibraryEntry => {
       const path = join(circuitsDir, file);

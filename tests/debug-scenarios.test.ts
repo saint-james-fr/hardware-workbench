@@ -59,21 +59,27 @@ describe('debug scenario parser', () => {
   });
 
   it('parses multimeter instrument settings and rejects unknown modes/fields', () => {
-    const step = parseDebugStep({
-      step: 1,
-      title: 'Check isolated rail',
-      probes: { red: { ref: 'U9', pin: 4 }, black: { ref: 'U9', pin: 3 } },
-      instrument: { kind: 'multimeter', mode: 'dcv' },
-    }, 0);
+    const step = parseDebugStep(
+      {
+        step: 1,
+        title: 'Check isolated rail',
+        probes: { red: { ref: 'U9', pin: 4 }, black: { ref: 'U9', pin: 3 } },
+        instrument: { kind: 'multimeter', mode: 'dcv' },
+      },
+      0,
+    );
     expect(step.instrument).toEqual({ kind: 'multimeter', mode: 'dcv' });
 
     const errors = (() => {
       try {
-        parseDebugStep({
-          step: 1,
-          title: 'Bad',
-          instrument: { kind: 'scope', mode: 'bogus', extra: true },
-        }, 0);
+        parseDebugStep(
+          {
+            step: 1,
+            title: 'Bad',
+            instrument: { kind: 'scope', mode: 'bogus', extra: true },
+          },
+          0,
+        );
         return null;
       } catch (error) {
         return error as DebugScenarioError;
@@ -100,15 +106,9 @@ describe('debug scenario parser', () => {
     expect(step.expect).toEqual({ min: 4.5, max: 5.5, unit: 'V' });
     expect(step.answer).toBe('number');
 
-    expect(() => parseDebugStep({ step: 1, title: 'Bad expect', expect: { min: '4.5' } }, 0)).toThrow(
-      /finite number/,
-    );
-    expect(() => parseDebugStep({ step: 1, title: 'Empty expect', expect: {} }, 0)).toThrow(
-      /at least one/,
-    );
-    expect(() => parseDebugStep({ step: 1, title: 'Bad answer', answer: 'beep' }, 0)).toThrow(
-      /answer/,
-    );
+    expect(() => parseDebugStep({ step: 1, title: 'Bad expect', expect: { min: '4.5' } }, 0)).toThrow(/finite number/);
+    expect(() => parseDebugStep({ step: 1, title: 'Empty expect', expect: {} }, 0)).toThrow(/at least one/);
+    expect(() => parseDebugStep({ step: 1, title: 'Bad answer', answer: 'beep' }, 0)).toThrow(/answer/);
   });
 
   it('accepts probe point shapes and rejects malformed/mixed ones', () => {
@@ -156,9 +156,7 @@ unknown_top: true
     expect(() => parseDebugScenario({ id: 'x', title: 'X', created_by: 'agent', steps: [] })).toThrow(
       DebugScenarioError,
     );
-    expect(() =>
-      parseDebugStep({ step: 1.5, title: 'x', expected: 3, refs: [1] }, 0),
-    ).toThrow(DebugScenarioError);
+    expect(() => parseDebugStep({ step: 1.5, title: 'x', expected: 3, refs: [1] }, 0)).toThrow(DebugScenarioError);
     const stepRes = (() => {
       try {
         parseDebugStep({ step: 1.5, title: 'x', expected: 3 }, 0);

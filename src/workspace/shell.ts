@@ -365,15 +365,10 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
             dataset: { projectId: project.id },
             'data-testid': 'sidebar-project-link',
           });
-          link.append(
-            navIcon('projects'),
-            el('span', { class: 'grow' }, project.name || project.id),
-          );
+          link.append(navIcon('projects'), el('span', { class: 'grow' }, project.name || project.id));
           const needs = project.needsYou?.length ?? 0;
           if (needs > 0) {
-            link.appendChild(
-              el('span', { class: 'nav-count', title: `${needs} needs you` }, String(needs)),
-            );
+            link.appendChild(el('span', { class: 'nav-count', title: `${needs} needs you` }, String(needs)));
           }
           projectsNav.appendChild(link);
         }

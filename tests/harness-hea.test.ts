@@ -53,11 +53,7 @@ describe('HEA reference integration', () => {
       'dfm-report-template',
       'electrical-audit-template',
     ]);
-    expect(catalog.calculators.map((calculator) => calculator.id).sort()).toEqual([
-      'ampacity',
-      'cpwg',
-      'thermal-tj',
-    ]);
+    expect(catalog.calculators.map((calculator) => calculator.id).sort()).toEqual(['ampacity', 'cpwg', 'thermal-tj']);
     expect(catalog.skills.map((skill) => skill.name)).toEqual(
       expect.arrayContaining(['schematic-review-audit', 'industrial-emc-and-isolation', 'pcb-dfm-jlcpcb']),
     );
@@ -133,7 +129,19 @@ describe('HEA reference integration', () => {
     expect(() => heaCalculatorArgsFromInput('ampacity', { bogus: 1 })).toThrow(/Unknown argument/);
     expect(() => runHeaCalculator('ampacity', ['--bogus', '1'])).toThrow(/Unknown flag/);
 
-    const cli = runHwb(['hea', 'calc', 'thermal-tj', '--vin', '12', '--vout', '3.3', '--iout', '0.3', '--pkg', 'sot-223']);
+    const cli = runHwb([
+      'hea',
+      'calc',
+      'thermal-tj',
+      '--vin',
+      '12',
+      '--vout',
+      '3.3',
+      '--iout',
+      '0.3',
+      '--pkg',
+      'sot-223',
+    ]);
     expect(cli.status).toBe(0);
     expect(cli.stdout).toContain('Thermal & Power Dissipation Analysis');
     expect(cli.stdout).toMatch(/Status:\s+\[(PASS|WARNING|CRITICAL FAIL)\]/);
@@ -157,7 +165,17 @@ describe('HEA reference integration', () => {
     );
     writeFileSync(
       join(project, 'circuits/prototype-v1.yaml'),
-      ['name: pcb variant', 'meta:', '  layout: netlist', '  eda:', '    adapters: { schematic: kicad, pcb: kicad }', '    project_dir: eda/kicad', 'parts: {}', 'nets: {}', ''].join('\n'),
+      [
+        'name: pcb variant',
+        'meta:',
+        '  layout: netlist',
+        '  eda:',
+        '    adapters: { schematic: kicad, pcb: kicad }',
+        '    project_dir: eda/kicad',
+        'parts: {}',
+        'nets: {}',
+        '',
+      ].join('\n'),
     );
     writeFileSync(join(project, 'spec/benchmark.md'), '# benchmark\n\n- reference pass\n');
     mkdirSync(join(project, 'eda/kicad'), { recursive: true });

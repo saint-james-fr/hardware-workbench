@@ -99,12 +99,7 @@ const parseNameAndDescription = (rest: string): { name: string; description: str
 
 const parsePipeRow = (line: string): { pin: string; name: string; description: string } | null => {
   if (!line.includes('|')) return null;
-  const cells = line
-    .trim()
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map(cleanCell);
+  const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cleanCell);
   if (cells.length < 2) return null;
   const first = cells[0]!;
   const last = cells[cells.length - 1]!;
@@ -351,26 +346,22 @@ export const extractDatasheet = (
     pages = Array.from({ length: Math.min(MAX_DEFAULT_PAGES, totalPages) }, (_, index) => index + 1);
   } else {
     pages = Array.from({ length: MAX_DEFAULT_PAGES }, (_, index) => index + 1);
-    warnings.push(
-      `Could not determine PDF page count with pdfinfo; defaulted to pages 1-${MAX_DEFAULT_PAGES}`,
-    );
+    warnings.push(`Could not determine PDF page count with pdfinfo; defaulted to pages 1-${MAX_DEFAULT_PAGES}`);
   }
 
   const rows: PinTableRow[] = [];
   for (const page of pages) {
     let text: string;
     try {
-      text = execFileSync(
-        pdftotextBinary,
-        ['-layout', '-f', String(page), '-l', String(page), pdfAbs, '-'],
-        { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] },
-      );
+      text = execFileSync(pdftotextBinary, ['-layout', '-f', String(page), '-l', String(page), pdfAbs, '-'], {
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
     } catch (error) {
       const err = error as NodeJS.ErrnoException & { stderr?: string | Buffer };
       if (err.code === 'ENOENT') {
-        throw new Error(
-          'pdftotext is not available on PATH; install poppler-utils to extract datasheet pin tables',
-        );
+        throw new Error('pdftotext is not available on PATH; install poppler-utils to extract datasheet pin tables');
       }
       const detail = err.stderr === undefined ? err.message : String(err.stderr).trim() || err.message;
       if (options?.pages !== undefined || page === 1) {
@@ -409,4 +400,3 @@ export const extractDatasheet = (
     warnings,
   };
 };
-

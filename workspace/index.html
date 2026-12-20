@@ -4,7 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Hardware Workbench — Workspace</title>
-    <meta name="description" content="Project-first hardware workspace: spec and decisions, BOM, schematic/EDA, Bredbord, Bench, PCB, history and artifacts." />
+    <meta
+      name="description"
+      content="Project-first hardware workspace: spec and decisions, BOM, schematic/EDA, Bredbord, Bench, PCB, history and artifacts."
+    />
     <!-- Dev server injects <meta name="hwb-workspace-token" content="..."> here for write requests. -->
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#fbfaf7" />
@@ -17,7 +20,9 @@
       .ws-boot {
         padding: 24px;
         color: #57524a;
-        font: 400 13px/1.5 system-ui, sans-serif;
+        font:
+          400 13px/1.5 system-ui,
+          sans-serif;
       }
     </style>
   </head>
@@ -26,17 +31,11 @@
     <div id="workspace-root" data-page="projects">
       <div class="ws-boot" role="status" aria-live="polite">Loading workspace…</div>
     </div>
-    <div
-      id="ws-toast-region"
-      class="toast-region"
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-    ></div>
+    <div id="ws-toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
     <noscript>
       <p class="ws-boot">
-        Hardware Workbench workspace needs JavaScript. Project files remain the source of truth in
-        your project folder and can be edited directly.
+        Hardware Workbench workspace needs JavaScript. Project files remain the source of truth in your project folder
+        and can be edited directly.
       </p>
     </noscript>
     <script type="module" src="/src/workspace/main.ts"></script>

@@ -294,8 +294,6 @@ export function catalogueHasPart(id: string): boolean {
     if (SAME_TILE[id] === e.pick.part) return true;
     const def = PARTS[id];
     const tile = PARTS[e.pick.part];
-    return (
-      (def?.kind === 'led' && tile?.kind === 'led') || (def?.kind === 'display' && tile?.kind === 'display')
-    );
+    return (def?.kind === 'led' && tile?.kind === 'led') || (def?.kind === 'display' && tile?.kind === 'display');
   });
 }

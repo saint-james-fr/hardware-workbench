@@ -69,12 +69,8 @@ export class FlowCache {
  * Cache key for current-flow solves: recompute on any rebuild (`generation`), when the circuit
  * settles, and at most 5 Hz while it is actively changing (time bucket).
  */
-export const flowCacheKey = (
-  generation: number,
-  active: boolean,
-  settled: boolean,
-  time: number,
-): string => `${generation}:${active ? 1 : 0}:${settled ? 1 : 0}:${active ? Math.floor(time * 5) : 0}`;
+export const flowCacheKey = (generation: number, active: boolean, settled: boolean, time: number): string =>
+  `${generation}:${active ? 1 : 0}:${settled ? 1 : 0}:${active ? Math.floor(time * 5) : 0}`;
 
 /** Currents below this (1 µA) are hidden from the flow animation. */
 export const FLOW_MIN_CURRENT = 1e-6;
@@ -174,10 +170,7 @@ const solveLinearSystem = (A: number[][], b: number[]): number[] => {
  * over the graph's edges by solving L·φ = I per connected component, grounding one node each.
  * Returns edge current = g·(φ_a − φ_b), positive a→b.
  */
-export const solveFlowCurrents = (
-  graph: FlowGraph,
-  injections: ReadonlyMap<string, number>,
-): Map<string, number> => {
+export const solveFlowCurrents = (graph: FlowGraph, injections: ReadonlyMap<string, number>): Map<string, number> => {
   const out = new Map<string, number>();
   if (!graph.edges.length) return out;
   const index = new Map<string, number>();
@@ -212,7 +205,7 @@ export const solveFlowCurrents = (
     while (queue.length) {
       const v = queue.pop()!;
       comp.push(v);
-      for (const w of adj[v]!) if (!seen[w]) (seen[w] = 1), queue.push(w);
+      for (const w of adj[v]!) if (!seen[w]) ((seen[w] = 1), queue.push(w));
     }
     if (comp.length < 2) continue;
     // Ground the last node of the component; solve over the rest.
@@ -249,10 +242,7 @@ export const solveFlowCurrents = (
 };
 
 /** Build the graph and solve the named wire currents from per-hole injections. */
-export const computeFlowCurrents = (
-  doc: CircuitDoc,
-  injections: ReadonlyMap<string, number>,
-): FlowCurrents => {
+export const computeFlowCurrents = (doc: CircuitDoc, injections: ReadonlyMap<string, number>): FlowCurrents => {
   const graph = buildFlowGraph(doc);
   const edges = solveFlowCurrents(graph, injections);
   const wires = new Map<Id, number>();

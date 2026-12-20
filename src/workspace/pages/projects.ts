@@ -3,22 +3,12 @@
 
 import type { ProjectSummary } from '../../ui/project-client';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
-import {
-  el,
-  emptyBlock,
-  errorBlock,
-  loadingBlock,
-  pageHead,
-  sectionTitle,
-  statusChip,
-  summarizeLocks,
-} from '../ui';
+import { el, emptyBlock, errorBlock, loadingBlock, pageHead, sectionTitle, statusChip, summarizeLocks } from '../ui';
 
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD =
-  'Every circuit lives in a project. Pick up where you left off or start a new one.';
+const PAGE_LEAD = 'Every circuit lives in a project. Pick up where you left off or start a new one.';
 
 function head(ctx: WorkspacePageContext): HTMLElement {
   return pageHead({
@@ -31,11 +21,7 @@ function head(ctx: WorkspacePageContext): HTMLElement {
   });
 }
 
-function projectCard(
-  project: ProjectSummary,
-  ctx: WorkspacePageContext,
-  reload: () => void,
-): HTMLElement {
+function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload: () => void): HTMLElement {
   const name = project.name || project.id;
   const defaultVariant = project.variants[0]?.id ?? null;
   const href = ctx.hrefFor('home', { project: project.id, variant: defaultVariant });
@@ -47,9 +33,7 @@ function projectCard(
 
   const top = el('div', { class: 'pcl-head' });
   const titleWrap = el('div');
-  titleWrap.appendChild(
-    el('a', { class: 'pcl-name-link', href }, el('span', { class: 'pcl-name' }, name)),
-  );
+  titleWrap.appendChild(el('a', { class: 'pcl-name-link', href }, el('span', { class: 'pcl-name' }, name)));
   titleWrap.appendChild(el('div', { class: 'pcl-desc' }, project.dir || '—'));
   top.appendChild(titleWrap);
 
@@ -119,9 +103,7 @@ function projectCard(
     role: 'group',
     'aria-label': `Confirm deleting ${name}`,
   });
-  confirm.appendChild(
-    el('span', { class: 'small' }, `Move "${name}" to .hwb-trash? Files stay recoverable on disk.`),
-  );
+  confirm.appendChild(el('span', { class: 'small' }, `Move "${name}" to .hwb-trash? Files stay recoverable on disk.`));
   const confirmActions = el('div', { class: 'actions' });
   const cancelBtn = el('button', { type: 'button', class: 'btn sm' }, 'Cancel') as HTMLButtonElement;
   const confirmBtn = el(
@@ -189,14 +171,7 @@ function renderProjects(
   const section = el('section', { class: 'stack' });
   const count = data.items.length;
   section.appendChild(
-    sectionTitle(
-      'All projects',
-      el(
-        'span',
-        { class: 'mut small' },
-        `${count} project${count === 1 ? '' : 's'}`,
-      ),
-    ),
+    sectionTitle('All projects', el('span', { class: 'mut small' }, `${count} project${count === 1 ? '' : 's'}`)),
   );
 
   if (!count) {
@@ -216,9 +191,7 @@ function renderProjects(
   }
   if (data.roots.length) {
     const rootsLine = el('p', { class: 'meta-line' }, `Project roots: ${data.roots.join(' · ')} · `);
-    rootsLine.appendChild(
-      el('a', { href: ctx.hrefFor('settings') }, 'Edit roots in Settings'),
-    );
+    rootsLine.appendChild(el('a', { href: ctx.hrefFor('settings') }, 'Edit roots in Settings'));
     section.appendChild(rootsLine);
   }
   root.replaceChildren(head(ctx), section);

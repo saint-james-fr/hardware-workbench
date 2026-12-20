@@ -42,9 +42,7 @@ export function resolveEdaProjectTarget(
   const edaDocs = (overview.project.docs ?? []).filter(
     (doc) => doc.group === 'eda' && doc.path !== 'eda/manifest.yaml',
   );
-  const scoped = folder
-    ? edaDocs.filter((doc) => doc.path === folder || doc.path.startsWith(`${folder}/`))
-    : edaDocs;
+  const scoped = folder ? edaDocs.filter((doc) => doc.path === folder || doc.path.startsWith(`${folder}/`)) : edaDocs;
   const pick = (...exts: string[]) =>
     scoped.find((doc) => exts.some((ext) => doc.path.toLowerCase().endsWith(ext))) ?? null;
   const eprj = pick('.eprj3', '.eproj3', '.epro', '.eprj');

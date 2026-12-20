@@ -126,7 +126,10 @@ function summarizePcbLocks(locks: PcbHandoffPromptInput['locks']): {
   for (const lock of locks) {
     const state = (lock.effectiveStatus || lock.status || 'unknown').toLowerCase();
     if (state === 'locked') locked.push(lock.ref);
-    else attention.push(`${lock.ref}${lock.mpn ? ` (${lock.mpn})` : ''} [${lock.staleReason ? `${state}: ${lock.staleReason}` : state}]`);
+    else
+      attention.push(
+        `${lock.ref}${lock.mpn ? ` (${lock.mpn})` : ''} [${lock.staleReason ? `${state}: ${lock.staleReason}` : state}]`,
+      );
   }
   if (attention.length === 0) {
     return { line: `${locked.length} human-locked (${locked.join(', ')})`, hasBlockers: false };
@@ -169,9 +172,7 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
   lines.push(
     `PCB & fab handoff for Hardware Workbench project "${name}" at \`${dir}\` (adapter \`${adapter}\`, variant \`${variant}\`, mode **${modeLabel}**).`,
   );
-  lines.push(
-    'Agent-driven only — the workspace PCB page does not drive the EDA tool.',
-  );
+  lines.push('Agent-driven only — the workspace PCB page does not drive the EDA tool.');
   lines.push('');
 
   lines.push('## Read first (skills & project state)');
@@ -183,7 +184,9 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
     `- Read source files: \`hwb.yaml\`, \`spec/pcb-plan.md\`, \`${circuit}\`, \`eda/manifest.yaml\`, \`locks/*.yaml\`, and \`events/tool.jsonl\`.`,
   );
   if (adapter === 'easyeda-mcp') {
-    lines.push('- EasyEDA invoke recipes: `docs/workbench/easyeda-invoke/README.md` (`run-pcb-drc.mjs`, `export-gerber-hint.mjs`).');
+    lines.push(
+      '- EasyEDA invoke recipes: `docs/workbench/easyeda-invoke/README.md` (`run-pcb-drc.mjs`, `export-gerber-hint.mjs`).',
+    );
   }
   lines.push('');
 

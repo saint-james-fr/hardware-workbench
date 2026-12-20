@@ -83,7 +83,9 @@ export const formatPartsCatalogMarkdown = (catalog: PartsCatalog = buildPartsCat
   lines.push('');
   lines.push(`- rigid (\`type: <t>\`): ${catalog.yaml.rigid.map((t) => `\`${t}\``).join(', ')}`);
   lines.push(`- flexible (\`type: <t>\`): ${catalog.yaml.flexible.map((t) => `\`${t}\``).join(', ')}`);
-  lines.push(`- off-board (\`type: <t>\` + \`offBoard\` + \`terminals\`): ${catalog.yaml.offBoard.map((t) => `\`${t}\``).join(', ')}`);
+  lines.push(
+    `- off-board (\`type: <t>\` + \`offBoard\` + \`terminals\`): ${catalog.yaml.offBoard.map((t) => `\`${t}\``).join(', ')}`,
+  );
   lines.push('');
   lines.push('## Desk DIP parts (`{ type: dip, part: <id> }`, `pins:` optional)');
   lines.push('');
@@ -91,16 +93,28 @@ export const formatPartsCatalogMarkdown = (catalog: PartsCatalog = buildPartsCat
   lines.push('| part id | pins | sim model | title |');
   lines.push('| --- | --- | --- | --- |');
   for (const p of dips) {
-    lines.push(`| \`${p.id}\` | ${p.pins ?? '—'} | ${p.simModel === true ? 'yes' : 'no'} | ${p.title} — ${p.subtitle} |`);
+    lines.push(
+      `| \`${p.id}\` | ${p.pins ?? '—'} | ${p.simModel === true ? 'yes' : 'no'} | ${p.title} — ${p.subtitle} |`,
+    );
   }
   lines.push('');
   lines.push('## Notes');
   lines.push('');
-  lines.push('- `type: dip, part: <id>` accepts any desk DIP id above; the MPN is usually not the def id (use `NE555`, not `NE555P`).');
-  lines.push('- A generic `{ type: dip, part: X, pins: N }` still compiles only if `X` exists in the desk palette; compile rejects unknown desk defs instead of emitting a document the desk would silently drop.');
-  lines.push('- Displays/controls newly exposed to YAML: `lcd-1602`, `7seg-cc`/`7seg-ca` (+ `color:`), `bargraph`, `button`, `slide-switch`, `push-switch`, `dip-switch-4`/`dip-switch-8`, `nano`, `power`.');
-  lines.push('- `potentiometer` accepts a `value:` label, but the desk/sim footprint is the fixed 10k pot footprint; `value` is not simulated as a different resistance yet.');
-  lines.push('- Simulator model column comes from `CHIP_MODELS` / part kind; `no` parts still compile/LVS but readings may float/inert.');
+  lines.push(
+    '- `type: dip, part: <id>` accepts any desk DIP id above; the MPN is usually not the def id (use `NE555`, not `NE555P`).',
+  );
+  lines.push(
+    '- A generic `{ type: dip, part: X, pins: N }` still compiles only if `X` exists in the desk palette; compile rejects unknown desk defs instead of emitting a document the desk would silently drop.',
+  );
+  lines.push(
+    '- Displays/controls newly exposed to YAML: `lcd-1602`, `7seg-cc`/`7seg-ca` (+ `color:`), `bargraph`, `button`, `slide-switch`, `push-switch`, `dip-switch-4`/`dip-switch-8`, `nano`, `power`.',
+  );
+  lines.push(
+    '- `potentiometer` accepts a `value:` label, but the desk/sim footprint is the fixed 10k pot footprint; `value` is not simulated as a different resistance yet.',
+  );
+  lines.push(
+    '- Simulator model column comes from `CHIP_MODELS` / part kind; `no` parts still compile/LVS but readings may float/inert.',
+  );
   lines.push('');
   lines.push('## Desk palette (all `PARTS` defs)');
   lines.push('');

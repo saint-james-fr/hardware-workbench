@@ -26,12 +26,7 @@ import {
   type WorkspaceToolStatus,
 } from '../../shared/workspace-settings';
 import { el, errorBlock, icon, loadingBlock, pageHead, statusChip } from '../ui';
-import {
-  cardHead,
-  choiceCards,
-  closeFolderPicker,
-  openFolderPicker,
-} from '../settings-controls';
+import { cardHead, choiceCards, closeFolderPicker, openFolderPicker } from '../settings-controls';
 
 let alive = false;
 let mountSeq = 0;
@@ -39,15 +34,12 @@ let flushPendingSave: (() => void) | null = null;
 
 /** Split a textarea value into project root lines. */
 export const projectRootLinesFromText = (value: unknown): string[] =>
-  normalizeProjectRoots(
-    typeof value === 'string' ? value.split(/\r?\n/) : Array.isArray(value) ? value : [],
-  );
+  normalizeProjectRoots(typeof value === 'string' ? value.split(/\r?\n/) : Array.isArray(value) ? value : []);
 
 const isRecordValue = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const optionalTrim = (value: unknown): unknown =>
-  typeof value === 'string' ? value.trim() : value;
+const optionalTrim = (value: unknown): unknown => (typeof value === 'string' ? value.trim() : value);
 
 const numberOrUndefined = (value: unknown): unknown => {
   if (typeof value === 'number') return value;
@@ -132,7 +124,12 @@ function textInput(attrs: {
   return input;
 }
 
-function field(label: string | HTMLElement, control: HTMLElement, hint?: HTMLElement, className = 'field'): HTMLElement {
+function field(
+  label: string | HTMLElement,
+  control: HTMLElement,
+  hint?: HTMLElement,
+  className = 'field',
+): HTMLElement {
   const wrap = el('div', { class: className });
   if (typeof label === 'string') {
     const id = control.id;
@@ -144,7 +141,6 @@ function field(label: string | HTMLElement, control: HTMLElement, hint?: HTMLEle
   if (hint) wrap.appendChild(hint);
   return wrap;
 }
-
 
 function head(ctx: WorkspacePageContext): HTMLElement {
   return pageHead({
@@ -248,7 +244,11 @@ function renderSettings(
     id: 'settings-verification-mode-hint',
     'data-testid': 'settings-verification-mode-hint',
   });
-  const verificationLabel = el('span', { class: 'field-label', id: 'settings-verification-mode-label' }, 'Verification mode');
+  const verificationLabel = el(
+    'span',
+    { class: 'field-label', id: 'settings-verification-mode-label' },
+    'Verification mode',
+  );
   const verificationChoice = choiceCards<VerificationMode>(VERIFICATION_MODE_OPTIONS, initial.verificationMode, {
     name: 'verificationMode',
     testId: 'settings-verification-mode',
@@ -384,7 +384,10 @@ function renderSettings(
     for (const option of TOOL_OPTIONS) {
       const line = statusForTool(map.get(option.key));
       const node = toolStatusEls[option.key];
-      node.replaceChildren(statusChip(line.chip, line.tone, true), el('span', { class: 'settings-tool-status-text' }, line.text));
+      node.replaceChildren(
+        statusChip(line.chip, line.tone, true),
+        el('span', { class: 'settings-tool-status-text' }, line.text),
+      );
       node.setAttribute('data-status', line.state);
     }
   };
@@ -628,7 +631,11 @@ function renderSettings(
   rootsBody.appendChild(rootsList);
   const rootsActions = el('div', { class: 'roots-actions' }, addRootBtn);
   rootsActions.appendChild(
-    el('span', { class: 'settings-hint' }, `HWB_PROJECT_ROOTS overrides this list when set. Default: ${DEFAULT_PROJECT_ROOT}.`),
+    el(
+      'span',
+      { class: 'settings-hint' },
+      `HWB_PROJECT_ROOTS overrides this list when set. Default: ${DEFAULT_PROJECT_ROOT}.`,
+    ),
   );
   rootsBody.appendChild(rootsActions);
   if (envOverride) {
@@ -648,11 +655,7 @@ function renderSettings(
   defaultsCard.appendChild(cardHead('kickoff', 'New project defaults'));
   const defaultsBody = el('div', { class: 'card-b stack' });
   defaultsBody.appendChild(
-    el(
-      'p',
-      { class: 'settings-desc' },
-      'Applied when scaffolding a new project; existing projects are unchanged.',
-    ),
+    el('p', { class: 'settings-desc' }, 'Applied when scaffolding a new project; existing projects are unchanged.'),
   );
   if (loadError) {
     const warn = el('div', { class: 'callout warn', role: 'status', 'data-testid': 'settings-load-warning' });

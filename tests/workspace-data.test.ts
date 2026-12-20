@@ -112,15 +112,37 @@ describe('workspace overview aggregation', () => {
     mkdirSync(join(project, 'pcb/versions/2026-12-19-pcb'), { recursive: true });
     writeFileSync(join(project, 'pcb/versions/2026-12-19-pcb/board.zip'), 'zip');
     writeJsonl(join(project, 'decisions/log.jsonl'), [
-      { ts: '2026-12-19T00:10:00Z', kind: 'decision', scene: 1, by: 'human', topic: 'architecture', decision: 'PT2399' },
+      {
+        ts: '2026-12-19T00:10:00Z',
+        kind: 'decision',
+        scene: 1,
+        by: 'human',
+        topic: 'architecture',
+        decision: 'PT2399',
+      },
       { ts: '2026-12-19T00:20:00Z', kind: 'decision', scene: 6, by: 'agent', topic: 'pcb.layer', decision: '2 layers' },
     ]);
     writeJsonl(join(project, 'events/session.jsonl'), [
       { ts: '2026-12-19T00:05:00Z', kind: 'open_question', body: 'Pick enclosure?', needs_you: true },
-      { ts: '2026-12-19T00:06:00Z', kind: 'doc.edit', scene: 1, by: 'human', body: 'Edited spec/goals.md', path: 'spec/goals.md' },
+      {
+        ts: '2026-12-19T00:06:00Z',
+        kind: 'doc.edit',
+        scene: 1,
+        by: 'human',
+        body: 'Edited spec/goals.md',
+        path: 'spec/goals.md',
+      },
     ]);
     writeJsonl(join(project, 'events/tool.jsonl'), [
-      { ts: '2026-12-19T00:07:00Z', kind: 'tool.run', scene: 3, by: 'agent', tool: 'netlist_lvs', note: 'LVS OK', exit: 0 },
+      {
+        ts: '2026-12-19T00:07:00Z',
+        kind: 'tool.run',
+        scene: 3,
+        by: 'agent',
+        tool: 'netlist_lvs',
+        note: 'LVS OK',
+        exit: 0,
+      },
     ]);
     writeJsonl(join(project, 'events/bench.jsonl'), [
       { ts: '2026-12-19T00:08:00Z', kind: 'bench.step', scene: 5, by: 'human', step: 1, result: 'pass', note: 'ok' },
@@ -141,15 +163,7 @@ describe('workspace overview aggregation', () => {
     expect(overview.projectId).toBe('ws-overview');
     expect(overview.variantId).toBe('prototype-v1');
     expect(overview.generatedAt).toBe('2026-12-19T12:00:00Z');
-    expect(overview.stages.map((s) => s.id)).toEqual([
-      'kickoff',
-      'spec',
-      'bom',
-      'eda',
-      'bredbord',
-      'pcb',
-      'release',
-    ]);
+    expect(overview.stages.map((s) => s.id)).toEqual(['kickoff', 'spec', 'bom', 'eda', 'bredbord', 'pcb', 'release']);
     const byId = Object.fromEntries(overview.stages.map((s) => [s.id, s]));
     expect(byId.kickoff!.state).toBe('done');
     // open question pending -> spec needs attention
@@ -234,7 +248,9 @@ describe('workspace overview aggregation', () => {
     expect(goals!.updatedAt).not.toBeNull();
     expect(overview.artifacts.some((a) => a.path === 'doc-locks.json' && a.group === 'docs')).toBe(true);
     expect(overview.artifacts.some((a) => a.path === 'events/comments.jsonl' && a.stage === 'spec')).toBe(true);
-    expect(overview.artifacts.some((a) => a.path === 'pcb/versions/2026-12-19-pcb/board.zip' && a.stage === 'pcb')).toBe(true);
+    expect(
+      overview.artifacts.some((a) => a.path === 'pcb/versions/2026-12-19-pcb/board.zip' && a.stage === 'pcb'),
+    ).toBe(true);
   });
 
   it('enriches BOM items with thumbnails, datasheet links, source links and search links', () => {
@@ -318,31 +334,37 @@ describe('BOM revisions workspace', () => {
   it('lists revisions, selects one, computes diff vs previous and preserves item enrichment', () => {
     const project = tempProject('ws-bom-rev');
     mkdirSync(join(project, 'bom/versions'), { recursive: true });
-    writeFileSync(join(project, 'bom/versions/2026-12-19-a.yaml'), [
-      'revision: 2026-12-19-a',
-      'reason: "initial build"',
-      'since: "2026-12-19T00:00:00Z"',
-      'source: seed',
-      'links:',
-      '  spec: spec/goals.md',
-      'items:',
-      '  - { ref: R1, mpn: "10k", qty: 1, description: "resistor", footprint: axial }',
-      '  - { ref: R2, mpn: "1k", qty: 1, description: "old resistor", footprint: axial }',
-      '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
-      '',
-    ].join('\n'));
-    writeFileSync(join(project, 'bom/versions/2026-12-19-b.yaml'), [
-      'revision: 2026-12-19-b',
-      'reason: "cost-aware revision"',
-      'since: "2026-12-19T01:00:00Z"',
-      'source: benchmark',
-      'status: draft',
-      'items:',
-      '  - { ref: R1, mpn: "22k", qty: 2, description: "resistor", footprint: axial, grade: "1%" }',
-      '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
-      '  - { ref: C1, mpn: "100n", qty: 1, description: "capacitor", footprint: radial }',
-      '',
-    ].join('\n'));
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      [
+        'revision: 2026-12-19-a',
+        'reason: "initial build"',
+        'since: "2026-12-19T00:00:00Z"',
+        'source: seed',
+        'links:',
+        '  spec: spec/goals.md',
+        'items:',
+        '  - { ref: R1, mpn: "10k", qty: 1, description: "resistor", footprint: axial }',
+        '  - { ref: R2, mpn: "1k", qty: 1, description: "old resistor", footprint: axial }',
+        '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(project, 'bom/versions/2026-12-19-b.yaml'),
+      [
+        'revision: 2026-12-19-b',
+        'reason: "cost-aware revision"',
+        'since: "2026-12-19T01:00:00Z"',
+        'source: benchmark',
+        'status: draft',
+        'items:',
+        '  - { ref: R1, mpn: "22k", qty: 2, description: "resistor", footprint: axial, grade: "1%" }',
+        '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
+        '  - { ref: C1, mpn: "100n", qty: 1, description: "capacitor", footprint: radial }',
+        '',
+      ].join('\n'),
+    );
     writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-b\nreason: "cost-aware revision"\n', 'utf8');
 
     const summary = summaryFor(project);
@@ -437,7 +459,9 @@ describe('BOM workspace actions', () => {
     expect(result.items).toBe(3);
     expect(result.source).toBe('supplier.csv');
     expect(Array.isArray(result.warnings)).toBe(true);
-    expect(readFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).toContain('revision: 2026-12-19-b');
+    expect(readFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).toContain(
+      'revision: 2026-12-19-b',
+    );
     expect(readFileSync(join(project, 'events/tool.jsonl'), 'utf8')).toContain('"tool":"hwb bom import"');
 
     let thrown: unknown;
@@ -496,7 +520,14 @@ describe('spec workspace', () => {
     ]);
     writeJsonl(join(project, 'events/session.jsonl'), [
       { ts: '2026-12-19T00:02:00Z', kind: 'open_question', body: 'Open?', needs_you: true },
-      { ts: '2026-12-19T00:03:00Z', kind: 'doc.edit', scene: 1, by: 'human', body: 'Edited spec/goals.md', path: 'spec/goals.md' },
+      {
+        ts: '2026-12-19T00:03:00Z',
+        kind: 'doc.edit',
+        scene: 1,
+        by: 'human',
+        body: 'Edited spec/goals.md',
+        path: 'spec/goals.md',
+      },
     ]);
     writeFileSync(
       join(project, 'doc-locks.json'),
@@ -576,8 +607,21 @@ steps:
     );
     writeJsonl(join(project, 'events/bench.jsonl'), [
       { ts: '2026-12-19T00:00:00Z', kind: 'bench.step', step: 2, result: 'fail', scenario: 'j2-right-output' },
-      { ts: '2026-12-19T00:01:00Z', kind: 'bench.step', step: 2, result: 'pass', scenario: 'j2-right-output', note: 'fixed' },
-      { ts: '2026-12-19T00:02:00Z', kind: 'bench.step', step: 'check-net', result: 'skip', scenario: 'j2-right-output' },
+      {
+        ts: '2026-12-19T00:01:00Z',
+        kind: 'bench.step',
+        step: 2,
+        result: 'pass',
+        scenario: 'j2-right-output',
+        note: 'fixed',
+      },
+      {
+        ts: '2026-12-19T00:02:00Z',
+        kind: 'bench.step',
+        step: 'check-net',
+        result: 'skip',
+        scenario: 'j2-right-output',
+      },
     ]);
 
     const view = readBenchWorkspace(summaryFor(project));
@@ -749,12 +793,7 @@ describe('safe write helpers', () => {
     expect(onDisk.locks['spec/goals.md']).toEqual(lock);
     expect(readDocLocks(project)).toEqual(docLocks);
 
-    const unlocked = setDocLock(
-      project,
-      'spec/goals.md',
-      { locked: false },
-      { now: '2026-12-19T05:05:00Z' },
-    );
+    const unlocked = setDocLock(project, 'spec/goals.md', { locked: false }, { now: '2026-12-19T05:05:00Z' });
     expect(unlocked.lock.locked).toBe(false);
     expect(unlocked.docLocks['spec/goals.md']?.locked).toBe(false);
 
@@ -798,12 +837,10 @@ describe('safe write helpers', () => {
     const defaulted = appendDecision(project, { topic: 'spec.one', decision: 'yes' });
     expect(defaulted.scene).toBe(1);
     expect(() => appendDecision(project, { topic: '  ', decision: 'x' })).toThrow(WorkspaceDataError);
-    expect(() =>
-      appendDecision(project, { topic: 'x', decision: 'y', scene: 9 }),
-    ).toThrow(WorkspaceDataError);
-    expect(() =>
-      appendDecision(project, { topic: 'x', decision: 'y', rejected: [1 as unknown as string] }),
-    ).toThrow(WorkspaceDataError);
+    expect(() => appendDecision(project, { topic: 'x', decision: 'y', scene: 9 })).toThrow(WorkspaceDataError);
+    expect(() => appendDecision(project, { topic: 'x', decision: 'y', rejected: [1 as unknown as string] })).toThrow(
+      WorkspaceDataError,
+    );
   });
 
   it('appends scenario/probes bench events compatible with validation and workspace merge', () => {
@@ -857,12 +894,10 @@ steps:
     expect(numeric.step).toBe(2);
     expect(jsonlErrors(project)).toEqual([]);
 
-    expect(() =>
-      appendWorkspaceBenchEvent(project, { step: 'x', result: 'maybe' as unknown as 'pass' }),
-    ).toThrow(WorkspaceDataError);
-    expect(() =>
-      appendWorkspaceBenchEvent(project, { step: '', result: 'pass' }),
-    ).toThrow(WorkspaceDataError);
+    expect(() => appendWorkspaceBenchEvent(project, { step: 'x', result: 'maybe' as unknown as 'pass' })).toThrow(
+      WorkspaceDataError,
+    );
+    expect(() => appendWorkspaceBenchEvent(project, { step: '', result: 'pass' })).toThrow(WorkspaceDataError);
     expect(() =>
       appendWorkspaceBenchEvent(project, { step: 1, result: 'pass', selection: [1 as unknown as string] }),
     ).toThrow(WorkspaceDataError);
@@ -904,27 +939,18 @@ steps:
       if (status !== undefined) expect((thrown as WorkspaceDataError).status).toBe(status);
     };
 
-    expectCode(
-      () => scaffoldWorkspaceProject({ dir: outside }, { roots: [root] }),
-      'OUTSIDE_ROOTS',
-      400,
-    );
+    expectCode(() => scaffoldWorkspaceProject({ dir: outside }, { roots: [root] }), 'OUTSIDE_ROOTS', 400);
     expect(existsSync(outside)).toBe(false);
+    expectCode(() => scaffoldWorkspaceProject({ dir: '../escape-proj' }, { roots: [root] }), 'OUTSIDE_ROOTS', 400);
     expectCode(
-      () => scaffoldWorkspaceProject({ dir: '../escape-proj' }, { roots: [root] }),
-      'OUTSIDE_ROOTS',
-      400,
+      () => scaffoldWorkspaceProject({ dir: join(root, 'my-pedal') }, { roots: [root] }),
+      'TARGET_NOT_EMPTY',
+      409,
     );
-    expectCode(() => scaffoldWorkspaceProject({ dir: join(root, 'my-pedal') }, { roots: [root] }), 'TARGET_NOT_EMPTY', 409);
-    expectCode(
-      () => scaffoldWorkspaceProject({ dir: join(root, 'Bad Name') }, { roots: [root] }),
-      'INVALID_NAME',
-      400,
-    );
+    expectCode(() => scaffoldWorkspaceProject({ dir: join(root, 'Bad Name') }, { roots: [root] }), 'INVALID_NAME', 400);
     expectCode(() => scaffoldWorkspaceProject({ dir: '   ' }, { roots: [root] }), 'INVALID_DIR', 400);
   });
 });
-
 
 describe('deleteWorkspaceProject', () => {
   const expectCode = (fn: () => unknown, code: string, status?: number): void => {
@@ -964,18 +990,10 @@ describe('deleteWorkspaceProject', () => {
       'PROJECT_NOT_FOUND',
       404,
     );
-    expectCode(
-      () => deleteWorkspaceProject({ ...summary, dir: root }, { roots: [root] }),
-      'PROJECT_NOT_FOUND',
-      404,
-    );
+    expectCode(() => deleteWorkspaceProject({ ...summary, dir: root }, { roots: [root] }), 'PROJECT_NOT_FOUND', 404);
     const outsideRoot = mkdtempSync(join(tmpdir(), 'hwb-ws-outside-'));
     temps.push(outsideRoot);
-    expectCode(
-      () => deleteWorkspaceProject(summary, { roots: [outsideRoot] }),
-      'OUTSIDE_ROOTS',
-      400,
-    );
+    expectCode(() => deleteWorkspaceProject(summary, { roots: [outsideRoot] }), 'OUTSIDE_ROOTS', 400);
     expect(existsSync(project)).toBe(true);
   });
 });
@@ -1039,71 +1057,27 @@ describe('workspace settings and scaffold defaults', () => {
     // Invalid writes are rejected with clear 400 codes and leave the stored file intact.
     expectCode(() => writeWorkspaceSettings(root, null), 'INVALID_SETTINGS', 400);
     expectCode(() => writeWorkspaceSettings(root, []), 'INVALID_SETTINGS', 400);
-    expectCode(
-      () => writeWorkspaceSettings(root, { adapters: { schematic: 'bogus' } }),
-      'INVALID_ADAPTER',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { adapters: 'kicad' }),
-      'INVALID_ADAPTER',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { edaGitPolicy: 'bogus' }),
-      'INVALID_GIT_POLICY',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { projectRoots: 'not-a-list' }),
-      'INVALID_PROJECT_ROOTS',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { projectRoots: ['relative/path'] }),
-      'INVALID_PROJECT_ROOTS',
-      400,
-    );
+    expectCode(() => writeWorkspaceSettings(root, { adapters: { schematic: 'bogus' } }), 'INVALID_ADAPTER', 400);
+    expectCode(() => writeWorkspaceSettings(root, { adapters: 'kicad' }), 'INVALID_ADAPTER', 400);
+    expectCode(() => writeWorkspaceSettings(root, { edaGitPolicy: 'bogus' }), 'INVALID_GIT_POLICY', 400);
+    expectCode(() => writeWorkspaceSettings(root, { projectRoots: 'not-a-list' }), 'INVALID_PROJECT_ROOTS', 400);
+    expectCode(() => writeWorkspaceSettings(root, { projectRoots: ['relative/path'] }), 'INVALID_PROJECT_ROOTS', 400);
     expectCode(
       () => writeWorkspaceSettings(root, { verificationMode: 'bench-only' }),
       'INVALID_VERIFICATION_MODE',
       400,
     );
-    expectCode(
-      () => writeWorkspaceSettings(root, { defaultVariantName: '../bad' }),
-      'INVALID_VARIANT_NAME',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { authorName: 'line1\nline2' }),
-      'INVALID_AUTHOR_NAME',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { gateStrictness: 'ultra' }),
-      'INVALID_GATE_STRICTNESS',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { tools: { bogus: '/tmp/x' } }),
-      'INVALID_TOOLS',
-      400,
-    );
-    expectCode(
-      () => writeWorkspaceSettings(root, { tools: { pdftotext: 42 } }),
-      'INVALID_TOOLS',
-      400,
-    );
+    expectCode(() => writeWorkspaceSettings(root, { defaultVariantName: '../bad' }), 'INVALID_VARIANT_NAME', 400);
+    expectCode(() => writeWorkspaceSettings(root, { authorName: 'line1\nline2' }), 'INVALID_AUTHOR_NAME', 400);
+    expectCode(() => writeWorkspaceSettings(root, { gateStrictness: 'ultra' }), 'INVALID_GATE_STRICTNESS', 400);
+    expectCode(() => writeWorkspaceSettings(root, { tools: { bogus: '/tmp/x' } }), 'INVALID_TOOLS', 400);
+    expectCode(() => writeWorkspaceSettings(root, { tools: { pdftotext: 42 } }), 'INVALID_TOOLS', 400);
     expectCode(
       () => writeWorkspaceSettings(root, { retention: { deskHistoryMaxVersions: -1 } }),
       'INVALID_RETENTION',
       400,
     );
-    expectCode(
-      () => writeWorkspaceSettings(root, { retention: 'lots' }),
-      'INVALID_RETENTION',
-      400,
-    );
+    expectCode(() => writeWorkspaceSettings(root, { retention: 'lots' }), 'INVALID_RETENTION', 400);
     expect(readWorkspaceSettings(root)).toEqual(full);
 
     // Missing/corrupt/partially invalid files fall back to template defaults per field.
@@ -1130,10 +1104,7 @@ describe('workspace settings and scaffold defaults', () => {
       delete process.env.HWB_PROJECTS;
       expect(workspaceProjectRoots(root)).toEqual([join(process.env.HOME ?? '', 'hardware-projects')]);
       writeWorkspaceSettings(root, { projectRoots: ['~/my-hardware', '/tmp/elsewhere'] });
-      expect(workspaceProjectRoots(root)).toEqual([
-        join(process.env.HOME ?? '', 'my-hardware'),
-        '/tmp/elsewhere',
-      ]);
+      expect(workspaceProjectRoots(root)).toEqual([join(process.env.HOME ?? '', 'my-hardware'), '/tmp/elsewhere']);
       process.env.HWB_PROJECT_ROOTS = '/tmp/env-root';
       expect(workspaceProjectRoots(root)).toEqual(['/tmp/env-root']);
     } finally {
@@ -1176,7 +1147,9 @@ describe('workspace settings and scaffold defaults', () => {
       { roots: [root], settings },
     );
     const overrideDecision = JSON.parse(
-      readFileSync(join(overridden.dir, 'decisions', 'log.jsonl'), 'utf8').trim().split('\n')[0]!,
+      readFileSync(join(overridden.dir, 'decisions', 'log.jsonl'), 'utf8')
+        .trim()
+        .split('\n')[0]!,
     ) as Record<string, unknown>;
     expect(String(overrideDecision.decision)).toContain('Mode A');
     expect(overrideDecision.actor).toBe('Maxence');
@@ -1195,17 +1168,9 @@ describe('workspace settings and scaffold defaults', () => {
   it('attaches the configured human actor name to workspace-written events', () => {
     const project = tempProject('ws-actor');
     const actor = 'Maxence';
-    const decision = appendDecision(
-      project,
-      { topic: 'spec.goals', decision: 'Keep it simple' },
-      { actor },
-    );
+    const decision = appendDecision(project, { topic: 'spec.goals', decision: 'Keep it simple' }, { actor });
     expect(decision.actor).toBe(actor);
-    const comment = addDocComment(
-      project,
-      { doc: 'spec/goals.md', body: 'looks good' },
-      { actor },
-    );
+    const comment = addDocComment(project, { doc: 'spec/goals.md', body: 'looks good' }, { actor });
     expect(comment.actor).toBe(actor);
     const lock = setDocLock(project, 'spec/goals.md', { locked: true }, { actor });
     expect(lock.lock.actor).toBe(actor);
@@ -1239,10 +1204,7 @@ describe('workspace settings and scaffold defaults', () => {
       adapters: { schematic: 'import-only' as const, pcb: 'kicad' as const },
       edaGitPolicy: 'manifest_only' as const,
     };
-    const fromSettings = scaffoldWorkspaceProject(
-      { dir: join(root, 'settings-pedal') },
-      { roots: [root], settings },
-    );
+    const fromSettings = scaffoldWorkspaceProject({ dir: join(root, 'settings-pedal') }, { roots: [root], settings });
     const settingsManifest = readFileSync(join(fromSettings.dir, 'hwb.yaml'), 'utf8');
     expect(settingsManifest).toMatch(/^\s*schematic:\s*import-only(?:\s+#.*)?$/m);
     expect(settingsManifest).toMatch(/^\s*pcb:\s*kicad(?:\s+#.*)?$/m);
@@ -1283,7 +1245,6 @@ describe('workspace settings and scaffold defaults', () => {
     expect(existsSync(join(root, 'bad-git'))).toBe(false);
   });
 });
-
 
 describe('workspace artifact content', () => {
   it('reads workspace artifact content safely, including pcb and root files, and blocks escapes', () => {
@@ -1376,9 +1337,9 @@ describe('notes notebook + image assets', () => {
 
     const overview = readWorkspaceOverview(summaryFor(project), null, { now: '2026-12-19T12:00:00Z' });
     expect(overview.artifacts.some((a) => a.path === 'notes/notes.md' && a.group === 'notes')).toBe(true);
-    expect(
-      overview.artifacts.some((a) => a.path === asset.path && a.kind === 'image' && a.group === 'notes'),
-    ).toBe(true);
+    expect(overview.artifacts.some((a) => a.path === asset.path && a.kind === 'image' && a.group === 'notes')).toBe(
+      true,
+    );
     expect(jsonlErrors(project)).toEqual([]);
   });
 
@@ -1404,9 +1365,9 @@ describe('notes notebook + image assets', () => {
     expect(readBenchWorkspace(summaryFor(project)).events[0]?.images).toEqual([asset.path]);
     expect(jsonlErrors(project)).toEqual([]);
 
-    expect(() =>
-      addDocComment(project, { doc: 'spec/goals.md', body: 'bad', images: ['../secret.png'] }),
-    ).toThrow(WorkspaceDataError);
+    expect(() => addDocComment(project, { doc: 'spec/goals.md', body: 'bad', images: ['../secret.png'] })).toThrow(
+      WorkspaceDataError,
+    );
     expect(() =>
       addDocComment(project, {
         doc: 'spec/goals.md',
@@ -1414,11 +1375,11 @@ describe('notes notebook + image assets', () => {
         images: ['assets/notes/0000000000000000.png'],
       }),
     ).toThrow(WorkspaceDataError);
-    expect(() =>
-      appendWorkspaceBenchEvent(project, { step: 2, result: 'pass', images: ['spec/goals.md'] }),
-    ).toThrow(WorkspaceDataError);
-    expect(() =>
-      addDocComment(project, { doc: 'spec/goals.md', body: 'svg', images: ['assets/notes/x.svg'] }),
-    ).toThrow(WorkspaceDataError);
+    expect(() => appendWorkspaceBenchEvent(project, { step: 2, result: 'pass', images: ['spec/goals.md'] })).toThrow(
+      WorkspaceDataError,
+    );
+    expect(() => addDocComment(project, { doc: 'spec/goals.md', body: 'svg', images: ['assets/notes/x.svg'] })).toThrow(
+      WorkspaceDataError,
+    );
   });
 });

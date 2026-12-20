@@ -22,8 +22,7 @@ const a = JSON.parse(readFileSync(pathA, 'utf8')) as CircuitDoc;
 const b = JSON.parse(readFileSync(pathB, 'utf8')) as CircuitDoc;
 
 const boardGapMm = 90;
-const bOffsetX =
-  a.boards.reduce((max, board) => Math.max(max, board.x + boardGapMm), boardGapMm);
+const bOffsetX = a.boards.reduce((max, board) => Math.max(max, board.x + boardGapMm), boardGapMm);
 
 const boards = [
   ...a.boards,
@@ -42,9 +41,7 @@ const remapBoard = (id: string): string => {
 const bParts = b.parts.map((part) => ({
   ...part,
   pins: part.pins?.map((pin) =>
-    typeof pin === 'object' && pin !== null && 'board' in pin
-      ? { ...pin, board: remapBoard(String(pin.board)) }
-      : pin,
+    typeof pin === 'object' && pin !== null && 'board' in pin ? { ...pin, board: remapBoard(String(pin.board)) } : pin,
   ),
 }));
 

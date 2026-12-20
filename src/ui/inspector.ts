@@ -275,8 +275,7 @@ export class Inspector {
         const status = result.live
           ? JSON.stringify(result.problems.filter((p) => p.partId === sel.id).map((p) => p.message))
           : 'off';
-        const trace =
-          this.tracePin?.id === sel.id ? `|trace:${this.tracePin.index}` : '';
+        const trace = this.tracePin?.id === sel.id ? `|trace:${this.tracePin.index}` : '';
         const lock = this.deps.lockFor?.(partRef(doc, part.id));
         const runs =
           PARTS[part.def]?.kind === 'pico' ? `${sim.picoFirmwareName(part.id)}|${sim.picoProgram(part.id)?.name}` : '';
@@ -304,9 +303,7 @@ export class Inspector {
         return;
       }
       const sel = this.tracePin?.id === part.id ? this.tracePin.index : null;
-      into.append(
-        pinList(names, part, this.deps, card, inLine, gates, (i) => this.setTracePin(part.id, i), sel),
-      );
+      into.append(pinList(names, part, this.deps, card, inLine, gates, (i) => this.setTracePin(part.id, i), sel));
       this.appendPinTrace(into, part, def);
     });
   }
@@ -468,9 +465,9 @@ export class Inspector {
     btn.type = 'button';
     setText(btn, lock.effectiveStatus === 'locked' ? 'Unlock (human)' : 'Lock as human');
     btn.addEventListener('click', () => {
-      void this.deps.toggleProjectLock?.(lock).catch((err: unknown) =>
-        this.deps.toast(err instanceof Error ? err.message : String(err)),
-      );
+      void this.deps
+        .toggleProjectLock?.(lock)
+        .catch((err: unknown) => this.deps.toast(err instanceof Error ? err.message : String(err)));
     });
     box.append(btn);
     card.body.append(box);

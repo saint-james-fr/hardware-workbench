@@ -10,8 +10,7 @@ import { holeKey, type CircuitDoc, type HoleRef } from '../engine/circuit';
 import type { DeskHoleRef, DeskProbePlacement } from '../shared/desk-bridge';
 import type { ResolvedProbe } from './resolve';
 
-export const PROBE_PLACEMENT_REASON =
-  'target hole is under a component body; probe an exposed hole on the same strip';
+export const PROBE_PLACEMENT_REASON = 'target hole is under a component body; probe an exposed hole on the same strip';
 
 export const PROBE_PLACEMENT_REASON_OCCUPIED =
   'target hole is filled by a pin/lead; probe an exposed hole on the same strip';

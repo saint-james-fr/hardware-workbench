@@ -240,9 +240,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
-    async deleteProject(
-      projectId: string,
-    ): Promise<{ ok: boolean; id: string; dir: string; trashedTo: string }> {
+    async deleteProject(projectId: string): Promise<{ ok: boolean; id: string; dir: string; trashedTo: string }> {
       return requestJson<{ ok: boolean; id: string; dir: string; trashedTo: string }>(
         apiUrls.workspaceProject(projectId),
         { method: 'DELETE', headers: mutationHeaders(token()) },
@@ -258,11 +256,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
-    async bom(
-      projectId: string,
-      revision?: string | null,
-      variant?: string | null,
-    ): Promise<BomWorkspaceView> {
+    async bom(projectId: string, revision?: string | null, variant?: string | null): Promise<BomWorkspaceView> {
       return requestJson<BomWorkspaceView>(
         workspaceUrls.bom(projectId, revision, variant),
         undefined,
@@ -270,10 +264,7 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
-    async newBomRevision(
-      projectId: string,
-      input: BomRevisionCreateRequest,
-    ): Promise<BomRevisionCreateResult> {
+    async newBomRevision(projectId: string, input: BomRevisionCreateRequest): Promise<BomRevisionCreateResult> {
       return requestJson<BomRevisionCreateResult>(
         workspaceUrls.bomRevision(projectId),
         mutation('POST', input),

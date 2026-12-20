@@ -573,7 +573,12 @@ server.registerTool(
     const yamlSha = sha256Artifact(join(dir, result.path));
     appendToolEvent(dir, {
       tool: 'hwb_variant_new',
-      inputs: { variant: id, ...(name !== undefined ? { name } : {}), ...(from !== undefined ? { from } : {}), copy_layout: copyLayout === true },
+      inputs: {
+        variant: id,
+        ...(name !== undefined ? { name } : {}),
+        ...(from !== undefined ? { from } : {}),
+        copy_layout: copyLayout === true,
+      },
       outputs: {
         artifact: result.path,
         sha256: yamlSha,
@@ -611,7 +616,8 @@ server.registerTool(
 server.registerTool(
   'hwb_bom_export',
   {
-    description: 'Export an immutable DigiKey or JLCPCB fab-only CSV from a variant BOM revision (writes bom/variants/<variant>/exports/)',
+    description:
+      'Export an immutable DigiKey or JLCPCB fab-only CSV from a variant BOM revision (writes bom/variants/<variant>/exports/)',
     inputSchema: {
       projectDir: z.string(),
       vendor: z.enum(['digikey', 'jlcpcb']),
@@ -985,7 +991,9 @@ server.registerTool(
       });
     }
     const payload = JSON.stringify(result, null, 2);
-    return json === true ? textResult(payload) : textResult(`Synced ${result.files.length} file(s) into ${result.versionDir}`);
+    return json === true
+      ? textResult(payload)
+      : textResult(`Synced ${result.files.length} file(s) into ${result.versionDir}`);
   },
 );
 
@@ -1212,7 +1220,18 @@ server.registerTool(
     },
     annotations: WRITE,
   },
-  async ({ dir, name, visualizerRepo, buildMedium, schematicAdapter, pcbAdapter, edaGitPolicy, verificationMode, variantName, authorName }) => {
+  async ({
+    dir,
+    name,
+    visualizerRepo,
+    buildMedium,
+    schematicAdapter,
+    pcbAdapter,
+    edaGitPolicy,
+    verificationMode,
+    variantName,
+    authorName,
+  }) => {
     const target = isAbsolute(dir) ? resolve(dir) : resolve(ROOT, dir);
     const created = createProject(target, {
       ...(name !== undefined ? { name } : {}),
@@ -1333,7 +1352,10 @@ server.registerTool(
     inputSchema: {
       projectDir: z.string(),
       mpn: z.string(),
-      pages: z.array(z.number().int().min(1)).optional().describe('Optional explicit pages (default: first pages up to 10)'),
+      pages: z
+        .array(z.number().int().min(1))
+        .optional()
+        .describe('Optional explicit pages (default: first pages up to 10)'),
       dryRun: z.boolean().optional().describe('Do not write the extraction artifact'),
     },
     annotations: WRITE,
@@ -1430,7 +1452,10 @@ server.registerTool(
     if (!isHeaCalculatorId(calculator)) throw new Error(`Unknown HEA calculator: ${String(calculator)}`);
     const scriptArgs = heaCalculatorArgsFromInput(calculator, args ?? {});
     const result = runHeaCalculator(calculator, scriptArgs);
-    const body = json === true ? JSON.stringify(result, null, 2) : `${result.stdout}${result.stderr ? `\n${result.stderr}` : ''}`.trim();
+    const body =
+      json === true
+        ? JSON.stringify(result, null, 2)
+        : `${result.stdout}${result.stderr ? `\n${result.stderr}` : ''}`.trim();
     return result.ok ? textResult(body) : { ...textResult(body), isError: true };
   },
 );

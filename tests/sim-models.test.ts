@@ -109,7 +109,11 @@ describe('TLP optocoupler model', () => {
     const b = b0505sBench();
     // Optocoupler on columns 40–43 (DIP-8): pins 1 A, 3 K, 6 GND_ISO, 7 VO, 8 VCC_ISO.
     const op = (n: number): string => pinHole('tlp-optocoupler', 40, n);
-    b.part('u1', 'tlp-optocoupler', Array.from({ length: 8 }, (_, i) => op(i + 1)));
+    b.part(
+      'u1',
+      'tlp-optocoupler',
+      Array.from({ length: 8 }, (_, i) => op(i + 1)),
+    );
     // Output side powered from +5V_ISO (a13 strip) and GND_ISO (a12 strip):
     b.wire(sameStrip(op(8)), 'c13');
     b.wire(sameStrip(op(6)), 'c12');

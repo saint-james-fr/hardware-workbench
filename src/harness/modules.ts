@@ -38,7 +38,9 @@ const collectBomRefs = (root: string): Set<string> | null => {
   };
   const legacyDir = join(root, 'bom/versions');
   if (existsSync(legacyDir)) {
-    for (const name of readdirSync(legacyDir).filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_')).sort()) {
+    for (const name of readdirSync(legacyDir)
+      .filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_'))
+      .sort()) {
       scanVersion(join(legacyDir, name));
     }
   }
@@ -48,7 +50,9 @@ const collectBomRefs = (root: string): Set<string> | null => {
       if (!entry.isDirectory()) continue;
       const versionsDir = join(variantsDir, entry.name, 'versions');
       if (!existsSync(versionsDir)) continue;
-      for (const name of readdirSync(versionsDir).filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_')).sort()) {
+      for (const name of readdirSync(versionsDir)
+        .filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_'))
+        .sort()) {
         scanVersion(join(versionsDir, name));
       }
     }

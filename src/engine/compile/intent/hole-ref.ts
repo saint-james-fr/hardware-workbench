@@ -1,12 +1,6 @@
-import {
-  PERF_ROWS,
-  perfColFromLetter,
-  type Bank,
-  type Hole,
-  type Polarity,
-} from "../board/layout.js";
-import { BB830_PROFILE, type CompileBoardProfile } from "../board/profile.js";
-import { ROWS, type Row } from "../board/spec.js";
+import { PERF_ROWS, perfColFromLetter, type Bank, type Hole, type Polarity } from '../board/layout.js';
+import { BB830_PROFILE, type CompileBoardProfile } from '../board/profile.js';
+import { ROWS, type Row } from '../board/spec.js';
 
 /**
  * Notation des trous telle qu'on la lit sur la planche : `30e` pour la zone
@@ -24,10 +18,10 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
     if (row < 1 || row > PERF_ROWS) {
       throw new RangeError(`« ${text} » : rangée perf ${row} hors de 1..${PERF_ROWS}`);
     }
-    return { kind: "perf", col, row };
+    return { kind: 'perf', col, row };
   }
 
-  if (profile.kind === "perf-az18") {
+  if (profile.kind === 'perf-az18') {
     throw new SyntaxError(`Trou perf-az18 illisible : « ${text} » (attendu « A1 »..« Z18 »)`);
   }
 
@@ -42,7 +36,7 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
     if (!(ROWS as readonly string[]).includes(row)) {
       throw new RangeError(`« ${text} » : rangée ${row} inconnue`);
     }
-    return { kind: "main", col, row };
+    return { kind: 'main', col, row };
   }
 
   const rail = RAIL.exec(text);
@@ -52,7 +46,7 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
       throw new RangeError(`« ${text} » : trou de rail ${index} hors de 1..${railHoles}`);
     }
     return {
-      kind: "rail",
+      kind: 'rail',
       bank: rail[1] as Bank,
       polarity: rail[2] as Polarity,
       index,
@@ -64,9 +58,7 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
 
 const BOARD_SCOPED = /^([a-z][a-z0-9-]*)>(.+)$/i;
 
-export type BoardProfileLookup =
-  | CompileBoardProfile
-  | ((boardId: string) => CompileBoardProfile);
+export type BoardProfileLookup = CompileBoardProfile | ((boardId: string) => CompileBoardProfile);
 
 /** `card-a>30e` ou `30e` avec planche par défaut. */
 export const parseBoardScopedHole = (
@@ -78,13 +70,13 @@ export const parseBoardScopedHole = (
   const scoped = BOARD_SCOPED.exec(trimmed);
   const boardId = scoped?.[1] ?? defaultBoardId;
   const holeText = (scoped?.[2] ?? trimmed).trim();
-  const resolved = typeof profile === "function" ? profile(boardId) : profile;
+  const resolved = typeof profile === 'function' ? profile(boardId) : profile;
   return { boardId, hole: parseHole(holeText, resolved) };
 };
 
 /** `U1.14` → `{ part: "U1", pin: "14" }`. Le point sépare, le reste est libre. */
 export const parsePinRef = (text: string): { part: string; pin: string } => {
-  const dot = text.indexOf(".");
+  const dot = text.indexOf('.');
   if (dot <= 0 || dot === text.length - 1) {
     throw new SyntaxError(`Référence de patte illisible : « ${text} » (attendu « U1.14 »)`);
   }

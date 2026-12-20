@@ -10,9 +10,7 @@ const ROOT = join(import.meta.dirname, '..');
 const TOKEN = 'test-human-session-token';
 
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => unknown;
-type ConfigureHook =
-  | ((this: unknown, server: unknown) => void)
-  | { handler: (this: unknown, server: unknown) => void };
+type ConfigureHook = ((this: unknown, server: unknown) => void) | { handler: (this: unknown, server: unknown) => void };
 
 const temps: string[] = [];
 const originalRoots = process.env.HWB_PROJECT_ROOTS;
@@ -84,15 +82,7 @@ const setupProject = (): { project: string; root: string; middleware: Middleware
   mkdirSync(join(project, 'locks'), { recursive: true });
   writeFileSync(
     join(project, 'locks/u2-pt2399.yaml'),
-    [
-      'ref: U2',
-      'mpn: PT2399',
-      'status: draft',
-      'pinout:',
-      '  "1": VCC',
-      'evidence: []',
-      '',
-    ].join('\n'),
+    ['ref: U2', 'mpn: PT2399', 'status: draft', 'pinout:', '  "1": VCC', 'evidence: []', ''].join('\n'),
   );
   return { project, root, middleware: getMiddleware(ROOT, TOKEN) };
 };

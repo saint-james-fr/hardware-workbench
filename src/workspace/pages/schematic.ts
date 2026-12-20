@@ -37,8 +37,7 @@ const PAGE_LEAD = 'Read the circuit drawn from the variant netlist, emit its PDF
 
 const safeVariantId = (id: string): string => id.replace(/[^A-Za-z0-9._-]+/g, '-') || 'schematic';
 
-const emittedPathFor = (variantId: string): string =>
-  `reports/schematic/${safeVariantId(variantId)}-schematic.pdf`;
+const emittedPathFor = (variantId: string): string => `reports/schematic/${safeVariantId(variantId)}-schematic.pdf`;
 
 function drawFromYaml(yamlText: string, title: string): Schematic {
   const doc = compileFromYaml(yamlText).doc;
@@ -98,7 +97,11 @@ class SchematicViewer {
     this.tabsEl = el('div', { class: 'ws-schem-tabs', role: 'tablist', 'aria-label': 'Schematic sheets' });
     const zoomOut = el('button', { type: 'button', class: 'btn sm', 'aria-label': 'Zoom out', title: 'Zoom out' }, '−');
     const zoomIn = el('button', { type: 'button', class: 'btn sm', 'aria-label': 'Zoom in', title: 'Zoom in' }, '+');
-    const fitBtn = el('button', { type: 'button', class: 'btn sm', 'aria-label': 'Fit sheet', title: 'Fit sheet' }, 'Fit');
+    const fitBtn = el(
+      'button',
+      { type: 'button', class: 'btn sm', 'aria-label': 'Fit sheet', title: 'Fit sheet' },
+      'Fit',
+    );
     zoomOut.addEventListener('click', () => {
       this.userAdjusted = true;
       this.zoom(1.25);
@@ -116,7 +119,13 @@ class SchematicViewer {
     this.sheetEl = el('div', { class: 'ws-schem-sheet' });
     this.tipEl = el('div', { class: 'ws-schem-tip', hidden: true });
     this.emptyEl = el('p', { class: 'ws-schem-empty' }, 'Loading schematic…');
-    this.stage = el('div', { class: 'ws-schem-stage', 'aria-label': 'Schematic viewer' }, this.sheetEl, this.tipEl, this.emptyEl);
+    this.stage = el(
+      'div',
+      { class: 'ws-schem-stage', 'aria-label': 'Schematic viewer' },
+      this.sheetEl,
+      this.tipEl,
+      this.emptyEl,
+    );
     this.root = el(
       'section',
       { class: 'card ws-schem-card', 'data-testid': 'schematic-viewer' },
@@ -178,9 +187,9 @@ class SchematicViewer {
     if (!this.sch) return;
     // SVG markup comes from our own renderer (`sheetSvg`), which escapes every label.
     this.sheetEl.innerHTML = sheetSvg(this.sch.sheets[this.sheet]!);
-    this.tabsEl.querySelectorAll<HTMLElement>('.ws-schem-tab').forEach((b, i) =>
-      b.setAttribute('aria-selected', String(i === this.sheet)),
-    );
+    this.tabsEl
+      .querySelectorAll<HTMLElement>('.ws-schem-tab')
+      .forEach((b, i) => b.setAttribute('aria-selected', String(i === this.sheet)));
     this.lit = null;
     this.tipEl.hidden = true;
     this.place();
@@ -434,7 +443,13 @@ function statusStrip(
       ),
     );
   }
-  left.appendChild(el('span', { class: 'mut small' }, emitted ? `PDF emitted ${formatTimestamp(emitted.updatedAt)}` : 'PDF not emitted yet'));
+  left.appendChild(
+    el(
+      'span',
+      { class: 'mut small' },
+      emitted ? `PDF emitted ${formatTimestamp(emitted.updatedAt)}` : 'PDF not emitted yet',
+    ),
+  );
   for (const chip of manifestChips(overview.schematic)) left.appendChild(chip);
   strip.appendChild(left);
   if (emitted) {
@@ -455,19 +470,14 @@ function statusStrip(
   return strip;
 }
 
-function handoffCard(
-  ctx: WorkspacePageContext,
-  overview: WorkspaceOverview,
-  circuitPath: string | null,
-): HTMLElement {
+function handoffCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, circuitPath: string | null): HTMLElement {
   const projectId = overview.projectId || ctx.projectId || '';
   const summary = overview.schematic;
   const adapter = adapterOf(overview);
   const target = resolveEdaProjectTarget(overview, summary, projectId, ctx);
   const schRaw = asRecord(summary?.manifest?.schematic);
-  const sourceNetlist = typeof schRaw?.source_netlist === 'string' && schRaw.source_netlist.trim()
-    ? schRaw.source_netlist.trim()
-    : null;
+  const sourceNetlist =
+    typeof schRaw?.source_netlist === 'string' && schRaw.source_netlist.trim() ? schRaw.source_netlist.trim() : null;
   const stale = Boolean(sourceNetlist && circuitPath && sourceNetlist !== circuitPath);
   const hasProject = Boolean(target.primaryPath);
   const variant = variantOf(overview, ctx);
@@ -554,7 +564,10 @@ function detailsCard(
   const summary = overview.schematic;
   const adapter = adapterOf(overview);
   const target = resolveEdaProjectTarget(overview, summary, projectId, ctx);
-  const details = el('details', { class: 'card pad stack-sm ws-schem-details', 'data-testid': 'schematic-handoff-details' });
+  const details = el('details', {
+    class: 'card pad stack-sm ws-schem-details',
+    'data-testid': 'schematic-handoff-details',
+  });
   details.appendChild(el('summary', {}, 'Handoff & files'));
 
   const kv = el('div', { class: 'kv' });
@@ -625,7 +638,13 @@ function detailsCard(
       linkCell.appendChild(
         el(
           'a',
-          { class: 'datasheet-link', href, target: '_blank', rel: 'noopener', 'aria-label': `Open ${path} in a new tab` },
+          {
+            class: 'datasheet-link',
+            href,
+            target: '_blank',
+            rel: 'noopener',
+            'aria-label': `Open ${path} in a new tab`,
+          },
           'Open ↗',
         ),
       );
@@ -662,7 +681,7 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
   const circuitPath = circuitPathFor(overview, ctx);
   const title = `${overview.project.name} · ${variant?.id ?? 'schematic'}`;
   const emitted = variant
-    ? (overview.artifacts ?? []).find((a) => a.path === emittedPathFor(variant.id)) ?? null
+    ? ((overview.artifacts ?? []).find((a) => a.path === emittedPathFor(variant.id)) ?? null)
     : null;
   let schematic: Schematic | null = null;
 

@@ -16,10 +16,7 @@ afterEach(() => {
 
 const VARIANT = 'prototype-v1';
 
-const makeProject = (
-  name: string,
-  options: { buildMedium?: 'breadboard' | 'perfboard' | 'pcb' } = {},
-): string =>
+const makeProject = (name: string, options: { buildMedium?: 'breadboard' | 'perfboard' | 'pcb' } = {}): string =>
   track(
     makeTempProject({
       name,
@@ -66,9 +63,9 @@ describe('build medium + extra BOM metadata + module records', () => {
     expect(result.manifest?.build_medium).toBe('perfboard');
     expect(readFileSync(join(project, 'hwb.yaml'), 'utf8')).toContain('build_medium: perfboard');
     expect(result.findings.some((f) => f.code === 'HWB_BUILD_MEDIUM_INVALID')).toBe(false);
-    expect(() =>
-      createProject(join(project, 'nested'), { name: 'bad-bm', buildMedium: 'toaster' as never }),
-    ).toThrow(/buildMedium must be one of/);
+    expect(() => createProject(join(project, 'nested'), { name: 'bad-bm', buildMedium: 'toaster' as never })).toThrow(
+      /buildMedium must be one of/,
+    );
 
     const manifestPath = join(project, 'hwb.yaml');
     writeFileSync(manifestPath, readFileSync(manifestPath, 'utf8').replace('perfboard', 'toaster'));

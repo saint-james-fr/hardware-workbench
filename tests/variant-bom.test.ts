@@ -3,12 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { runBredbordAudit } from '../src/harness/audit';
-import {
-  createBomRevision,
-  exportBom,
-  migrateLegacyBom,
-  readBomVersion,
-} from '../src/harness/bom';
+import { createBomRevision, exportBom, migrateLegacyBom, readBomVersion } from '../src/harness/bom';
 import { attachOrder } from '../src/harness/orders';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { createProjectVariant } from '../src/harness/variants';
@@ -259,9 +254,7 @@ describe('legacy BOM migration', () => {
     expect(existsSync(join(project, 'bom/variants/main-v1/current.yaml'))).toBe(true);
     expect(existsSync(join(project, 'bom/variants/main-v1/exports/digikey-2026-12-18-a.csv'))).toBe(true);
     expect(existsSync(join(project, 'bom/exports'))).toBe(false);
-    const version = parseYaml(
-      readFileSync(join(project, 'bom/variants/main-v1/versions/2026-12-18-a.yaml'), 'utf8'),
-    );
+    const version = parseYaml(readFileSync(join(project, 'bom/variants/main-v1/versions/2026-12-18-a.yaml'), 'utf8'));
     expect(version).toMatchObject({ revision: '2026-12-18-a', variant: 'main-v1' });
     const current = parseYaml(readFileSync(join(project, 'bom/variants/main-v1/current.yaml'), 'utf8'));
     expect(current).toMatchObject({ variant: 'main-v1', revision: '2026-12-18-a' });

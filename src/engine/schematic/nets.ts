@@ -5,15 +5,7 @@
 import { boardSpec } from '../breadboard';
 import type { CircuitDoc, HoleRef } from '../circuit';
 import { Connectivity } from '../netlist';
-import {
-  buttonPairs,
-  PARTS,
-  PICO_POWER,
-  powerSideVolts,
-  SEGMENT_NAMES,
-  SEGMENT_PINS,
-  type PartDef,
-} from '../parts';
+import { buttonPairs, PARTS, PICO_POWER, powerSideVolts, SEGMENT_NAMES, SEGMENT_PINS, type PartDef } from '../parts';
 import { CHIP_MODELS } from '../sim/chips';
 import { NANO_POWER } from '../sim/nano';
 import { splitBars } from './text';

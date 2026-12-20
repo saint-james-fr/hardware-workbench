@@ -80,9 +80,7 @@ describe('path safety helpers', () => {
     const root = trackDir(mkdtempSync(join(tmpdir(), 'hwb-repo-')));
     mkdirSync(join(root, 'circuits'), { recursive: true });
     expect(resolveRepoFilePath(root, 'circuits/a.yaml', { write: true })).toBe(join(root, 'circuits/a.yaml'));
-    expect(resolveRepoFilePath(root, 'agent-out/out.json', { write: true })).toBe(
-      join(root, 'agent-out/out.json'),
-    );
+    expect(resolveRepoFilePath(root, 'agent-out/out.json', { write: true })).toBe(join(root, 'agent-out/out.json'));
     expect(() => resolveRepoFilePath(root, 'circuits/../src/app/ui.ts')).toThrow(/\.\./);
     expect(() => resolveRepoFilePath(root, '../outside.yaml')).toThrow(/\.\./);
     expect(() => resolveRepoFilePath(root, '/etc/passwd')).toThrow(/relative/);
@@ -96,9 +94,9 @@ describe('path safety helpers', () => {
     expect(resolveProjectOutput(project, 'circuits/board.yaml', { allowedDirs: ['circuits'] })).toBe(
       join(project, 'circuits/board.yaml'),
     );
-    expect(
-      resolveProjectOutput(project, 'reports/bredbord-audit-2026-12-18.json', { allowedDirs: ['reports'] }),
-    ).toBe(join(project, 'reports/bredbord-audit-2026-12-18.json'));
+    expect(resolveProjectOutput(project, 'reports/bredbord-audit-2026-12-18.json', { allowedDirs: ['reports'] })).toBe(
+      join(project, 'reports/bredbord-audit-2026-12-18.json'),
+    );
     for (const protectedPath of ['hwb.yaml', 'locks/u2.yaml', 'eda/manifest.yaml', 'HWB.YAML']) {
       expect(() =>
         resolveProjectOutput(project, protectedPath, {
@@ -117,9 +115,9 @@ describe('path safety helpers', () => {
     const outside = trackDir(mkdtempSync(join(tmpdir(), 'hwb-outside-')));
     writeFileSync(join(outside, 'escape.txt'), 'outside');
     symlinkSync(outside, join(project, 'circuits/link'), 'dir');
-    expect(() =>
-      resolveProjectOutput(project, 'circuits/link/escape.txt', { allowedDirs: ['circuits'] }),
-    ).toThrow(/symlink|escapes/);
+    expect(() => resolveProjectOutput(project, 'circuits/link/escape.txt', { allowedDirs: ['circuits'] })).toThrow(
+      /symlink|escapes/,
+    );
     expect(() => resolveInsideRoot(project, 'circuits/link/escape.txt')).toThrow(/symlink|escapes/);
   });
 
@@ -127,7 +125,14 @@ describe('path safety helpers', () => {
     const project = trackProject();
     expect(assertSafeRevisionId('2026-12-18-a')).toBe('2026-12-18-a');
     expect(resolveBomVersionPath(project, '2026-12-18-a')).toBe(join(project, 'bom/versions/2026-12-18-a.yaml'));
-    for (const bad of ['../2026-12-18-a', '2026-12-18-../x', '2026-12-18-', '2026-12-18-A', 'latest', '2026-12-18-a/b']) {
+    for (const bad of [
+      '../2026-12-18-a',
+      '2026-12-18-../x',
+      '2026-12-18-',
+      '2026-12-18-A',
+      'latest',
+      '2026-12-18-a/b',
+    ]) {
       expect(() => assertSafeRevisionId(bad)).toThrow(/BOM revision/);
       expect(() => resolveBomVersionPath(project, bad)).toThrow(/BOM revision/);
     }

@@ -333,9 +333,14 @@ describe('schematic explain --block and schematic emit readiness', () => {
     const writeManifest = (project: string, adapter: string, extra: string[] = []): void => {
       writeFileSync(
         join(project, 'eda/manifest.yaml'),
-        ['project_dir: eda/kicad-project', 'git_policy: ignore', `adapter: ${adapter}`, 'exports: []', ...extra, ''].join(
-          '\n',
-        ),
+        [
+          'project_dir: eda/kicad-project',
+          'git_policy: ignore',
+          `adapter: ${adapter}`,
+          'exports: []',
+          ...extra,
+          '',
+        ].join('\n'),
       );
     };
 

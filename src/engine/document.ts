@@ -212,7 +212,11 @@ export function readDoc(raw: unknown): ReadResult {
     // Its 40 pins are in the same holes, so the old part opens as the emulated board.
     const rawDef = isObject(p) && typeof p.def === 'string' ? p.def : '';
     const defId =
-      rawDef === 'pico-h' ? 'pico' : rawDef === '74LS04' && clockerDoc && isObject(p) && p.id === 'U10' ? '74HC04' : rawDef;
+      rawDef === 'pico-h'
+        ? 'pico'
+        : rawDef === '74LS04' && clockerDoc && isObject(p) && p.id === 'U10'
+          ? '74HC04'
+          : rawDef;
     const def = PARTS[defId];
     const pins = isObject(p) ? holes(p.pins) : null;
     if (!isObject(p) || !def || !pins || pins.length !== pinCount(def) || !fresh(p.id)) {

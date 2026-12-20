@@ -57,7 +57,17 @@ export const pieceType = (parent: Railed, piece: PieceName): BoardType =>
 
 /** Every kind of board a saved circuit may hold. */
 export function isBoardType(type: string): type is BoardType {
-  const named = ['bb830', 'bb830-split', 'bb400', 'perma1609', 'perma-full', 'perf-az18', 'mini', 'power-rail', 'data-bus'];
+  const named = [
+    'bb830',
+    'bb830-split',
+    'bb400',
+    'perma1609',
+    'perma-full',
+    'perf-az18',
+    'mini',
+    'power-rail',
+    'data-bus',
+  ];
   return named.includes(type) || !!railStrip(type as BoardType) || !!pieceOf(type as BoardType);
 }
 

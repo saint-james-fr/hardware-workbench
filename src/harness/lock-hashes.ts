@@ -22,8 +22,7 @@ const codepointCompare = (a: string, b: string): number => (a < b ? -1 : a > b ?
 const sha256Hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** Trim a string and collapse all internal whitespace runs to one space. */
-export const normalizeCanonicalText = (value: string): string =>
-  value.trim().replace(/\s+/g, ' ');
+export const normalizeCanonicalText = (value: string): string => value.trim().replace(/\s+/g, ' ');
 
 const normalizeHashText = (value: string): string => value.trim().toLowerCase();
 
@@ -43,11 +42,9 @@ export const canonicalPinout = (pinout: Record<string, unknown>): Record<string,
   return out;
 };
 
-export const canonicalPinoutJson = (pinout: Record<string, unknown>): string =>
-  JSON.stringify(canonicalPinout(pinout));
+export const canonicalPinoutJson = (pinout: Record<string, unknown>): string => JSON.stringify(canonicalPinout(pinout));
 
-export const pinoutSha256 = (pinout: Record<string, unknown>): string =>
-  sha256Hex(canonicalPinoutJson(pinout));
+export const pinoutSha256 = (pinout: Record<string, unknown>): string => sha256Hex(canonicalPinoutJson(pinout));
 
 const EVIDENCE_FIELDS = [
   'type',
@@ -80,14 +77,11 @@ export const canonicalEvidenceEntry = (entry: Record<string, unknown>): Record<s
 
 export const canonicalEvidenceJson = (evidence: unknown): string => {
   const entries = Array.isArray(evidence) ? evidence.filter(isRecord) : [];
-  const serialized = entries
-    .map((entry) => JSON.stringify(canonicalEvidenceEntry(entry)))
-    .sort(codepointCompare);
+  const serialized = entries.map((entry) => JSON.stringify(canonicalEvidenceEntry(entry))).sort(codepointCompare);
   return `[${serialized.join(',')}]`;
 };
 
-export const evidenceSha256 = (evidence: unknown): string =>
-  sha256Hex(canonicalEvidenceJson(evidence));
+export const evidenceSha256 = (evidence: unknown): string => sha256Hex(canonicalEvidenceJson(evidence));
 
 /** Explicit field-name aliases matching lock YAML headings. */
 export const pinout_sha256 = pinoutSha256;

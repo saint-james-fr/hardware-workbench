@@ -288,7 +288,9 @@ export const summarizeChange = (prev: string | null, next: string, deskChanged =
   const changed = Object.keys(b.parts).filter((k) => k in a.parts && strip(a.parts[k]!) !== strip(b.parts[k]!));
   if (changed.length) bits.push(`changed ${changed.slice(0, 4).join(', ')}`);
   const netKeys = new Set([...Object.keys(a.nets), ...Object.keys(b.nets)]);
-  const netsChanged = [...netKeys].filter((k) => JSON.stringify(a.nets[k] ?? null) !== JSON.stringify(b.nets[k] ?? null));
+  const netsChanged = [...netKeys].filter(
+    (k) => JSON.stringify(a.nets[k] ?? null) !== JSON.stringify(b.nets[k] ?? null),
+  );
   if (netsChanged.length) bits.push(`${plural(netsChanged.length, 'net')} changed`);
   const moved = Object.keys(b.placement).filter(
     (k) => k in a.placement && JSON.stringify(a.placement[k]) !== JSON.stringify(b.placement[k]),
@@ -296,7 +298,10 @@ export const summarizeChange = (prev: string | null, next: string, deskChanged =
   const offMoved = Object.keys(b.parts).filter(
     (k) => k in a.parts && JSON.stringify(a.parts[k]?.offBoard) !== JSON.stringify(b.parts[k]?.offBoard),
   );
-  if (moved.length + offMoved.length) bits.push(`moved ${[...moved, ...offMoved].slice(0, 4).join(', ')}${moved.length + offMoved.length > 4 ? '…' : ''}`);
+  if (moved.length + offMoved.length)
+    bits.push(
+      `moved ${[...moved, ...offMoved].slice(0, 4).join(', ')}${moved.length + offMoved.length > 4 ? '…' : ''}`,
+    );
   const wa = new Set(a.wires.map((w) => JSON.stringify(w)));
   const wb = new Set(b.wires.map((w) => JSON.stringify(w)));
   const wAdded = [...wb].filter((w) => !wa.has(w)).length;

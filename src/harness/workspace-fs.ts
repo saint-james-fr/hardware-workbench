@@ -32,10 +32,7 @@ const expandHome = (raw: string, home: string): string => {
 };
 
 /** List immediate subfolders of `requested` (empty → home, `~/...` expanded). */
-export const listDirectories = (
-  requested?: string | null,
-  options: { home?: string } = {},
-): DirectoryListing => {
+export const listDirectories = (requested?: string | null, options: { home?: string } = {}): DirectoryListing => {
   const home = path.resolve(options.home ?? homedir());
   const raw = typeof requested === 'string' ? requested.trim() : '';
   if (raw.includes('\0')) throw new DirectoryListingError('INVALID_PATH', 'Path contains an invalid character');

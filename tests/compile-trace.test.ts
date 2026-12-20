@@ -14,8 +14,7 @@ import { compileFromYaml } from '../src/engine/compile/pipeline.js';
 import { PARTS } from '../src/engine/parts.js';
 import { localWiresForPin, pinTraceView } from '../src/ui/pin-trace.js';
 
-const readCircuit = (name: string) =>
-  readFileSync(join(import.meta.dirname, '../circuits', name), 'utf8');
+const readCircuit = (name: string) => readFileSync(join(import.meta.dirname, '../circuits', name), 'utf8');
 
 describe('desk pin trace', () => {
   it('round-trips breadboard-debug and names GND on Pico ground', () => {

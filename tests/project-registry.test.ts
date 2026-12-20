@@ -37,11 +37,7 @@ describe('project registry', () => {
   it('discovers hwb.yaml projects under configured roots and lists circuit variants', () => {
     const dir = tempProject();
     mkdirSync(join(dir, 'circuits'), { recursive: true });
-    writeFileSync(
-      join(dir, 'circuits/prototype-v1.yaml'),
-      'name: Prototype v1\nparts: {}\nnets: {}\n',
-      'utf8',
-    );
+    writeFileSync(join(dir, 'circuits/prototype-v1.yaml'), 'name: Prototype v1\nparts: {}\nnets: {}\n', 'utf8');
     const root = join(dir, '..');
     const env = { ...process.env, HWB_PROJECT_ROOTS: root };
     expect(projectRoots(env)).toEqual([root]);
@@ -116,9 +112,7 @@ describe('project registry', () => {
       `ref: U2\nmpn: PT2399\nstatus: draft\npinout:\n  "1": VCC\nevidence:\n  - type: datasheet\n    sha256_file: datasheets/PT2399.sha256.json\n    sha256: "${sha}"\n`,
       'utf8',
     );
-    expect(() => setProjectLock(dir, 'locks/u2.yaml', { locked: true, actor: 'agent' })).toThrow(
-      /Only a human/,
-    );
+    expect(() => setProjectLock(dir, 'locks/u2.yaml', { locked: true, actor: 'agent' })).toThrow(/Only a human/);
     const locked = setProjectLock(dir, 'locks/u2.yaml', {
       locked: true,
       actor: 'human',

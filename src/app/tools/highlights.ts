@@ -151,9 +151,7 @@ export class Highlights {
    */
   /** Orange ties along breadboard strips on the traced net (conductive row, no jumper). */
   setStripTrace(segments: readonly { a: THREE.Vector3; b: THREE.Vector3 }[]): void {
-    const key = segments
-      .map((s) => `${s.a.x},${s.a.y},${s.a.z}-${s.b.x},${s.b.y},${s.b.z}`)
-      .join(';');
+    const key = segments.map((s) => `${s.a.x},${s.a.y},${s.a.z}-${s.b.x},${s.b.y},${s.b.z}`).join(';');
     this.replace(this.strips, key, () => {
       if (!segments.length) return null;
       const lift = (p: THREE.Vector3): THREE.Vector3 => new THREE.Vector3(p.x, p.y + 0.14, p.z);
@@ -190,9 +188,7 @@ export class Highlights {
       const g = path ? PIN_GLOW_PATH : PIN_GLOW;
       const group = new THREE.Group();
       const geometry = owned(new THREE.CylinderGeometry(g.radius, g.radius, g.height, 20));
-      const ring = owned(
-        new THREE.RingGeometry(g.radius, g.radius + (path ? 0.65 : 0.45), 32).rotateX(-Math.PI / 2),
-      );
+      const ring = owned(new THREE.RingGeometry(g.radius, g.radius + (path ? 0.65 : 0.45), 32).rotateX(-Math.PI / 2));
       const glow = (opacity: number, depthTest: boolean): THREE.MeshBasicMaterial =>
         owned(
           new THREE.MeshBasicMaterial({

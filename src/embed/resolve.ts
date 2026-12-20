@@ -116,8 +116,7 @@ export function resolvePartPin(doc: CircuitDoc, part: PartDoc, pin?: string | nu
     return { ok: true, index: n - 1, label: pinLabelAt(part, def, n - 1) };
   }
   for (let i = 0; i < count; i++) {
-    if (pinCandidates(part, def, i).has(query))
-      return { ok: true, index: i, label: pinLabelAt(part, def, i) };
+    if (pinCandidates(part, def, i).has(query)) return { ok: true, index: i, label: pinLabelAt(part, def, i) };
   }
   return {
     ok: false,
@@ -266,8 +265,7 @@ export function resolveProbePoint(doc: CircuitDoc, point: DeskProbePoint): Probe
     const resolved = resolvePartPin(doc, part, pin);
     if (!resolved.ok) return resolved;
     const hole = part.pins[resolved.index];
-    if (!hole)
-      return { ok: false, error: `Part ${ref} pin ${resolved.label} is not placed in a hole` };
+    if (!hole) return { ok: false, error: `Part ${ref} pin ${resolved.label} is not placed in a hole` };
     const label = refOf(doc, part);
     return {
       ok: true,
@@ -282,9 +280,7 @@ export function resolveProbePoint(doc: CircuitDoc, point: DeskProbePoint): Probe
       },
     };
   }
-  if ('hole' in point && typeof point.hole === 'string' && point.hole.trim())
-    return resolveHoleTarget(doc, point.hole);
-  if ('net' in point && typeof point.net === 'string' && point.net.trim())
-    return resolveNetTarget(doc, point.net);
+  if ('hole' in point && typeof point.hole === 'string' && point.hole.trim()) return resolveHoleTarget(doc, point.hole);
+  if ('net' in point && typeof point.net === 'string' && point.net.trim()) return resolveNetTarget(doc, point.net);
   return { ok: false, error: 'Invalid probe point — expected {ref, pin?}, {hole} or {net}' };
 }

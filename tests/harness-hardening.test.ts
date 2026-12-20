@@ -21,16 +21,7 @@ const PDF = Buffer.from('%PDF-1.4\n% hardening test datasheet\n');
 const writeCircuit = (project: string, partLines: string[] = ['    type: dip', '    part: PT2399']): void => {
   writeFileSync(
     join(project, 'circuits/prototype.yaml'),
-    [
-      'name: hardening',
-      'parts:',
-      '  U2:',
-      ...partLines,
-      'nets:',
-      '  N1: [U2.1]',
-      '  N2: [U2.2]',
-      '',
-    ].join('\n'),
+    ['name: hardening', 'parts:', '  U2:', ...partLines, 'nets:', '  N1: [U2.1]', '  N2: [U2.2]', ''].join('\n'),
   );
 };
 
@@ -40,17 +31,15 @@ const writeLock = (project: string, overrides: Record<string, string> = {}): voi
   const body = overrides.body;
   let sidecarSha = '0'.repeat(64);
   try {
-    const sidecar = JSON.parse(
-      readFileSync(join(project, 'datasheets/PT2399.sha256.json'), 'utf8'),
-    ) as { sha256?: string };
+    const sidecar = JSON.parse(readFileSync(join(project, 'datasheets/PT2399.sha256.json'), 'utf8')) as {
+      sha256?: string;
+    };
     if (typeof sidecar.sha256 === 'string') sidecarSha = sidecar.sha256;
   } catch {
     /* missing sidecar case keeps a placeholder digest */
   }
   const defaultPinout = { '1': 'VCC', '2': 'REF' };
-  const defaultEvidence = [
-    { type: 'datasheet', page: 3, sha256_file: shaFile, sha256: sidecarSha },
-  ];
+  const defaultEvidence = [{ type: 'datasheet', page: 3, sha256_file: shaFile, sha256: sidecarSha }];
   writeFileSync(
     join(project, 'locks/u2-pt2399.yaml'),
     body ??
@@ -174,8 +163,7 @@ describe('hwb validation hardening', () => {
       '    page: 3',
     ];
     const lockErrors = () =>
-      validateProject(project)
-        .findings.filter((f) => f.code.startsWith('LOCK_') && f.severity === 'error');
+      validateProject(project).findings.filter((f) => f.code.startsWith('LOCK_') && f.severity === 'error');
 
     writeCircuitDoc('  N1: [U2.1]\n  N2: [U2.2]');
 

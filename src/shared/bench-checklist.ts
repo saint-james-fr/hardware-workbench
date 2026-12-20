@@ -49,14 +49,7 @@ export type BenchEvaluation = {
   expected?: TypedBenchExpect;
 };
 
-export const BENCH_STEP_KINDS: readonly BenchStepKind[] = [
-  'cont',
-  'ohm',
-  'dcv',
-  'acv',
-  'freq',
-  'observe',
-];
+export const BENCH_STEP_KINDS: readonly BenchStepKind[] = ['cont', 'ohm', 'dcv', 'acv', 'freq', 'observe'];
 
 export const BENCH_ANSWERS: readonly BenchAnswer[] = ['pass-fail', 'number', 'text'];
 
@@ -79,8 +72,7 @@ const unitInfo = (raw: string): UnitInfo | null => {
   const resistance = /^([kKmM])?(Ω|ohms?)$/i.exec(unit);
   if (resistance) {
     const prefix = resistance[1];
-    const factor =
-      prefix === 'k' || prefix === 'K' ? 1e3 : prefix === 'M' ? 1e6 : prefix === 'm' ? 1e-3 : 1;
+    const factor = prefix === 'k' || prefix === 'K' ? 1e3 : prefix === 'M' ? 1e6 : prefix === 'm' ? 1e-3 : 1;
     return { dimension: 'resistance', factor };
   }
   const frequency = /^(hz|khz|mhz|ghz)$/i.exec(unit);
@@ -100,11 +92,7 @@ export const unitMatchesKind = (kind: BenchStepKind, unit?: string): boolean => 
   const info = unitInfo(unit);
   if (!info) return false;
   const expected: UnitDimension =
-    kind === 'dcv' || kind === 'acv'
-      ? 'voltage'
-      : kind === 'ohm' || kind === 'cont'
-        ? 'resistance'
-        : 'frequency';
+    kind === 'dcv' || kind === 'acv' ? 'voltage' : kind === 'ohm' || kind === 'cont' ? 'resistance' : 'frequency';
   return info.dimension === expected;
 };
 
@@ -173,14 +161,14 @@ const extractMeasured = (
   explicitUnit?: string,
 ): { value: number | null; unit?: string } => {
   const kind = input && isRecord(input) && 'kind' in input ? (input as TypedBenchStep).kind : undefined;
-  if (typeof measured === 'number') return { value: Number.isFinite(measured) ? measured : null, ...(explicitUnit ? { unit: explicitUnit } : {}) };
+  if (typeof measured === 'number')
+    return { value: Number.isFinite(measured) ? measured : null, ...(explicitUnit ? { unit: explicitUnit } : {}) };
   if (typeof measured === 'string') {
     return { value: numericValue(measured), ...(explicitUnit ? { unit: explicitUnit } : {}) };
   }
   if (isRecord(measured)) {
     const unit =
-      explicitUnit ??
-      (typeof measured.unit === 'string' && measured.unit.trim() ? measured.unit.trim() : undefined);
+      explicitUnit ?? (typeof measured.unit === 'string' && measured.unit.trim() ? measured.unit.trim() : undefined);
     const keys = [...(kind ? MEASUREMENT_KEYS_BY_KIND[kind] : []), 'value'];
     for (const key of keys) {
       const value = numericValue(measured[key]);
@@ -257,11 +245,7 @@ export const evaluateBenchMeasurement = (
         expected,
       };
     }
-    if (
-      expectedInfo &&
-      measuredInfo &&
-      expectedInfo.dimension !== measuredInfo.dimension
-    ) {
+    if (expectedInfo && measuredInfo && expectedInfo.dimension !== measuredInfo.dimension) {
       return {
         verdict: 'inconclusive',
         reason: `measured unit "${measuredUnitText}" does not match expected unit "${expectedUnit}"`,

@@ -20,7 +20,6 @@ describe('reading saved circuits', () => {
     }
   });
 
-
   it('opens old desk saves that had the Pico as a wide DIP (pico-h) as the emulated Pico', () => {
     const doc = createDoc();
     doc.parts.push({
@@ -38,7 +37,10 @@ describe('reading saved circuits', () => {
   });
 
   it('upgrades old Clocker saves to the HC inverter for 3V3, without touching other LS04s', () => {
-    const holes = Array.from({ length: 14 }, (_, i) => ({ board: 'b1', hole: `${i < 7 ? 'f' : 'e'}${20 + (i < 7 ? i : 13 - i)}` }));
+    const holes = Array.from({ length: 14 }, (_, i) => ({
+      board: 'b1',
+      hole: `${i < 7 ? 'f' : 'e'}${20 + (i < 7 ? i : 13 - i)}`,
+    }));
     const oldClocker = createDoc();
     oldClocker.name = 'clocker — old save';
     oldClocker.parts.push({ id: 'U10', def: '74LS04', pins: holes });

@@ -1,12 +1,12 @@
-import type { Hole } from "../board/layout.js";
-import type { FlexiblePlacement, RigidPlacement } from "../layout/parts-types.js";
-import type { WireRole } from "./wire-roles.js";
+import type { Hole } from '../board/layout.js';
+import type { FlexiblePlacement, RigidPlacement } from '../layout/parts-types.js';
+import type { WireRole } from './wire-roles.js';
 
 /** Une borne qui ne vit pas sur la planche : cosse de jack, pince, sonde. */
-export type OffBoardTerminal = { kind: "off-board"; ref: string };
+export type OffBoardTerminal = { kind: 'off-board'; ref: string };
 
 /** Trous d'une planche précise (desk multi-board). */
-export type BoardHole = { kind: "board-hole"; boardId: string; hole: Hole };
+export type BoardHole = { kind: 'board-hole'; boardId: string; hole: Hole };
 
 export type Endpoint = BoardHole | OffBoardTerminal;
 
@@ -19,10 +19,10 @@ export type WirePlacement = {
 };
 
 export type Render =
-  | { kind: "resistor"; ohms: number }
-  | { kind: "cap"; value: string }
-  | { kind: "led"; color: number }
-  | { kind: "diode" };
+  | { kind: 'resistor'; ohms: number }
+  | { kind: 'cap'; value: string }
+  | { kind: 'led'; color: number }
+  | { kind: 'diode' };
 
 export type FlexibleItem = FlexiblePlacement & { render: Render };
 
@@ -56,8 +56,7 @@ export type Circuit = {
   readonly reconciled?: readonly string[];
 };
 
-export const isBoardHole = (endpoint: Endpoint): endpoint is BoardHole =>
-  endpoint.kind === "board-hole";
+export const isBoardHole = (endpoint: Endpoint): endpoint is BoardHole => endpoint.kind === 'board-hole';
 
 /** @deprecated Préférer {@link isBoardHole} et {@link holeFrom}. */
 export const isHole = (endpoint: Endpoint): endpoint is BoardHole => isBoardHole(endpoint);

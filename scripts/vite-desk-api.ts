@@ -113,7 +113,10 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
           const files = variantFiles(project.dir, variant.id, variant.path);
           const requireToken = (): boolean => {
             if (tokenMatches(token, req.headers[DESK_TOKEN_HEADER])) return true;
-            json(res, 403, { error: 'Desk token required — open the desk from the dev server', code: 'DESK_TOKEN_REQUIRED' });
+            json(res, 403, {
+              error: 'Desk token required — open the desk from the dev server',
+              code: 'DESK_TOKEN_REQUIRED',
+            });
             return false;
           };
           const body = async (): Promise<Record<string, unknown>> => {
@@ -127,11 +130,17 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
           };
 
           if (section === undefined) {
-            if (method === 'GET') return json(res, 200, readDeskState(project.dir, variant.id, variant.path, { retention: retention() }));
+            if (method === 'GET')
+              return json(res, 200, readDeskState(project.dir, variant.id, variant.path, { retention: retention() }));
             if (method === 'PUT') {
               if (!requireToken()) return;
               const b = await body();
-              if (typeof b.yaml !== 'string' || typeof b.baseHash !== 'string' || typeof b.doc !== 'object' || b.doc === null)
+              if (
+                typeof b.yaml !== 'string' ||
+                typeof b.baseHash !== 'string' ||
+                typeof b.doc !== 'object' ||
+                b.doc === null
+              )
                 return json(res, 400, { error: 'yaml, doc and baseHash are required' });
               const result = saveDeskState(project.dir, variant.id, variant.path, {
                 yaml: b.yaml,
@@ -199,7 +208,9 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
           // versions
           if (versionId === undefined) {
             if (method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
-            return json(res, 200, { versions: listVersions(project.dir, variant.id, variant.path, { retention: retention() }) });
+            return json(res, 200, {
+              versions: listVersions(project.dir, variant.id, variant.path, { retention: retention() }),
+            });
           }
           if (versionAction === undefined) {
             if (method !== 'GET') return json(res, 405, { error: 'Method not allowed' });

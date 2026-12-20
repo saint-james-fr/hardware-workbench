@@ -1,6 +1,6 @@
-import type { Netlist } from "../solve/netlist.js";
-import type { Finding } from "./placement.js";
-import type { Extraction } from "./extract.js";
+import type { Netlist } from '../solve/netlist.js';
+import type { Finding } from './placement.js';
+import type { Extraction } from './extract.js';
 
 const allPins = (netlist: Netlist): Set<string> => {
   const pins = new Set<string>();
@@ -36,8 +36,8 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
     for (const pin of net.pins) {
       if (!known.has(pin)) {
         findings.push({
-          severity: "error",
-          code: "patte-inconnue",
+          severity: 'error',
+          code: 'patte-inconnue',
           ref: pin,
           message: `net ${net.name} : aucun composant du montage n'a cette patte`,
         });
@@ -46,8 +46,8 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
       const already = declaredOf.get(pin);
       if (already !== undefined && already !== net.name) {
         findings.push({
-          severity: "error",
-          code: "patte-en-double",
+          severity: 'error',
+          code: 'patte-en-double',
           ref: pin,
           message: `déclarée à la fois dans ${already} et dans ${net.name}`,
         });
@@ -59,33 +59,29 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
   for (const pin of netlist.unconnected) {
     if (!known.has(pin)) {
       findings.push({
-        severity: "error",
-        code: "patte-inconnue",
+        severity: 'error',
+        code: 'patte-inconnue',
         ref: pin,
         message: `unconnected : patte inconnue ${pin}`,
       });
     }
     if (declaredOf.has(pin)) {
       findings.push({
-        severity: "error",
-        code: "unconnected-declare",
+        severity: 'error',
+        code: 'unconnected-declare',
         ref: pin,
         message: `${pin} est à la fois connectée et listée dans unconnected`,
       });
     }
   }
 
-  const gndPins = new Set(
-    netlist.nets.find((n) => n.name === "GND")?.pins ?? [],
-  );
-  const isoPins = new Set(
-    netlist.nets.find((n) => n.name === "GND_ISO")?.pins ?? [],
-  );
+  const gndPins = new Set(netlist.nets.find((n) => n.name === 'GND')?.pins ?? []);
+  const isoPins = new Set(netlist.nets.find((n) => n.name === 'GND_ISO')?.pins ?? []);
   for (const pin of gndPins) {
     if (isoPins.has(pin)) {
       findings.push({
-        severity: "error",
-        code: "isolation-bridge",
+        severity: 'error',
+        code: 'isolation-bridge',
         ref: pin,
         message: `${pin} est sur GND et GND_ISO`,
       });

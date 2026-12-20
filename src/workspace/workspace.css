@@ -2154,9 +2154,19 @@ table.data tr.bad-row td {
 }
 
 /* BOM item thumbnails and links */
-.bom-table td { vertical-align: middle; }
-.bom-thumb-col { width: 48px; padding-right: 4px !important; }
-.bom-thumb-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.bom-table td {
+  vertical-align: middle;
+}
+.bom-thumb-col {
+  width: 48px;
+  padding-right: 4px !important;
+}
+.bom-thumb-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
 .bom-thumb {
   width: 38px;
   height: 38px;
@@ -2176,12 +2186,36 @@ table.data tr.bad-row td {
   font-weight: var(--fw-semibold);
   letter-spacing: 0.03em;
 }
-.bom-thumb--glyph { display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2, #57524a); border-style: dashed; }
-.bom-thumb--glyph svg { width: 28px; height: 28px; display: block; }
-.bom-mpn-link { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-weight: 600; color: var(--ink, #1f1d1a); text-decoration-color: var(--line-2, rgba(31, 29, 26, 0.25)); text-underline-offset: 2px; }
-.bom-mpn-link:hover { color: var(--info); }
-.bom-links { min-width: 120px; }
-.bom-link { display: inline-block; margin: 0 8px 2px 0; font-size: var(--fs-meta); }
+.bom-thumb--glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2, #57524a);
+  border-style: dashed;
+}
+.bom-thumb--glyph svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+.bom-mpn-link {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-weight: 600;
+  color: var(--ink, #1f1d1a);
+  text-decoration-color: var(--line-2, rgba(31, 29, 26, 0.25));
+  text-underline-offset: 2px;
+}
+.bom-mpn-link:hover {
+  color: var(--info);
+}
+.bom-links {
+  min-width: 120px;
+}
+.bom-link {
+  display: inline-block;
+  margin: 0 8px 2px 0;
+  font-size: var(--fs-meta);
+}
 
 /* Long status chips (e.g. Clocker perfboard status) must wrap inside meta cells instead of overlapping neighbors. */
 .meta-grid .status-chip,
@@ -2193,7 +2227,6 @@ table.data tr.bad-row td {
   line-height: 1.35;
   height: auto;
 }
-
 
 /* BOM layout: revisions sidebar (spec-style) + main column + exports tab */
 .bom-tabs {
@@ -2451,7 +2484,9 @@ table.data tr.bad-row td {
   border-radius: var(--r-panel);
   background: var(--raised);
 }
-.bom-thumb-preview-frame--placeholder { border-style: dashed; }
+.bom-thumb-preview-frame--placeholder {
+  border-style: dashed;
+}
 .bom-thumb-preview-img {
   display: block;
   width: 100%;

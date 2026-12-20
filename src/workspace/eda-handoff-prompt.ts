@@ -82,8 +82,7 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
   const edaDir = input.edaProjectDir || `eda/${name}`;
   const edaName = input.edaProjectName || name;
   const defaultEprj = `${edaDir.replace(/\/+$/, '')}/${edaName}.eprj3`;
-  const targetEprjRel =
-    input.primaryPath && input.primaryPath.endsWith('.eprj3') ? input.primaryPath : defaultEprj;
+  const targetEprjRel = input.primaryPath && input.primaryPath.endsWith('.eprj3') ? input.primaryPath : defaultEprj;
   const targetEprjAbs = joinForward(dir, targetEprjRel);
   const modeLabel = input.stale
     ? `re-emit stale schematic (${input.manifestSourceNetlist ?? 'previous netlist'} → ${circuit})`
@@ -107,9 +106,7 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
   lines.push(
     `Hand off Hardware Workbench project "${name}" at \`${dir}\` to EDA adapter \`${adapter}\` (${modeLabel}).`,
   );
-  lines.push(
-    'This handoff is agent-driven — do not expect the browser/workspace app to drive the EDA tool.',
-  );
+  lines.push('This handoff is agent-driven — do not expect the browser/workspace app to drive the EDA tool.');
   lines.push('');
 
   lines.push('## Read first (skills & project state)');
@@ -189,9 +186,7 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
     lines.push(
       `1. Generate or update the schematic source files under \`${edaDir}\` from \`${circuit}\` (follow \`spec/schematic-plan.md\` and the KiCad/SKiDL workflow; use \`hwb adapter kicad-import\` only when importing an existing \`.net\` into YAML).`,
     );
-    lines.push(
-      `2. Run ERC / schematic validation (0 errors) and export a netlist from the generated schematic.`,
-    );
+    lines.push(`2. Run ERC / schematic validation (0 errors) and export a netlist from the generated schematic.`);
     lines.push(
       `3. Verify net + pin parity against \`${circuit}\` (including connectors/off-board parts and \`unconnected\` pins) and confirm footprint assignments match${input.bomRevision ? ` BOM revision \`${input.bomRevision}\`` : ' the current BOM'}.`,
     );

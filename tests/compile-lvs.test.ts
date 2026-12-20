@@ -65,17 +65,12 @@ describe('LVS', () => {
 
 describe('pipeline LVS (netlist seule)', () => {
   it('auto-place et extrait le montage au lieu de seulement linter les nets', () => {
-    const yaml = readFileSync(
-      join(import.meta.dirname, '../circuits/breadboard-debug.netlist.yaml'),
-      'utf8',
-    );
+    const yaml = readFileSync(join(import.meta.dirname, '../circuits/breadboard-debug.netlist.yaml'), 'utf8');
     const result = lvsFromYaml(yaml);
     expect(result.findings).toEqual([]);
     expect(result.extraction.nets.length).toBeGreaterThan(0);
     expect(result.extraction.netOfPin.get('PICO.40')).toBeDefined();
-    expect(result.extraction.netOfPin.get('J1.sleeve')).toBe(
-      result.extraction.netOfPin.get('PICO.3'),
-    );
+    expect(result.extraction.netOfPin.get('J1.sleeve')).toBe(result.extraction.netOfPin.get('PICO.3'));
   });
 
   it('signale une vraie faute de routage / géométrie sur un YAML netlist seule', () => {

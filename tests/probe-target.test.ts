@@ -34,13 +34,7 @@ describe('probe physical placement', () => {
     const doc = createDoc();
     const spec = boardSpec('bb830');
     const group = spec.hole('a10')!.group;
-    expect(spec.groups[group]!.map((i) => spec.holes[i]!.name)).toEqual([
-      'a10',
-      'b10',
-      'c10',
-      'd10',
-      'e10',
-    ]);
+    expect(spec.groups[group]!.map((i) => spec.holes[i]!.name)).toEqual(['a10', 'b10', 'c10', 'd10', 'e10']);
     const result = findProbeableHole(h('a10'), contextFor(doc, [key(h('a10'))]));
     expect(result).toEqual({
       hole: h('b10'),
@@ -68,10 +62,7 @@ describe('probe physical placement', () => {
       reason: PROBE_PLACEMENT_REASON_OCCUPIED,
     });
     // If b10 is under a body too, go to d10 (c10 is occupied by another lead).
-    const result2 = findProbeableHole(
-      h('a10'),
-      contextFor(doc, [key(h('b10'))], [key(h('a10')), key(h('c10'))]),
-    );
+    const result2 = findProbeableHole(h('a10'), contextFor(doc, [key(h('b10'))], [key(h('a10')), key(h('c10'))]));
     expect(result2).toEqual({
       hole: h('d10'),
       adjusted: true,

@@ -51,10 +51,7 @@ const graphNodeForPin = (circuit: Circuit, desk: DeskTrace, pinKey: string): str
     const { part, pin } = parsePinRef(pinKey);
     const rigid = circuit.rigid.find((p) => p.ref === part);
     if (rigid !== undefined) {
-      return graphNodeForEndpoint(
-        boardHole(rigid.boardId, pinHole(rigid, pin)),
-        desk.boardOpts,
-      );
+      return graphNodeForEndpoint(boardHole(rigid.boardId, pinHole(rigid, pin)), desk.boardOpts);
     }
     const flex = circuit.flexible.find((p) => p.ref === part);
     if (flex !== undefined) {
@@ -119,10 +116,7 @@ export const stripSegmentsOnExtractedNet = (desk: DeskTrace, pinKey: string): St
   return segments;
 };
 
-const stripSegmentsToRefs = (
-  doc: CircuitDoc,
-  segments: readonly StripSegment[],
-): { a: HoleRef; b: HoleRef }[] => {
+const stripSegmentsToRefs = (doc: CircuitDoc, segments: readonly StripSegment[]): { a: HoleRef; b: HoleRef }[] => {
   const boardId = boardIdOf(doc);
   if (boardId === null) return [];
   const out: { a: HoleRef; b: HoleRef }[] = [];
@@ -139,10 +133,7 @@ const stripSegmentsToRefs = (
   return out;
 };
 
-const buildWireGraph = (
-  circuit: Circuit,
-  boardOpts: BoardOptions,
-): Map<string, { peer: string; wire: WireEdge }[]> => {
+const buildWireGraph = (circuit: Circuit, boardOpts: BoardOptions): Map<string, { peer: string; wire: WireEdge }[]> => {
   const adj = new Map<string, { peer: string; wire: WireEdge }[]>();
   const link = (a: string, b: string, wire: WireEdge): void => {
     const la = adj.get(a) ?? [];
@@ -169,11 +160,7 @@ export type NetPath = {
   nodes: string[];
 };
 
-export const pathBetweenPins = (
-  desk: DeskTrace,
-  fromPinKey: string,
-  toPinKey: string,
-): NetPath | null => {
+export const pathBetweenPins = (desk: DeskTrace, fromPinKey: string, toPinKey: string): NetPath | null => {
   const start = graphNodeForPin(desk.circuit, desk, fromPinKey);
   const goal = graphNodeForPin(desk.circuit, desk, toPinKey);
   if (start === null || goal === null) return null;
@@ -217,11 +204,10 @@ export const pathBetweenPins = (
   return { wires, nodes: [...nodes] };
 };
 
-export const pathToWireFarEnd = (
-  desk: DeskTrace,
-  fromPinKey: string,
-  wire: WireEdge,
-): NetPath => ({ wires: [wire], nodes: [holeLabelForPinKey(desk.circuit, fromPinKey), wire.from, wire.to] });
+export const pathToWireFarEnd = (desk: DeskTrace, fromPinKey: string, wire: WireEdge): NetPath => ({
+  wires: [wire],
+  nodes: [holeLabelForPinKey(desk.circuit, fromPinKey), wire.from, wire.to],
+});
 
 const netIdOfLabel = (desk: DeskTrace, label: string): string | undefined => {
   const byNode = desk.extraction.netOfNode.get(label);
@@ -361,10 +347,7 @@ export const holeRefsOnPath = (doc: CircuitDoc, path: NetPath): HoleRef[] => {
   return out;
 };
 
-export const partPinsFromCompileKeys = (
-  doc: CircuitDoc,
-  pinKeys: readonly string[],
-): { id: Id; pin: number }[] => {
+export const partPinsFromCompileKeys = (doc: CircuitDoc, pinKeys: readonly string[]): { id: Id; pin: number }[] => {
   const out: { id: Id; pin: number }[] = [];
   for (const pinKey of pinKeys) {
     const dot = pinKey.indexOf('.');

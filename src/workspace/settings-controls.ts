@@ -88,10 +88,7 @@ export function choiceCards<T extends string>(
 }
 
 /** Folder picker modal backed by GET /api/workspace/fs (token-protected directory listing). */
-export function openFolderPicker(options: {
-  ctx: WorkspacePageContext;
-  onPick: (path: string) => void;
-}): void {
+export function openFolderPicker(options: { ctx: WorkspacePageContext; onPick: (path: string) => void }): void {
   closeFolderPicker();
   const { ctx, onPick } = options;
   let listing: DirectoryListing | null = null;
@@ -250,4 +247,3 @@ export function cardHead(iconName: string, title: string, extra?: HTMLElement): 
   if (extra) head.appendChild(extra);
   return head;
 }
-

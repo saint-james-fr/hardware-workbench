@@ -18,7 +18,7 @@ describe('visualizer fork trim', () => {
   it('starts the desk directly without the Android redirect prompt', () => {
     const main = read('../src/main.ts');
     expect(main).not.toContain('Android');
-    expect(main).not.toContain('getElementById(\'phone\')');
+    expect(main).not.toContain("getElementById('phone')");
     expect(main).not.toContain('touchOk');
   });
 

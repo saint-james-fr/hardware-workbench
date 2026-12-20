@@ -33,7 +33,14 @@ export type SchematicExplainResult = {
   netPins: SchematicNetPin[];
   refs: string[];
   citations: SchematicCitation[];
-  lockSummary: { path: string; ref: string; mpn: string; status: string; locked_by: string | null; locked_at: string | null }[];
+  lockSummary: {
+    path: string;
+    ref: string;
+    mpn: string;
+    status: string;
+    locked_by: string | null;
+    locked_at: string | null;
+  }[];
 };
 
 export type SchematicExplainOptions = {
@@ -258,8 +265,7 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
     } else if (block !== null) {
       const blockKey = block.toLowerCase();
       const matchesBlock = (label: string): boolean => label.trim().toLowerCase() === blockKey;
-      const circuitLevel =
-        doc.blocks.some(matchesBlock) || (doc.name !== null && matchesBlock(doc.name));
+      const circuitLevel = doc.blocks.some(matchesBlock) || (doc.name !== null && matchesBlock(doc.name));
       const blockParts = new Set<string>();
       if (circuitLevel) {
         matched = true;
@@ -364,7 +370,9 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
   const answer =
     pins.length > 0
       ? `${label} connects ${pinText}.` +
-        (lockSummary.length > 0 ? ` Lock(s): ${lockSummary.map((lock) => `${lock.ref} ${lock.mpn} ${lock.status}`).join(', ')}.` : '')
+        (lockSummary.length > 0
+          ? ` Lock(s): ${lockSummary.map((lock) => `${lock.ref} ${lock.mpn} ${lock.status}`).join(', ')}.`
+          : '')
       : `${label} has no pins in the matched circuit netlist(s).`;
   const lines: string[] = [];
   lines.push(`# Schematic explain — ${label}`, '');

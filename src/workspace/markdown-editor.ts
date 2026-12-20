@@ -77,19 +77,13 @@ function combineFrontmatter(frontmatter: string | null, body: string): string {
 
 /** Tiptap encodes `&`, `<`, `>` as HTML entities for round-tripping; keep plain markdown readable. */
 function decodeEntitiesOutsideCode(markdown: string): string {
-  const decode = (text: string): string =>
-    text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const decode = (text: string): string => text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
   const parts = markdown.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g);
   return parts.map((part, index) => (index % 2 === 1 ? part : decode(part))).join('');
 }
 
 function markdownExtensions() {
-  return [
-    StarterKit.configure(starterKitOptions),
-    TableKit,
-    TaskList,
-    TaskItem.configure({ nested: true }),
-  ];
+  return [StarterKit.configure(starterKitOptions), TableKit, TaskList, TaskItem.configure({ nested: true })];
 }
 
 /**
@@ -413,13 +407,17 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
       toolbar.appendChild(button);
     }
     toolbar.appendChild(divider);
-    const undo = el('button', {
-      type: 'button',
-      class: 'md-tool-btn',
-      title: 'Undo',
-      'aria-label': 'Undo',
-      'data-testid': 'md-tool-undo',
-    }, 'Undo') as HTMLButtonElement;
+    const undo = el(
+      'button',
+      {
+        type: 'button',
+        class: 'md-tool-btn',
+        title: 'Undo',
+        'aria-label': 'Undo',
+        'data-testid': 'md-tool-undo',
+      },
+      'Undo',
+    ) as HTMLButtonElement;
     undo.addEventListener('mousedown', (event) => event.preventDefault());
     undo.addEventListener('click', (event) => {
       event.preventDefault();
@@ -429,13 +427,17 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
     (undo as HTMLButtonElement & { syncToolbar?: () => void }).syncToolbar = () => {
       undo.disabled = !editor.can().undo();
     };
-    const redo = el('button', {
-      type: 'button',
-      class: 'md-tool-btn',
-      title: 'Redo',
-      'aria-label': 'Redo',
-      'data-testid': 'md-tool-redo',
-    }, 'Redo') as HTMLButtonElement;
+    const redo = el(
+      'button',
+      {
+        type: 'button',
+        class: 'md-tool-btn',
+        title: 'Redo',
+        'aria-label': 'Redo',
+        'data-testid': 'md-tool-redo',
+      },
+      'Redo',
+    ) as HTMLButtonElement;
     redo.addEventListener('mousedown', (event) => event.preventDefault());
     redo.addEventListener('click', (event) => {
       event.preventDefault();

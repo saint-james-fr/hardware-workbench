@@ -15,12 +15,12 @@ export const PITCH = 2.54;
  */
 export const RAVINE_SPAN = 7.62;
 
-export const ROWS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] as const;
+export const ROWS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
 export type Row = (typeof ROWS)[number];
 
 /** Les deux demi-planches : `a`–`e` et `f`–`j`, électriquement indépendantes. */
-export const UPPER_ROWS = ["a", "b", "c", "d", "e"] as const;
-export const LOWER_ROWS = ["f", "g", "h", "i", "j"] as const;
+export const UPPER_ROWS = ['a', 'b', 'c', 'd', 'e'] as const;
+export const LOWER_ROWS = ['f', 'g', 'h', 'i', 'j'] as const;
 
 export const COLUMNS = 63;
 

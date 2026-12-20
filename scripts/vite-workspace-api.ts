@@ -337,7 +337,10 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           // --- read endpoints (public) ---
-          if (method === 'GET' && (action === 'overview' || action === 'spec' || action === 'bench' || action === 'bom')) {
+          if (
+            method === 'GET' &&
+            (action === 'overview' || action === 'spec' || action === 'bench' || action === 'bom')
+          ) {
             const project = loadProject();
             if (!project) return;
             if (action === 'overview') {
@@ -554,7 +557,11 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             }
             const project = loadProject();
             if (!project) return;
-            const event = appendWorkspaceBenchEvent(project.dir, body as unknown as WorkspaceBenchEventInput, writeOptions());
+            const event = appendWorkspaceBenchEvent(
+              project.dir,
+              body as unknown as WorkspaceBenchEventInput,
+              writeOptions(),
+            );
             json(res, 200, { event });
             return;
           }

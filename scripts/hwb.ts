@@ -29,7 +29,13 @@ import { extractDatasheet } from '../src/harness/datasheet-extract.ts';
 import { analyzeModelGaps } from '../src/harness/model-gaps.ts';
 import { crossCheckBenchAgainstSimulator } from '../src/harness/bench.ts';
 import { attachOrder } from '../src/harness/orders.ts';
-import { commitAgentVersion, labelVersion, listVersions, restoreVersion, type DeskRetention } from '../src/harness/desk-state.ts';
+import {
+  commitAgentVersion,
+  labelVersion,
+  listVersions,
+  restoreVersion,
+  type DeskRetention,
+} from '../src/harness/desk-state.ts';
 import { readRepoWorkspaceSettings } from '../src/harness/workspace-tools.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../src/harness/project.ts';
 import { resolveProjectOutput } from '../src/harness/safe-path.ts';
@@ -209,11 +215,7 @@ const displayProjectPath = (projectDir: string, absPath: string): string => {
 const fileUriToPath = (source: string): string =>
   source.startsWith('file://') ? source.slice('file://'.length) : source;
 
-const enumFlag = <T extends string>(
-  flag: string,
-  label: string,
-  allowed: readonly T[],
-): T | undefined => {
+const enumFlag = <T extends string>(flag: string, label: string, allowed: readonly T[]): T | undefined => {
   const present = args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
   if (!present) return undefined;
   const raw = flagValue(flag);
@@ -298,22 +300,9 @@ if (command === 'project' && args[1] === 'new') {
       'skidl',
       'import-only',
     ] as const);
-    const pcbAdapter = enumFlag('--pcb', 'pcb adapter', [
-      'easyeda-mcp',
-      'kicad',
-      'skidl',
-      'import-only',
-    ] as const);
-    const buildMedium = enumFlag('--build-medium', 'build medium', [
-      'breadboard',
-      'perfboard',
-      'pcb',
-    ] as const);
-    const edaGitPolicy = enumFlag('--git-policy', 'EDA git policy', [
-      'track',
-      'ignore',
-      'manifest_only',
-    ] as const);
+    const pcbAdapter = enumFlag('--pcb', 'pcb adapter', ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const);
+    const buildMedium = enumFlag('--build-medium', 'build medium', ['breadboard', 'perfboard', 'pcb'] as const);
+    const edaGitPolicy = enumFlag('--git-policy', 'EDA git policy', ['track', 'ignore', 'manifest_only'] as const);
     const verificationMode = enumFlag('--verification-mode', 'verification mode', [
       'full-bench',
       'desk-analysis',
@@ -455,7 +444,7 @@ if (command === 'hea' && args[1] === 'calc') {
     const result = runHeaCalculator(calculator, args.slice(3));
     if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
-    process.exit(result.ok ? 0 : result.exitCode ?? 1);
+    process.exit(result.ok ? 0 : (result.exitCode ?? 1));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
@@ -1115,7 +1104,12 @@ if (command === 'variant' && args[1] === 'new') {
     const yamlSha = sha256Artifact(join(projectDir, result.path));
     appendToolEvent(projectDir, {
       tool: 'hwb variant new',
-      inputs: { variant: id, ...(name !== undefined ? { name } : {}), ...(from !== undefined ? { from } : {}), copy_layout: copyLayout },
+      inputs: {
+        variant: id,
+        ...(name !== undefined ? { name } : {}),
+        ...(from !== undefined ? { from } : {}),
+        copy_layout: copyLayout,
+      },
       outputs: {
         artifact: result.path,
         sha256: yamlSha,
@@ -1362,8 +1356,11 @@ if (command === 'datasheet' && args[1] === 'extract') {
     if (args.includes('--json')) {
       console.log(JSON.stringify(result, null, 2));
     } else {
-      console.log(`Extracted ${result.rows.length} pin-row candidate(s) from ${result.pdf} (pages: ${result.pages.join(', ') || 'none'})`);
-      for (const row of result.rows) console.log(`  p.${row.page} pin ${row.pin}: ${row.name}${row.description ? ` — ${row.description}` : ''}`);
+      console.log(
+        `Extracted ${result.rows.length} pin-row candidate(s) from ${result.pdf} (pages: ${result.pages.join(', ') || 'none'})`,
+      );
+      for (const row of result.rows)
+        console.log(`  p.${row.page} pin ${row.pin}: ${row.name}${row.description ? ` — ${row.description}` : ''}`);
       for (const warning of result.warnings) console.log(`  WARN: ${warning}`);
       console.log(dryRun ? 'Dry run — no file written' : `Wrote ${result.output}`);
     }
@@ -1389,7 +1386,9 @@ if (command === 'models') {
         `Model gaps — ${s.circuit_parts} parts, ${s.project_assets} project asset(s), ${s.gaps_3d} 3D gap(s), ${s.gaps_sim} sim gap(s), ${s.findings} manifest warning(s)`,
       );
       if (analysis.enclosure !== null) {
-        console.log(`Enclosure: ${analysis.enclosure.model} (${analysis.enclosure.source}) asset=${analysis.enclosure.asset ?? 'missing'}`);
+        console.log(
+          `Enclosure: ${analysis.enclosure.model} (${analysis.enclosure.source}) asset=${analysis.enclosure.asset ?? 'missing'}`,
+        );
       }
       for (const gap of analysis.gaps) {
         console.log(`  [${gap.priority}] ${gap.code} ${gap.ref}: ${gap.actual} → ${gap.next_action}`);
@@ -1414,8 +1413,13 @@ if (command === 'bench' && args[1] === 'verify') {
     } else {
       console.log('Bench simulator cross-check — advisory only; physical human measurements remain authoritative');
       for (const check of result.checks) {
-        const sim = check.simulated !== undefined ? ` (${check.simulated.value}${check.simulated.unit} via ${check.simulated.source})` : '';
-        console.log(`  ${check.status.toUpperCase()} ${check.checklist} #${String(check.step)}: ${check.message}${sim}`);
+        const sim =
+          check.simulated !== undefined
+            ? ` (${check.simulated.value}${check.simulated.unit} via ${check.simulated.source})`
+            : '';
+        console.log(
+          `  ${check.status.toUpperCase()} ${check.checklist} #${String(check.step)}: ${check.message}${sim}`,
+        );
       }
       for (const finding of result.findings) {
         console.log(`  ${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.message}`);

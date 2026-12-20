@@ -3,12 +3,7 @@
 // Clicking opens a modal listing every finding with a "Copy" action to the clipboard.
 
 import './lvs.css';
-import {
-  formatLvsClipboard,
-  lvsCountText,
-  lvsSummaryText,
-  type LvsStatus,
-} from '../shared/lvs';
+import { formatLvsClipboard, lvsCountText, lvsSummaryText, type LvsStatus } from '../shared/lvs';
 
 export type LvsStatusTone = 'ok' | 'error' | 'warning';
 
@@ -28,9 +23,7 @@ const lvsButtonTitle = (status: LvsStatus): string => {
 
 /** The in-desk pill is suppressed only when actually framed by a workspace (which paints its own). */
 const suppressedByWorkspaceFrame = (): boolean =>
-  typeof window !== 'undefined' &&
-  document.documentElement.classList.contains('embed') &&
-  window.parent !== window;
+  typeof window !== 'undefined' && document.documentElement.classList.contains('embed') && window.parent !== window;
 
 /** Paint an existing button (standalone #lvs-status or a workspace .desk-ctl pill). */
 export const paintLvsStatusButton = (button: HTMLButtonElement | null, status: LvsStatus | null): void => {

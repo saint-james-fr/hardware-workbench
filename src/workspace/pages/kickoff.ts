@@ -17,21 +17,8 @@ import {
   type WorkspaceSettings,
 } from '../../shared/workspace-settings';
 import type { ScaffoldRequest } from '../../shared/workspace-types';
-import {
-  buildKickoffPrompt,
-  copyWithToast,
-  el,
-  errorBlock,
-  icon,
-  loadingBlock,
-  pageHead,
-} from '../ui';
-import {
-  cardHead,
-  choiceCards,
-  closeFolderPicker,
-  openFolderPicker,
-} from '../settings-controls';
+import { buildKickoffPrompt, copyWithToast, el, errorBlock, icon, loadingBlock, pageHead } from '../ui';
+import { cardHead, choiceCards, closeFolderPicker, openFolderPicker } from '../settings-controls';
 
 let alive = false;
 let mountSeq = 0;
@@ -194,15 +181,11 @@ function renderKickoff(
   };
   dirInput.addEventListener('input', updatePreview);
 
-  const schematicSelect = optionSelect<ProjectAdapterId>(
-    ADAPTER_OPTIONS,
-    initialOptions.schematic,
-    {
-      id: 'kickoff-schematic-adapter',
-      name: 'schematicAdapter',
-      testId: 'kickoff-schematic-adapter',
-    },
-  );
+  const schematicSelect = optionSelect<ProjectAdapterId>(ADAPTER_OPTIONS, initialOptions.schematic, {
+    id: 'kickoff-schematic-adapter',
+    name: 'schematicAdapter',
+    testId: 'kickoff-schematic-adapter',
+  });
   const pcbSelect = optionSelect<ProjectAdapterId>(ADAPTER_OPTIONS, initialOptions.pcb, {
     id: 'kickoff-pcb-adapter',
     name: 'pcbAdapter',
@@ -365,7 +348,11 @@ function renderKickoff(
   nameField.appendChild(el('label', { for: nameId }, 'Project name (optional)'));
   nameField.appendChild(nameInput);
   nameField.appendChild(
-    el('p', { class: 'settings-hint', id: 'kickoff-name-hint' }, 'Used for the project id; defaults to the folder name.'),
+    el(
+      'p',
+      { class: 'settings-hint', id: 'kickoff-name-hint' },
+      'Used for the project id; defaults to the folder name.',
+    ),
   );
   formBody.appendChild(nameField);
 
@@ -435,9 +422,7 @@ function renderKickoff(
     const name = nameInput.value.trim();
     try {
       const options = currentOptions();
-      const created = await ctx.api.scaffoldProject(
-        buildScaffoldRequestPayload({ dir, name, options }),
-      );
+      const created = await ctx.api.scaffoldProject(buildScaffoldRequestPayload({ dir, name, options }));
       if (!alive) return;
       ctx.toast(`Project created: ${created.name}`, 'ok');
       try {
@@ -474,12 +459,7 @@ function renderKickoff(
     const row = el('div', { class: 'file-row' });
     row.append(
       el('span', { class: 'fi', 'aria-hidden': 'true' }, entry.badge),
-      el(
-        'span',
-        {},
-        el('span', { class: 'name' }, entry.name),
-        el('span', { class: 'fd' }, entry.detail),
-      ),
+      el('span', {}, el('span', { class: 'name' }, entry.name), el('span', { class: 'fd' }, entry.detail)),
     );
     tree.appendChild(row);
   }

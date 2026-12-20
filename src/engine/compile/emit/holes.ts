@@ -1,9 +1,4 @@
-import {
-  PERF_ROWS,
-  perfColFromLetter,
-  perfColLetter,
-  type Hole,
-} from '../board/layout.js';
+import { PERF_ROWS, perfColFromLetter, perfColLetter, type Hole } from '../board/layout.js';
 import type { Row } from '../board/spec.js';
 import type { HoleRef } from '../../circuit.js';
 

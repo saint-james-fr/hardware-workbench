@@ -46,9 +46,7 @@ const src = parseYaml(
   readFileSync(resolve(root, 'circuits/clocker/clocker-breadboard-2x830.yaml'), 'utf8'),
 ) as NetlistDoc;
 
-const dst = parseYaml(
-  readFileSync(resolve(root, 'circuits/clocker/clocker-perma-full-2x.yaml'), 'utf8'),
-) as NetlistDoc;
+const dst = parseYaml(readFileSync(resolve(root, 'circuits/clocker/clocker-perma-full-2x.yaml'), 'utf8')) as NetlistDoc;
 
 const remapPlacement = (placement: NetlistDoc['placement']) => {
   if (!placement) return placement;
@@ -90,11 +88,7 @@ const remapPlacement = (placement: NetlistDoc['placement']) => {
 };
 
 const wires = (src.wires ?? [])
-  .map((w) =>
-    w
-      .map((h) => remapHole(String(h)))
-      .filter((h): h is string => h !== null),
-  )
+  .map((w) => w.map((h) => remapHole(String(h))).filter((h): h is string => h !== null))
   .filter((w) => w.length >= 2);
 
 const outDoc: NetlistDoc = {

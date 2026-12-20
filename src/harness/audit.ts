@@ -284,7 +284,10 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
       severity: 'error',
       code: 'BOM_REVISION_MISSING',
       ref: variant !== null ? bomVariantVersionRel(variant, bomRevision!) : 'bom/variants/',
-      expected: variant !== null ? bomVariantVersionRel(variant, bomRevision!) : 'BOM revision file under bom/variants/<variant>/versions/',
+      expected:
+        variant !== null
+          ? bomVariantVersionRel(variant, bomRevision!)
+          : 'BOM revision file under bom/variants/<variant>/versions/',
       actual: 'BOM revision file missing or unreadable',
       next_action: 'Create the BOM revision file or fix the variant current.yaml / --bom-revision',
     });

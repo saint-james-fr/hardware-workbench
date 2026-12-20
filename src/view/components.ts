@@ -215,11 +215,7 @@ function bobLegs(): THREE.BufferGeometry {
     const pins = bobPins();
     return mergeGeometries(
       pins.map((p) =>
-        new THREE.BoxGeometry(0.64, BOB.bottom + HOLE_DEPTH, 0.64).translate(
-          p.x,
-          (BOB.bottom - HOLE_DEPTH) / 2,
-          p.z,
-        ),
+        new THREE.BoxGeometry(0.64, BOB.bottom + HOLE_DEPTH, 0.64).translate(p.x, (BOB.bottom - HOLE_DEPTH) / 2, p.z),
       ),
     )!;
   });
@@ -261,11 +257,7 @@ function bobPieces(_def: DipDef, pins: readonly V[]): Piece[] {
     {
       key: 'bob-pcb',
       geometry: cached('bob-pcb', () =>
-        new RoundedBoxGeometry(BOB.length, BOB.pcb, BOB.width, 2, 0.4).translate(
-          0,
-          BOB.bottom + BOB.pcb / 2,
-          0,
-        ),
+        new RoundedBoxGeometry(BOB.length, BOB.pcb, BOB.width, 2, 0.4).translate(0, BOB.bottom + BOB.pcb / 2, 0),
       ),
       material: bobPcbMaterial,
       matrix,
@@ -284,11 +276,7 @@ function bobPieces(_def: DipDef, pins: readonly V[]): Piece[] {
     {
       key: 'bob-chip',
       geometry: cached('bob-chip', () =>
-        new RoundedBoxGeometry(BOB.chipLen, BOB.chipH, BOB.chipWid, 2, 0.25).translate(
-          0,
-          BOB_TOP + BOB.chipH / 2,
-          0,
-        ),
+        new RoundedBoxGeometry(BOB.chipLen, BOB.chipH, BOB.chipWid, 2, 0.25).translate(0, BOB_TOP + BOB.chipH / 2, 0),
       ),
       material: epoxyMaterial,
       matrix,
@@ -1334,11 +1322,7 @@ function sipModulePieces(def: SipDef, pins: readonly V[]): Piece[] {
     {
       key: `sip-mod-body-${def.id}`,
       geometry: cached(`sip-mod-body-${n}`, () =>
-        new THREE.BoxGeometry(length, SIP_MODULE.height, SIP_MODULE.depth).translate(
-          0,
-          0.6 + SIP_MODULE.height / 2,
-          0,
-        ),
+        new THREE.BoxGeometry(length, SIP_MODULE.height, SIP_MODULE.depth).translate(0, 0.6 + SIP_MODULE.height / 2, 0),
       ),
       material: materials,
       matrix,
@@ -2071,9 +2055,7 @@ function din5MidiParts(): {
   const faceY = 8.0;
   const arcR = 3.4;
   return {
-    body: cached('din5-body', () =>
-      new RoundedBoxGeometry(16.5, 15.5, 11.4, 2, 0.8).translate(0, 7.75, 0),
-    ),
+    body: cached('din5-body', () => new RoundedBoxGeometry(16.5, 15.5, 11.4, 2, 0.8).translate(0, 7.75, 0)),
     recess: cached('din5-recess', () =>
       mergeGeometries([
         new THREE.CylinderGeometry(5.5, 5.5, 0.9, 24).rotateX(Math.PI / 2).translate(0, faceY, 5.5),
@@ -2211,7 +2193,8 @@ function axialObstacles(pins: readonly V[], half: number, radius: number, axis: 
 export function partObstacles(def: PartDef, pins: readonly V[], options: PartOptions = {}): Obstacle[] {
   switch (def.kind) {
     case 'dip': {
-      const size = def.id === 'tlp-optocoupler' ? { ...chipSize(def), length: BOB.length, width: BOB.width } : chipSize(def);
+      const size =
+        def.id === 'tlp-optocoupler' ? { ...chipSize(def), length: BOB.length, width: BOB.width } : chipSize(def);
       const { length, width, span } = size;
       const c = centroid(pins);
       // The body and the legs coming down from its sides.

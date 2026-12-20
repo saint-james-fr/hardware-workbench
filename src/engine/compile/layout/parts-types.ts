@@ -1,5 +1,5 @@
-import { PERF_COLS, PERF_ROWS, type Hole, type MainHole, type PerfHole } from "../board/layout.js";
-import { PITCH, type Row } from "../board/spec.js";
+import { PERF_COLS, PERF_ROWS, type Hole, type MainHole, type PerfHole } from '../board/layout.js';
+import { PITCH, type Row } from '../board/spec.js';
 
 /**
  * Une patte d'un boîtier rigide, repérée par un décalage en *créneaux* de grille
@@ -16,7 +16,7 @@ export type FootprintPin = {
 
 /** Boîtier à pattes solidaires : DIP, Pico, barrette. Une ancre suffit à tout poser. */
 export type RigidPart = {
-  kind: "rigid";
+  kind: 'rigid';
   type: string;
   label?: string;
   pins: FootprintPin[];
@@ -30,7 +30,7 @@ export type RigidPart = {
  * Ses extrémités se posent dans deux trous quelconques, le corps suit.
  */
 export type FlexiblePart = {
-  kind: "flexible";
+  kind: 'flexible';
   type: string;
   label?: string;
   leads: readonly [string, string];
@@ -63,19 +63,19 @@ export type FlexiblePlacement = {
 
 export type Placement = RigidPlacement | FlexiblePlacement;
 
-export const ROW_SEQUENCE: readonly Row[] = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+export const ROW_SEQUENCE: readonly Row[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
 
 export const offsetRow = (row: Row, drow: number): Row => {
   const index = ROW_SEQUENCE.indexOf(row) + drow;
   const next = ROW_SEQUENCE[index];
-  if (next === undefined) throw new RangeError(`Rangée ${row}${drow >= 0 ? "+" : ""}${drow} hors planche`);
+  if (next === undefined) throw new RangeError(`Rangée ${row}${drow >= 0 ? '+' : ''}${drow} hors planche`);
   return next;
 };
 
 export const pinHole = (placement: RigidPlacement, pinId: string): RigidAnchor => {
   const pin = placement.def.pins.find((p) => p.id === pinId);
   if (pin === undefined) throw new Error(`${placement.ref} n'a pas de patte « ${pinId} »`);
-  if (placement.anchor.kind === "perf") {
+  if (placement.anchor.kind === 'perf') {
     const col = placement.anchor.col + pin.dcol;
     // On a uniform 2.54 mm perfboard, a 2-row DIP/Pico's opposite row sits at exact pitch span.
     const rowDelta =
@@ -88,10 +88,10 @@ export const pinHole = (placement: RigidPlacement, pinId: string): RigidAnchor =
     if (col < 1 || col > PERF_COLS || row < 1 || row > PERF_ROWS) {
       throw new RangeError(`Trou perf (${col}, ${row}) hors de 1..${PERF_COLS} × 1..${PERF_ROWS}`);
     }
-    return { kind: "perf", col, row };
+    return { kind: 'perf', col, row };
   }
   return {
-    kind: "main",
+    kind: 'main',
     col: placement.anchor.col + pin.dcol,
     row: offsetRow(placement.anchor.row, pin.drow),
   };

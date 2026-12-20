@@ -274,7 +274,8 @@ export const polarised = (def: PartDef): boolean =>
 
 /** Short names for each pin, where a part has them. */
 function pinNamesOf(def: PartDef): readonly string[] | null {
-  if (def.kind === 'dip' || def.kind === 'nano' || def.kind === 'pico' || def.kind === 'sip' || def.kind === 'lcd') return def.pinNames;
+  if (def.kind === 'dip' || def.kind === 'nano' || def.kind === 'pico' || def.kind === 'sip' || def.kind === 'lcd')
+    return def.pinNames;
   if (def.kind === 'transistor') return ['E', 'B', 'C'];
   if (def.kind === 'display') {
     return Array.from({ length: 10 }, (_, i) => {

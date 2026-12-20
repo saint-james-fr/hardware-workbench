@@ -39,7 +39,10 @@ describe('embed mode detection', () => {
       },
     };
     sanitizeEmbedUrl(
-      { href: 'http://localhost:5173/app/?embed=bench&panel=docs&project=demo-pedal', search: '?embed=bench&panel=docs&project=demo-pedal' },
+      {
+        href: 'http://localhost:5173/app/?embed=bench&panel=docs&project=demo-pedal',
+        search: '?embed=bench&panel=docs&project=demo-pedal',
+      },
       history,
     );
     expect(replaced).not.toBeNull();

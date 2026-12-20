@@ -52,7 +52,10 @@ const tryAnchor = (
   };
   if (!fitsBoard(candidate, columns)) return null;
   if (placed.some((other) => overlaps(candidate, other, board))) return null;
-  if (blockedNodes.size > 0 && candidate.def.pins.some((pin) => blockedNodes.has(nodeId(pinHole(candidate, pin.id), board))))
+  if (
+    blockedNodes.size > 0 &&
+    candidate.def.pins.some((pin) => blockedNodes.has(nodeId(pinHole(candidate, pin.id), board)))
+  )
     return null;
   return candidate;
 };
@@ -90,17 +93,19 @@ export const placeRigidParts = (
 ): RigidPlacement[] => {
   const placed: RigidPlacement[] = [...fixed];
   const fixedRefs = new Set(fixed.map((p) => p.ref));
-  const order = netlist.rigid.filter((r) => !fixedRefs.has(r.ref)).sort((a, b) => {
-    const rank = (type: string): number => {
-      if (type === 'pico-h') return 0;
-      if (type === 'b0505s') return 1;
-      if (type === 'dip') return 2;
-      if (type === 'tlp-optocoupler') return 3;
-      return 4;
-    };
-    const byRank = rank(a.def.type) - rank(b.def.type);
-    return byRank !== 0 ? byRank : a.ref.localeCompare(b.ref);
-  });
+  const order = netlist.rigid
+    .filter((r) => !fixedRefs.has(r.ref))
+    .sort((a, b) => {
+      const rank = (type: string): number => {
+        if (type === 'pico-h') return 0;
+        if (type === 'b0505s') return 1;
+        if (type === 'dip') return 2;
+        if (type === 'tlp-optocoupler') return 3;
+        return 4;
+      };
+      const byRank = rank(a.def.type) - rank(b.def.type);
+      return byRank !== 0 ? byRank : a.ref.localeCompare(b.ref);
+    });
 
   const maxRigidCol = (parts: readonly RigidPlacement[]): number =>
     parts.length === 0 ? 0 : Math.max(...parts.flatMap((p) => p.def.pins.map((pin) => pinHole(p, pin.id).col)));

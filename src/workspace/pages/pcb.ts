@@ -4,11 +4,7 @@ import '../schematic.css';
 import type { ArtifactEntry, PcbSummary, PcbReadiness, WorkspaceOverview } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { resolveEdaProjectTarget } from '../eda-target';
-import {
-  buildPcbChecklist,
-  buildPcbHandoffPrompt,
-  detectPcbHandoffMode,
-} from '../pcb-handoff-prompt';
+import { buildPcbChecklist, buildPcbHandoffPrompt, detectPcbHandoffMode } from '../pcb-handoff-prompt';
 import {
   asRecord,
   copyWithToast,
@@ -104,11 +100,7 @@ function handoffPrimaryChip(readiness: PcbReadiness | null): HTMLElement {
   return statusChip('needs handoff', 'warn', true);
 }
 
-function handoffStatusLine(
-  overview: WorkspaceOverview,
-  circuitPath: string | null,
-  adapter: string | null,
-): string {
+function handoffStatusLine(overview: WorkspaceOverview, circuitPath: string | null, adapter: string | null): string {
   const readiness = overview.pcbReadiness ?? null;
   const mode = detectPcbHandoffMode(readiness);
   if (readiness?.message?.trim()) return readiness.message.trim();
@@ -123,11 +115,7 @@ function handoffStatusLine(
   }.`;
 }
 
-function handoffPromptFor(
-  ctx: WorkspacePageContext,
-  overview: WorkspaceOverview,
-  circuitPath: string | null,
-): string {
+function handoffPromptFor(ctx: WorkspacePageContext, overview: WorkspaceOverview, circuitPath: string | null): string {
   const readiness = overview.pcbReadiness ?? null;
   const gitPolicyRaw =
     overview.pcb?.manifest?.git_policy ??
@@ -153,11 +141,7 @@ function handoffPromptFor(
   });
 }
 
-function head(
-  ctx: WorkspacePageContext,
-  overview: WorkspaceOverview | null,
-  _circuitPath: string | null,
-): HTMLElement {
+function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null, _circuitPath: string | null): HTMLElement {
   const actionNodes: HTMLElement[] = [];
   if (overview) {
     const projectId = overview.projectId || ctx.projectId || '';
@@ -266,7 +250,11 @@ function fabChecklistCard(overview: WorkspaceOverview): HTMLElement {
   return card;
 }
 
-function handoffFilesCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, circuitPath: string | null): HTMLElement {
+function handoffFilesCard(
+  ctx: WorkspacePageContext,
+  overview: WorkspaceOverview,
+  circuitPath: string | null,
+): HTMLElement {
   const projectId = overview.projectId || ctx.projectId || '';
   const summary = overview.pcb;
   const readiness = overview.pcbReadiness ?? null;
@@ -329,9 +317,7 @@ function handoffFilesCard(ctx: WorkspacePageContext, overview: WorkspaceOverview
       row.appendChild(el('td', { class: 'mono' }, path));
       row.appendChild(el('td', {}, artifact?.kind ?? fileTypeLabel(path)));
       const linkCell = el('td');
-      linkCell.appendChild(
-        el('a', { class: 'datasheet-link', href, target: '_blank', rel: 'noopener' }, 'Open ↗'),
-      );
+      linkCell.appendChild(el('a', { class: 'datasheet-link', href, target: '_blank', rel: 'noopener' }, 'Open ↗'));
       row.appendChild(linkCell);
       tbody.appendChild(row);
     }
@@ -351,15 +337,13 @@ function handoffFilesCard(ctx: WorkspacePageContext, overview: WorkspaceOverview
       const artifact = findArtifactByPath(artifacts, value);
       const href = /^https?:\/\//i.test(value)
         ? value
-        : artifact?.url ?? (value ? ctx.api.contentUrl(projectId, value) : null);
+        : (artifact?.url ?? (value ? ctx.api.contentUrl(projectId, value) : null));
       const row = el('tr');
       row.appendChild(el('td', {}, label));
       row.appendChild(el('td', { class: 'mono' }, value || '—'));
       const linkCell = el('td');
       if (href) {
-        linkCell.appendChild(
-          el('a', { class: 'datasheet-link', href, target: '_blank', rel: 'noopener' }, 'Open ↗'),
-        );
+        linkCell.appendChild(el('a', { class: 'datasheet-link', href, target: '_blank', rel: 'noopener' }, 'Open ↗'));
       }
       row.appendChild(linkCell);
       tbody.appendChild(row);

@@ -51,17 +51,9 @@ const writeCircuit = (project: string, name: string, text: string): void => {
   writeFileSync(join(project, 'circuits', name), text, 'utf8');
 };
 
-const writeScenario = (
-  project: string,
-  scenario: Record<string, unknown>,
-  name = 'checks.yaml',
-): void => {
+const writeScenario = (project: string, scenario: Record<string, unknown>, name = 'checks.yaml'): void => {
   mkdirSync(join(project, 'reports/debug-scenarios'), { recursive: true });
-  writeFileSync(
-    join(project, 'reports/debug-scenarios', name),
-    stringifyYaml(scenario),
-    'utf8',
-  );
+  writeFileSync(join(project, 'reports/debug-scenarios', name), stringifyYaml(scenario), 'utf8');
 };
 
 const writeRawScenario = (project: string, name: string, text: string): void => {
@@ -71,11 +63,7 @@ const writeRawScenario = (project: string, name: string, text: string): void => 
 
 const writeEvents = (project: string, rows: Array<Record<string, unknown>>): void => {
   mkdirSync(join(project, 'events'), { recursive: true });
-  writeFileSync(
-    join(project, 'events/bench.jsonl'),
-    `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`,
-    'utf8',
-  );
+  writeFileSync(join(project, 'events/bench.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`, 'utf8');
 };
 
 const typedStep = (overrides: Partial<TypedBenchStep> & Pick<TypedBenchStep, 'kind' | 'probes'>): TypedBenchStep => ({
@@ -320,14 +308,9 @@ describe('validateBenchChecklist (debug scenarios)', () => {
         measurement: { v_dc: 9.9 },
       },
     ]);
-    const findings = validateBenchChecklist(project).filter(
-      (f) => f.code === 'BENCH_RESULT_MISMATCH',
-    );
+    const findings = validateBenchChecklist(project).filter((f) => f.code === 'BENCH_RESULT_MISMATCH');
     expect(findings).toHaveLength(2);
-    expect(findings.map((f) => f.ref)).toEqual([
-      'events/bench.jsonl:1',
-      'events/bench.jsonl:3',
-    ]);
+    expect(findings.map((f) => f.ref)).toEqual(['events/bench.jsonl:1', 'events/bench.jsonl:3']);
     expect(findings.every((f) => f.severity === 'warning')).toBe(true);
     expect(findings[0]!.message).toContain('PASS');
   });
@@ -335,11 +318,7 @@ describe('validateBenchChecklist (debug scenarios)', () => {
   it('returns no findings when a project has no debug scenarios (legacy markdown is ignored)', () => {
     const project = tempProject();
     mkdirSync(join(project, 'reports'), { recursive: true });
-    writeFileSync(
-      join(project, 'reports/bench-checklist-2026-12-19.md'),
-      '1. **Old step** — expect ~4.5 V.\n',
-      'utf8',
-    );
+    writeFileSync(join(project, 'reports/bench-checklist-2026-12-19.md'), '1. **Old step** — expect ~4.5 V.\n', 'utf8');
     expect(validateBenchChecklist(project)).toEqual([]);
   });
 });
@@ -380,18 +359,12 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
   it('falls back to conservative net-label classification when the circuit is unpowered', () => {
     const project = tempProject();
     writeCircuit(project, 'reg.yaml', REGULATOR_FIXTURE);
-    const rail = simulateExpectedBenchValue(
-      project,
-      typedStep({ kind: 'dcv', probes: ['U5.1', 'GND'] }),
-    );
+    const rail = simulateExpectedBenchValue(project, typedStep({ kind: 'dcv', probes: ['U5.1', 'GND'] }));
     expect(rail.supported).toBe(true);
     expect(rail.source).toBe('net-classification');
     expect(rail.unit).toBe('V');
     expect(rail.value).toBeCloseTo(5, 6);
-    const inputRail = simulateExpectedBenchValue(
-      project,
-      typedStep({ kind: 'dcv', probes: ['U5.3', 'GND'] }),
-    );
+    const inputRail = simulateExpectedBenchValue(project, typedStep({ kind: 'dcv', probes: ['U5.3', 'GND'] }));
     expect(inputRail.source).toBe('net-classification');
     expect(inputRail.value).toBeCloseTo(9, 6);
   });
@@ -399,24 +372,15 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
   it('derives continuity from declared nets and is explicit about unsupported kinds', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    const same = simulateExpectedBenchValue(
-      project,
-      typedStep({ kind: 'cont', probes: ['R1.1', 'VBUS'] }),
-    );
+    const same = simulateExpectedBenchValue(project, typedStep({ kind: 'cont', probes: ['R1.1', 'VBUS'] }));
     expect(same.supported).toBe(true);
     expect(same.source).toBe('net-connectivity');
     expect(same.value).toBe(0);
-    const open = simulateExpectedBenchValue(
-      project,
-      typedStep({ kind: 'cont', probes: ['R1.1', 'GND'] }),
-    );
+    const open = simulateExpectedBenchValue(project, typedStep({ kind: 'cont', probes: ['R1.1', 'GND'] }));
     expect(open.supported).toBe(true);
     expect(open.value).toBe(Infinity);
 
-    const ohmsOtherNets = simulateExpectedBenchValue(
-      project,
-      typedStep({ kind: 'ohm', probes: ['R1.1', 'R1.2'] }),
-    );
+    const ohmsOtherNets = simulateExpectedBenchValue(project, typedStep({ kind: 'ohm', probes: ['R1.1', 'R1.2'] }));
     expect(ohmsOtherNets.supported).toBe(false);
     for (const kind of ['acv', 'freq', 'observe'] as const) {
       const result = simulateExpectedBenchValue(

@@ -50,11 +50,7 @@ describe('workspace page module contracts', () => {
   });
 
   it('uses safe DOM APIs and no fake HTML spot overlays', () => {
-    const files = [
-      'src/workspace/pages/bredbord.ts',
-      'src/workspace/pages/bench.ts',
-      'src/workspace/debug.css',
-    ];
+    const files = ['src/workspace/pages/bredbord.ts', 'src/workspace/pages/bench.ts', 'src/workspace/debug.css'];
     for (const file of files) {
       const text = src(file);
       expect(text).not.toMatch(/\.desk-spot\b|spot-ring|spot-label/);
@@ -64,7 +60,7 @@ describe('workspace page module contracts', () => {
 
   it('keeps the Bredbord page a pure desk (no guide cards, no hardcoded project steps)', () => {
     const bredbord = src('src/workspace/pages/bredbord.ts');
-    expect(bredbord).toContain('buildDeskUrl(projectId, variantId, \'breadboard\')');
+    expect(bredbord).toContain("buildDeskUrl(projectId, variantId, 'breadboard')");
     expect(bredbord).toContain('createFullscreenController');
     expect(bredbord).toContain('aria-pressed');
     expect(bredbord).not.toContain('demo-pedal');
@@ -207,7 +203,6 @@ describe('probe target mapping and step focus', () => {
     ).toEqual({ kind: 'probes', red: { ref: 'U9', pin: 4 } });
   });
 
-
   it('describes focus states for the subtle desk status', () => {
     expect(describeDeskFocus({ kind: 'clear' })).toBe('cleared');
     expect(describeDeskFocus({ kind: 'part', ref: 'U4' })).toBe('part U4');
@@ -223,14 +218,12 @@ describe('probe target mapping and step focus', () => {
 
 describe('step statuses and defaults', () => {
   it('derives pass/fail/skip/open/pending with open on the first unresolved step', () => {
-    expect(
-      deriveStepStatuses([
-        { status: 'pass' },
-        { status: null },
-        { status: null },
-        { status: 'skip' },
-      ]),
-    ).toEqual(['pass', 'open', 'pending', 'skip']);
+    expect(deriveStepStatuses([{ status: 'pass' }, { status: null }, { status: null }, { status: 'skip' }])).toEqual([
+      'pass',
+      'open',
+      'pending',
+      'skip',
+    ]);
     expect(deriveStepStatuses([{ status: 'fail' }, { status: null }, { status: null }])).toEqual([
       'fail',
       'pending',
@@ -275,9 +268,7 @@ describe('bench logging payload', () => {
       measurement: { v_dc: 4.52, ohms: 0.2 },
     });
 
-    expect(
-      buildBenchLogInput({ step: 1, result: 'fail', reading: 'OL — open', note: 'probe slipped' }),
-    ).toEqual({
+    expect(buildBenchLogInput({ step: 1, result: 'fail', reading: 'OL — open', note: 'probe slipped' })).toEqual({
       step: 1,
       result: 'fail',
       note: 'OL — open · probe slipped',
@@ -305,9 +296,7 @@ describe('bench logging payload', () => {
       selection: ['J2', 'U4', 'GND', 'f30'],
     });
     expect(selectionTokens(null)).toEqual([]);
-    expect(selectionSummary({ refs: ['J2'], nets: ['GND'], holes: ['f30'] })).toBe(
-      'refs: J2; nets: GND; holes: f30',
-    );
+    expect(selectionSummary({ refs: ['J2'], nets: ['GND'], holes: ['f30'] })).toBe('refs: J2; nets: GND; holes: f30');
     expect(selectionSummary({ refs: [], nets: [], holes: [] })).toBe('nothing selected');
   });
 });
@@ -346,12 +335,7 @@ describe('scenario events and formatting', () => {
       ).map((e) => e.step),
     ).toEqual([1]);
 
-    expect(
-      filterScenarioEvents(
-        [{ ts: '2026-12-18T00:40:00Z', step: 1, result: 'pass' }],
-        scenario([]),
-      ),
-    ).toEqual([]);
+    expect(filterScenarioEvents([{ ts: '2026-12-18T00:40:00Z', step: 1, result: 'pass' }], scenario([]))).toEqual([]);
   });
 
   it('formats timestamps and measurements deterministically', () => {
@@ -464,9 +448,7 @@ describe('desk bridge message validation', () => {
       data: { type: 'hwb:ready', projectId: 'p1', variantId: null },
     };
     expect(isTrustedDeskEvent(valid, 'http://localhost:5173', win)).toBe(true);
-    expect(isTrustedDeskEvent({ ...valid, origin: 'http://evil.test' }, 'http://localhost:5173', win)).toBe(
-      false,
-    );
+    expect(isTrustedDeskEvent({ ...valid, origin: 'http://evil.test' }, 'http://localhost:5173', win)).toBe(false);
     expect(isTrustedDeskEvent({ ...valid, source: {} }, 'http://localhost:5173', win)).toBe(false);
     expect(isTrustedDeskEvent(valid, 'http://localhost:5173', null)).toBe(false);
     expect(

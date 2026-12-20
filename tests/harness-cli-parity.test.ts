@@ -87,7 +87,9 @@ describe('P2.1 harness CLI parity', () => {
       smtAssembly: false,
       board: 'bom-export',
     });
-    expect(jlc.artifact).toBe('bom/variants/prototype-v1/exports/jlcpcb-pcb-fab-only-2026-12-18-a-20261218T090000Z.csv');
+    expect(jlc.artifact).toBe(
+      'bom/variants/prototype-v1/exports/jlcpcb-pcb-fab-only-2026-12-18-a-20261218T090000Z.csv',
+    );
     expect(readFileSync(join(project, jlc.artifact), 'utf8')).toBe(
       'board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly\nbom-export,2026-12-18-a,1,2,1.6,1,green,HASL,off\n',
     );
@@ -128,7 +130,9 @@ describe('P2.1 harness CLI parity', () => {
     expect(version.previous_revision).toBe('2026-12-18-a');
     expect(version.items).toHaveLength(5);
     expect(version.items[0]).toMatchObject({ ref: 'U1', mpn: 'TL072CP', qty: 1, footprint: 'DIP-8' });
-    expect(parseYaml(readFileSync(join(project, 'bom/variants/prototype/current.yaml'), 'utf8')).revision).toBe('2026-12-18-e');
+    expect(parseYaml(readFileSync(join(project, 'bom/variants/prototype/current.yaml'), 'utf8')).revision).toBe(
+      '2026-12-18-e',
+    );
     expect(validateProject(project).findings.filter((finding) => finding.severity === 'error')).toEqual([]);
 
     const jsonFile = join(project, 'supplier-sbom.json');
@@ -201,10 +205,21 @@ describe('P2.1 harness CLI parity', () => {
     expect(bad.status).toBe(2);
     expect(bad.stderr).toMatch(/invalid --schematic value/);
 
-    const firstBom = run(['bom', 'new-revision', '--reason', 'initial BOM', '--id', '2026-12-18-a', '--project', target]);
+    const firstBom = run([
+      'bom',
+      'new-revision',
+      '--reason',
+      'initial BOM',
+      '--id',
+      '2026-12-18-a',
+      '--project',
+      target,
+    ]);
     expect(firstBom.status, firstBom.stderr).toBe(0);
     expect(firstBom.stdout).toContain('Created initial BOM revision 2026-12-18-a');
-    expect(parseYaml(readFileSync(join(target, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).revision).toBe('2026-12-18-a');
+    expect(parseYaml(readFileSync(join(target, 'bom/variants/prototype-v1/current.yaml'), 'utf8')).revision).toBe(
+      '2026-12-18-a',
+    );
 
     const plan = run(['schematic', 'plan', '--project', target]);
     expect(plan.status).toBe(1);

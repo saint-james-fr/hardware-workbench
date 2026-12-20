@@ -52,10 +52,7 @@ const findVariantYaml = (root: string, id: string): string | null => {
 };
 
 /** Create a new circuit variant (`circuits/<id>.yaml`) and its variant-scoped BOM pointer. */
-export const createProjectVariant = (
-  projectDir: string,
-  options: CreateVariantOptions,
-): CreateVariantResult => {
+export const createProjectVariant = (projectDir: string, options: CreateVariantOptions): CreateVariantResult => {
   const root = ensureProjectRoot(projectDir);
   const id = typeof options.id === 'string' ? options.id.trim() : '';
   if (!isValidVariantName(id) || id === 'library') {

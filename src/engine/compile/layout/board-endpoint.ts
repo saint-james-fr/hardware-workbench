@@ -1,19 +1,18 @@
-import { formatHole, type Hole, type MainHole } from "../board/layout.js";
-import type { BoardHole, Endpoint } from "./types.js";
-import { isBoardHole } from "./types.js";
+import { formatHole, type Hole, type MainHole } from '../board/layout.js';
+import type { BoardHole, Endpoint } from './types.js';
+import { isBoardHole } from './types.js';
 
 export const boardHole = (boardId: string, hole: Hole): BoardHole => ({
-  kind: "board-hole",
+  kind: 'board-hole',
   boardId,
   hole,
 });
 
-export const holeFrom = (endpoint: Endpoint): Hole | null =>
-  isBoardHole(endpoint) ? endpoint.hole : null;
+export const holeFrom = (endpoint: Endpoint): Hole | null => (isBoardHole(endpoint) ? endpoint.hole : null);
 
 export const mainFrom = (endpoint: Endpoint): MainHole | null => {
   const hole = holeFrom(endpoint);
-  return hole?.kind === "main" ? hole : null;
+  return hole?.kind === 'main' ? hole : null;
 };
 
 export const endpointLabel = (endpoint: Endpoint, scopeBoardIds: boolean): string => {

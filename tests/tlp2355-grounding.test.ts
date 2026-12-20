@@ -3,11 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify as stringifyYaml } from 'yaml';
-import {
-  kicadNetlistToBredbordDoc,
-  parseKicadNetlist,
-  type ImportPartMapping,
-} from '../src/harness/adapters';
+import { kicadNetlistToBredbordDoc, parseKicadNetlist, type ImportPartMapping } from '../src/harness/adapters';
 import { evidenceSha256, pinoutSha256 } from '../src/harness/lock-hashes';
 import { makeTempProject, validateProject } from '../src/harness/project';
 
@@ -65,9 +61,10 @@ const seedDatasheet = (project: string, mpn: string): string => {
 describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () => {
   it('maps SO-6 chip pins through the SparkFun BOB-13655 pads to DIP 1/3/6/7/8, not chip numbers', () => {
     const netText = readFileSync(join(FIXTURES, 'tlp2355-bob-13655.net'), 'utf8');
-    const mapping = JSON.parse(
-      readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8'),
-    ) as Record<string, ImportPartMapping>;
+    const mapping = JSON.parse(readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8')) as Record<
+      string,
+      ImportPartMapping
+    >;
     const result = kicadNetlistToBredbordDoc(parseKicadNetlist(netText), {
       name: 'clocker-tlp2355-fixture',
       mapping,
@@ -86,9 +83,10 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
 
   it('accepts the breakout-layer lock and catches a chip-pin-layer lock collapse in hwb validate', () => {
     const netText = readFileSync(join(FIXTURES, 'tlp2355-bob-13655.net'), 'utf8');
-    const mapping = JSON.parse(
-      readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8'),
-    ) as Record<string, ImportPartMapping>;
+    const mapping = JSON.parse(readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8')) as Record<
+      string,
+      ImportPartMapping
+    >;
     const converted = kicadNetlistToBredbordDoc(parseKicadNetlist(netText), {
       name: 'clocker-tlp2355',
       mapping,
@@ -134,9 +132,10 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
 
   it('accepts a locked breakout-layer lock with a valid sidecar and digest binding', () => {
     const netText = readFileSync(join(FIXTURES, 'tlp2355-bob-13655.net'), 'utf8');
-    const mapping = JSON.parse(
-      readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8'),
-    ) as Record<string, ImportPartMapping>;
+    const mapping = JSON.parse(readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8')) as Record<
+      string,
+      ImportPartMapping
+    >;
     const converted = kicadNetlistToBredbordDoc(parseKicadNetlist(netText), {
       name: 'clocker-tlp2355-locked',
       mapping,
@@ -201,16 +200,15 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
         locked_by: 'human',
       }),
     );
-    expect(
-      validateProject(project).findings.filter((finding) => finding.code.startsWith('LOCK_')),
-    ).toEqual([]);
+    expect(validateProject(project).findings.filter((finding) => finding.code.startsWith('LOCK_'))).toEqual([]);
   });
 
   it('catches a package mismatch against an explicit package on the breakout part', () => {
     const netText = readFileSync(join(FIXTURES, 'tlp2355-bob-13655.net'), 'utf8');
-    const mapping = JSON.parse(
-      readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8'),
-    ) as Record<string, ImportPartMapping>;
+    const mapping = JSON.parse(readFileSync(join(FIXTURES, 'tlp2355-bob-13655.mapping.json'), 'utf8')) as Record<
+      string,
+      ImportPartMapping
+    >;
     const converted = kicadNetlistToBredbordDoc(parseKicadNetlist(netText), {
       name: 'clocker-tlp2355-package',
       mapping,
@@ -249,9 +247,7 @@ describe('TLP2355 BOB-13655 grounding regression fixture (Clocker lesson)', () =
         locked_by: 'human',
       }),
     );
-    const mismatch = validateProject(project).findings.find(
-      (finding) => finding.code === 'LOCK_PACKAGE_MISMATCH',
-    );
+    const mismatch = validateProject(project).findings.find((finding) => finding.code === 'LOCK_PACKAGE_MISMATCH');
     expect(mismatch).toBeDefined();
     expect(mismatch?.expected).toBe('BOB-13655 (SO-6 on DIP-8)');
     expect(mismatch?.actual).toBe('SO-6');

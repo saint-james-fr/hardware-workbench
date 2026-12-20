@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BOARD_GEOMETRY,
-  formatHole,
-  nodeId,
-  rowZ,
-  railHoleX,
-} from '../src/engine/compile/board/layout.js';
+import { BOARD_GEOMETRY, formatHole, nodeId, rowZ, railHoleX } from '../src/engine/compile/board/layout.js';
 import { BOARD_LENGTH, RAVINE_SPAN, ROWS } from '../src/engine/compile/board/spec.js';
 
 const mm = (value: number) => Math.round(value * 1000) / 1000;

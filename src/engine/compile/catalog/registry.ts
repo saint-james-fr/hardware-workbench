@@ -15,8 +15,7 @@ const LED_COLOR_BY_NAME: Readonly<Record<string, LedColor>> = {
   white: 'white',
 };
 
-export const ledColorFromYaml = (color?: string): LedColor =>
-  LED_COLOR_BY_NAME[color ?? 'rouge'] ?? 'red';
+export const ledColorFromYaml = (color?: string): LedColor => LED_COLOR_BY_NAME[color ?? 'rouge'] ?? 'red';
 
 /** Map YAML `parts[].type` (+ optional `part`) to bredbord `PartDoc.def`. */
 export const bredbordDefForYamlType = (type: string, part?: string, extras?: { color?: string }): string => {

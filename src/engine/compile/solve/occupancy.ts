@@ -1,12 +1,6 @@
-import {
-  formatHole,
-  holePosition,
-  type BoardOptions,
-  type Hole,
-  type MainHole,
-} from "../board/layout.js";
-import { pinHole, type RigidPlacement } from "../layout/parts-types.js";
-import type { FlexibleItem } from "../layout/types.js";
+import { formatHole, holePosition, type BoardOptions, type Hole, type MainHole } from '../board/layout.js';
+import { pinHole, type RigidPlacement } from '../layout/parts-types.js';
+import type { FlexibleItem } from '../layout/types.js';
 
 const holeKey = (hole: Hole): string => formatHole(hole);
 

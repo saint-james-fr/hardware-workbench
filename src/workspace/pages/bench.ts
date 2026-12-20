@@ -892,7 +892,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       thumb.append(remove);
       row.append(thumb);
     }
-    if (!images.length) row.append(el('span', 'bench-attach-empty', 'No photos attached yet — paste or drop an image.'));
+    if (!images.length)
+      row.append(el('span', 'bench-attach-empty', 'No photos attached yet — paste or drop an image.'));
     return row;
   }
 
@@ -944,7 +945,11 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       renderThumbs();
       ctx.toast(`Image attached: ${assetPath}`, 'ok');
     };
-    attachHead.append(el('span', '', 'Step photos'), el('span', 'bench-muted', 'Paste or drop an image — stored in assets/notes/'), attachBtn);
+    attachHead.append(
+      el('span', '', 'Step photos'),
+      el('span', 'bench-muted', 'Paste or drop an image — stored in assets/notes/'),
+      attachBtn,
+    );
     attachBtn.addEventListener('click', () => {
       void pickImage(ctx.api, project, (message, tone) => ctx.toast(message, tone)).then((asset) => {
         if (asset && alive) addPendingImage(asset.path);

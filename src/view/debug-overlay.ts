@@ -152,10 +152,7 @@ function makeProbeMarker(world: THREE.Vector3, color: number): THREE.Group {
     roughness: 0.4,
     metalness: 0.1,
   });
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.2, 7.2, 12).translate(0, 3.6, 0),
-    pinMaterial,
-  );
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.2, 7.2, 12).translate(0, 3.6, 0), pinMaterial);
   const head = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.9, 16).translate(0, 8.1, 0), pinMaterial);
   stem.renderOrder = 17;
   head.renderOrder = 17;

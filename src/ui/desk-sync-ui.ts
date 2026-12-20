@@ -17,11 +17,7 @@ const AUTHOR: Record<DeskAuthor, string> = {
   restore: 'Restored',
 };
 
-const h = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  cls = '',
-  text?: string,
-): HTMLElementTagNameMap[K] => {
+const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
   if (text !== undefined) node.textContent = text;
@@ -73,7 +69,9 @@ export class DeskSyncUI {
     this.root.hidden = true;
     document.body.append(this.root);
     this.driftBtn.addEventListener('click', () => this.togglePop());
-    this.historyBtn.addEventListener('click', () => (this.drawer.hidden ? void this.openHistory() : this.closeHistory()));
+    this.historyBtn.addEventListener('click', () =>
+      this.drawer.hidden ? void this.openHistory() : this.closeHistory(),
+    );
     this.tick = window.setInterval(() => this.renderSavedAgo(), 15_000);
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -114,7 +112,8 @@ export class DeskSyncUI {
       case 'conflict':
       case 'offline':
       case 'error':
-        this.label.textContent = status.kind === 'offline' ? 'Offline' : status.kind === 'conflict' ? 'Conflict' : 'Not saved';
+        this.label.textContent =
+          status.kind === 'offline' ? 'Offline' : status.kind === 'conflict' ? 'Conflict' : 'Not saved';
         this.pill.title = status.message;
         this.toast(status.message, 8000);
         break;

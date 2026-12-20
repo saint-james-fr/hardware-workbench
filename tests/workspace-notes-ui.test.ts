@@ -4,11 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { renderMarkdownHtml } from '../src/ui/markdown';
 import { PROJECT_IMAGE_PATH_RE, renderProjectMarkdownHtml } from '../src/workspace/markdown-preview';
 import { canonicalMarkdown } from '../src/workspace/markdown-editor';
-import {
-  isSupportedImageFile,
-  markdownImageRef,
-  relativeMarkdownAssetPath,
-} from '../src/workspace/attachments';
+import { isSupportedImageFile, markdownImageRef, relativeMarkdownAssetPath } from '../src/workspace/attachments';
 import { buildBenchLogInput, buildDiagnosisPrompt, eventImagePaths } from '../src/workspace/pages/bench';
 import type { WorkspaceApi } from '../src/workspace/types';
 
@@ -24,9 +20,7 @@ describe('markdown image rendering', () => {
   it('renders resolved images safely and keeps unresolved images as missing text', () => {
     const html = renderMarkdownHtml('![scope trace](../assets/notes/a.png)\n\n![evil](javascript:alert(1))', {
       resolveImage: (href) =>
-        href === '../assets/notes/a.png'
-          ? '/api/projects/demo/content?path=assets%2Fnotes%2Fa.png'
-          : null,
+        href === '../assets/notes/a.png' ? '/api/projects/demo/content?path=assets%2Fnotes%2Fa.png' : null,
     });
     expect(html).toContain(
       '<img src="/api/projects/demo/content?path=assets%2Fnotes%2Fa.png" alt="scope trace" loading="lazy" decoding="async">',
@@ -46,13 +40,12 @@ describe('markdown image rendering', () => {
 
   it('resolves project markdown images relative to the doc and only allows asset raster paths', () => {
     const api = fakeApi();
-    const notes = renderProjectMarkdownHtml(
-      '![scope](../assets/notes/7c1e9a4b2d10.png)\n\n![nope](../spec/goals.md)',
-      { api, projectId: 'demo-pedal', docPath: 'notes/notes.md' },
-    );
-    expect(notes).toContain(
-      'src="/api/projects/demo-pedal/content?path=assets%2Fnotes%2F7c1e9a4b2d10.png"',
-    );
+    const notes = renderProjectMarkdownHtml('![scope](../assets/notes/7c1e9a4b2d10.png)\n\n![nope](../spec/goals.md)', {
+      api,
+      projectId: 'demo-pedal',
+      docPath: 'notes/notes.md',
+    });
+    expect(notes).toContain('src="/api/projects/demo-pedal/content?path=assets%2Fnotes%2F7c1e9a4b2d10.png"');
     expect(notes).toContain('md-missing');
     expect(PROJECT_IMAGE_PATH_RE.test('assets/notes/a.webp')).toBe(true);
     expect(PROJECT_IMAGE_PATH_RE.test('assets/notes/a.svg')).toBe(false);
@@ -130,24 +123,14 @@ describe('rendered markdown editor round-trip', () => {
 
 describe('attachment helpers', () => {
   it('computes project-relative markdown image paths from doc folders', () => {
-    expect(relativeMarkdownAssetPath('notes/notes.md', 'assets/notes/abc.png')).toBe(
-      '../assets/notes/abc.png',
-    );
-    expect(relativeMarkdownAssetPath('spec/goals.md', 'assets/notes/abc.png')).toBe(
-      '../assets/notes/abc.png',
-    );
-    expect(relativeMarkdownAssetPath('README.md', 'assets/notes/abc.png')).toBe(
-      'assets/notes/abc.png',
-    );
-    expect(relativeMarkdownAssetPath('spec/sub/doc.md', 'assets/notes/abc.png')).toBe(
-      '../../assets/notes/abc.png',
-    );
+    expect(relativeMarkdownAssetPath('notes/notes.md', 'assets/notes/abc.png')).toBe('../assets/notes/abc.png');
+    expect(relativeMarkdownAssetPath('spec/goals.md', 'assets/notes/abc.png')).toBe('../assets/notes/abc.png');
+    expect(relativeMarkdownAssetPath('README.md', 'assets/notes/abc.png')).toBe('assets/notes/abc.png');
+    expect(relativeMarkdownAssetPath('spec/sub/doc.md', 'assets/notes/abc.png')).toBe('../../assets/notes/abc.png');
     expect(markdownImageRef('pasted image', '../assets/notes/abc.png')).toBe(
       '![pasted image](../assets/notes/abc.png)',
     );
-    expect(markdownImageRef('a]b', '../assets/notes/a b.png')).toBe(
-      '![a b](../assets/notes/a%20b.png)',
-    );
+    expect(markdownImageRef('a]b', '../assets/notes/a b.png')).toBe('![a b](../assets/notes/a%20b.png)');
   });
 
   it('accepts only supported raster image files up to the size cap', () => {

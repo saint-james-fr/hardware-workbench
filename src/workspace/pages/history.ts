@@ -37,9 +37,7 @@ const OBS_GROUPS = new Set(['events', 'decisions', 'locks', 'reports']);
 const OBS_PREFIXES = ['events/', 'decisions/', 'locks/', 'reports/'];
 
 /** Pure filter: observability/docs files (events/decisions/locks/reports + doc-locks.json). */
-export function isObservabilityArtifact(
-  artifact: Pick<ArtifactEntry, 'path' | 'group' | 'kind'>,
-): boolean {
+export function isObservabilityArtifact(artifact: Pick<ArtifactEntry, 'path' | 'group' | 'kind'>): boolean {
   const group = (artifact.group ?? '').toLowerCase();
   const path = (artifact.path ?? '').replace(/^\.\//, '');
   if (OBS_GROUPS.has(group)) return true;
@@ -69,9 +67,7 @@ function eventHaystack(event: HistoryEvent): string {
 
 /** Pure filter for a history tab (events are returned newest-first). */
 export function historyEventsForTab(events: HistoryEvent[], tab: HistoryTabId): HistoryEvent[] {
-  const sorted = events
-    .slice()
-    .sort((a, b) => String(b.ts ?? '').localeCompare(String(a.ts ?? '')));
+  const sorted = events.slice().sort((a, b) => String(b.ts ?? '').localeCompare(String(a.ts ?? '')));
   if (tab === 'all' || tab === 'files') return tab === 'all' ? sorted : [];
   return sorted.filter((event) => {
     const text = eventHaystack(event);
@@ -141,7 +137,11 @@ function eventTimeline(events: HistoryEvent[]): HTMLElement {
   const timeline = el('div', { class: 'timeline history-list' });
   for (const event of events) {
     const row = el('div', { class: 'ev-row' });
-    const time = el('div', { class: 'ev-time mono', title: event.ts ? `UTC · ${event.ts}` : undefined }, formatTimestamp(event.ts));
+    const time = el(
+      'div',
+      { class: 'ev-time mono', title: event.ts ? `UTC · ${event.ts}` : undefined },
+      formatTimestamp(event.ts),
+    );
     const main = el('div', { class: 'ev-main' });
     main.append(
       el('div', { class: 'ev-title' }, event.title || 'Event'),
@@ -198,11 +198,7 @@ function filesTimeline(artifacts: ArtifactEntry[], ctx: WorkspacePageContext): H
   return timeline;
 }
 
-function renderHistory(
-  root: HTMLElement,
-  ctx: WorkspacePageContext,
-  overview: WorkspaceOverview,
-): void {
+function renderHistory(root: HTMLElement, ctx: WorkspacePageContext, overview: WorkspaceOverview): void {
   const events = overview.history ?? [];
   const observability = filterObservabilityArtifacts(overview.artifacts ?? []);
   const counts: Record<HistoryTabId, number> = {

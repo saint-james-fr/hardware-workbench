@@ -1,5 +1,5 @@
-import { holePosition, isUpperRow, type MainHole } from "../board/layout.js";
-import { PITCH, ROWS, type Row } from "../board/spec.js";
+import { holePosition, isUpperRow, type MainHole } from '../board/layout.js';
+import { PITCH, ROWS, type Row } from '../board/spec.js';
 
 /** Même colonne, rangées voisines : électriquement une demi-colonne, géométrie Dupont ≠ patte pliée. */
 export const isDupontAgainstFlexLead = (dupont: MainHole, flex: MainHole): boolean =>

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  buildPcbChecklist,
-  buildPcbHandoffPrompt,
-  detectPcbHandoffMode,
-} from '../src/workspace/pcb-handoff-prompt';
+import { buildPcbChecklist, buildPcbHandoffPrompt, detectPcbHandoffMode } from '../src/workspace/pcb-handoff-prompt';
 import type { PcbReadiness } from '../src/shared/workspace-types';
 
 const ready: PcbReadiness = {
@@ -29,12 +25,14 @@ const ready: PcbReadiness = {
 
 describe('pcb handoff prompt', () => {
   it('detects existing vs greenfield mode', () => {
-    expect(buildPcbChecklist({
-      readiness: undefined,
-      schematicSourceNetlist: null,
-      bomRevision: null,
-      hasJlcExport: false,
-    }).length).toBe(6);
+    expect(
+      buildPcbChecklist({
+        readiness: undefined,
+        schematicSourceNetlist: null,
+        bomRevision: null,
+        hasJlcExport: false,
+      }).length,
+    ).toBe(6);
     expect(detectPcbHandoffMode(null)).toBe('greenfield');
     expect(detectPcbHandoffMode(undefined)).toBe('greenfield');
     expect(detectPcbHandoffMode({ ...ready, pcbExists: false })).toBe('greenfield');
@@ -48,14 +46,7 @@ describe('pcb handoff prompt', () => {
       bomRevision: '2026-12-18-d',
       hasJlcExport: true,
     });
-    expect(steps.map((s) => s.id)).toEqual([
-      'schematic',
-      'pcb-layout',
-      'drc',
-      'fab-export',
-      'jlc-csv',
-      'order',
-    ]);
+    expect(steps.map((s) => s.id)).toEqual(['schematic', 'pcb-layout', 'drc', 'fab-export', 'jlc-csv', 'order']);
     expect(steps[0]?.state).toBe('ok');
     expect(steps[4]?.state).toBe('ok');
   });

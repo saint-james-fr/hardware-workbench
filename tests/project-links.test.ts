@@ -9,9 +9,7 @@ import {
 describe('project link resolution', () => {
   it('resolves relative doc links against the current file and blocks escapes', () => {
     expect(resolveProjectDocTarget('spec/goals.md', 'signal-chain.md')).toBe('spec/signal-chain.md');
-    expect(resolveProjectDocTarget('spec/goals.md', './notes/clk-isolation.md')).toBe(
-      'spec/notes/clk-isolation.md',
-    );
+    expect(resolveProjectDocTarget('spec/goals.md', './notes/clk-isolation.md')).toBe('spec/notes/clk-isolation.md');
     expect(resolveProjectDocTarget('spec/goals.md', '../bom/current.yaml#top')).toBe('bom/current.yaml');
     expect(resolveProjectDocTarget('spec/goals.md', '/bom/current.yaml')).toBe('bom/current.yaml');
     expect(resolveProjectDocTarget('spec/goals.md', '../../outside.md')).toBeNull();

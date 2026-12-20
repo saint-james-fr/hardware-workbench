@@ -1,5 +1,5 @@
-import type { DeclaredNet } from "../layout/types.js";
-import type { Netlist } from "./netlist.js";
+import type { DeclaredNet } from '../layout/types.js';
+import type { Netlist } from './netlist.js';
 
 export const netOfPin = (nets: readonly DeclaredNet[]): Map<string, string> => {
   const map = new Map<string, string>();

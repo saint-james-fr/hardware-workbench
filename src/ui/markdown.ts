@@ -16,8 +16,9 @@ const escapeHtml = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const unescapeHtml = (s: string): string =>
-  s.replace(/&(?:amp|lt|gt|quot|#39);/g, (m) =>
-    ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[m]!,
+  s.replace(
+    /&(?:amp|lt|gt|quot|#39);/g,
+    (m) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[m]!,
   );
 
 const slugify = (raw: string): string =>
@@ -52,11 +53,8 @@ const linkHtml = (
     return `<span class="md-missing" title="Missing or not created yet: ${escapeHtml(href)}">${label}</span>`;
   }
   const target = typeof resolved === 'string' ? { href: resolved } : resolved;
-  const docAttr =
-    target.docPath !== undefined ? ` data-project-doc="${escapeHtml(target.docPath)}"` : '';
-  const tab = /^https?:/i.test(target.href)
-    ? ' target="_blank" rel="noopener noreferrer"'
-    : '';
+  const docAttr = target.docPath !== undefined ? ` data-project-doc="${escapeHtml(target.docPath)}"` : '';
+  const tab = /^https?:/i.test(target.href) ? ' target="_blank" rel="noopener noreferrer"' : '';
   return `<a href="${escapeHtml(target.href)}"${docAttr}${tab}>${label}</a>`;
 };
 
@@ -72,11 +70,7 @@ const imageHtml = (alt: string, rawHref: string, options: MarkdownRenderOptions)
   return `<span class="md-missing" title="Missing image: ${escapeHtml(href)}">${escapeHtml(cleanAlt || 'image')}</span>`;
 };
 
-const inline = (
-  text: string,
-  options: MarkdownRenderOptions,
-  anchors: ReadonlySet<string>,
-): string => {
+const inline = (text: string, options: MarkdownRenderOptions, anchors: ReadonlySet<string>): string => {
   // Protect code spans and backslash-escaped punctuation before formatting replacement.
   const codeSpans: string[] = [];
   let working = text.replace(/`([^`]+)`/g, (_m, code: string) => {
@@ -91,23 +85,16 @@ const inline = (
   let out = escapeHtml(working);
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, href: string) =>
-    imageHtml(alt, href, options),
-  );
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, href: string) => imageHtml(alt, href, options));
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) =>
     linkHtml(label, href, options, anchors),
   );
   out = out.replace(/\uE000(\d+)\uE001/g, (_m, index: string) => codeSpans[Number(index)] ?? '');
-  out = out.replace(/\uE002(\d+)\uE003/g, (_m, index: string) =>
-    escapeHtml(escapes[Number(index)] ?? ''),
-  );
+  out = out.replace(/\uE002(\d+)\uE003/g, (_m, index: string) => escapeHtml(escapes[Number(index)] ?? ''));
   return out;
 };
 
-export const renderMarkdownHtml = (
-  markdown: string,
-  options: MarkdownRenderOptions = {},
-): string => {
+export const renderMarkdownHtml = (markdown: string, options: MarkdownRenderOptions = {}): string => {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
   // Heading anchors let in-page links resolve only to sections that exist.
   const anchors = new Set<string>();

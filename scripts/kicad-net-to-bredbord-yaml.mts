@@ -17,7 +17,10 @@ import { stringify } from 'yaml';
 type CompInfo = { ref: string; lib: string; part: string; value: string };
 type BoardKey = 'card-a' | 'card-b' | 'board-iso';
 
-const BOARD_META: Record<BoardKey, { type: 'perma1609' | 'bb400'; x: number; z: number; title: string; suffix: string }> = {
+const BOARD_META: Record<
+  BoardKey,
+  { type: 'perma1609' | 'bb400'; x: number; z: number; title: string; suffix: string }
+> = {
   'card-a': { type: 'perma1609', x: 0, z: 0, title: 'card A (MCU + clock buffer)', suffix: 'card-a' },
   'card-b': { type: 'perma1609', x: 96, z: 0, title: 'card B (RUN + MIDI)', suffix: 'card-b' },
   'board-iso': { type: 'bb400', x: 48, z: -76, title: 'board ISO (B0505S + optos)', suffix: 'iso' },
@@ -251,9 +254,7 @@ const main = (): void => {
 
   const mkSingleBoardDoc = (boardKey: BoardKey) => {
     const meta = BOARD_META[boardKey];
-    const cardParts = Object.fromEntries(
-      Object.entries(allParts).filter(([ref]) => BOARD_OF_REF[ref] === boardKey),
-    );
+    const cardParts = Object.fromEntries(Object.entries(allParts).filter(([ref]) => BOARD_OF_REF[ref] === boardKey));
     const refSet = new Set(Object.keys(cardParts));
     const cardNets: Record<string, string[]> = {};
     const crossBoardPins: string[] = [];
@@ -266,9 +267,7 @@ const main = (): void => {
         crossBoardPins.push(local[0]!);
       }
     }
-    const unconnected = [
-      ...new Set([...collectUnconnected(cardParts, cardNets, ncPins), ...crossBoardPins]),
-    ].sort();
+    const unconnected = [...new Set([...collectUnconnected(cardParts, cardNets, ncPins), ...crossBoardPins])].sort();
 
     return {
       name: `clocker-perfboard — ${meta.title}`,

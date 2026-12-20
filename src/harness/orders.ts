@@ -254,7 +254,7 @@ export const attachOrder = (projectDir: string, options: OrderAttachOptions): Or
   const variant =
     options.variant !== undefined && options.variant.trim()
       ? options.variant.trim()
-      : resolvedLocation?.variant ?? resolveBomVariant(root);
+      : (resolvedLocation?.variant ?? resolveBomVariant(root));
   const bomVersion = readBomVersion(root, options.bomRevision, variant);
   if (options.files.length === 0) throw new Error('At least one order file is required');
   const kind = options.kind ?? 'parts';

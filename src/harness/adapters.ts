@@ -21,21 +21,24 @@ export const ADAPTER_INFO: readonly AdapterInfo[] = [
     role: 'product',
     editable: true,
     pcb: true,
-    notes: 'PRODUCT alternate: KiCad netlist/schematic/PCB path; imported with the generic KiCad importer or a project script (Clocker reference).',
+    notes:
+      'PRODUCT alternate: KiCad netlist/schematic/PCB path; imported with the generic KiCad importer or a project script (Clocker reference).',
   },
   {
     id: 'skidl',
     role: 'product',
     editable: true,
     pcb: true,
-    notes: 'PRODUCT alternate: SKiDL generates KiCad netlists; the same KiCad `.net` importer normalizes them (SKiDL N$N nets become unconnected).',
+    notes:
+      'PRODUCT alternate: SKiDL generates KiCad netlists; the same KiCad `.net` importer normalizes them (SKiDL N$N nets become unconnected).',
   },
   {
     id: 'import-only',
     role: 'import-only',
     editable: false,
     pcb: false,
-    notes: 'No native editor: consume imported schematic/netlist/PCB exports only; never force another EDA on the project.',
+    notes:
+      'No native editor: consume imported schematic/netlist/PCB exports only; never force another EDA on the project.',
   },
 ];
 
@@ -43,9 +46,16 @@ export const getAdapterInfo = (id: string): AdapterInfo | null =>
   ADAPTER_INFO.find((adapter) => adapter.id === id) ?? null;
 
 export const formatAdaptersMarkdown = (): string => {
-  const lines = ['# HWB EDA adapters', '', '| Adapter | Role | Editable | PCB | Notes |', '| --- | --- | --- | --- | --- |'];
+  const lines = [
+    '# HWB EDA adapters',
+    '',
+    '| Adapter | Role | Editable | PCB | Notes |',
+    '| --- | --- | --- | --- | --- |',
+  ];
   for (const info of ADAPTER_INFO) {
-    lines.push(`| \`${info.id}\` | ${info.role} | ${info.editable ? 'yes' : 'no'} | ${info.pcb ? 'yes' : 'no'} | ${info.notes} |`);
+    lines.push(
+      `| \`${info.id}\` | ${info.role} | ${info.editable ? 'yes' : 'no'} | ${info.pcb ? 'yes' : 'no'} | ${info.notes} |`,
+    );
   }
   lines.push(
     '',
@@ -216,8 +226,39 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
 // object (PT2399, TL072, ...) and any `lib:part` key is treated as a part mapping.
 const REF_LIKE_PATTERN = /^([A-Za-z]+)\d+[A-Za-z]?$/;
 const REF_DESIGNATOR_PREFIXES = new Set([
-  'A', 'B', 'BT', 'C', 'CN', 'D', 'DC', 'F', 'FB', 'H', 'J', 'JP', 'K', 'L', 'LED', 'M', 'P',
-  'PS', 'Q', 'R', 'RN', 'RV', 'S', 'SW', 'T', 'TC', 'TP', 'U', 'V', 'VR', 'X', 'Y', 'Z',
+  'A',
+  'B',
+  'BT',
+  'C',
+  'CN',
+  'D',
+  'DC',
+  'F',
+  'FB',
+  'H',
+  'J',
+  'JP',
+  'K',
+  'L',
+  'LED',
+  'M',
+  'P',
+  'PS',
+  'Q',
+  'R',
+  'RN',
+  'RV',
+  'S',
+  'SW',
+  'T',
+  'TC',
+  'TP',
+  'U',
+  'V',
+  'VR',
+  'X',
+  'Y',
+  'Z',
 ]);
 
 const isRefLikeMappingKey = (key: string): boolean => {
@@ -226,7 +267,8 @@ const isRefLikeMappingKey = (key: string): boolean => {
 };
 
 const assertMappingEntry = (value: unknown, label: string): ImportPartMapping => {
-  if (!isPlainRecord(value)) throw new Error(`${label} must be an object (got ${Array.isArray(value) ? 'array' : typeof value})`);
+  if (!isPlainRecord(value))
+    throw new Error(`${label} must be an object (got ${Array.isArray(value) ? 'array' : typeof value})`);
   if (typeof value.type !== 'string' || value.type.trim() === '') {
     throw new Error(`${label}.type must be a non-empty string`);
   }

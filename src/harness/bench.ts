@@ -101,9 +101,7 @@ const INSTRUMENT_STEP_KIND: Record<string, BenchStepKind> = {
 };
 
 const debugStepKind = (step: DebugStep): BenchStepKind =>
-  step.instrument?.kind === 'multimeter'
-    ? (INSTRUMENT_STEP_KIND[step.instrument.mode] ?? 'observe')
-    : 'observe';
+  step.instrument?.kind === 'multimeter' ? (INSTRUMENT_STEP_KIND[step.instrument.mode] ?? 'observe') : 'observe';
 
 const probePointToProbe = (point: DebugProbePoint | undefined): string | null => {
   if (!point) return null;
@@ -292,19 +290,18 @@ const readRawBenchEvents = (projectDir: string): RawBenchEvent[] => {
     return [];
   }
   const out: RawBenchEvent[] = [];
-  text.replace(/\r\n?/g, '\n').split('\n').forEach((line, index) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-    for (const event of parseBenchEvents(trimmed)) out.push({ event, line: index + 1 });
-  });
+  text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .forEach((line, index) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      for (const event of parseBenchEvents(trimmed)) out.push({ event, line: index + 1 });
+    });
   return out;
 };
 
-const probeFinding = (
-  probe: string,
-  facts: CircuitFacts[],
-  ref: string,
-): Finding | null => {
+const probeFinding = (probe: string, facts: CircuitFacts[], ref: string): Finding | null => {
   if (facts.length === 0) {
     return {
       code: BENCH_VALIDATION_CODES.probeUnknown,
@@ -322,9 +319,7 @@ const probeFinding = (
     if (facts.some((f) => f.pins.has(probe))) return null;
     const partExists = facts.some((f) => f.parts.has(partRef));
     if (partExists) {
-      const known = facts
-        .flatMap((f) => [...(f.pinsByPart.get(partRef) ?? [])])
-        .sort();
+      const known = facts.flatMap((f) => [...(f.pinsByPart.get(partRef) ?? [])]).sort();
       return {
         code: BENCH_VALIDATION_CODES.probeUnknown,
         severity: 'error',
@@ -352,9 +347,8 @@ const probeFinding = (
     ref,
     message: `Probe "${probe}" is neither a declared net, a part ref, nor a PART.PIN in circuits/**/*.yaml`,
     expected:
-      [...new Set([...facts.flatMap((f) => [...f.nets]), ...facts.flatMap((f) => [...f.parts])])]
-        .sort()
-        .join(', ') || '(no declared nets or parts)',
+      [...new Set([...facts.flatMap((f) => [...f.nets]), ...facts.flatMap((f) => [...f.parts])])].sort().join(', ') ||
+      '(no declared nets or parts)',
     actual: probe,
     next_action: 'Reference a circuit net name, part ref, or PART.PIN (e.g. U4.3, GND, AUDIO_R)',
   };
@@ -630,10 +624,8 @@ const simulateWithContext = (ctx: BenchCircuitContext, step: TypedBenchStep): Si
     }
     const redNode = resolveProbeInCircuit(circuit, red)!;
     const blackNode = resolveProbeInCircuit(circuit, black)!;
-    const sameNet =
-      redNode.net !== undefined && blackNode.net !== undefined && redNode.net === blackNode.net;
-    const sameUnconnectedPin =
-      redNode.net === undefined && blackNode.net === undefined && red === black;
+    const sameNet = redNode.net !== undefined && blackNode.net !== undefined && redNode.net === blackNode.net;
+    const sameUnconnectedPin = redNode.net === undefined && blackNode.net === undefined && red === black;
     if (sameNet || sameUnconnectedPin) {
       return {
         supported: true,
@@ -686,12 +678,7 @@ const simulateWithContext = (ctx: BenchCircuitContext, step: TypedBenchStep): Si
     }
     const redVolts = compiled.result.volts(redHole);
     const blackVolts = compiled.result.volts(blackHole);
-    if (
-      redVolts === null ||
-      blackVolts === null ||
-      !Number.isFinite(redVolts) ||
-      !Number.isFinite(blackVolts)
-    ) {
+    if (redVolts === null || blackVolts === null || !Number.isFinite(redVolts) || !Number.isFinite(blackVolts)) {
       simReason = `simulated node ${redVolts === null || !Number.isFinite(redVolts) ? red : black} is floating/unpowered`;
       continue;
     }
@@ -749,21 +736,14 @@ const simulateWithContext = (ctx: BenchCircuitContext, step: TypedBenchStep): Si
   };
 };
 
-export function simulateExpectedBenchValue(
-  projectDir: string,
-  step: TypedBenchStep,
-): SimulatedBenchValue;
-export function simulateExpectedBenchValue(
-  step: TypedBenchStep,
-  projectDir: string,
-): SimulatedBenchValue;
+export function simulateExpectedBenchValue(projectDir: string, step: TypedBenchStep): SimulatedBenchValue;
+export function simulateExpectedBenchValue(step: TypedBenchStep, projectDir: string): SimulatedBenchValue;
 export function simulateExpectedBenchValue(
   projectDirOrStep: string | TypedBenchStep,
   stepOrProjectDir: TypedBenchStep | string,
 ): SimulatedBenchValue {
   const projectDir = typeof projectDirOrStep === 'string' ? projectDirOrStep : stepOrProjectDir;
-  const step =
-    typeof projectDirOrStep === 'string' ? stepOrProjectDir : projectDirOrStep;
+  const step = typeof projectDirOrStep === 'string' ? stepOrProjectDir : projectDirOrStep;
   if (typeof projectDir !== 'string' || !isRecord(step) || typeof step.kind !== 'string') {
     return {
       supported: false,
@@ -800,9 +780,7 @@ export type BenchSimulatorCrossCheck = {
  * Advisory cross-check of typed checklist expectations against the headless simulator / static
  * net rules. Never claims full analog simulation; disagreements emit warning `BENCH_SIM_MISMATCH`.
  */
-export const crossCheckBenchAgainstSimulator = (
-  projectDir: string,
-): BenchSimulatorCrossCheck => {
+export const crossCheckBenchAgainstSimulator = (projectDir: string): BenchSimulatorCrossCheck => {
   const ctx = buildCircuitContext(projectDir);
   const checks: BenchSimCheck[] = [];
   const findings: Finding[] = [];

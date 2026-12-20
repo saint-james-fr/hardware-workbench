@@ -86,7 +86,7 @@ parts:
       z: -116
   R1:
     type: resistor
-    value: "680"
+    value: '680'
   R11:
     type: resistor
     value: 1k
@@ -104,19 +104,19 @@ parts:
     value: 1k
   R2:
     type: resistor
-    value: "680"
+    value: '680'
   R29:
     type: resistor
-    value: "220"
+    value: '220'
   R3:
     type: resistor
-    value: "680"
+    value: '680'
   R4:
     type: resistor
-    value: "680"
+    value: '680'
   R5:
     type: resistor
-    value: "680"
+    value: '680'
   U3:
     type: tlp-optocoupler
     part: TLP2355

@@ -20,17 +20,17 @@ html.embed .bench-open {
 }
 
 /* Main menu: keep Settings and Shortcuts; hide file/project/workspace/library/source entries. */
-html.embed #menu-main [data-file="new"],
-html.embed #menu-main [data-file="open"],
-html.embed #menu-main [data-file="import-yaml"],
-html.embed #menu-main [data-file="add"],
-html.embed #menu-main [data-file="save"],
-html.embed #menu-main [data-file="workspace-save"],
+html.embed #menu-main [data-file='new'],
+html.embed #menu-main [data-file='open'],
+html.embed #menu-main [data-file='import-yaml'],
+html.embed #menu-main [data-file='add'],
+html.embed #menu-main [data-file='save'],
+html.embed #menu-main [data-file='workspace-save'],
 html.embed #menu-main [data-workspaces],
 html.embed #menu-main #workspaces-sub,
 html.embed #menu-main [data-circuit-library],
 html.embed #menu-main #circuit-library-sub,
-html.embed #menu-main a.mi[href*="github"],
+html.embed #menu-main a.mi[href*='github'],
 html.embed #menu-main > .msep {
   display: none !important;
 }

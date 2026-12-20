@@ -561,8 +561,7 @@ export const apiUrls = {
   agentWorkspace: (slug: string): string => `${API_BASE.workspaces}/${enc(slug)}`,
 
   // Desk persistence (`/api/desk/:project/:variant`, public reads + desk-token writes).
-  deskState: (projectId: string, variantId: string): string =>
-    `${API_BASE.desk}/${enc(projectId)}/${enc(variantId)}`,
+  deskState: (projectId: string, variantId: string): string => `${API_BASE.desk}/${enc(projectId)}/${enc(variantId)}`,
   deskEvents: (projectId: string, variantId: string): string =>
     `${API_BASE.desk}/${enc(projectId)}/${enc(variantId)}/events`,
   deskVersions: (projectId: string, variantId: string): string =>

@@ -1,5 +1,5 @@
-import { parse as parseYaml } from "yaml";
-import { boardHole, endpointLabel } from "../layout/board-endpoint.js";
+import { parse as parseYaml } from 'yaml';
+import { boardHole, endpointLabel } from '../layout/board-endpoint.js';
 import {
   isBoardHole,
   type Circuit,
@@ -7,14 +7,14 @@ import {
   type FlexibleItem,
   type OffBoardPart,
   type WirePlacement,
-} from "../layout/types.js";
-import { resolveClearance } from "../lvs/resolve-clearance.js";
-import { SOLVE_BOARD_ID, solveIncremental, solveNetlist } from "../solve/index.js";
-import { nodeId, type BoardOptions } from "../board/layout.js";
+} from '../layout/types.js';
+import { resolveClearance } from '../lvs/resolve-clearance.js';
+import { SOLVE_BOARD_ID, solveIncremental, solveNetlist } from '../solve/index.js';
+import { nodeId, type BoardOptions } from '../board/layout.js';
 
-import { pinHole } from "../layout/parts-types.js";
-import { NetlistError } from "./errors.js";
-import { parseBoardScopedHole } from "./hole-ref.js";
+import { pinHole } from '../layout/parts-types.js';
+import { NetlistError } from './errors.js';
+import { parseBoardScopedHole } from './hole-ref.js';
 import {
   defaultBoardIdFromDoc,
   deskBoardCount,
@@ -23,18 +23,13 @@ import {
   profileForBoardId,
   unpackPlacement,
   type NetlistDoc,
-} from "./parse-doc.js";
-import { isDeskPinned, isDeskSkipped } from "./desk-policy.js";
-import { circuitForDeskSkipped } from "../solve/abstract-grid.js";
-import {
-  FLEXIBLE_TYPES,
-  RIGID_TYPES,
-  flexibleDef,
-  rigidDef,
-} from "./parts-from-spec.js";
-import type { RigidPlacement } from "../layout/parts-types.js";
-export { NetlistError } from "./errors.js";
-export { parseFarads, parseOhms } from "./values.js";
+} from './parse-doc.js';
+import { isDeskPinned, isDeskSkipped } from './desk-policy.js';
+import { circuitForDeskSkipped } from '../solve/abstract-grid.js';
+import { FLEXIBLE_TYPES, RIGID_TYPES, flexibleDef, rigidDef } from './parts-from-spec.js';
+import type { RigidPlacement } from '../layout/parts-types.js';
+export { NetlistError } from './errors.js';
+export { parseFarads, parseOhms } from './values.js';
 
 const fail: (message: string) => never = (message) => {
   throw new NetlistError(message);
@@ -51,7 +46,7 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
   const defaultBoardId = defaultBoardIdFromDoc(doc);
   const multiBoard = deskBoardCount(doc) > 1;
 
-  const parts = doc.parts ?? fail("Il manque la section « parts: »");
+  const parts = doc.parts ?? fail('Il manque la section « parts: »');
   const placement = doc.placement ?? {};
 
   const rigid: RigidPlacement[] = [];
@@ -75,19 +70,17 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
     }
 
     const { boardId, at } = unpackPlacement(where, defaultBoardId);
-    if (multiBoard && boardId === defaultBoardId && typeof where !== "object") {
-      const scoped = /^[a-z][a-z0-9-]*>/i.test(typeof at === "string" ? at : at[0] ?? "");
+    if (multiBoard && boardId === defaultBoardId && typeof where !== 'object') {
+      const scoped = /^[a-z][a-z0-9-]*>/i.test(typeof at === 'string' ? at : (at[0] ?? ''));
       if (!scoped) {
-        fail(
-          `${ref} : plusieurs planches — indiquez « board: card-a » (ou « card-a>30e ») dans le placement`,
-        );
+        fail(`${ref} : plusieurs planches — indiquez « board: card-a » (ou « card-a>30e ») dans le placement`);
       }
     }
 
     if (RIGID_TYPES.has(spec.type)) {
-      if (typeof at !== "string") fail(`${ref} : un boîtier rigide se place par une ancre, ex. « 30f »`);
+      if (typeof at !== 'string') fail(`${ref} : un boîtier rigide se place par une ancre, ex. « 30f »`);
       const scoped = parseBoardScopedHole(at, boardId, profileOf);
-      if (scoped.hole.kind === "rail") {
+      if (scoped.hole.kind === 'rail') {
         fail(`${ref} : l'ancre doit être dans la zone principale, pas sur un rail`);
       }
       rigid.push({ ref, def: rigidDef(ref, spec), boardId: scoped.boardId, anchor: scoped.hole });
@@ -119,11 +112,9 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
     fail(`${ref} : type inconnu « ${spec.type} »`);
   }
 
-  const offBoardTerminals = new Set(
-    offBoard.flatMap((part) => part.terminals.map((t) => `${part.ref}.${t}`)),
-  );
+  const offBoardTerminals = new Set(offBoard.flatMap((part) => part.terminals.map((t) => `${part.ref}.${t}`)));
   const endpointOf = (_label: string, text: string): Endpoint => {
-    if (offBoardTerminals.has(text)) return { kind: "off-board", ref: text };
+    if (offBoardTerminals.has(text)) return { kind: 'off-board', ref: text };
     const scoped = parseBoardScopedHole(text, defaultBoardId, profileOf);
     return boardHole(scoped.boardId, scoped.hole);
   };
@@ -134,8 +125,8 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
     return {
       from: endpointOf(label, from),
       to: endpointOf(label, to),
-      role: "signal",
-      ...(mode === "solder" ? { solder: true } : {}),
+      role: 'signal',
+      ...(mode === 'solder' ? { solder: true } : {}),
     };
   });
 
@@ -155,7 +146,7 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
   return fixes.length === 0 ? circuit : { ...circuit, autoFixes: fixes };
 };
 
-export { isDeskPinned, isDeskSkipped, deskLayoutMode, type DeskLayoutMode } from "./desk-policy.js";
+export { isDeskPinned, isDeskSkipped, deskLayoutMode, type DeskLayoutMode } from './desk-policy.js';
 
 /**
  * `geometryOnly`: exactly what the layout says, nothing placed, routed or dropped (parts with no
@@ -189,15 +180,15 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
     try {
       const { boardId, at } = unpackPlacement(where, defaultBoardId);
       if (RIGID_TYPES.has(spec.type)) {
-        if (typeof at !== "string") throw new Error("ancre attendue");
+        if (typeof at !== 'string') throw new Error('ancre attendue');
         const scoped = parseBoardScopedHole(at, boardId, profileOf);
-        if (scoped.hole.kind === "rail") throw new Error("ancre sur un rail");
+        if (scoped.hole.kind === 'rail') throw new Error('ancre sur un rail');
         rigid.push({ ref, def: rigidDef(ref, spec), boardId: swap(scoped.boardId), anchor: scoped.hole });
       } else if (FLEXIBLE_TYPES.has(spec.type)) {
-        if (!Array.isArray(at) || at.length !== 2) throw new Error("deux trous attendus");
+        if (!Array.isArray(at) || at.length !== 2) throw new Error('deux trous attendus');
         const a = parseBoardScopedHole(at[0]!, boardId, profileOf);
         const b = parseBoardScopedHole(at[1]!, boardId, profileOf);
-        if (a.boardId !== b.boardId) throw new Error("pattes sur deux planches");
+        if (a.boardId !== b.boardId) throw new Error('pattes sur deux planches');
         const { def, render } = flexibleDef(ref, spec);
         flexible.push({ ref, def, boardId: swap(a.boardId), at: [a.hole, b.hole], render });
       }
@@ -211,12 +202,12 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
   (doc.wires ?? []).forEach(([from, to, mode], i) => {
     try {
       const end = (text: string): Endpoint => {
-        if (terminals.has(text)) return { kind: "off-board", ref: text };
+        if (terminals.has(text)) return { kind: 'off-board', ref: text };
         if (/^[A-Za-z_][\w-]*\.[\w+-]+$/.test(text) && !/>/.test(text)) throw new Error(`borne ${text} disparue`);
         const scoped = parseBoardScopedHole(text, defaultBoardId, profileOf);
         return boardHole(swap(scoped.boardId), scoped.hole);
       };
-      wires.push({ from: end(from), to: end(to), role: "signal", ...(mode === "solder" ? { solder: true } : {}) });
+      wires.push({ from: end(from), to: end(to), role: 'signal', ...(mode === 'solder' ? { solder: true } : {}) });
     } catch (error) {
       notes.push(`fil #${i + 1} ${from}↔${to} retiré (${error instanceof Error ? error.message : String(error)})`);
     }
@@ -258,7 +249,8 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
     }
   }
   for (const f of flexible) f.at.forEach((h, i) => mark(boardHole(f.boardId, h), `${f.ref}.${f.def.leads[i]}`));
-  for (const o of offBoard) for (const t of o.terminals) mark({ kind: "off-board", ref: `${o.ref}.${t}` }, `${o.ref}.${t}`);
+  for (const o of offBoard)
+    for (const t of o.terminals) mark({ kind: 'off-board', ref: `${o.ref}.${t}` }, `${o.ref}.${t}`);
   const single = (end: Endpoint): string | null => {
     const nets = stripNets.get(stripOf(end));
     return nets !== undefined && nets.size === 1 ? [...nets][0]! : null;
@@ -283,14 +275,14 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
 };
 
 export const loadNetlist = (text: string): Circuit => {
-  const doc: NetlistDoc = parseYaml(text) ?? fail("Fichier vide ou illisible");
-  if (typeof doc !== "object") fail("Le fichier ne décrit pas un montage");
+  const doc: NetlistDoc = parseYaml(text) ?? fail('Fichier vide ou illisible');
+  if (typeof doc !== 'object') fail('Le fichier ne décrit pas un montage');
   return circuitFromDoc(doc);
 };
 
 /** A desk-pinned YAML exactly as laid out: no placing, routing or dropping (desk drift check). */
 export const loadPinnedGeometry = (text: string): Circuit => {
-  const doc: NetlistDoc = parseYaml(text) ?? fail("Fichier vide ou illisible");
-  if (typeof doc !== "object") fail("Le fichier ne décrit pas un montage");
+  const doc: NetlistDoc = parseYaml(text) ?? fail('Fichier vide ou illisible');
+  if (typeof doc !== 'object') fail('Le fichier ne décrit pas un montage');
   return isDeskPinned(doc) ? reconcileDeskLayout(doc, true) : circuitFromDoc(doc);
 };

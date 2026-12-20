@@ -37,11 +37,7 @@ import {
   migrateLegacyBom,
   validateBomRevisions,
 } from './bom.js';
-import {
-  PROJECT_BUILD_MEDIA,
-  isProjectBuildMedium,
-  type ProjectBuildMedium,
-} from './bom-extras.js';
+import { PROJECT_BUILD_MEDIA, isProjectBuildMedium, type ProjectBuildMedium } from './bom-extras.js';
 import { validateModules } from './modules.js';
 import {
   isContainedPath,
@@ -99,7 +95,13 @@ export type HwbContext = {
   toolRuns: Record<string, unknown>[];
   bench: Record<string, unknown>[];
   locks: { ref: string; mpn: string; status: string }[];
-  bom: { variant: string | null; revision: string | null; reason: string | null; versions: string[]; variants: string[] };
+  bom: {
+    variant: string | null;
+    revision: string | null;
+    reason: string | null;
+    versions: string[];
+    variants: string[];
+  };
   edaManifest: Record<string, unknown> | null;
   hea: HeaStatus;
   findings: Finding[];
@@ -364,12 +366,7 @@ const checkJsonlCommon = (record: Record<string, unknown>, ref: string, findings
   }
 };
 
-const checkStringField = (
-  record: Record<string, unknown>,
-  key: string,
-  ref: string,
-  findings: Finding[],
-): void => {
+const checkStringField = (record: Record<string, unknown>, key: string, ref: string, findings: Finding[]): void => {
   if (record[key] !== undefined && !isNonEmptyString(record[key])) {
     pushJsonlType(ref, key, 'a non-empty string', record[key], findings);
   }
@@ -388,23 +385,13 @@ const checkStringArrayField = (
   }
 };
 
-const checkObjectField = (
-  record: Record<string, unknown>,
-  key: string,
-  ref: string,
-  findings: Finding[],
-): void => {
+const checkObjectField = (record: Record<string, unknown>, key: string, ref: string, findings: Finding[]): void => {
   const value = record[key];
   if (value === undefined) return;
   if (!isRecord(value)) pushJsonlType(ref, key, 'an object', value, findings);
 };
 
-const checkBooleanField = (
-  record: Record<string, unknown>,
-  key: string,
-  ref: string,
-  findings: Finding[],
-): void => {
+const checkBooleanField = (record: Record<string, unknown>, key: string, ref: string, findings: Finding[]): void => {
   const value = record[key];
   if (value === undefined) return;
   if (typeof value !== 'boolean') pushJsonlType(ref, key, 'a boolean', value, findings);
@@ -506,12 +493,7 @@ const JSONL_STREAMS: JsonlStream[] = [
         (record.kind === 'lock' || record.kind === 'unlock') &&
         record.locked !== (record.kind === 'lock')
       ) {
-        pushJsonlValue(
-          ref,
-          '`locked` must be true for kind: lock and false for kind: unlock',
-          record.locked,
-          findings,
-        );
+        pushJsonlValue(ref, '`locked` must be true for kind: lock and false for kind: unlock', record.locked, findings);
       }
       for (const key of ['pinout_sha256', 'evidence_sha256'] as const) {
         if (record[key] === undefined || record[key] === null) continue;
@@ -585,7 +567,11 @@ const sortPins = (pins: Iterable<string>): string[] =>
 
 const normalizeMpn = (value: string): string => value.trim().toUpperCase();
 
-const normalizePackage = (value: string): string => value.trim().toUpperCase().replace(/[\s_-]+/g, '');
+const normalizePackage = (value: string): string =>
+  value
+    .trim()
+    .toUpperCase()
+    .replace(/[\s_-]+/g, '');
 
 const KNOWN_DIP_PACKAGES: ReadonlyMap<string, string> = new Map(
   PART_LIST.flatMap((def) => {
@@ -852,11 +838,7 @@ const validateEvidenceQuote = (
     return;
   }
   let pdfRel: string | null = null;
-  if (
-    sidecar !== null &&
-    isNonEmptyString(sidecar.file) &&
-    isRelativePathInsideProject(projectDir, sidecar.file)
-  ) {
+  if (sidecar !== null && isNonEmptyString(sidecar.file) && isRelativePathInsideProject(projectDir, sidecar.file)) {
     pdfRel = sidecar.file;
   } else if (isNonEmptyString(lock.mpn) && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(lock.mpn.trim())) {
     const candidate = `datasheets/${lock.mpn.trim()}.pdf`;
@@ -1230,8 +1212,7 @@ const validateLocks = (
         }
       }
     }
-    const uses =
-      circuitParts !== null && isNonEmptyString(lock.ref) ? (circuitParts.get(lock.ref) ?? []) : [];
+    const uses = circuitParts !== null && isNonEmptyString(lock.ref) ? (circuitParts.get(lock.ref) ?? []) : [];
     if (circuitParts !== null && isNonEmptyString(lock.ref) && uses.length === 0) {
       findings.push({
         code: 'LOCK_REF_NOT_IN_CIRCUIT',
@@ -1261,7 +1242,8 @@ const validateLocks = (
             message: `Lock pinout does not cover ${lock.ref} pin(s) used in circuit nets/unconnected`,
             expected: missing.join(', '),
             actual: `pinout keys: ${sortPins(lockPins).join(', ') || '(none)'}`,
-            next_action: 'Add the missing pin(s) to the lock from the datasheet pinout, or fix the circuit pin reference',
+            next_action:
+              'Add the missing pin(s) to the lock from the datasheet pinout, or fix the circuit pin reference',
           });
         }
         if (!allPinsUnconnected) {
@@ -1318,7 +1300,8 @@ const validateLocks = (
               message: `Lock package ${lock.package} could not be verified for ${lock.ref} in ${use.circuit} (DIP part has no derivable package)`,
               expected: lock.package,
               actual: 'unknown (add `package`, `pins`, or use a known catalog part)',
-              next_action: 'Add `pins`/`package` to the circuit part or use a known catalog part so package mismatch can be checked',
+              next_action:
+                'Add `pins`/`package` to the circuit part or use a known catalog part so package mismatch can be checked',
             });
           }
         }
@@ -1574,7 +1557,9 @@ const validateCircuitNetlists = (
 const validateDeskSidecars = (projectDir: string, findings: Finding[]): void => {
   const circuitsDir = join(projectDir, 'circuits');
   if (!existsSync(circuitsDir)) return;
-  for (const name of readdirSync(circuitsDir).filter((n) => n.endsWith('.yaml') && n !== 'library.yaml').sort()) {
+  for (const name of readdirSync(circuitsDir)
+    .filter((n) => n.endsWith('.yaml') && n !== 'library.yaml')
+    .sort()) {
     const rel = `circuits/${name}`;
     const yamlAbs = join(circuitsDir, name);
     let yamlDoc: NetlistDoc | null = null;
@@ -1591,7 +1576,8 @@ const validateDeskSidecars = (projectDir: string, findings: Finding[]): void => 
           code: 'DESK_SIDECAR_ON_SKIPPED',
           severity: 'warning',
           ref: relative(projectDir, sidecar).split('\\').join('/'),
-          message: 'A desk sidecar exists but this variant skips the bredbord desk (meta.layout: netlist / meta.desk: skip)',
+          message:
+            'A desk sidecar exists but this variant skips the bredbord desk (meta.layout: netlist / meta.desk: skip)',
           expected: 'No desk autosave for PCB-only variants',
           actual: 'circuits/*.desk.json present',
           next_action: 'Remove the sidecar or open a breadboard/perfboard variant for desk work',
@@ -2029,8 +2015,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
     }
   }
   for (const variantId of collectVariantMetaEdaIds(projectDir)) {
-    const hasEntry =
-      variantEntries !== null && variantEntries !== undefined && isRecord(variantEntries[variantId]);
+    const hasEntry = variantEntries !== null && variantEntries !== undefined && isRecord(variantEntries[variantId]);
     if (!hasEntry) {
       findings.push({
         code: 'EDA_VARIANT_MANIFEST_MISSING',
@@ -2054,12 +2039,7 @@ const stripLinkTarget = (target: string): string => {
     return clean;
   }
 };
-const linkTargetExists = (
-  projectDir: string,
-  fromFileRel: string,
-  target: string,
-  rootRelative = false,
-): boolean => {
+const linkTargetExists = (projectDir: string, fromFileRel: string, target: string, rootRelative = false): boolean => {
   if (isExternalLink(target)) return true;
   const clean = stripLinkTarget(target);
   if (!clean) return true;
@@ -2117,14 +2097,18 @@ const validateLinks = (projectDir: string, findings: Finding[]): void => {
   const bomVersionFiles: string[] = [];
   const legacyVersionsDir = join(projectDir, 'bom/versions');
   if (existsSync(legacyVersionsDir)) {
-    for (const name of readdirSync(legacyVersionsDir).filter((f) => f.endsWith('.yaml')).sort()) {
+    for (const name of readdirSync(legacyVersionsDir)
+      .filter((f) => f.endsWith('.yaml'))
+      .sort()) {
       bomVersionFiles.push(`bom/versions/${name}`);
     }
   }
   for (const variant of listBomVariantIds(projectDir)) {
     const dir = join(projectDir, bomVariantDirRel(variant), 'versions');
     if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir).filter((f) => /\.ya?ml$/i.test(f)).sort()) {
+    for (const name of readdirSync(dir)
+      .filter((f) => /\.ya?ml$/i.test(f))
+      .sort()) {
       bomVersionFiles.push(`${bomVariantDirRel(variant)}/versions/${name}`);
     }
   }
@@ -2202,9 +2186,7 @@ export const benchmarkState = (projectDir: string): BenchmarkState => {
         return trimmed.length > 0 && !trimmed.startsWith('#');
       });
     const placeholder =
-      text.length === 0 ||
-      !hasBodyContent ||
-      BENCHMARK_PLACEHOLDER_MARKERS.some((marker) => text.includes(marker));
+      text.length === 0 || !hasBodyContent || BENCHMARK_PLACEHOLDER_MARKERS.some((marker) => text.includes(marker));
     return { name, placeholder };
   });
   const ready = states.find((state) => !state.placeholder);
@@ -2213,7 +2195,15 @@ export const benchmarkState = (projectDir: string): BenchmarkState => {
     : { present: true, placeholder: true, ready: false, path: `spec/${states[0]!.name}` };
 };
 
-const ORDER_MAPPING_STATUSES = new Set(['needs-human-check', 'matched', 'ok', 'resolved', 'unresolved', 'mismatch', 'waived']);
+const ORDER_MAPPING_STATUSES = new Set([
+  'needs-human-check',
+  'matched',
+  'ok',
+  'resolved',
+  'unresolved',
+  'mismatch',
+  'waived',
+]);
 
 const readBomItemsByRef = (
   projectDir: string,
@@ -2388,10 +2378,7 @@ const validateOrders = (projectDir: string, findings: Finding[]): void => {
           return;
         }
         const orderLine = line.order_line;
-        if (
-          !((typeof orderLine === 'number' && Number.isInteger(orderLine)) ||
-            isNonEmptyString(orderLine))
-        ) {
+        if (!((typeof orderLine === 'number' && Number.isInteger(orderLine)) || isNonEmptyString(orderLine))) {
           findings.push({
             code: 'ORDER_LINE_FIELD',
             severity: 'error',
@@ -2417,10 +2404,7 @@ const validateOrders = (projectDir: string, findings: Finding[]): void => {
             message: 'Order line requires non-empty `mpn`',
           });
         }
-        if (
-          line.qty !== undefined &&
-          (typeof line.qty !== 'number' || !Number.isFinite(line.qty) || line.qty <= 0)
-        ) {
+        if (line.qty !== undefined && (typeof line.qty !== 'number' || !Number.isFinite(line.qty) || line.qty <= 0)) {
           findings.push({
             code: 'ORDER_LINE_FIELD',
             severity: 'error',
@@ -2493,7 +2477,8 @@ const validateOrders = (projectDir: string, findings: Finding[]): void => {
           });
         } else {
           const mappedRev = mapping.bom_revision.trim();
-          const orderVariant = isNonEmptyString(index.variant) && isValidBomVariant(index.variant.trim()) ? index.variant.trim() : null;
+          const orderVariant =
+            isNonEmptyString(index.variant) && isValidBomVariant(index.variant.trim()) ? index.variant.trim() : null;
           if (!isValidBomRevisionId(mappedRev) || locateBomRevision(projectDir, mappedRev, orderVariant) === null) {
             findings.push({
               code: 'ORDER_MAPPING_BOM_REVISION_MISSING',
@@ -2796,13 +2781,17 @@ export const formatContextMarkdown = (context: HwbContext): string => {
   lines.push('');
 
   lines.push('## HEA reference & advisory', '');
-  lines.push(`- **Reference:** \`${context.hea.catalog.source}\` (${context.hea.catalog.skills.length} skills, ${context.hea.catalog.templates.length} templates, ${context.hea.catalog.calculators.length} calculators)`);
+  lines.push(
+    `- **Reference:** \`${context.hea.catalog.source}\` (${context.hea.catalog.skills.length} skills, ${context.hea.catalog.templates.length} templates, ${context.hea.catalog.calculators.length} calculators)`,
+  );
   lines.push(`- **Variant scope:** \`${context.hea.variant ?? '(none)'}\``);
   lines.push(
     `- **Reports found:** ${context.hea.reports.length === 0 ? '(none)' : context.hea.reports.map((report) => `\`${report.path}\`${report.status ? ` (${report.status})` : ''}${report.stale ? ' STALE' : ''}`).join(', ')}`,
   );
   for (const item of context.hea.recommended) {
-    lines.push(`- **${item.kind}:** \`${item.path}\` (${item.present ? 'present' : 'missing'}; template \`${item.template}\`)`);
+    lines.push(
+      `- **${item.kind}:** \`${item.path}\` (${item.present ? 'present' : 'missing'}; template \`${item.template}\`)`,
+    );
   }
   if (context.hea.advisory.length > 0) {
     for (const line of context.hea.advisory) lines.push(`- ADVISORY: ${line}`);
@@ -2877,15 +2866,11 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
   const edaGitPolicy = assertGitPolicyChoice(options.edaGitPolicy ?? 'ignore');
   const buildMedium = options.buildMedium;
   if (buildMedium !== undefined && !isProjectBuildMedium(buildMedium)) {
-    throw new Error(
-      `buildMedium must be one of: ${PROJECT_BUILD_MEDIA.join(', ')} (got: ${String(buildMedium)})`,
-    );
+    throw new Error(`buildMedium must be one of: ${PROJECT_BUILD_MEDIA.join(', ')} (got: ${String(buildMedium)})`);
   }
   const variantName = options.variantName;
   if (variantName !== undefined && !isValidVariantName(variantName)) {
-    throw new Error(
-      `variantName must be a short variant id (letters, digits, . _ -; got: ${variantName})`,
-    );
+    throw new Error(`variantName must be a short variant id (letters, digits, . _ -; got: ${variantName})`);
   }
   const verificationMode = options.verificationMode;
   if (verificationMode !== undefined && !isVerificationMode(verificationMode)) {

@@ -4,9 +4,7 @@
 import { isLvsStatus, type LvsStatus } from './lvs';
 
 export type DeskProbePoint =
-  | { ref: string; pin?: string | number; hole?: string }
-  | { ref?: string; hole: string }
-  | { net: string };
+  { ref: string; pin?: string | number; hole?: string } | { ref?: string; hole: string } | { net: string };
 
 export const DESK_METER_MODES = ['off', 'dcv', 'acv', 'hz', 'ohm', 'diode', 'cont', 'ma', 'a'] as const;
 export type DeskMeterMode = (typeof DESK_METER_MODES)[number];
@@ -123,10 +121,7 @@ export const isDeskHoleRef = (value: unknown): value is DeskHoleRef => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const h = value as Record<string, unknown>;
   return (
-    typeof h.board === 'string' &&
-    h.board.trim().length > 0 &&
-    typeof h.hole === 'string' &&
-    h.hole.trim().length > 0
+    typeof h.board === 'string' && h.board.trim().length > 0 && typeof h.hole === 'string' && h.hole.trim().length > 0
   );
 };
 
@@ -182,10 +177,7 @@ export const isWorkspaceToDeskMessage = (value: unknown): value is WorkspaceToDe
   if (m.type === 'hwb:frame') return m.ref === undefined || typeof m.ref === 'string';
   if (m.type === 'hwb:controls') {
     return (
-      typeof m.right === 'number' &&
-      Number.isFinite(m.right) &&
-      typeof m.top === 'number' &&
-      Number.isFinite(m.top)
+      typeof m.right === 'number' && Number.isFinite(m.right) && typeof m.top === 'number' && Number.isFinite(m.top)
     );
   }
   return false;
@@ -195,7 +187,10 @@ export const isDeskToWorkspaceMessage = (value: unknown): value is DeskToWorkspa
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const m = value as Record<string, unknown>;
   if (m.type === 'hwb:ready') {
-    return (m.projectId === null || typeof m.projectId === 'string') && (m.variantId === null || typeof m.variantId === 'string');
+    return (
+      (m.projectId === null || typeof m.projectId === 'string') &&
+      (m.variantId === null || typeof m.variantId === 'string')
+    );
   }
   if (m.type === 'hwb:selection') {
     const s = m.selection as Record<string, unknown> | undefined;
@@ -223,11 +218,7 @@ export const isDeskToWorkspaceMessage = (value: unknown): value is DeskToWorkspa
     )
       return false;
     if (m.wiredRoles !== undefined) {
-      if (
-        !Array.isArray(m.wiredRoles) ||
-        m.wiredRoles.some((role) => role !== 'red' && role !== 'black')
-      )
-        return false;
+      if (!Array.isArray(m.wiredRoles) || m.wiredRoles.some((role) => role !== 'red' && role !== 'black')) return false;
     }
     if (m.powerAction !== undefined && !isPowerAction(m.powerAction)) return false;
     if (m.circuitOn !== undefined && typeof m.circuitOn !== 'boolean') return false;

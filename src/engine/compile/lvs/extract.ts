@@ -1,7 +1,7 @@
-import { nodeId, type BoardOptions } from "../board/layout.js";
-import { boardHole, boardIdsInCircuit, endpointLabel } from "../layout/board-endpoint.js";
-import { isBoardHole, type Circuit, type Endpoint } from "../layout/types.js";
-import { pinHole } from "../layout/parts-types.js";
+import { nodeId, type BoardOptions } from '../board/layout.js';
+import { boardHole, boardIdsInCircuit, endpointLabel } from '../layout/board-endpoint.js';
+import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
+import { pinHole } from '../layout/parts-types.js';
 
 /**
  * Reconstruit les nets du montage à partir de la seule géométrie, comme on le
@@ -103,7 +103,7 @@ export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extra
   for (const part of circuit.offBoard) {
     for (const terminal of part.terminals) {
       terminals.push({
-        endpoint: { kind: "off-board", ref: `${part.ref}.${terminal}` },
+        endpoint: { kind: 'off-board', ref: `${part.ref}.${terminal}` },
         pin: `${part.ref}.${terminal}`,
       });
     }

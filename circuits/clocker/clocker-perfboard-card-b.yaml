@@ -30,11 +30,11 @@ parts:
   J6:
     type: din5
     terminals:
-      - "1"
-      - "2"
-      - "3"
-      - "4"
-      - "5"
+      - '1'
+      - '2'
+      - '3'
+      - '4'
+      - '5'
     offBoard:
       x: 152
       y: 0
@@ -42,11 +42,11 @@ parts:
   J7:
     type: din5
     terminals:
-      - "1"
-      - "2"
-      - "3"
-      - "4"
-      - "5"
+      - '1'
+      - '2'
+      - '3'
+      - '4'
+      - '5'
     offBoard:
       x: 152
       y: 0
@@ -56,25 +56,25 @@ parts:
     part: 2N7000
   R10:
     type: resistor
-    value: "68"
+    value: '68'
   R25:
     type: resistor
     value: 100k
   R26:
     type: resistor
-    value: "100"
+    value: '100'
   R28:
     type: resistor
     value: 100k
   R6:
     type: resistor
-    value: "220"
+    value: '220'
   R7:
     type: resistor
-    value: "10"
+    value: '10'
   R9:
     type: resistor
-    value: "68"
+    value: '68'
   U10:
     type: dip
     part: SN74HC04N

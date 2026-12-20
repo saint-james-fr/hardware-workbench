@@ -1,7 +1,7 @@
-import type { BoardOptions } from "../board/layout.js";
-import type { DeclaredNet, OffBoardPart } from "../layout/types.js";
-import type { FlexiblePart, RigidPart } from "../layout/parts-types.js";
-import type { Render } from "../layout/types.js";
+import type { BoardOptions } from '../board/layout.js';
+import type { DeclaredNet, OffBoardPart } from '../layout/types.js';
+import type { FlexiblePart, RigidPart } from '../layout/parts-types.js';
+import type { Render } from '../layout/types.js';
 
 export type NetlistRigid = { ref: string; def: RigidPart };
 export type NetlistFlexible = { ref: string; def: FlexiblePart; render: Render };

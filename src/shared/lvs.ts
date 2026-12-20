@@ -39,9 +39,7 @@ export const lvsCountText = (status: LvsStatus): string => {
 };
 
 export const lvsSummaryText = (status: LvsStatus): string =>
-  status.ok
-    ? 'Layout matches YAML netlist'
-    : `Layout does not match YAML netlist — ${lvsCountText(status)}`;
+  status.ok ? 'Layout matches YAML netlist' : `Layout does not match YAML netlist — ${lvsCountText(status)}`;
 
 export const formatLvsFinding = (f: LvsFinding): string =>
   `[${f.severity === 'error' ? 'ERROR' : 'WARNING'}] [${f.code}] ${f.ref} — ${f.message}`;

@@ -5,16 +5,10 @@
 // executed silently. See docs/conventions/workspace-files.md for the schema.
 
 import { parse as parseYaml } from 'yaml';
-import type {
-  DebugProbePoint,
-  DebugScenario,
-  DebugScenarioView,
-  DebugStep,
-} from './workspace-types';
+import type { DebugProbePoint, DebugScenario, DebugScenarioView, DebugStep } from './workspace-types';
 
 export type DebugScenarioParseResult =
-  | { ok: true; scenario: DebugScenario; errors: [] }
-  | { ok: false; scenario: null; errors: string[] };
+  { ok: true; scenario: DebugScenario; errors: [] } | { ok: false; scenario: null; errors: string[] };
 
 export class DebugScenarioError extends Error {
   readonly errors: string[];
@@ -55,8 +49,7 @@ const BENCH_RESULTS = new Set(['pass', 'fail', 'skip']);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length > 0;
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const unknownKeys = (record: Record<string, unknown>, allowed: Set<string>): string[] =>
   Object.keys(record).filter((key) => !allowed.has(key));
@@ -109,9 +102,7 @@ export const parseProbePoint = (value: unknown, label = 'probe'): DebugProbePoin
   }
   if (hasPin) {
     const pin = value.pin;
-    const okPin =
-      isNonEmptyString(pin) ||
-      (typeof pin === 'number' && Number.isFinite(pin) && Number.isInteger(pin));
+    const okPin = isNonEmptyString(pin) || (typeof pin === 'number' && Number.isFinite(pin) && Number.isInteger(pin));
     if (!okPin) errors.push(`${label}: \`pin\` must be a non-empty string or integer`);
   }
   if (errors.length > 0) throw new DebugScenarioError(errors);
@@ -136,8 +127,7 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
 
   const step = value.step;
   const validStep =
-    (typeof step === 'number' && Number.isFinite(step) && Number.isInteger(step)) ||
-    isNonEmptyString(step);
+    (typeof step === 'number' && Number.isFinite(step) && Number.isInteger(step)) || isNonEmptyString(step);
   if (!validStep) errors.push(`${label}: \`step\` is required and must be an integer or non-empty string`);
 
   if (!isNonEmptyString(value.title)) {
@@ -242,9 +232,7 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
         instrumentErrors.push(`${label}.instrument: \`kind\` must be \`multimeter\``);
       }
       if (!isNonEmptyString(value.instrument.mode) || !METER_MODES.has(value.instrument.mode)) {
-        instrumentErrors.push(
-          `${label}.instrument: \`mode\` must be one of ${[...METER_MODES].join(', ')}`,
-        );
+        instrumentErrors.push(`${label}.instrument: \`mode\` must be one of ${[...METER_MODES].join(', ')}`);
       }
       errors.push(...instrumentErrors);
       if (instrumentErrors.length === 0) {
@@ -271,10 +259,7 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
 };
 
 /** Validate/normalize a parsed scenario object (throws DebugScenarioError with all errors). */
-export const parseDebugScenario = (
-  input: unknown,
-  options: DebugScenarioParseOptions = {},
-): DebugScenario => {
+export const parseDebugScenario = (input: unknown, options: DebugScenarioParseOptions = {}): DebugScenario => {
   if (!isRecord(input)) {
     throw new DebugScenarioError(['scenario: root must be a YAML mapping/object']);
   }
@@ -378,13 +363,10 @@ const eventStepKey = (event: ScenarioBenchEvent): string | null => {
 
 const eventResult = (event: ScenarioBenchEvent): 'pass' | 'fail' | 'skip' | null => {
   const result = event.result;
-  return typeof result === 'string' && BENCH_RESULTS.has(result)
-    ? (result as 'pass' | 'fail' | 'skip')
-    : null;
+  return typeof result === 'string' && BENCH_RESULTS.has(result) ? (result as 'pass' | 'fail' | 'skip') : null;
 };
 
-const eventTs = (event: ScenarioBenchEvent): string =>
-  typeof event.ts === 'string' ? event.ts : '';
+const eventTs = (event: ScenarioBenchEvent): string => (typeof event.ts === 'string' ? event.ts : '');
 
 const isLaterEvent = (candidate: ScenarioBenchEvent, current: ScenarioBenchEvent | null): boolean => {
   if (current === null) return true;

@@ -1,12 +1,12 @@
-import { formatHole, holePosition, type BoardOptions, type Hole, type MainHole } from "../board/layout.js";
-import { RAVINE_SPAN } from "../board/spec.js";
-import { bodyBlocksHole, horizontalBodies } from "./clearance-geometry.js";
-import { isDupontAgainstFlexLead, roomiestRowNear } from "../geometry/dupont-clearance.js";
-import { boardHole, mainFrom } from "../layout/board-endpoint.js";
-import { pinHole, type RigidPlacement } from "../layout/parts-types.js";
-import { isBoardHole, type Circuit, type Endpoint } from "../layout/types.js";
+import { formatHole, holePosition, type BoardOptions, type Hole, type MainHole } from '../board/layout.js';
+import { RAVINE_SPAN } from '../board/spec.js';
+import { bodyBlocksHole, horizontalBodies } from './clearance-geometry.js';
+import { isDupontAgainstFlexLead, roomiestRowNear } from '../geometry/dupont-clearance.js';
+import { boardHole, mainFrom } from '../layout/board-endpoint.js';
+import { pinHole, type RigidPlacement } from '../layout/parts-types.js';
+import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
 
-export type Severity = "error" | "warning";
+export type Severity = 'error' | 'warning';
 
 export type Finding = {
   severity: Severity;
@@ -31,7 +31,7 @@ const checkWireFlexCrowding = (circuit: Circuit): Finding[] => {
   const flexLeads: { boardId: string; ref: string; hole: MainHole }[] = [];
   for (const item of circuit.flexible) {
     item.at.forEach((hole, i) => {
-      if (hole.kind !== "main") return;
+      if (hole.kind !== 'main') return;
       flexLeads.push({ boardId: item.boardId, ref: `${item.ref}.${item.def.leads[i]}`, hole });
     });
   }
@@ -48,8 +48,8 @@ const checkWireFlexCrowding = (circuit: Circuit): Finding[] => {
         if (!isDupontAgainstFlexLead(main, lead.hole)) continue;
         const roomier = `${lead.hole.col}${roomiestRowNear(lead.hole)}`;
         findings.push({
-          severity: "warning",
-          code: "encombrement",
+          severity: 'warning',
+          code: 'encombrement',
           ref: formatHole(main),
           message: `${wireLabel} et ${lead.ref} sur la colonne ${main.col} mais rangées voisines — connecteur Dupont et patte se mordent ; écarter le fil dans la même demi-colonne (ex. ${roomier})`,
         });
@@ -65,10 +65,7 @@ const checkHorizontalBodyWireCrossing = (circuit: Circuit): Finding[] => {
   const bodiesByBoard = new Map<string, ReturnType<typeof horizontalBodies>>();
   const boardIds = new Set(circuit.flexible.map((f) => f.boardId));
   for (const boardId of boardIds) {
-    bodiesByBoard.set(
-      boardId,
-      horizontalBodies(circuit.flexible.filter((f) => f.boardId === boardId)),
-    );
+    bodiesByBoard.set(boardId, horizontalBodies(circuit.flexible.filter((f) => f.boardId === boardId)));
   }
 
   circuit.wires.forEach((wire, wireIndex) => {
@@ -79,12 +76,10 @@ const checkHorizontalBodyWireCrossing = (circuit: Circuit): Finding[] => {
       if (main === null) continue;
       const bodies = bodiesByBoard.get(end.boardId);
       if (bodies === undefined || !bodyBlocksHole(bodies, main)) continue;
-      const body = bodies.find(
-        (b) => b.row === main.row && main.col > b.colLo && main.col < b.colHi,
-      )!;
+      const body = bodies.find((b) => b.row === main.row && main.col > b.colLo && main.col < b.colHi)!;
       findings.push({
-        severity: "error",
-        code: "corps-souple",
+        severity: 'error',
+        code: 'corps-souple',
         ref: formatHole(main),
         message: `${wireLabel} sur ${formatHole(main)} : le corps de ${body.ref} occupe ${body.colLo}${body.row}–${body.colHi}${body.row}`,
       });
@@ -101,8 +96,8 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
   } catch (error) {
     return [
       {
-        severity: "error",
-        code: "hors-planche",
+        severity: 'error',
+        code: 'hors-planche',
         ref: placement.ref,
         message: `pose impossible : ${(error as Error).message}`,
       },
@@ -113,8 +108,8 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
   const span = Math.max(...zs) - Math.min(...zs);
   if (round(span) !== round(placement.def.rowSpanMm)) {
     findings.push({
-      severity: "error",
-      code: "entraxe",
+      severity: 'error',
+      code: 'entraxe',
       ref: placement.ref,
       message: `entraxe ${round(span)} mm entre les deux rangées de pattes, le boîtier impose ${placement.def.rowSpanMm} mm`,
     });
@@ -124,10 +119,10 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
     const straddles = zs.some((z) => z > 0) && zs.some((z) => z < 0);
     if (!straddles) {
       findings.push({
-        severity: "error",
-        code: "ravine",
+        severity: 'error',
+        code: 'ravine',
         ref: placement.ref,
-        message: "le boîtier doit enjamber la ravine, ses deux rangées sont du même côté",
+        message: 'le boîtier doit enjamber la ravine, ses deux rangées sont du même côté',
       });
     }
   }
@@ -144,16 +139,16 @@ export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Fi
     const span = distance(item.at[0], item.at[1], options);
     if (span < item.def.minSpanMm - TOLERANCE) {
       findings.push({
-        severity: "error",
-        code: "trop-serré",
+        severity: 'error',
+        code: 'trop-serré',
         ref: item.ref,
         message: `${round(span)} mm entre les deux trous, le corps et ses coudes demandent au moins ${item.def.minSpanMm} mm — à monter debout`,
       });
     }
     if (span > item.def.maxSpanMm + TOLERANCE) {
       findings.push({
-        severity: "error",
-        code: "trop-écarté",
+        severity: 'error',
+        code: 'trop-écarté',
         ref: item.ref,
         message: `${round(span)} mm entre les deux trous, les pattes n'atteignent que ${item.def.maxSpanMm} mm`,
       });
@@ -176,19 +171,14 @@ export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Fi
   for (const placement of circuit.rigid) {
     for (const pin of placement.def.pins) {
       try {
-        claim(
-          boardHole(placement.boardId, pinHole(placement, pin.id)),
-          `${placement.ref}.${pin.id}`,
-        );
+        claim(boardHole(placement.boardId, pinHole(placement, pin.id)), `${placement.ref}.${pin.id}`);
       } catch {
         /* déjà signalé par checkRigid */
       }
     }
   }
   for (const item of circuit.flexible) {
-    item.at.forEach((hole, i) =>
-      claim(boardHole(item.boardId, hole), `${item.ref}.${item.def.leads[i]}`),
-    );
+    item.at.forEach((hole, i) => claim(boardHole(item.boardId, hole), `${item.ref}.${item.def.leads[i]}`));
   }
   circuit.wires.forEach((wire, i) => {
     // Underside solder bridges / tinned bus traces join copper pads beneath the board and do not occupy through-holes.
@@ -199,16 +189,16 @@ export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Fi
 
   for (const [key, users] of occupants) {
     if (users.length <= 1) continue;
-    const componentLeads = users.filter((u) => !u.startsWith("fil #"));
-    const wireLabels = users.filter((u) => u.startsWith("fil #"));
+    const componentLeads = users.filter((u) => !u.startsWith('fil #'));
+    const wireLabels = users.filter((u) => u.startsWith('fil #'));
     // Dupont jumpers routinely share a hole with the pin they clamp onto.
     if (componentLeads.length === 1 && wireLabels.length >= 1) continue;
     if (componentLeads.length === 0 && wireLabels.length === 1) continue;
     findings.push({
-      severity: "error",
-      code: "trou-occupé",
+      severity: 'error',
+      code: 'trou-occupé',
       ref: key,
-      message: `${users.length} pattes dans le même trou : ${users.join(", ")}`,
+      message: `${users.length} pattes dans le même trou : ${users.join(', ')}`,
     });
   }
 
@@ -220,7 +210,5 @@ export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Fi
 
 export const formatFindings = (findings: readonly Finding[]): string =>
   findings.length === 0
-    ? "placement conforme"
-    : findings
-        .map((f) => `${f.severity === "error" ? "✗" : "!"} [${f.code}] ${f.ref} — ${f.message}`)
-        .join("\n");
+    ? 'placement conforme'
+    : findings.map((f) => `${f.severity === 'error' ? '✗' : '!'} [${f.code}] ${f.ref} — ${f.message}`).join('\n');

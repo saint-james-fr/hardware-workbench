@@ -42,10 +42,7 @@ import {
 import type { ArtifactEntry, HistoryEvent, SchematicSummary, WorkspaceOverview } from '../src/shared/workspace-types';
 import type { WorkspacePageContext } from '../src/workspace/types';
 import { resolveEdaProjectTarget } from '../src/workspace/eda-target';
-import {
-  buildScaffoldRequestPayload,
-  kickoffOptionsFromSettings,
-} from '../src/workspace/pages/kickoff';
+import { buildScaffoldRequestPayload, kickoffOptionsFromSettings } from '../src/workspace/pages/kickoff';
 import { settingsPayloadFromValues } from '../src/workspace/pages/settings';
 import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
 
@@ -123,9 +120,7 @@ describe('workspace router', () => {
     expect(buildWorkspaceHref('spec', { project: 'a b', variant: 'v/1' })).toBe(
       '/workspace/?page=spec&project=a+b&variant=v%2F1',
     );
-    expect(routeToSearch({ page: 'bom', project: 'p', variant: null })).toBe(
-      '?page=bom&project=p',
-    );
+    expect(routeToSearch({ page: 'bom', project: 'p', variant: null })).toBe('?page=bom&project=p');
   });
 
   it('parses workspace hrefs and rejects other links', () => {
@@ -174,12 +169,8 @@ describe('workspace API client', () => {
     expect(workspaceUrls.docLock('demo-pedal', 'spec/goals.md')).toBe(
       '/api/workspace/projects/demo-pedal/doc-lock?path=spec%2Fgoals.md',
     );
-    expect(workspaceUrls.comments('demo-pedal')).toBe(
-      '/api/workspace/projects/demo-pedal/comments',
-    );
-    expect(workspaceUrls.decisions('demo-pedal')).toBe(
-      '/api/workspace/projects/demo-pedal/decisions',
-    );
+    expect(workspaceUrls.comments('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/comments');
+    expect(workspaceUrls.decisions('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/decisions');
     expect(workspaceUrls.bom('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/bom');
     expect(workspaceUrls.bom('demo-pedal', '2026-12-18-a')).toBe(
       '/api/workspace/projects/demo-pedal/bom?revision=2026-12-18-a',
@@ -291,7 +282,13 @@ describe('workspace API client', () => {
         status,
         text: async () => JSON.stringify(body),
       }) as unknown as Response;
-    const listing = { path: '/tmp/home', name: 'home', parent: '/tmp', home: '/tmp/home', dirs: [{ name: 'code', path: '/tmp/home/code' }] };
+    const listing = {
+      path: '/tmp/home',
+      name: 'home',
+      parent: '/tmp',
+      home: '/tmp/home',
+      dirs: [{ name: 'code', path: '/tmp/home/code' }],
+    };
     const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: String(input), init });
       return response(200, listing);
@@ -327,7 +324,12 @@ describe('workspace API client', () => {
         });
       }
       if (init?.method === 'PUT') {
-        return response(200, { path: 'notes/notes.md', content: JSON.parse(String(init.body)).content, exists: true, updatedAt: null });
+        return response(200, {
+          path: 'notes/notes.md',
+          content: JSON.parse(String(init.body)).content,
+          exists: true,
+          updatedAt: null,
+        });
       }
       return response(200, { path: 'notes/notes.md', content: '# Notes\n', exists: true, updatedAt: null });
     }) as typeof fetch;
@@ -359,18 +361,16 @@ describe('workspace API client', () => {
         text: async () => JSON.stringify({ error: 'Workspace token required' }),
       }) as unknown as Response) as typeof fetch;
     const api = createWorkspaceApi({ token: () => '', fetcher });
-    await expect(
-      api.addDecision('demo-pedal', { topic: 't', decision: 'd' }),
-    ).rejects.toThrow(/Write blocked \(403\).*workspace write token/i);
+    await expect(api.addDecision('demo-pedal', { topic: 't', decision: 'd' })).rejects.toThrow(
+      /Write blocked \(403\).*workspace write token/i,
+    );
   });
 
   it('returns contentUrl compatible with /api/projects content links', () => {
     const fetcher = (async () =>
       ({ ok: true, status: 200, text: async () => '' }) as unknown as Response) as typeof fetch;
     const api = createWorkspaceApi({ token: () => '', fetcher });
-    expect(api.contentUrl('demo-pedal', 'spec/goals.md')).toBe(
-      '/api/projects/demo-pedal/content?path=spec%2Fgoals.md',
-    );
+    expect(api.contentUrl('demo-pedal', 'spec/goals.md')).toBe('/api/projects/demo-pedal/content?path=spec%2Fgoals.md');
   });
 });
 
@@ -398,7 +398,9 @@ describe('formatting and prompts', () => {
       url: '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf',
     };
     expect(opensInNewTab(pdf)).toBe(true);
-    expect(opensInNewTab({ path: 'spec/goals.md', kind: 'markdown', url: '/api/projects/p/content?path=spec%2Fgoals.md' })).toBe(false);
+    expect(
+      opensInNewTab({ path: 'spec/goals.md', kind: 'markdown', url: '/api/projects/p/content?path=spec%2Fgoals.md' }),
+    ).toBe(false);
     expect(isExternalUrl('https://easyeda.com')).toBe(true);
     expect(isExternalUrl('/workspace/?page=spec')).toBe(false);
   });
@@ -406,11 +408,7 @@ describe('formatting and prompts', () => {
   it('summarizes locks and open questions defensively', () => {
     expect(summarizeLocks([])).toBe('No locks');
     expect(
-      summarizeLocks([
-        { effectiveStatus: 'locked' },
-        { effectiveStatus: 'draft' },
-        { effectiveStatus: 'stale' },
-      ]),
+      summarizeLocks([{ effectiveStatus: 'locked' }, { effectiveStatus: 'draft' }, { effectiveStatus: 'stale' }]),
     ).toBe('1 locked · 1 draft · 1 stale');
     const question = openQuestionInfo({ kind: 'open_question', body: 'Pick an enclosure' });
     expect(question.title).toBe('Pick an enclosure');
@@ -500,12 +498,12 @@ describe('artifacts filter/sort', () => {
       'spec/goals.md',
       'datasheets/PT2399.pdf',
     ]);
-    expect(
-      filterAndSortArtifacts(artifacts, { query: 'bom rev', sort: 'name' }).map((a) => a.path),
-    ).toEqual(['bom/versions/2026-12-18-d.yaml']);
-    expect(
-      filterAndSortArtifacts(artifacts, { query: 'pdf datasheet' }).map((a) => a.path),
-    ).toEqual(['datasheets/PT2399.pdf']);
+    expect(filterAndSortArtifacts(artifacts, { query: 'bom rev', sort: 'name' }).map((a) => a.path)).toEqual([
+      'bom/versions/2026-12-18-d.yaml',
+    ]);
+    expect(filterAndSortArtifacts(artifacts, { query: 'pdf datasheet' }).map((a) => a.path)).toEqual([
+      'datasheets/PT2399.pdf',
+    ]);
     expect(filterAndSortArtifacts(artifacts, { query: 'nothing-matches' })).toEqual([]);
   });
 
@@ -528,11 +526,56 @@ describe('artifacts filter/sort', () => {
 
 describe('history filters', () => {
   const events: HistoryEvent[] = [
-    { id: '1', ts: '2026-12-18T13:00:00Z', stage: 'spec', title: 'Decision — architecture', detail: 'PT2399', actor: 'human', kind: 'decision', source: 'decisions' },
-    { id: '2', ts: '2026-12-18T13:01:00Z', stage: 'eda', title: 'Tool — hwb schematic emit', detail: 'exit 0', actor: 'agent', kind: 'tool.run', source: 'events' },
-    { id: '3', ts: '2026-12-18T13:02:00Z', stage: 'bredbord', title: 'Bench step 2 — fail', detail: 'OL', actor: 'human', kind: 'bench.step', source: 'bench' },
-    { id: '4', ts: '2026-12-18T13:03:00Z', stage: 'bredbord', title: 'Lock U2 PT2399 — locked', detail: 'locks/u2.yaml', actor: 'human', kind: 'lock', source: 'locks' },
-    { id: '5', ts: '2026-12-18T13:04:00Z', stage: 'kickoff', title: 'scene complete', detail: 'Kickoff defaults accepted', actor: 'agent', kind: 'scene_complete', source: 'events' },
+    {
+      id: '1',
+      ts: '2026-12-18T13:00:00Z',
+      stage: 'spec',
+      title: 'Decision — architecture',
+      detail: 'PT2399',
+      actor: 'human',
+      kind: 'decision',
+      source: 'decisions',
+    },
+    {
+      id: '2',
+      ts: '2026-12-18T13:01:00Z',
+      stage: 'eda',
+      title: 'Tool — hwb schematic emit',
+      detail: 'exit 0',
+      actor: 'agent',
+      kind: 'tool.run',
+      source: 'events',
+    },
+    {
+      id: '3',
+      ts: '2026-12-18T13:02:00Z',
+      stage: 'bredbord',
+      title: 'Bench step 2 — fail',
+      detail: 'OL',
+      actor: 'human',
+      kind: 'bench.step',
+      source: 'bench',
+    },
+    {
+      id: '4',
+      ts: '2026-12-18T13:03:00Z',
+      stage: 'bredbord',
+      title: 'Lock U2 PT2399 — locked',
+      detail: 'locks/u2.yaml',
+      actor: 'human',
+      kind: 'lock',
+      source: 'locks',
+    },
+    {
+      id: '5',
+      ts: '2026-12-18T13:04:00Z',
+      stage: 'kickoff',
+      title: 'scene complete',
+      detail: 'Kickoff defaults accepted',
+      actor: 'agent',
+      kind: 'scene_complete',
+      source: 'events',
+    },
   ];
 
   it('returns all events newest-first', () => {
@@ -547,12 +590,66 @@ describe('history filters', () => {
 
   it('filters observability artifacts to events/decisions/locks/reports and sorts newest first', () => {
     const obs: ArtifactEntry[] = [
-      { path: 'events/bench.jsonl', label: 'bench', group: 'events', kind: 'jsonl', bytes: 10, updatedAt: '2026-12-18T12:00:00Z', stage: 'bredbord', url: '/c' },
-      { path: 'spec/goals.md', label: 'goals', group: 'spec', kind: 'markdown', bytes: 10, updatedAt: '2026-12-18T14:00:00Z', stage: 'spec', url: '/c' },
-      { path: 'locks/u2.yaml', label: 'u2', group: 'locks', kind: 'yaml', bytes: 10, updatedAt: '2026-12-18T13:00:00Z', stage: 'bredbord', url: '/c' },
-      { path: 'doc-locks.json', label: 'doc locks', group: 'locks', kind: 'json', bytes: 10, updatedAt: null, stage: 'spec', url: '/c' },
-      { path: 'decisions/log.jsonl', label: 'log', group: 'decisions', kind: 'jsonl', bytes: 10, updatedAt: '2026-12-18T11:00:00Z', stage: 'spec', url: '/c' },
-      { path: 'reports/audit.json', label: 'audit', group: 'reports', kind: 'json', bytes: 10, updatedAt: '2026-12-18T10:00:00Z', stage: 'release', url: '/c' },
+      {
+        path: 'events/bench.jsonl',
+        label: 'bench',
+        group: 'events',
+        kind: 'jsonl',
+        bytes: 10,
+        updatedAt: '2026-12-18T12:00:00Z',
+        stage: 'bredbord',
+        url: '/c',
+      },
+      {
+        path: 'spec/goals.md',
+        label: 'goals',
+        group: 'spec',
+        kind: 'markdown',
+        bytes: 10,
+        updatedAt: '2026-12-18T14:00:00Z',
+        stage: 'spec',
+        url: '/c',
+      },
+      {
+        path: 'locks/u2.yaml',
+        label: 'u2',
+        group: 'locks',
+        kind: 'yaml',
+        bytes: 10,
+        updatedAt: '2026-12-18T13:00:00Z',
+        stage: 'bredbord',
+        url: '/c',
+      },
+      {
+        path: 'doc-locks.json',
+        label: 'doc locks',
+        group: 'locks',
+        kind: 'json',
+        bytes: 10,
+        updatedAt: null,
+        stage: 'spec',
+        url: '/c',
+      },
+      {
+        path: 'decisions/log.jsonl',
+        label: 'log',
+        group: 'decisions',
+        kind: 'jsonl',
+        bytes: 10,
+        updatedAt: '2026-12-18T11:00:00Z',
+        stage: 'spec',
+        url: '/c',
+      },
+      {
+        path: 'reports/audit.json',
+        label: 'audit',
+        group: 'reports',
+        kind: 'json',
+        bytes: 10,
+        updatedAt: '2026-12-18T10:00:00Z',
+        stage: 'release',
+        url: '/c',
+      },
     ];
     expect(isObservabilityArtifact(obs[0]!)).toBe(true);
     expect(isObservabilityArtifact(obs[1]!)).toBe(false);
@@ -580,7 +677,9 @@ describe('workspace entry HTML', () => {
   });
 
   it('contains no retired mock/desk-experiment terminology', () => {
-    expect(html).not.toMatch(/circuit[- ]library|desk experiments?|guided interview|experiments?\.html|circuit-library/i);
+    expect(html).not.toMatch(
+      /circuit[- ]library|desk experiments?|guided interview|experiments?\.html|circuit-library/i,
+    );
   });
 });
 
@@ -612,11 +711,14 @@ describe('EDA project target resolver', () => {
 
   it('opens the local EasyEDA project file + folder instead of the generic website', () => {
     const target = resolveEdaProjectTarget(
-      overview([
-        { path: 'eda/manifest.yaml', group: 'eda' },
-        { path: 'eda/demo/demo.eprj3', group: 'eda' },
-        { path: 'eda/demo/sch/P1.esch2', group: 'eda' },
-      ], { projectPath: 'eda/demo', easyedaUrl: 'https://easyeda.com' }),
+      overview(
+        [
+          { path: 'eda/manifest.yaml', group: 'eda' },
+          { path: 'eda/demo/demo.eprj3', group: 'eda' },
+          { path: 'eda/demo/sch/P1.esch2', group: 'eda' },
+        ],
+        { projectPath: 'eda/demo', easyedaUrl: 'https://easyeda.com' },
+      ),
       {
         adapter: 'easyeda-mcp',
         projectPath: 'eda/demo',
@@ -639,10 +741,13 @@ describe('EDA project target resolver', () => {
 
   it('opens a local KiCad schematic when there is no EasyEDA project', () => {
     const target = resolveEdaProjectTarget(
-      overview([
-        { path: 'eda/clocker/clocker.kicad_sch', group: 'eda' },
-        { path: 'eda/manifest.yaml', group: 'eda' },
-      ], { projectPath: 'eda/clocker' }),
+      overview(
+        [
+          { path: 'eda/clocker/clocker.kicad_sch', group: 'eda' },
+          { path: 'eda/manifest.yaml', group: 'eda' },
+        ],
+        { projectPath: 'eda/clocker' },
+      ),
       {
         adapter: 'skidl',
         projectPath: 'eda/clocker',
@@ -735,7 +840,12 @@ describe('workspace settings + kickoff options', () => {
       buildScaffoldRequestPayload({
         dir: '/tmp/seq',
         name: '   ',
-        options: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp', edaGitPolicy: 'ignore', verificationMode: 'desk-analysis' },
+        options: {
+          schematic: 'easyeda-mcp',
+          pcb: 'easyeda-mcp',
+          edaGitPolicy: 'ignore',
+          verificationMode: 'desk-analysis',
+        },
       }),
     ).toEqual({
       dir: '/tmp/seq',
@@ -753,9 +863,7 @@ describe('workspace settings + kickoff options', () => {
       adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
       edaGitPolicy: 'ignore',
     });
-    expect(
-      settingsPayloadFromValues({ schematic: 'kicad', pcb: 'skidl', edaGitPolicy: 'track' }),
-    ).toEqual({
+    expect(settingsPayloadFromValues({ schematic: 'kicad', pcb: 'skidl', edaGitPolicy: 'track' })).toEqual({
       ...defaults,
       adapters: { schematic: 'kicad', pcb: 'skidl' },
       edaGitPolicy: 'track',
