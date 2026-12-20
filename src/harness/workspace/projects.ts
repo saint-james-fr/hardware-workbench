@@ -51,8 +51,11 @@ export type WorkspaceSettingsOptions = {
 };
 
 /** Local workspace settings file (gitignored): defaults for newly scaffolded projects. */
-export const workspaceSettingsPath = (root: string): string =>
-  path.join(path.resolve(root), '.hwb', 'workspace-settings.json');
+export const workspaceSettingsPath = (root: string): string => {
+  const configDir = process.env.HWB_CONFIG_DIR?.trim();
+  if (configDir) return path.join(path.resolve(configDir), 'workspace-settings.json');
+  return path.join(path.resolve(root), '.hwb', 'workspace-settings.json');
+};
 
 const settingsFileFor = (root: string, options: WorkspaceSettingsOptions = {}): string =>
   options.settingsPath !== undefined && options.settingsPath.trim() !== ''

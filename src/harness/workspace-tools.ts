@@ -19,8 +19,12 @@ import {
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
-/** Repository-root workspace settings file (`.hwb/workspace-settings.json`, gitignored). */
-export const repoWorkspaceSettingsPath = (): string => path.join(REPO_ROOT, '.hwb', 'workspace-settings.json');
+/** Repository-root workspace settings file (`.hwb/workspace-settings.json`, gitignored), or HWB_CONFIG_DIR. */
+export const repoWorkspaceSettingsPath = (): string => {
+  const configDir = process.env.HWB_CONFIG_DIR?.trim();
+  if (configDir) return path.join(path.resolve(configDir), 'workspace-settings.json');
+  return path.join(REPO_ROOT, '.hwb', 'workspace-settings.json');
+};
 
 /** Read repo-root workspace settings; missing/malformed files fall back to template defaults. */
 export const readRepoWorkspaceSettings = (): WorkspaceSettings => {
