@@ -23,16 +23,20 @@ Use with **hardware-eda-sync** for EasyEDA guardrails (`easyeda-cli.mjs`, full F
 ## EasyEDA loop (easyeda-mcp)
 
 - Register **EasyEDA Pro MCP** (`--mcp stdio`) alongside **hardware-workbench** MCP
-- `doctor` → `open --path <abs>.eprj3 --headless true` → `invoke` recipes under `docs/workbench/easyeda-invoke/`
+- Always drive EasyEDA via `node scripts/easyeda-cli.mjs` with **full filesystem access**, use
+  absolute forward-slash paths, and **close headless sessions** (`session close --session <id>`)
+- `doctor` → `open --path <abs>.eprj3 --headless true` → `invoke` recipes under
+  `docs/workbench/easyeda-invoke/` (README lists each with purpose/usage). Official-CLI fallbacks
+  for the VLab bridge gaps are runnable there: `sync-schematic-to-pcb.mjs`,
+  `create-board-outline.mjs`, `place-align-components.mjs`, `auto-route-pcb.mjs`,
+  `pcb-3d-preview.mjs`
 - Iterate place/route → **PCB DRC** until clean; record `pcb.drc` in manifest
-- Verify the **real 2D/3D canvas** (not just VLab placement summaries): polygon board outlines vs
-  component Y signs can disagree, and VLab placement reports can report the opposite sign / units
-  (mil vs mm). Use `openPcb3DPreview` + `getCurrentRenderedAreaImage` or official CLI exports to
-  confirm parts sit inside the board; check DRC `Clearance`/outline errors and connectivity
-  separately (unrouted = `General` connection errors even when placement looks fine).
-- Use official CLI fallbacks for VLab bridge gaps: `importChanges(schUuid, true)` for multipage
-  sync, `pcb_PrimitivePolyline` layer 11 for board outline, `pcb_PrimitiveComponent.modify` for
-  scripted placement, `startAutoRouting` job model if VLab auto-layout/routing hangs or locks.
+- Verify the **real 2D/3D/export state** (not just VLab placement summaries): polygon board
+  outlines vs component Y signs can disagree, and VLab placement reports can report the opposite
+  sign / units (mil vs mm). Use `pcb-3d-preview.mjs` (`openPcb3DPreview` +
+  `getCurrentRenderedAreaImage`) or official CLI exports to confirm parts sit inside the board;
+  check DRC `Clearance`/outline errors and connectivity separately (unrouted = `General` connection
+  errors even when placement looks fine).
 - **PCB edits change the BOM:** create a new variant-scoped BOM revision
   (`hwb bom new-revision --variant <id> --reason ...`) for any part/footprint/DNP/LCSC change and
   link it in `eda/manifest.yaml` (`variants.<id>.pcb.bom_revision` / `schematic.bom_revision`).
