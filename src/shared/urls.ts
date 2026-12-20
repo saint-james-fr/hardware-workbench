@@ -545,6 +545,7 @@ export const apiUrls = {
   workspaceNotes: (projectId: string): string => `${workspaceProjectBase(projectId)}/notes`,
   workspaceAssets: (projectId: string): string => `${workspaceProjectBase(projectId)}/assets`,
   workspaceReveal: (projectId: string): string => `${workspaceProjectBase(projectId)}/reveal`,
+  workspaceOpen: (projectId: string): string => `${workspaceProjectBase(projectId)}/open`,
   workspaceScaffold: (): string => `${API_BASE.workspace}/scaffold`,
   workspaceSettings: (): string => `${API_BASE.workspace}/settings`,
   workspaceFs: (dir?: string | null): string => {

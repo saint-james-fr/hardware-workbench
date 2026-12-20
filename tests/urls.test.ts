@@ -240,6 +240,7 @@ describe('API and asset URL builders', () => {
     expect(apiUrls.workspaceDecisions('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/decisions');
     expect(apiUrls.workspaceBenchEvents('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/bench');
     expect(apiUrls.workspaceReveal('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/reveal');
+    expect(apiUrls.workspaceOpen('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/open');
     expect(apiUrls.workspaceContent('demo-pedal', 'spec/goals.md')).toBe(
       '/api/workspace/projects/demo-pedal/content?path=spec%2Fgoals.md',
     );

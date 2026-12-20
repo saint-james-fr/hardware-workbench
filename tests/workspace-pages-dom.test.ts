@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkspacePageModule } from '../src/workspace/types';
 import {
@@ -11,6 +13,7 @@ import {
 const teardownDom = installWorkspaceDom();
 const { page: benchPage } = await import('../src/workspace/pages/bench');
 const { page: bomPage } = await import('../src/workspace/pages/bom');
+const { page: pcbPage } = await import('../src/workspace/pages/pcb');
 const { page: settingsPage } = await import('../src/workspace/pages/settings');
 const { page: specPage } = await import('../src/workspace/pages/spec');
 
@@ -135,6 +138,116 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       );
     } finally {
       settingsPage.unmount?.();
+    }
+  });
+
+  it('mounts the PCB page with EDA links, variant files, preview, DRC chip and collapsed prompt', async () => {
+    const fixture = createWorkspaceDomFixture('dom-pcb', { page: 'pcb' });
+    try {
+      const dir = fixture.dir;
+      writeFileSync(
+        join(dir, 'hwb.yaml'),
+        [
+          'name: dom-pcb',
+          'mode: full',
+          'adapters:',
+          '  schematic: kicad',
+          '  pcb: kicad',
+          'eda:',
+          '  project_dir: eda/kicad',
+          '  git_policy: track',
+          'visualizer:',
+          '  repo: /x',
+          '  circuits_dir: circuits',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      writeFileSync(
+        join(dir, 'eda/manifest.yaml'),
+        [
+          'project_dir: eda/kicad',
+          'git_policy: track',
+          'adapter: kicad',
+          'exports: []',
+          'variants:',
+          '  prototype-v1:',
+          '    adapter: kicad',
+          '    project_dir: eda/kicad',
+          '    git_policy: track',
+          '    schematic:',
+          '      source: eda/kicad/board.kicad_sch',
+          '      status: clean',
+          '    pcb:',
+          '      source: eda/kicad/board.kicad_pcb',
+          '      revision: pcb-v1',
+          '      bom_revision: 2026-12-19-a',
+          '      status: ready',
+          '      exports:',
+          '        gerber: pcb/versions/pcb-v1/board-gerbers.zip',
+          '        drc-report: pcb/versions/pcb-v1/drc-report.txt',
+          '    exports:',
+          '      - { ts: 2026-12-20T10:00:00Z, kind: gerber, path: pcb/versions/pcb-v1/board-gerbers.zip, sha256: aaa111bbb222 }',
+          '      - { ts: 2026-12-20T10:01:00Z, kind: drc-report, path: pcb/versions/pcb-v1/drc-report.txt, sha256: ccc333ddd444 }',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      mkdirSync(join(dir, 'eda/kicad'), { recursive: true });
+      writeFileSync(join(dir, 'eda/kicad/board.kicad_sch'), '(kicad_sch)', 'utf8');
+      writeFileSync(join(dir, 'eda/kicad/board.kicad_pcb'), '(kicad_pcb)', 'utf8');
+      writeFileSync(join(dir, 'eda/kicad/dom-pcb.kicad_pro'), '{}', 'utf8');
+      mkdirSync(join(dir, 'pcb/versions/pcb-v1'), { recursive: true });
+      writeFileSync(join(dir, 'pcb/versions/pcb-v1/board-gerbers.zip'), 'zip', 'utf8');
+      writeFileSync(join(dir, 'pcb/versions/pcb-v1/drc-report.txt'), '** Found 0 DRC violations **\n', 'utf8');
+      mkdirSync(join(dir, 'pcb/versions/old-rev'), { recursive: true });
+      writeFileSync(join(dir, 'pcb/versions/old-rev/old.zip'), 'old', 'utf8');
+      mkdirSync(join(dir, 'reports/previews'), { recursive: true });
+      writeFileSync(join(dir, 'reports/previews/board-v1-top.png'), 'png', 'utf8');
+
+      await mount(fixture, pcbPage);
+
+      expect(fixture.rootEl.textContent).toContain('PCB & fab');
+      const openEda = fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="pcb-open-eda"]');
+      expect(openEda?.textContent).toContain('Open KiCad project');
+      expect(openEda?.getAttribute('href')).toBeNull();
+      openEda?.click();
+      await flushDom();
+      expect(fixture.calls.openInApp).toContain('eda/kicad/dom-pcb.kicad_pro');
+
+      const openPcb = fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="pcb-open-pcb-file"]');
+      expect(openPcb?.textContent).toContain('Open KiCad PCB');
+      expect(openPcb?.getAttribute('href')).toBeNull();
+      openPcb?.click();
+      await flushDom();
+      expect(fixture.calls.openInApp).toContain('eda/kicad/board.kicad_pcb');
+
+      const rows = Array.from(
+        fixture.rootEl.querySelectorAll<HTMLElement>('[data-testid="pcb-files-list"] .file-item'),
+      );
+      const paths = rows.map((row) => row.dataset.path);
+      expect(paths).toContain('eda/kicad/board.kicad_pcb');
+      expect(paths).toContain('pcb/versions/pcb-v1/board-gerbers.zip');
+      expect(paths).toContain('pcb/versions/pcb-v1/drc-report.txt');
+      expect(paths).not.toContain('pcb/versions/old-rev/old.zip');
+      const sourceRow = rows.find((row) => row.dataset.path === 'eda/kicad/board.kicad_pcb');
+      expect(sourceRow?.tagName).toBe('BUTTON');
+      sourceRow?.click();
+      await flushDom();
+      expect(fixture.calls.openInApp.filter((path) => path === 'eda/kicad/board.kicad_pcb').length).toBe(2);
+      expect(fixture.rootEl.textContent).toContain('Other PCB files on disk (1)');
+      expect(fixture.rootEl.textContent).toContain('DRC 0 errors');
+      expect(fixture.rootEl.querySelector('[data-testid="pcb-preview"]')).toBeTruthy();
+
+      const prompt = fixture.rootEl.querySelector<HTMLDetailsElement>('[data-testid="pcb-handoff-prompt"]');
+      expect(prompt).toBeTruthy();
+      expect(prompt?.open).toBe(false);
+
+      fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="pcb-reveal-folder"]')?.click();
+      await flushDom();
+      expect(fixture.toasts.some((toast) => toast.message.includes('Opened'))).toBe(true);
+    } finally {
+      pcbPage.unmount?.();
     }
   });
 });

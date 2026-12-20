@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WORKSPACE_TOKEN_HEADER, workspaceApi } from '../scripts/vite-workspace-api';
 import { makeTempProject, validateProject } from '../src/harness/project';
+import type { EdaOpenPlan } from '../src/harness/workspace-open';
 import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -25,7 +26,11 @@ afterEach(() => {
 const getMiddleware = (
   root: string,
   token: string,
-  options: { reveal?: (absPath: string) => void; settingsPath?: string } = {},
+  options: {
+    reveal?: (absPath: string) => void;
+    launch?: (plan: EdaOpenPlan) => void | Promise<void>;
+    settingsPath?: string;
+  } = {},
 ): Middleware => {
   const plugin = workspaceApi(root, { humanToken: token, ...options });
   const configure = plugin.configureServer as unknown as ConfigureHook | undefined;
@@ -670,6 +675,84 @@ describe('workspaceApi reveal EDA folder', () => {
     expect(ok.status).toBe(200);
     expect(parse<{ ok: boolean; path: string }>(ok.body)).toEqual({ ok: true, path: 'eda/demo' });
     expect(revealed).toEqual([realpathSync(join(project, 'eda/demo'))]);
+  });
+});
+
+describe('workspaceApi open EDA file in desktop app', () => {
+  it('launches only contained EDA/PCB files with the workspace token and resolves EasyEDA projects', async () => {
+    const project = makeTempProject({ name: 'ws-open' });
+    const root = join(project, '..');
+    temps.push(root);
+    process.env.HWB_PROJECT_ROOTS = root;
+    mkdirSync(join(project, 'eda/kicad'), { recursive: true });
+    writeFileSync(join(project, 'eda/kicad/board.kicad_pcb'), '(kicad_pcb)', 'utf8');
+    writeFileSync(join(project, 'eda/kicad/notes.md'), '# notes\n', 'utf8');
+    mkdirSync(join(project, 'eda/easy/pcb'), { recursive: true });
+    writeFileSync(join(project, 'eda/easy/demo.eprj3'), '{}\n', 'utf8');
+    writeFileSync(join(project, 'eda/easy/pcb/PCB1.epcb2'), '{}\n', 'utf8');
+    const launched: EdaOpenPlan[] = [];
+    const middleware = getMiddleware(ROOT, TOKEN, {
+      launch: (plan) => {
+        launched.push(plan);
+      },
+    });
+    const call = (body: unknown, headers = jsonHeaders(TOKEN)) =>
+      invoke(middleware, {
+        method: 'POST',
+        url: '/api/workspace/projects/ws-open/open',
+        headers,
+        body: JSON.stringify(body),
+      });
+
+    expect((await call({ path: 'eda/kicad/board.kicad_pcb' }, jsonHeaders())).status).toBe(403);
+    expect((await call({ path: '../outside.eprj3' })).status).toBe(400);
+    expect((await call({ path: 'spec/goals.md' })).status).toBe(400);
+    expect((await call({ path: 'eda/kicad/notes.md' })).status).toBe(400);
+    expect((await call({ path: 'eda/kicad/missing.kicad_pcb' })).status).toBe(404);
+    expect(launched).toHaveLength(0);
+
+    const kicad = await call({ path: 'eda/kicad/board.kicad_pcb' });
+    expect(kicad.status).toBe(200);
+    expect(parse<{ ok: boolean; path: string; opened: string; app: string }>(kicad.body)).toEqual({
+      ok: true,
+      path: 'eda/kicad/board.kicad_pcb',
+      opened: 'eda/kicad/board.kicad_pcb',
+      app: 'KiCad PCB Editor',
+    });
+    expect(launched).toHaveLength(1);
+    expect(launched[0]?.targetPath).toBe(realpathSync(join(project, 'eda/kicad/board.kicad_pcb')));
+
+    const easyeda = await call({ path: 'eda/easy/pcb/PCB1.epcb2' });
+    expect(easyeda.status).toBe(200);
+    expect(parse<{ ok: boolean; path: string; opened: string; app: string }>(easyeda.body)).toEqual({
+      ok: true,
+      path: 'eda/easy/pcb/PCB1.epcb2',
+      opened: 'eda/easy/demo.eprj3',
+      app: 'EasyEDA Pro',
+    });
+    expect(launched[1]?.targetPath).toBe(realpathSync(join(project, 'eda/easy/demo.eprj3')));
+  });
+
+  it('surfaces launcher failures as a 500 error', async () => {
+    const project = makeTempProject({ name: 'ws-open-fail' });
+    const root = join(project, '..');
+    temps.push(root);
+    process.env.HWB_PROJECT_ROOTS = root;
+    mkdirSync(join(project, 'eda/kicad'), { recursive: true });
+    writeFileSync(join(project, 'eda/kicad/board.kicad_pcb'), '(kicad_pcb)', 'utf8');
+    const middleware = getMiddleware(ROOT, TOKEN, {
+      launch: () => {
+        throw new Error('KiCad not installed');
+      },
+    });
+    const result = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/ws-open-fail/open',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ path: 'eda/kicad/board.kicad_pcb' }),
+    });
+    expect(result.status).toBe(500);
+    expect(parse<{ error: string }>(result.body).error).toContain('KiCad not installed');
   });
 });
 

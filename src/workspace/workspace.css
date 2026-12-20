@@ -1794,6 +1794,14 @@ table.data tr.bad-row td {
 .file-list .file-item:last-child {
   border-bottom: 0;
 }
+.file-list .file-item-action {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .file-list .file-item:hover {
   background: var(--bar);
 }

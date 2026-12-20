@@ -150,6 +150,97 @@ const gerberInManifest = (manifest: Record<string, unknown> | null): boolean => 
   return false;
 };
 
+const exportPathsForDrc = (scope: Record<string, unknown> | null): string[] => {
+  if (scope === null) return [];
+  const paths: string[] = [];
+  const push = (value: unknown): void => {
+    if (isNonEmptyString(value) && !paths.includes(value.trim())) paths.push(value.trim());
+  };
+  const pcbRaw = isRecord(scope.pcb) ? scope.pcb : null;
+  const pcbExports = pcbRaw && isRecord(pcbRaw.exports) ? pcbRaw.exports : null;
+  if (pcbExports) {
+    for (const [kind, value] of Object.entries(pcbExports)) {
+      if (/drc/i.test(kind) || (typeof value === 'string' && /drc/i.test(value))) push(value);
+    }
+  }
+  if (Array.isArray(scope.exports)) {
+    for (const raw of scope.exports) {
+      if (!isRecord(raw)) continue;
+      const kind = typeof raw.kind === 'string' ? raw.kind : '';
+      const pathValue = typeof raw.path === 'string' ? raw.path : '';
+      if (/drc/i.test(kind) || /drc/i.test(pathValue)) push(pathValue);
+    }
+  }
+  return paths;
+};
+
+/**
+ * Best-effort DRC summary for a manifest scope: prefers `pcb.drc`, then parses the
+ * versioned DRC report export (KiCad `drc-report.txt`/`.json`, EasyEDA JSON).
+ */
+export const derivePcbDrc = (projectDir: string, scope: Record<string, unknown> | null): string | null => {
+  if (scope === null) return null;
+  const pcbRaw = isRecord(scope.pcb) ? scope.pcb : null;
+  if (pcbRaw && isNonEmptyString(pcbRaw.drc)) return pcbRaw.drc.trim();
+  for (const rel of exportPathsForDrc(scope)) {
+    const abs = join(projectDir, rel);
+    if (!existsSync(abs)) continue;
+    let text: string;
+    try {
+      text = readFileSync(abs, 'utf8');
+    } catch {
+      continue;
+    }
+    if (/\.json$/i.test(rel)) {
+      try {
+        const parsed: unknown = JSON.parse(text);
+        if (isRecord(parsed)) {
+          if (Array.isArray(parsed.violations)) return `Found ${parsed.violations.length} DRC violations`;
+          if (Array.isArray(parsed.errors)) return `${parsed.errors.length} errors`;
+          if (Array.isArray(parsed.drc)) return `Found ${parsed.drc.length} DRC violations`;
+        }
+      } catch {
+        // Fall through to the text parser.
+      }
+    }
+    const violations = /Found\s+(\d+)\s+DRC violations/i.exec(text);
+    if (violations) return `Found ${violations[1]} DRC violations`;
+    const errors = /\b(\d+)\s+(?:fatalError\/)?errors?\b/i.exec(text);
+    if (errors) return `${errors[1]} errors`;
+    const line = text
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .find(Boolean);
+    if (line) return line;
+  }
+  return null;
+};
+
+const pcbSuffixesForAdapter = (adapter: string | null): string[] => {
+  if (adapter === 'easyeda-mcp') return ['.epcb2'];
+  if (adapter === 'kicad' || adapter === 'skidl') return ['.kicad_pcb'];
+  return ['.epcb2', '.kicad_pcb'];
+};
+
+const findPcbSource = (
+  root: string,
+  projectDirRel: string | null,
+  adapter: string | null,
+  declaredPcb: string | null,
+): { path: string | null; exists: boolean } => {
+  if (declaredPcb !== null) {
+    return { path: declaredPcb, exists: existsSync(join(root, declaredPcb)) };
+  }
+  if (projectDirRel === null) return { path: null, exists: false };
+  for (const suffix of pcbSuffixesForAdapter(adapter)) {
+    const found = walkFindFirst(join(root, projectDirRel), suffix);
+    if (found !== null) {
+      return { path: relative(root, found).split('\\').join('/'), exists: true };
+    }
+  }
+  return { path: null, exists: false };
+};
+
 export const getPcbPlan = (projectDir: string): PcbPlanResult => {
   const root = ensureProjectRoot(projectDir);
   const rel = 'spec/pcb-plan.md';
@@ -174,22 +265,23 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
   const pcbRaw = scope && isRecord(scope.pcb) ? scope.pcb : null;
   const revision = pcbRaw && isNonEmptyString(pcbRaw.revision) ? pcbRaw.revision.trim() : null;
   const pcbStatus = pcbRaw && isNonEmptyString(pcbRaw.status) ? pcbRaw.status.trim() : null;
+  const declaredPcb = pcbRaw && isNonEmptyString(pcbRaw.source) ? pcbRaw.source.trim() : null;
+  const bomRevision = pcbRaw && isNonEmptyString(pcbRaw.bom_revision) ? pcbRaw.bom_revision.trim() : null;
+  const drc = derivePcbDrc(root, scope);
   const exportsValue = scope?.exports;
   const exportsCount = Array.isArray(exportsValue) ? exportsValue.length : 0;
-  const projectName = effective.project_name ?? root.split('/').filter(Boolean).at(-1) ?? 'project';
+  const manifestProjectName = scope && isNonEmptyString(scope.project_name) ? scope.project_name.trim() : null;
+  const projectName =
+    effective.project_name ?? manifestProjectName ?? root.split('/').filter(Boolean).at(-1) ?? 'project';
   const indexPath =
     adapter === 'easyeda-mcp' && projectDirRel !== null ? `${projectDirRel}/${projectName}.eprj3` : null;
   const indexExists = indexPath !== null && existsSync(join(root, indexPath));
   const schematicReport = schematicEmitReport(root, variantId);
   const schematicReady = schematicReport.status === 'ready';
 
-  let pcbAbs: string | null = null;
-  let pcbRel: string | null = null;
-  if (projectDirRel !== null) {
-    pcbAbs = walkFindFirst(join(root, projectDirRel), '.epcb2');
-    if (pcbAbs !== null) pcbRel = relative(root, pcbAbs).split('\\').join('/');
-  }
-  const pcbExists = pcbAbs !== null;
+  const discovered = findPcbSource(root, projectDirRel, adapter, declaredPcb);
+  const pcbRel = discovered.path;
+  const pcbExists = discovered.exists;
   const gerberPresent = gerberInManifest(scope);
 
   const base = {
@@ -210,6 +302,9 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
     hea: schematicReport.hea,
     exports: exportsCount,
     gerberPresent,
+    pcbSource: declaredPcb,
+    bomRevision,
+    drc,
   };
 
   if (adapter === null) {
@@ -283,8 +378,7 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
   }
 
   // KiCad / SKiDL / import-only: honesty = manifest + optional pcb source file
-  const declaredPcb = pcbRaw && isNonEmptyString(pcbRaw.source) ? pcbRaw.source.trim() : null;
-  if (declaredPcb !== null && !existsSync(join(root, declaredPcb))) {
+  if (declaredPcb !== null && !pcbExists) {
     return {
       ...base,
       status: 'missing-pcb',

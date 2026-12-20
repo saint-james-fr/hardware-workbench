@@ -75,6 +75,7 @@ export type WorkspaceApi = {
   contentUrl(projectId: string, path: string): string;
   pdfInfo(projectId: string, path: string): Promise<{ path: string; pages: number }>;
   revealPath(projectId: string, path: string): Promise<{ ok: boolean; path: string }>;
+  openInApp(projectId: string, path: string): Promise<{ ok: boolean; path: string; opened?: string; app: string }>;
   deleteProject(projectId: string): Promise<{ ok: boolean; id: string; dir: string; trashedTo: string }>;
 };
 

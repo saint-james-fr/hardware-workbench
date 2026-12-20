@@ -35,7 +35,7 @@ real workspace routes in dev.
 | `schematic` | interactive schematic viewer drawn live from the variant netlist + `Emit` (saves `reports/schematic/<variant>-schematic.pdf`) + `Download PDF` + agent-driven EDA handoff prompt; details collapsed |
 | `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards). **PCB-only variants** (`meta.layout: netlist` on the active variant) show an intentional empty state with links to Schematic/PCB instead of a failing auto-place embed — see [circuit-desk.md](../conventions/circuit-desk.md). |
 | `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk |
-| `pcb` | PCB handoff prompt + fabrication checklist, readiness (`pcbReadiness`), revision/manifest/artifacts/exports (agent-driven EasyEDA layout) |
+| `pcb` | PCB & fab: `Open EasyEDA/KiCad project` + `Open EasyEDA/KiCad PCB` links and folder reveal, variant-scoped `Files & exports` list (PCB source, manifest, versioned exports with sha256/timestamps, other-revision files), board preview PDF/image viewer, DRC chip, collapsed agent handoff prompt, fab checklist and collapsed handoff details |
 | `history` | compact timeline + Copy resume prompt + Observability files tab |
 | `artifacts` | file index with search/stage filter/sort and open links |
 
@@ -169,11 +169,27 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
     (adapter, project exists, stale netlist vs manifest `source_netlist`, parity/DRC chips) and a
     generated **agent handoff prompt** (`Copy agent prompt`, collapsed `<details>`) telling the
     agent to use the adapter CLI/MCP through `hardware-eda-sync` + `node scripts/easyeda-cli.mjs`
-    with full filesystem access. `Open ...` links to the real local project file
-    (`.eprj3`/`.kicad_sch`/etc.) and a **Reveal EDA folder** action uses token-protected
+    with full filesystem access. `Open ...` buttons launch the real local project file
+    (`.eprj3`/`.kicad_pro`/`.kicad_sch`/etc.) in the desktop app through token-protected
+    `POST /api/workspace/projects/:id/open` (macOS `open -a` / `open -b` app launch; never a
+    browser download) and a **Reveal EDA folder** action uses token-protected
     `POST /api/workspace/projects/:id/reveal`; it never falls back to `https://easyeda.com`.
   - Manifest/artifact details live in a collapsed **Handoff & files** disclosure; data sources are
     no longer duplicated here (files are in Artifacts, datasheets per component on Bredbord).
+- **PCB & fab page** follows the same patterns: EDA links resolve the real local
+  `.eprj3` / `.kicad_pro` project and `.epcb2` / `.kicad_pcb` PCB document for the selected
+  variant (including manifest `pcb.source` and PCB folders other than the schematic project dir),
+  never the generic website; `Open ...` buttons launch the desktop app via `/open`
+  (an EasyEDA `.epcb2` opens its sibling `.eprj3` project; KiCad `.kicad_pcb` opens PCB Editor)
+  and `Reveal folder` opens the PCB source folder. The visible
+  **Files & exports** card lists the active variant's PCB source, EDA project, manifest and
+  versioned exports (kind, size, updated, short sha256, Open) with unlisted active-revision files
+  and other-revision files kept separate; **Copy file list** copies the project dir + paths.
+  **Board preview** embeds active-revision `board-preview-*.pdf` exports (or preview images when
+  no revision PDF exists) with native PDF multipage navigation. Readiness (`pcbReadiness`)
+  detects both EasyEDA `.epcb2` and KiCad `.kicad_pcb` / manifest `pcb.source`, and the DRC chip
+  reads `pcb.drc` or the versioned DRC report export. The agent handoff prompt is collapsed
+  `<details>`; handoff/manifest details are a collapsed disclosure.
 - **Fullscreen**: both pages request fullscreen on the desk surface wrapper (not the shell);
   Esc/exit button work; `aria-pressed`/labels update.
 - **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/

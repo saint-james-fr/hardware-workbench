@@ -64,7 +64,8 @@ Existing read APIs still serve project summaries/details/content:
 | PUT | `/api/workspace/projects/:id/doc-lock?path=<doc>` | token | `{ locked, note? }` | `{ lock: DocLock, docLocks }` |
 | POST | `/api/workspace/projects/:id/decisions` | token | `{ topic, decision, rejected?, refs?, scene?, supersedes?, note? }` | `{ decision: DecisionEntry }` |
 | POST | `/api/workspace/projects/:id/bench` | token | `WorkspaceBenchEventInput` (includes optional `images`) | `{ event }` |
-| POST | `/api/workspace/projects/:id/reveal` | token | `{ path: "eda/..." }` | reveals the local EDA file's folder in Finder/Explorer (token-protected dev helper; `{ ok, path }`) |
+| POST | `/api/workspace/projects/:id/reveal` | token | `{ path: "eda/..." \| "pcb/..." }` | reveals the local EDA/PCB file's folder in Finder/Explorer (token-protected dev helper; `{ ok, path }`) |
+| POST | `/api/workspace/projects/:id/open` | token | `{ path: "eda/..." \| "pcb/..." }` | launches the EDA/PCB file in its desktop app (EasyEDA Pro / KiCad; token-protected helper; `{ ok, path, opened, app }`; unsupported extensions rejected) |
 | DELETE | `/api/workspace/projects/:id` | token | — | moves the project folder to `<root>/.hwb-trash/<id>-<timestamp>` (recoverable on disk; refuses project roots themselves; `{ ok, id, dir, trashedTo }`) |
 
 Shared TypeScript contracts live in `src/shared/workspace-types.ts` (client-safe). Server

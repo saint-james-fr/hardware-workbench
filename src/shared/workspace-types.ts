@@ -7,8 +7,15 @@ import type {
   WorkspaceSettingsResponse,
   WorkspaceToolStatus,
 } from './workspace-settings';
+import type {
+  AssemblyConfig,
+  BuildConfigView,
+  BuildMedium,
+  DeskMode,
+} from './build-config';
 
 export * from './workspace-settings';
+export * from './build-config';
 
 export type StageId = 'kickoff' | 'spec' | 'bom' | 'eda' | 'bredbord' | 'pcb' | 'release';
 export type StageState = 'done' | 'needs' | 'blank';
@@ -164,6 +171,12 @@ export type VariantCreateRequest = {
   name?: string | null;
   from?: string | null;
   copyLayout?: boolean;
+  /** Optional variant build medium override; omit to inherit the project default. */
+  buildMedium?: BuildMedium | null;
+  /** Optional variant desk mode override; omit to inherit the project default. */
+  deskMode?: DeskMode | null;
+  /** Optional variant SMD assembly strategy override. */
+  assembly?: AssemblyConfig | null;
 };
 
 export type VariantCreateResult = {
@@ -257,12 +270,29 @@ export type SchematicEmitResult = {
   nets: number;
 };
 
+export type PcbExportRow = {
+  kind: string;
+  path: string;
+  sha256: string | null;
+  ts: string | null;
+};
+
 export type PcbSummary = {
   revision: string | null;
   status: string | null;
   artifacts: string[];
   exports: Record<string, string>;
   manifest: Record<string, unknown> | null;
+  /** Declared `pcb.source` from the variant manifest entry (EasyEDA `.epcb2` or KiCad `.kicad_pcb`). */
+  source?: string | null;
+  /** Variant EDA project dir (`manifest.project_dir` / `hwb.yaml eda.project_dir` / `meta.eda`). */
+  projectDir?: string | null;
+  /** PCB BOM revision linked in the manifest (`pcb.bom_revision`). */
+  bomRevision?: string | null;
+  /** DRC result text from `pcb.drc` or the versioned DRC report export. */
+  drc?: string | null;
+  /** Manifest `exports[]` rows filtered to PCB exports, including sha256/ts. */
+  exportRows?: PcbExportRow[];
 };
 
 /** Effective EDA configuration for the selected variant (hwb.yaml defaults + circuits/<variant>.yaml meta.eda). */
@@ -294,6 +324,12 @@ export type PcbReadiness = {
   gerberPresent: boolean;
   status: string;
   message: string;
+  /** Declared `pcb.source` from the variant manifest entry. */
+  pcbSource?: string | null;
+  /** PCB BOM revision linked in the manifest (`pcb.bom_revision`). */
+  bomRevision?: string | null;
+  /** DRC result text from `pcb.drc` or the versioned DRC report export. */
+  drc?: string | null;
 };
 
 export type DocComment = {
@@ -430,6 +466,9 @@ export type ProjectLike = {
   name: string;
   dir: string;
   mode: string | null;
+  buildMedium?: BuildMedium | null;
+  deskMode?: DeskMode | null;
+  assembly?: AssemblyConfig;
   adapters: { schematic: string | null; pcb: string | null };
   variants: Array<{
     id: string;
@@ -437,6 +476,11 @@ export type ProjectLike = {
     path: string;
     kind?: string;
     deskLayoutMode?: 'desk' | 'skip' | 'auto' | 'partial';
+    buildMedium?: BuildMedium | null;
+    buildMediumSource?: 'variant' | 'project' | 'unset';
+    deskSource?: 'variant' | 'project' | 'build_medium' | 'default';
+    assembly?: AssemblyConfig;
+    assemblySource?: 'variant' | 'project' | 'unset';
     mirrorPath?: string | null;
   }>;
   bomRevision: string | null;
@@ -461,6 +505,7 @@ export type WorkspaceOverview = {
   pcb: PcbSummary | null;
   pcbReadiness: PcbReadiness | null;
   effectiveEda: EffectiveEdaView;
+  buildConfig?: BuildConfigView;
   docLocks: Record<string, DocLock>;
   needsYou: Array<{ id: string; kind: string; title: string; detail: string; target?: string }>;
 };
@@ -491,6 +536,26 @@ export type ScaffoldRequest = {
   edaGitPolicy?: EdaGitPolicy;
   /** Optional verification mode override; default comes from workspace settings. */
   verificationMode?: VerificationMode;
+  /** Optional project default build medium override; default comes from workspace settings. */
+  buildMedium?: BuildMedium;
+  /** Optional project default desk mode override; default comes from workspace settings. */
+  deskMode?: DeskMode;
+  /** Optional project default SMD assembly strategy override. */
+  assembly?: AssemblyConfig;
+};
+
+export type ProjectConfigUpdateRequest = {
+  project?: {
+    buildMedium?: BuildMedium | null;
+    deskMode?: DeskMode | null;
+    assembly?: AssemblyConfig | null;
+  };
+  variant?: {
+    id: string;
+    buildMedium?: BuildMedium | null;
+    deskMode?: DeskMode | null;
+    assembly?: AssemblyConfig | null;
+  };
 };
 
 /** Extra status included by GET/PUT /api/workspace/settings for the local toolchain. */

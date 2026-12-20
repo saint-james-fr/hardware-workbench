@@ -13,8 +13,9 @@ import {
   migrateLegacyBom,
   resolveBomVariant,
 } from '../bom';
-import { pcbEmitReport } from '../pcb.ts';
+import { derivePcbDrc, pcbEmitReport } from '../pcb.ts';
 import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig } from '../eda-config.ts';
+import { readBuildConfigView } from '../build-config.ts';
 import { buildContext } from '../project';
 import {
   projectDetail,
@@ -748,14 +749,21 @@ export const readBomWorkspace = (
 
 const PCB_EXPORT_KIND = /gerber|pick.?and.?place|pcb|jlc/i;
 
-const exportEntries = (manifest: Record<string, unknown> | null): Array<{ kind: string; path: string }> => {
+const exportEntries = (
+  manifest: Record<string, unknown> | null,
+): Array<{ kind: string; path: string; sha256: string | null; ts: string | null }> => {
   if (!manifest || !Array.isArray(manifest.exports)) return [];
-  const out: Array<{ kind: string; path: string }> = [];
+  const out: Array<{ kind: string; path: string; sha256: string | null; ts: string | null }> = [];
   for (const raw of manifest.exports) {
     if (!isRecord(raw)) continue;
     const pathValue = typeof raw.path === 'string' ? raw.path : null;
     if (!pathValue) continue;
-    out.push({ kind: typeof raw.kind === 'string' ? raw.kind : '', path: pathValue });
+    out.push({
+      kind: typeof raw.kind === 'string' ? raw.kind : '',
+      path: pathValue,
+      sha256: typeof raw.sha256 === 'string' && raw.sha256.trim() ? raw.sha256.trim() : null,
+      ts: typeof raw.ts === 'string' && raw.ts.trim() ? raw.ts.trim() : null,
+    });
   }
   return out;
 };
@@ -788,7 +796,11 @@ const readSchematicSummary = (
   };
 };
 
-const readPcbSummary = (manifest: Record<string, unknown> | null): PcbSummary | null => {
+const readPcbSummary = (
+  manifest: Record<string, unknown> | null,
+  projectDirAbs: string,
+  effectiveEda: EffectiveEdaConfig,
+): PcbSummary | null => {
   const entries = exportEntries(manifest);
   const pcbRaw = manifest && isRecord(manifest.pcb) ? manifest.pcb : null;
   const exportMap: Record<string, string> = {};
@@ -798,19 +810,39 @@ const readPcbSummary = (manifest: Record<string, unknown> | null): PcbSummary | 
     }
   }
   const artifacts = new Set<string>(Object.values(exportMap));
+  const exportRows: Array<{ kind: string; path: string; sha256: string | null; ts: string | null }> = [];
   for (const entry of entries) {
     if (!isPcbExport(entry.kind, entry.path)) continue;
     artifacts.add(entry.path);
+    exportRows.push({
+      kind: entry.kind,
+      path: entry.path,
+      sha256: entry.sha256,
+      ts: entry.ts,
+    });
     if (entry.kind && !(entry.kind in exportMap)) exportMap[entry.kind] = entry.path;
+  }
+  for (const [kind, pathValue] of Object.entries(exportMap)) {
+    if (!exportRows.some((row) => row.path === pathValue && row.kind === kind)) {
+      exportRows.push({ kind, path: pathValue, sha256: null, ts: null });
+    }
   }
   if (!pcbRaw && artifacts.size === 0) return null;
 
+  const source = pcbRaw && isNonEmptyString(pcbRaw.source) ? pcbRaw.source.trim() : null;
+  const manifestProjectDir = manifest && isNonEmptyString(manifest.project_dir) ? manifest.project_dir.trim() : null;
+  const bomRevision = pcbRaw && isNonEmptyString(pcbRaw.bom_revision) ? pcbRaw.bom_revision.trim() : null;
   return {
     revision: pcbRaw && isNonEmptyString(pcbRaw.revision) ? pcbRaw.revision.trim() : null,
     status: pcbRaw && isNonEmptyString(pcbRaw.status) ? pcbRaw.status.trim() : null,
     artifacts: [...artifacts].sort(),
     exports: exportMap,
     manifest,
+    source,
+    projectDir: manifestProjectDir ?? effectiveEda.project_dir,
+    bomRevision,
+    drc: derivePcbDrc(projectDirAbs, manifest),
+    exportRows,
   };
 };
 
@@ -1000,8 +1032,11 @@ export const readWorkspaceOverview = (
   const edaManifest = detail.edaManifest;
   const effectiveEda = resolveEffectiveEda(projectDir, { variant: variantId });
   const manifestScope = manifestScopeForVariant(edaManifest, variantId);
+  const buildConfig = readBuildConfigView(projectDir, variantId);
+  const effectiveVariant = detail.variants.find((variant) => variant.id === variantId) ?? null;
+  const deskSkipped = buildConfig.effective.deskSkipped;
   const schematic = readSchematicSummary(manifestScope, effectiveEda);
-  const pcb = readPcbSummary(manifestScope);
+  const pcb = readPcbSummary(manifestScope, projectDir, effectiveEda);
   let pcbReadiness = null;
   try {
     pcbReadiness = pcbEmitReport(projectDir, variantId);
@@ -1061,6 +1096,8 @@ export const readWorkspaceOverview = (
     bredbordDocs || detail.variants.length > 0 || detail.locks.length > 0 || benchEvents.length > 0;
   const bredbordState: StageState = !bredbordHasAny
     ? STAGE_STATE_BLANK
+    : deskSkipped
+      ? STAGE_STATE_BLANK
     : detail.variants.length > 0 && lockAllGood
       ? STAGE_STATE_DONE
       : STAGE_STATE_NEEDS;
@@ -1150,9 +1187,11 @@ export const readWorkspaceOverview = (
     makeStage(
       'bredbord',
       bredbordState,
-      `${detail.variants.length} variant(s) · ${lockedCount}/${detail.locks.length} lock(s) locked · ${benchesCount} bench step(s)`,
+      deskSkipped
+        ? `Skipped — PCB-only variant (${buildConfig.effective.deskSource === 'variant' ? 'variant override' : buildConfig.effective.deskSource === 'project' ? 'project default' : 'build_medium pcb'})`
+        : `${detail.variants.length} variant(s) · ${lockedCount}/${detail.locks.length} lock(s) locked · ${benchesCount} bench step(s)`,
       bredbordUpdated,
-      'bredbord',
+      deskSkipped ? 'pcb' : 'bredbord',
       detail.id,
       variantId,
     ),
@@ -1185,8 +1224,16 @@ export const readWorkspaceOverview = (
     name: detail.name,
     dir: detail.dir,
     mode: detail.mode,
+    buildMedium: detail.buildMedium ?? null,
+    deskMode: detail.deskMode ?? null,
+    assembly: detail.assembly ?? {},
     adapters: detail.adapters,
-    variants: detail.variants,
+    variants: detail.variants.map((variant) => ({
+      ...variant,
+      ...(variant.id === effectiveVariant?.id && effectiveVariant
+        ? {}
+        : {}),
+    })),
     bomRevision: detail.bomRevision,
     locks: detail.locks as ProjectLock[],
     needsYou: detail.needsYou,
@@ -1215,6 +1262,7 @@ export const readWorkspaceOverview = (
       projectName: effectiveEda.project_name,
       gitPolicy: effectiveEda.git_policy,
     },
+    buildConfig,
     docLocks,
     needsYou: detail.needsYou,
   };

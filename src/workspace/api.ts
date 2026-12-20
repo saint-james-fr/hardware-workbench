@@ -11,6 +11,8 @@
 //   PUT  /api/workspace/projects/:id/doc-lock?path=  (DocLockRequest)
 //   POST /api/workspace/projects/:id/decisions       (DecisionRequest)
 //   POST /api/workspace/projects/:id/bench           (WorkspaceBenchEventInput)
+//   POST /api/workspace/projects/:id/open            (open EDA/PCB file in desktop app)
+//   POST /api/workspace/projects/:id/reveal          (reveal EDA folder in Finder/Explorer)
 //   GET/PUT /api/workspace/projects/:id/notes        (ProjectNotes / NotesEditRequest)
 //   POST /api/workspace/projects/:id/assets          (WorkspaceAssetUploadRequest)
 //   POST /api/workspace/scaffold                     (ScaffoldRequest)
@@ -85,6 +87,7 @@ export const workspaceUrls = {
   notes: apiUrls.workspaceNotes,
   assets: apiUrls.workspaceAssets,
   reveal: apiUrls.workspaceReveal,
+  open: apiUrls.workspaceOpen,
   scaffold: apiUrls.workspaceScaffold,
   settings: apiUrls.workspaceSettings,
   fs: apiUrls.workspaceFs,
@@ -237,6 +240,17 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
         workspaceUrls.reveal(projectId),
         mutation('POST', { path }),
         'Could not reveal project folder',
+      );
+    },
+
+    async openInApp(
+      projectId: string,
+      path: string,
+    ): Promise<{ ok: boolean; path: string; opened?: string; app: string }> {
+      return requestJson<{ ok: boolean; path: string; opened?: string; app: string }>(
+        workspaceUrls.open(projectId),
+        mutation('POST', { path }),
+        `Could not open ${path} in the EDA app`,
       );
     },
 

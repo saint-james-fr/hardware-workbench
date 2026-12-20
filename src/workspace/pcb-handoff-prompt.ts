@@ -16,6 +16,16 @@ export function detectPcbHandoffMode(readiness: PcbReadiness | null | undefined)
   return 'greenfield';
 }
 
+type AdapterKind = 'easyeda' | 'kicad' | 'other';
+
+const adapterKind = (adapter: string | null | undefined): AdapterKind => {
+  if (adapter === 'easyeda-mcp') return 'easyeda';
+  if (adapter === 'kicad' || adapter === 'skidl' || (typeof adapter === 'string' && /kicad/i.test(adapter))) {
+    return 'kicad';
+  }
+  return 'other';
+};
+
 export function buildPcbChecklist(input: {
   readiness: PcbReadiness | null | undefined;
   schematicSourceNetlist: string | null;
@@ -24,6 +34,25 @@ export function buildPcbChecklist(input: {
 }): PcbChecklistStep[] {
   const r = input.readiness ?? null;
   const steps: PcbChecklistStep[] = [];
+  const kind = adapterKind(r?.adapter);
+  const pcbLayoutTitle = r?.pcbExists
+    ? kind === 'easyeda'
+      ? 'PCB document in EasyEDA'
+      : kind === 'kicad'
+        ? 'PCB document in KiCad'
+        : 'PCB document in EDA'
+    : kind === 'easyeda'
+      ? 'PCB layout (EasyEDA via MCP/CLI)'
+      : kind === 'kicad'
+        ? 'PCB layout (KiCad)'
+        : 'PCB layout (agent via adapter)';
+  const pcbLayoutSub =
+    r?.pcbPath ??
+    (kind === 'easyeda'
+      ? 'Convert schematic → PCB, place/route inside EasyEDA (invoke + DRC loop)'
+      : kind === 'kicad'
+        ? 'Create/layout the board in KiCad (kicad-cli DRC loop)'
+        : 'Create/layout the board with the configured adapter and DRC loop');
 
   const schematicOk = r?.schematicReady === true;
   steps.push({
@@ -38,8 +67,8 @@ export function buildPcbChecklist(input: {
   const pcbOk = r?.pcbExists === true;
   steps.push({
     id: 'pcb-layout',
-    title: r?.pcbExists ? 'PCB document in EasyEDA' : 'PCB layout (agent via MCP/CLI)',
-    sub: r?.pcbPath ?? 'Convert schematic → PCB, place/route inside EasyEDA (invoke + DRC loop)',
+    title: pcbLayoutTitle,
+    sub: pcbLayoutSub,
     state: pcbOk ? 'ok' : 'pending',
   });
 
@@ -51,7 +80,12 @@ export function buildPcbChecklist(input: {
   steps.push({
     id: 'drc',
     title: 'PCB DRC + netlist sanity',
-    sub: 'EasyEDA PCB DRC 0 errors; optional JLCEDA netlist export vs YAML (adapter check)',
+    sub:
+      kind === 'easyeda'
+        ? 'EasyEDA PCB DRC 0 errors; optional JLCEDA netlist export vs YAML (adapter check)'
+        : kind === 'kicad'
+          ? 'kicad-cli pcb drc 0 errors; verify netlist parity against the YAML netlist'
+          : 'Adapter PCB DRC 0 errors; verify netlist parity against the YAML netlist',
     state: drcOk ? 'ok' : pcbOk ? 'warn' : 'pending',
   });
 
@@ -201,7 +235,13 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
   }
   if (r?.pcbPath) {
     lines.push(`- PCB document: \`${r.pcbPath}\`${r.pcbStatus ? ` (status: ${r.pcbStatus})` : ''}`);
+  } else if (r?.pcbSource) {
+    lines.push(`- Declared PCB source (not found on disk): \`${r.pcbSource}\``);
   }
+  lines.push(
+    `- PCB revision & exports: \`${r?.revision ?? '—'}\` · ${r?.exports ?? 0} hashed export(s) recorded in eda/manifest.yaml`,
+  );
+  if (r?.drc) lines.push(`- PCB DRC: ${r.drc}`);
   lines.push(
     `- Active BOM revision: \`${bomRev}\` · JLC fab CSV: ${input.hasJlcExport ? 'present' : 'not exported yet'}`,
   );

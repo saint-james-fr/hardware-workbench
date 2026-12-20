@@ -34,6 +34,7 @@ import {
 } from '../src/harness/workspace-data.js';
 import { countPdfPages } from '../src/harness/pdf-pages.js';
 import { detectWorkspaceTools } from '../src/harness/workspace-tools.js';
+import { classifyEdaFile, launchEdaOpen, planEdaOpen, type EdaOpenPlan } from '../src/harness/workspace-open.js';
 import { DirectoryListingError, listDirectories } from '../src/harness/workspace-fs.js';
 import { isWorkspaceSurfacePath } from '../src/shared/urls.js';
 import { defaultWorkspaceSettings } from '../src/shared/workspace-settings.js';
@@ -54,6 +55,8 @@ export type WorkspaceApiOptions = {
   humanToken?: string;
   /** Override how a local project folder is revealed (tests inject a spy). */
   reveal?: (absPath: string) => void;
+  /** Override how an EDA/PCB file is launched in its desktop app (tests inject a spy). */
+  launch?: (plan: EdaOpenPlan) => void | Promise<void>;
   /** Override the local workspace settings file (tests). */
   settingsPath?: string;
 };
@@ -98,6 +101,7 @@ const tokenMatches = (expected: string, actual: string | string[] | undefined): 
 export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): Plugin => {
   const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
   const reveal = options.reveal ?? revealInFinder;
+  const launch = options.launch ?? ((plan: EdaOpenPlan) => launchEdaOpen(plan));
   const settingsOptions = options.settingsPath ? { settingsPath: options.settingsPath } : {};
   /** Human author name + options for workspace writes (configured in workspace settings). */
   const writeOptions = (): { actor?: string } => {
@@ -214,7 +218,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           const projectMatch =
-            /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|bom|bom-revision|bom-export|bom-import|variants|schematic-emit|order-attach|comments|doc-lock|decisions|content|pdf-info|reveal|notes|assets))?$/.exec(
+            /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|bom|bom-revision|bom-export|bom-import|variants|schematic-emit|order-attach|comments|doc-lock|decisions|content|pdf-info|reveal|open|notes|assets))?$/.exec(
               url.pathname,
             );
           if (!projectMatch) {
@@ -249,8 +253,8 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               return;
             }
             const rel = rawPath.replace(/\/+$/, '');
-            if (rel !== 'eda' && !rel.startsWith('eda/')) {
-              json(res, 400, { error: 'Only EDA project paths can be revealed' });
+            if (rel !== 'eda' && !rel.startsWith('eda/') && rel !== 'pcb' && !rel.startsWith('pcb/')) {
+              json(res, 400, { error: 'Only EDA/PCB project paths can be revealed' });
               return;
             }
             const projectRoot = path.resolve(project.dir);
@@ -279,6 +283,72 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               return;
             }
             json(res, 200, { ok: true, path: rel });
+            return;
+          }
+
+          if (action === 'open' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const rawPath = typeof body.path === 'string' ? body.path.trim().replaceAll('\\', '/') : '';
+            if (!rawPath || rawPath.startsWith('/') || rawPath.split('/').includes('..')) {
+              json(res, 400, { error: 'Invalid path' });
+              return;
+            }
+            const rel = rawPath.replace(/\/+$/, '');
+            if (rel !== 'eda' && !rel.startsWith('eda/') && rel !== 'pcb' && !rel.startsWith('pcb/')) {
+              json(res, 400, { error: 'Only EDA/PCB project files can be opened' });
+              return;
+            }
+            if (classifyEdaFile(rel) === null) {
+              json(res, 400, { error: `Unsupported EDA file type: ${rel}` });
+              return;
+            }
+            const projectRoot = path.resolve(project.dir);
+            const rootReal = realpathSync(projectRoot);
+            const abs = path.resolve(projectRoot, rel);
+            if (!abs.startsWith(`${projectRoot}${path.sep}`) && abs !== projectRoot) {
+              json(res, 400, { error: 'Path escapes project root' });
+              return;
+            }
+            if (!existsSync(abs)) {
+              json(res, 404, { error: `Not found: ${rel}` });
+              return;
+            }
+            let real: string;
+            try {
+              real = realpathSync(abs);
+            } catch {
+              json(res, 404, { error: `Not found: ${rel}` });
+              return;
+            }
+            if (!real.startsWith(`${rootReal}${path.sep}`) && real !== rootReal) {
+              json(res, 400, { error: 'Path escapes project root' });
+              return;
+            }
+            if (!statSync(real).isFile()) {
+              json(res, 400, { error: 'Path is not a file' });
+              return;
+            }
+            try {
+              const plan = planEdaOpen({
+                relPath: rel,
+                absPath: real,
+                projectDir: rootReal,
+                settings: readWorkspaceSettings(root, settingsOptions),
+              });
+              await launch(plan);
+              json(res, 200, { ok: true, path: rel, opened: plan.targetRelPath, app: plan.appName });
+            } catch (error) {
+              json(res, 500, {
+                error: error instanceof Error ? error.message : 'Could not open file in EDA app',
+              });
+            }
             return;
           }
 

@@ -253,6 +253,98 @@ describe('workspace overview aggregation', () => {
     ).toBe(true);
   });
 
+  it('exposes variant-scoped PCB source, export rows, DRC and KiCad readiness in the overview', () => {
+    const project = tempProject('ws-pcb-variant');
+    writeFileSync(
+      join(project, 'hwb.yaml'),
+      [
+        'name: ws-pcb-variant',
+        'mode: full',
+        'adapters:',
+        '  schematic: kicad',
+        '  pcb: kicad',
+        'eda:',
+        '  project_dir: eda/kicad',
+        '  git_policy: track',
+        'visualizer:',
+        '  repo: /x',
+        '  circuits_dir: circuits',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    writeFileSync(
+      join(project, 'eda/manifest.yaml'),
+      [
+        'project_dir: eda/kicad',
+        'git_policy: track',
+        'adapter: kicad',
+        'exports: []',
+        'variants:',
+        '  prototype-v1:',
+        '    adapter: kicad',
+        '    project_dir: eda/kicad',
+        '    git_policy: track',
+        '    schematic:',
+        '      source: eda/kicad/board.kicad_sch',
+        '      status: clean',
+        '    pcb:',
+        '      source: eda/kicad/board.kicad_pcb',
+        '      revision: pcb-v1',
+        '      bom_revision: 2026-12-19-b',
+        '      status: ready',
+        '      exports:',
+        '        gerber: pcb/versions/pcb-v1/board.zip',
+        '        drc-report: pcb/versions/pcb-v1/drc-report.txt',
+        '    exports:',
+        '      - { ts: 2026-12-20T10:00:00Z, kind: gerber, path: pcb/versions/pcb-v1/board.zip, sha256: aaa111 }',
+        '      - { ts: 2026-12-20T10:01:00Z, kind: drc-report, path: pcb/versions/pcb-v1/drc-report.txt, sha256: bbb222 }',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    mkdirSync(join(project, 'eda/kicad'), { recursive: true });
+    writeFileSync(join(project, 'eda/kicad/board.kicad_sch'), '(kicad_sch)', 'utf8');
+    writeFileSync(join(project, 'eda/kicad/board.kicad_pcb'), '(kicad_pcb)', 'utf8');
+    mkdirSync(join(project, 'pcb/versions/pcb-v1'), { recursive: true });
+    writeFileSync(join(project, 'pcb/versions/pcb-v1/board.zip'), 'zip', 'utf8');
+    writeFileSync(join(project, 'pcb/versions/pcb-v1/drc-report.txt'), '** Found 0 DRC violations **\n', 'utf8');
+
+    const overview = readWorkspaceOverview(summaryFor(project), null, { variantId: 'prototype-v1' });
+    expect(overview.pcb).toMatchObject({
+      revision: 'pcb-v1',
+      status: 'ready',
+      source: 'eda/kicad/board.kicad_pcb',
+      projectDir: 'eda/kicad',
+      bomRevision: '2026-12-19-b',
+      drc: 'Found 0 DRC violations',
+    });
+    expect(overview.pcb!.exportRows).toEqual([
+      {
+        kind: 'gerber',
+        path: 'pcb/versions/pcb-v1/board.zip',
+        sha256: 'aaa111',
+        ts: '2026-12-20T10:00:00Z',
+      },
+      {
+        kind: 'drc-report',
+        path: 'pcb/versions/pcb-v1/drc-report.txt',
+        sha256: 'bbb222',
+        ts: '2026-12-20T10:01:00Z',
+      },
+    ]);
+    expect(overview.pcbReadiness).toMatchObject({
+      variant: 'prototype-v1',
+      adapter: 'kicad',
+      pcbPath: 'eda/kicad/board.kicad_pcb',
+      pcbExists: true,
+      pcbSource: 'eda/kicad/board.kicad_pcb',
+      bomRevision: '2026-12-19-b',
+      drc: 'Found 0 DRC violations',
+      status: 'ready',
+    });
+  });
+
   it('enriches BOM items with thumbnails, datasheet links, source links and search links', () => {
     const project = tempProject('ws-bom-assets');
     mkdirSync(join(project, 'bom/versions'), { recursive: true });

@@ -103,4 +103,48 @@ describe('pcb handoff prompt', () => {
     expect(prompt).toContain('4. Export JLC PCB fab-only CSV:');
     expect(prompt).not.toContain('easyeda-cli.mjs');
   });
+
+  it('uses KiCad-specific checklist labels and existing-PCB mode when a kicad_pcb exists', () => {
+    const kicad: PcbReadiness = {
+      ...ready,
+      adapter: 'kicad',
+      indexPath: null,
+      indexExists: false,
+      pcbPath: 'eda/kicad/board.kicad_pcb',
+      pcbExists: true,
+      pcbSource: 'eda/kicad/board.kicad_pcb',
+      drc: 'Found 0 DRC violations',
+    };
+    expect(detectPcbHandoffMode(kicad)).toBe('existing-pcb');
+    const steps = buildPcbChecklist({
+      readiness: kicad,
+      schematicSourceNetlist: 'circuits/main.yaml',
+      bomRevision: '2026-12-19-b',
+      hasJlcExport: false,
+    });
+    expect(steps[1]).toMatchObject({
+      id: 'pcb-layout',
+      title: 'PCB document in KiCad',
+      sub: 'eda/kicad/board.kicad_pcb',
+      state: 'ok',
+    });
+    expect(steps[2]?.sub).toContain('kicad-cli pcb drc');
+    expect(steps[1]?.title).not.toContain('EasyEDA');
+
+    const prompt = buildPcbHandoffPrompt({
+      projectId: 'clocker',
+      name: 'clocker',
+      dir: '/proj/clocker',
+      variantId: 'main',
+      circuitPath: 'circuits/main.yaml',
+      adapter: 'kicad',
+      edaProjectDir: 'eda/kicad',
+      readiness: kicad,
+      mode: 'existing-pcb',
+      bomRevision: '2026-12-19-b',
+    });
+    expect(prompt).toContain('- PCB document: `eda/kicad/board.kicad_pcb`');
+    expect(prompt).toContain('3 hashed export(s) recorded in eda/manifest.yaml');
+    expect(prompt).toContain('- PCB DRC: Found 0 DRC violations');
+  });
 });

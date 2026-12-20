@@ -6,6 +6,7 @@ import '../schematic.css';
 import type { ArtifactEntry, SchematicSummary, WorkspaceOverview } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { resolveEdaProjectTarget } from '../eda-target';
+import { edaOpenButton } from '../eda-open';
 import { buildEdaHandoffPrompt } from '../eda-handoff-prompt';
 import { compileFromYaml } from '../../engine/compile/pipeline';
 import { drawSchematic, SHEET_H, SHEET_W, type Schematic } from '../../engine/schematic/schematic';
@@ -400,22 +401,36 @@ function head(
     actionNodes.push(pdfBtn);
   }
   if (target.primaryUrl) {
-    actionNodes.push(
-      el(
-        'a',
-        {
-          class: 'btn',
-          href: target.primaryUrl,
-          target: '_blank',
-          rel: 'noopener',
-          'aria-label': `${target.primaryLabel}${target.primaryPath ? ` (${target.primaryPath})` : ''} — opens the real project file, not the EasyEDA website`,
-          title: target.primaryPath ?? 'Open the local EDA project',
-          'data-testid': 'open-easyeda',
-          'data-eda-kind': target.kind,
-        },
-        `${target.primaryLabel} ↗`,
-      ),
-    );
+    if (target.kind === 'url' || !target.primaryPath) {
+      actionNodes.push(
+        el(
+          'a',
+          {
+            class: 'btn',
+            href: target.primaryUrl,
+            target: '_blank',
+            rel: 'noopener',
+            'aria-label': target.primaryLabel,
+            title: target.primaryPath ?? 'Open the local EDA project',
+            'data-testid': 'open-easyeda',
+            'data-eda-kind': target.kind,
+          },
+          target.primaryLabel,
+        ),
+      );
+    } else {
+      actionNodes.push(
+        edaOpenButton(ctx, projectId, {
+          path: target.primaryPath,
+          label: target.primaryLabel,
+          testId: 'open-easyeda',
+          dataEdaKind: target.kind,
+          className: 'btn',
+          ariaLabel: `${target.primaryLabel} (${target.primaryPath})`,
+          title: `Open ${target.primaryPath} in ${target.kind === 'easyeda' ? 'EasyEDA Pro' : 'KiCad'}`,
+        }),
+      );
+    }
   }
   return pageHead({
     eyebrow: 'PROJECT',

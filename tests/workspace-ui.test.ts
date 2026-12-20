@@ -41,7 +41,7 @@ import {
 } from '../src/workspace/pages/history';
 import type { ArtifactEntry, HistoryEvent, SchematicSummary, WorkspaceOverview } from '../src/shared/workspace-types';
 import type { WorkspacePageContext } from '../src/workspace/types';
-import { resolveEdaProjectTarget } from '../src/workspace/eda-target';
+import { resolveEdaProjectTarget, resolvePcbEdaTarget } from '../src/workspace/eda-target';
 import { buildScaffoldRequestPayload, kickoffOptionsFromSettings } from '../src/workspace/pages/kickoff';
 import { settingsPayloadFromValues } from '../src/workspace/pages/settings';
 import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
@@ -371,6 +371,31 @@ describe('workspace API client', () => {
       ({ ok: true, status: 200, text: async () => '' }) as unknown as Response) as typeof fetch;
     const api = createWorkspaceApi({ token: () => '', fetcher });
     expect(api.contentUrl('demo-pedal', 'spec/goals.md')).toBe('/api/projects/demo-pedal/content?path=spec%2Fgoals.md');
+  });
+
+  it('opens EDA files through the token-protected workspace open endpoint', async () => {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            ok: true,
+            path: 'eda/demo/demo.eprj3',
+            opened: 'eda/demo/demo.eprj3',
+            app: 'EasyEDA Pro',
+          }),
+      } as unknown as Response;
+    }) as typeof fetch;
+    const api = createWorkspaceApi({ token: () => 'tok-open', fetcher });
+    const result = await api.openInApp('demo-pedal', 'eda/demo/demo.eprj3');
+    expect(result.app).toBe('EasyEDA Pro');
+    expect(calls[0]!.url).toBe('/api/workspace/projects/demo-pedal/open');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect((calls[0]!.init?.headers as Record<string, string>)[WORKSPACE_TOKEN_HEADER]).toBe('tok-open');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ path: 'eda/demo/demo.eprj3' });
   });
 });
 
@@ -797,6 +822,154 @@ describe('EDA project target resolver', () => {
     );
     expect(explicit.primaryUrl).toBe('https://example.com/project/demo');
     expect(explicit.kind).toBe('url');
+  });
+});
+
+describe('PCB EDA/PCB target resolver', () => {
+  const ctx = {
+    api: {
+      contentUrl: (projectId: string, path: string) => `/content/${projectId}/${path}`,
+    },
+  } as unknown as WorkspacePageContext;
+
+  const pcbOverview = (
+    docs: Array<{ path: string; group: string }>,
+    options: {
+      adapter?: string;
+      projectDir?: string | null;
+      pcb?: Record<string, unknown>;
+      readiness?: Record<string, unknown>;
+    } = {},
+  ): WorkspaceOverview =>
+    ({
+      projectId: 'demo',
+      artifacts: [],
+      project: {
+        docs,
+        adapters: { schematic: options.adapter ?? 'kicad', pcb: options.adapter ?? 'kicad' },
+      },
+      effectiveEda: {
+        adapters: { schematic: options.adapter ?? 'kicad', pcb: options.adapter ?? 'kicad' },
+        projectDir: options.projectDir ?? null,
+      },
+      pcb: {
+        revision: null,
+        status: null,
+        artifacts: [],
+        exports: {},
+        manifest: null,
+        ...(options.pcb ?? {}),
+      },
+      pcbReadiness: {
+        adapter: options.adapter ?? 'kicad',
+        pcbPath: null,
+        pcbExists: false,
+        projectDir: options.projectDir ?? null,
+        ...(options.readiness ?? {}),
+      },
+    }) as unknown as WorkspaceOverview;
+
+  it('resolves the real KiCad project and PCB files for a variant', () => {
+    const target = resolvePcbEdaTarget(
+      pcbOverview(
+        [
+          { path: 'eda/manifest.yaml', group: 'eda' },
+          { path: 'eda/kicad/clocker.kicad_pro', group: 'eda' },
+          { path: 'eda/kicad/board.kicad_pcb', group: 'eda' },
+        ],
+        {
+          adapter: 'kicad',
+          projectDir: 'eda/kicad',
+          pcb: { source: 'eda/kicad/board.kicad_pcb' },
+          readiness: { pcbPath: 'eda/kicad/board.kicad_pcb', pcbExists: true },
+        },
+      ),
+      'demo',
+      ctx,
+    );
+    expect(target).toMatchObject({
+      kind: 'kicad',
+      folder: 'eda/kicad',
+      primaryPath: 'eda/kicad/clocker.kicad_pro',
+      primaryLabel: 'Open KiCad project',
+      primaryUrl: '/content/demo/eda/kicad/clocker.kicad_pro',
+      pcbPath: 'eda/kicad/board.kicad_pcb',
+      pcbLabel: 'Open KiCad PCB',
+      pcbUrl: '/content/demo/eda/kicad/board.kicad_pcb',
+      manifestPath: 'eda/manifest.yaml',
+      manifestUrl: '/content/demo/eda/manifest.yaml',
+      missingSource: null,
+    });
+  });
+
+  it('uses the PCB source folder even when the schematic project_dir differs', () => {
+    const target = resolvePcbEdaTarget(
+      pcbOverview(
+        [
+          { path: 'eda/dub-multi-fx/dub-multi-fx.kicad_pcb', group: 'eda' },
+          { path: 'eda/dub-multi-fx-v4-single-kicad/dub-multi-fx-v4-single.kicad_pro', group: 'eda' },
+          { path: 'eda/dub-multi-fx-v4-single-kicad/dub-multi-fx-v4-single.kicad_pcb', group: 'eda' },
+        ],
+        {
+          adapter: 'kicad',
+          projectDir: 'eda/dub-multi-fx',
+          pcb: { source: 'eda/dub-multi-fx-v4-single-kicad/dub-multi-fx-v4-single.kicad_pcb' },
+          readiness: {
+            pcbPath: 'eda/dub-multi-fx-v4-single-kicad/dub-multi-fx-v4-single.kicad_pcb',
+            pcbExists: true,
+          },
+        },
+      ),
+      'demo',
+      ctx,
+    );
+    expect(target.folder).toBe('eda/dub-multi-fx-v4-single-kicad');
+    expect(target.primaryPath).toBe('eda/dub-multi-fx-v4-single-kicad/dub-multi-fx-v4-single.kicad_pro');
+    expect(target.pcbPath).toBe('eda/dub-multi-fx-v4-single-kicad/dub-multi-fx-v4-single.kicad_pcb');
+  });
+
+  it('resolves both the EasyEDA project and its .epcb2 PCB document', () => {
+    const target = resolvePcbEdaTarget(
+      pcbOverview(
+        [
+          { path: 'eda/easy/demo.eprj3', group: 'eda' },
+          { path: 'eda/easy/pcb/PCB1.epcb2', group: 'eda' },
+        ],
+        {
+          adapter: 'easyeda-mcp',
+          projectDir: 'eda/easy',
+          pcb: { source: 'eda/easy/pcb/PCB1.epcb2' },
+          readiness: { pcbPath: 'eda/easy/pcb/PCB1.epcb2', pcbExists: true },
+        },
+      ),
+      'demo',
+      ctx,
+    );
+    expect(target).toMatchObject({
+      kind: 'easyeda',
+      folder: 'eda/easy/pcb',
+      primaryPath: 'eda/easy/demo.eprj3',
+      primaryLabel: 'Open EasyEDA project',
+      pcbPath: 'eda/easy/pcb/PCB1.epcb2',
+      pcbLabel: 'Open EasyEDA PCB',
+      pcbUrl: '/content/demo/eda/easy/pcb/PCB1.epcb2',
+    });
+  });
+
+  it('reports a declared but missing PCB source without linking it', () => {
+    const target = resolvePcbEdaTarget(
+      pcbOverview([{ path: 'eda/manifest.yaml', group: 'eda' }], {
+        adapter: 'kicad',
+        projectDir: 'eda/kicad',
+        pcb: { source: 'eda/kicad/missing.kicad_pcb' },
+        readiness: { pcbPath: 'eda/kicad/missing.kicad_pcb', pcbExists: false },
+      }),
+      'demo',
+      ctx,
+    );
+    expect(target.pcbPath).toBeNull();
+    expect(target.pcbUrl).toBeNull();
+    expect(target.missingSource).toBe('eda/kicad/missing.kicad_pcb');
   });
 });
 

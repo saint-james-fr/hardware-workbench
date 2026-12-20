@@ -47,6 +47,7 @@ export type WorkspaceDomFixture = {
     addDecision: unknown[];
     logBench: unknown[];
     saveSettings: unknown[];
+    openInApp: string[];
   };
   toasts: { message: string; tone?: ToastTone }[];
   cleanup(): void;
@@ -234,6 +235,7 @@ export const createWorkspaceDomFixture = (
     addDecision: [],
     logBench: [],
     saveSettings: [],
+    openInApp: [],
   };
   const toasts: WorkspaceDomFixture['toasts'] = [];
 
@@ -366,6 +368,15 @@ export const createWorkspaceDomFixture = (
       `/api/workspace/projects/${encodeURIComponent(projectId)}/content?path=${encodeURIComponent(path)}`,
     pdfInfo: async (_projectId, path) => ({ path, pages: 1 }),
     revealPath: async (_projectId, path) => ({ ok: true, path }),
+    openInApp: async (_projectId, path) => {
+      calls.openInApp.push(path);
+      return {
+        ok: true,
+        path,
+        opened: path,
+        app: /\.(eprj3?|eproj3|epro|epcb2)$/i.test(path) ? 'EasyEDA Pro' : 'KiCad',
+      };
+    },
     deleteProject: async (projectId) => ({ ok: true, id: projectId, dir, trashedTo: join(root, '.trash') }),
   };
 

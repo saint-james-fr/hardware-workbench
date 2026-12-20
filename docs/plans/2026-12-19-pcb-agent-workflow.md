@@ -15,8 +15,8 @@ Agent-driven PCB layout and fab exports with a workspace **PCB page** at parity 
 
 | Mode | When | Agent focus |
 | --- | --- | --- |
-| **Greenfield** | No `.epcb2` in `eda/<project>/` | Convert schematic → PCB, outline, place/route, DRC, export |
-| **Existing PCB** | `.epcb2` present | DRC refresh, Gerber/pick-place export, manifest sync — do not rebuild schematic |
+| **Greenfield** | No PCB source found (`.epcb2` for EasyEDA, manifest `pcb.source` / `.kicad_pcb` for KiCad) | Convert schematic → PCB, outline, place/route, DRC, export |
+| **Existing PCB** | `.epcb2` / declared `.kicad_pcb` present | DRC refresh, Gerber/pick-place export, manifest sync — do not rebuild schematic |
 
 ## Gates
 
@@ -33,7 +33,7 @@ Agent-driven PCB layout and fab exports with a workspace **PCB page** at parity 
 | Readiness | `hwb pcb emit`, MCP `hwb_pcb_emit`, overview `pcbReadiness` |
 | Plan | `spec/pcb-plan.md`, `hwb pcb plan`, MCP `hwb_pcb_plan` |
 | Export ingest | `hwb pcb export-sync`, MCP `hwb_pcb_export_sync` |
-| UX | `/workspace/?page=pcb` handoff + checklist |
+| UX | `/workspace/?page=pcb`: EDA/PCB file links + reveal folder, variant-scoped files & exports, board preview, handoff prompt + checklist |
 | Skills | `hardware-pcb-layout`, `hardware-eda-sync` |
 | Invoke recipes | `docs/workbench/easyeda-invoke/README.md` |
 

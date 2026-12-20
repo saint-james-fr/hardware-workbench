@@ -86,4 +86,128 @@ describe('pcb harness', () => {
     });
     expect(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')).toBe(manifestBefore);
   });
+
+  it('detects a KiCad PCB from the variant manifest pcb.source and parses its DRC report', () => {
+    const project = track(makeTempProject({ name: 'pcb-kicad-source' }));
+    writeFileSync(
+      join(project, 'hwb.yaml'),
+      [
+        'name: pcb-kicad-source',
+        'mode: full',
+        'adapters:',
+        '  schematic: kicad',
+        '  pcb: kicad',
+        'eda:',
+        '  project_dir: eda/kicad',
+        '  git_policy: track',
+        'visualizer:',
+        '  repo: /x',
+        '  circuits_dir: circuits',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(project, 'eda/manifest.yaml'),
+      [
+        'project_dir: eda/kicad',
+        'git_policy: track',
+        'adapter: kicad',
+        'exports: []',
+        'variants:',
+        '  prototype-v1:',
+        '    adapter: kicad',
+        '    project_dir: eda/kicad',
+        '    git_policy: track',
+        '    schematic:',
+        '      source: eda/kicad/board.kicad_sch',
+        '      status: clean',
+        '    pcb:',
+        '      source: eda/kicad/board.kicad_pcb',
+        '      revision: pcb-v1',
+        '      bom_revision: 2026-12-19-b',
+        '      status: ready',
+        '      exports:',
+        '        gerber: pcb/versions/pcb-v1/board-gerbers.zip',
+        '        drc-report: pcb/versions/pcb-v1/drc-report.txt',
+        '    exports:',
+        '      - { ts: 2026-12-19T10:00:00Z, kind: gerber, path: pcb/versions/pcb-v1/board-gerbers.zip, sha256: abc123 }',
+        '      - { ts: 2026-12-20T10:00:00Z, kind: drc-report, path: pcb/versions/pcb-v1/drc-report.txt, sha256: def456 }',
+        '',
+      ].join('\n'),
+    );
+    mkdirSync(join(project, 'eda/kicad'), { recursive: true });
+    writeFileSync(join(project, 'eda/kicad/board.kicad_sch'), '(kicad_sch)');
+    writeFileSync(join(project, 'eda/kicad/board.kicad_pcb'), '(kicad_pcb)');
+    mkdirSync(join(project, 'pcb/versions/pcb-v1'), { recursive: true });
+    writeFileSync(join(project, 'pcb/versions/pcb-v1/board-gerbers.zip'), 'zip');
+    writeFileSync(
+      join(project, 'pcb/versions/pcb-v1/drc-report.txt'),
+      '** Found 0 DRC violations **\n** Found 0 unconnected pads **\n',
+    );
+
+    const report = pcbEmitReport(project, 'prototype-v1');
+    expect(report).toMatchObject({
+      adapter: 'kicad',
+      pcbPath: 'eda/kicad/board.kicad_pcb',
+      pcbExists: true,
+      pcbSource: 'eda/kicad/board.kicad_pcb',
+      revision: 'pcb-v1',
+      bomRevision: '2026-12-19-b',
+      status: 'ready',
+      gerberPresent: true,
+      drc: 'Found 0 DRC violations',
+    });
+  });
+
+  it('finds an EasyEDA .epcb2 via manifest source or project walk and reports missing sources', () => {
+    const project = track(makeTempProject({ name: 'pcb-easyeda-source' }));
+    writeFileSync(
+      join(project, 'hwb.yaml'),
+      [
+        'name: pcb-easyeda-source',
+        'mode: full',
+        'adapters:',
+        '  schematic: easyeda-mcp',
+        '  pcb: easyeda-mcp',
+        'eda:',
+        '  project_dir: eda/easy',
+        '  git_policy: track',
+        'visualizer:',
+        '  repo: /x',
+        '  circuits_dir: circuits',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(project, 'eda/manifest.yaml'),
+      [
+        'adapter: easyeda-mcp',
+        'project_dir: eda/easy',
+        'git_policy: track',
+        'exports: []',
+        'pcb:',
+        '  source: eda/easy/pcb/PCB1.epcb2',
+        '  status: missing-declared',
+        '',
+      ].join('\n'),
+    );
+    mkdirSync(join(project, 'eda/easy'), { recursive: true });
+    writeFileSync(join(project, 'eda/easy/pcb-easyeda-source.eprj3'), '{}\n');
+    const missing = pcbEmitReport(project);
+    expect(missing).toMatchObject({
+      status: 'missing-pcb',
+      pcbSource: 'eda/easy/pcb/PCB1.epcb2',
+      pcbPath: 'eda/easy/pcb/PCB1.epcb2',
+      pcbExists: false,
+    });
+
+    mkdirSync(join(project, 'eda/easy/pcb'), { recursive: true });
+    writeFileSync(join(project, 'eda/easy/pcb/PCB1.epcb2'), '{}\n');
+    const found = pcbEmitReport(project);
+    expect(found).toMatchObject({
+      pcbPath: 'eda/easy/pcb/PCB1.epcb2',
+      pcbExists: true,
+      status: 'missing-exports',
+    });
+  });
 });

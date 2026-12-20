@@ -172,7 +172,10 @@ describe('variant-scoped EDA config', () => {
       schematicReady: true,
       revision: 'draft-kicad',
       pcbStatus: 'routed-draft',
-      status: 'draft',
+      pcbSource: 'eda/dual-kicad/dual-kicad.kicad_pcb',
+      pcbPath: 'eda/dual-kicad/dual-kicad.kicad_pcb',
+      pcbExists: true,
+      status: 'missing-exports',
     });
   });
 
