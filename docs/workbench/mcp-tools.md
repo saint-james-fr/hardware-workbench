@@ -1,0 +1,52 @@
+# Hardware Workbench MCP tool inventory
+
+Generated from `src/harness/operations` — **44 operations** (25 read-only, 19 write/workflow).
+
+Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutation writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not).
+
+| Tool | Mode | CLI | Description |
+| --- | --- | --- | --- |
+| `circuits_list` | read | — | List YAML circuit files in circuits/ |
+| `circuit_read` | read | — | Read a netlist YAML file under circuits/ or agent-out/ (repo-relative) |
+| `circuit_write` | write | — | Write netlist YAML under circuits/ or agent-out/ (overwrites an existing file in those dirs). A file whose layout a human arranged on the desk (meta.layout: desk) keeps its placement/wires: edit parts/nets and leave those sections in place (new parts are placed around them on load); dropping them needs layoutReset: true. |
+| `netlist_lvs` | read | — | Run LVS on a netlist (yaml text or repo-relative path under circuits/ or agent-out/) |
+| `netlist_compile` | write | — | Compile a netlist to bredbord CircuitDoc JSON. Always writes desk JSON to deskJsonPath or spills to agent-out/ and returns the path + summary (never the full JSON inline). |
+| `hwb_parts` | read | `parts` | List supported YAML part types, desk DIP ids, desk palette parts and simulator-model availability (read-only) |
+| `hwb_validate` | read | `validate` | Validate a hardware project directory with hwb conventions (read-only) |
+| `hwb_context` | read | `context` | Return the cold-agent resume pack for a hardware project (read-only) |
+| `hwb_status` | read | `status` | Show hardware project gates, needs-you items, and next step (read-only) |
+| `hwb_prime` | read | `prime` | Session primer for a hardware project: reviewed skills + gates/next state (read-only) |
+| `hwb_desk_history` | read | `hwb desk history` | Version history of a project variant desk (Google-Docs style: every desk autosave, agent commit, direct file edit and restore), newest first (read-only) |
+| `hwb_desk_commit` | write (non-destructive) | `hwb desk commit` | After editing circuits/<variant>.yaml in a project, sign the current file as an agent version with what you changed (shows in the desk History as "Agent"; the open desk takes it in live and Ctrl+Z can undo it) |
+| `hwb_desk_restore` | write | `hwb desk restore` | Restore a desk history version as a new current version without losing history |
+| `hwb_desk_label` | write (non-destructive) | `hwb desk label` | Name (or un-name with an empty label) a desk history version |
+| `hwb_project_new` | write | `hwb project new` | Scaffold a new full HWB project directory from the template (build medium, schematic/pcb adapters, eda git policy, verification mode, starter variant name and author identity options; workspace UI scaffold applies workspace settings defaults) |
+| `hwb_log` | write | — | Append a schema-valid decision (stream decision → decisions/log.jsonl) or session event (stream session → events/session.jsonl); defaults by: agent and returns the JSON event (does not self-log a tool event) |
+| `hwb_project_file_read` | read | `hwb file read` | Read a text file inside a linked hardware project (project-relative path; read-only). Use project-file-write for spec/notes/bench-scenario/circuit authoring. |
+| `hwb_project_file_write` | write | `hwb file write` | Write a project text file under spec/, circuits/, notes/notes.md, or reports/debug-scenarios/ (project-relative; safe-path checked; desk-pinned circuit layouts are preserved unless layoutReset is true). Auto-logs a tool.run event. |
+| `hwb_bom_new_revision` | write | `hwb bom new-revision` | Create a new BOM revision for a variant copied from that variant current/--from (or empty items on first revision) and update bom/variants/<variant>/current.yaml |
+| `hwb_variant_new` | write | `hwb variant new` | Create a new circuit variant (circuits/<id>.yaml + its variant-scoped BOM namespace) |
+| `hwb_bom_diff` | read | `hwb bom diff` | Diff two BOM revisions (per-ref added/removed/changed fields) |
+| `hwb_bom_export` | write | `hwb bom export` | Export an immutable DigiKey or JLCPCB fab-only CSV from a variant BOM revision (writes bom/variants/<variant>/exports/) |
+| `hwb_bom_import` | write | `hwb bom import` | Normalize a supplier BOM/SBOM CSV or JSON into a new source:import BOM revision with warnings |
+| `hwb_order_attach` | write | `hwb order attach` | Attach order files under orders/<id>/ and write a traceable index.yaml |
+| `hwb_bredbord_audit` | write | `hwb bredbord audit` | Build (and normally archive) a structured bredbord audit report for a project |
+| `hwb_bom_migrate` | write | `hwb bom migrate` | Migrate a legacy project-level BOM store into variant-scoped bom/variants/<variant>/ |
+| `hwb_schematic_plan` | read | `hwb schematic plan` | Read spec/schematic-plan.md for a project (read-only) |
+| `hwb_schematic_emit` | read | `hwb schematic emit` | Report adapter/project/index/manifest readiness for schematic emit (read-only wrapper) |
+| `hwb_schematic_explain` | read | `hwb schematic explain` | File-based schematic explain over circuits/locks/datasheets with citations (read-only) |
+| `hwb_pcb_plan` | read | `hwb pcb plan` | Read spec/pcb-plan.md for a project (read-only) |
+| `hwb_pcb_emit` | read | `hwb pcb emit` | Report schematic gate, PCB document, and fab-export readiness (read-only) |
+| `hwb_pcb_export_sync` | write | `hwb pcb export-sync` | Copy EasyEDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml |
+| `hwb_footprints_check` | read | `hwb footprints check` | Validate spec/footprint-assignments.yaml against a variant circuit and effective EDA adapter (read-only) |
+| `hwb_adapter_list` | read | `hwb adapter list` | List EDA adapter capabilities/matrix (read-only) |
+| `hwb_adapter_kicad_import` | write | `hwb adapter kicad-import` | Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project (writes circuits/ only). Reports warnings, unmapped refs, and allowUnmapped parity with the CLI. |
+| `hwb_datasheet_fetch` | write | `hwb datasheet fetch` | Import or fetch a datasheet PDF + sha256 sidecar for an MPN (writes datasheets/) |
+| `hwb_datasheet_extract` | write | `hwb datasheet extract` | Extract pin-table candidate rows from a datasheet PDF (pdftotext -layout) into datasheets/extracted/<MPN>.json (drafting aid; human still locks evidence) |
+| `hwb_model_gaps` | read | `hwb models gaps` | Analyze 3D representation gaps (specific/precision/mechanical/enclosure) and unmodelled simulation parts; suggests assets + hardware-3d-model skill (read-only) |
+| `hwb_bench_verify` | read | `hwb bench verify` | Advisory debug-scenario expect-range cross-check against the headless simulator/net rules (returns checks + BENCH_SIM_MISMATCH warnings; physical human results remain authoritative) |
+| `hwb_sim_probe` | read | `hwb sim probe` | Headless advisory circuit probe (DC voltage, continuity or resistance) across a project net/pin pair using the simulator and conservative net rules; physical measurements remain authoritative |
+| `hwb_hea_list` | read | `hwb hea list` | List the vendored HEA reference skills, report templates and deterministic calculators (read-only) |
+| `hwb_hea_status` | read | `hwb hea status` | HEA advisory reference status for a project variant: catalog of vendored skills/templates/calculators, audit report paths/status/staleness, and recommended next HEA loop (read-only) |
+| `hwb_hea_calc` | read | `hwb hea calc` | Run a deterministic HEA calculator (ampacity IPC-2152, cpwg impedance, thermal-tj regulator dissipation/junction temperature); read-only advisory text |
+| `hwb_hea_template` | read | `hwb hea template` | Print a vendored HEA report template (electrical-audit or dfm-report) |

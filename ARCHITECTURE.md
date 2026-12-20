@@ -10,11 +10,15 @@ hardware-workbench/                    (this repo)
 ├── embed/               Minimal desk iframe
 ├── src/
 │   ├── engine/          Circuit + sim + compile pipeline (no Three.js)
+│   │   └── schematic/   Pure schematic drawing, SVG/PDF emit and theme constants
 │   ├── view/            Three.js scene
 │   ├── app/             Document store, tools, simulation driver
 │   ├── ui/              Desk chrome (project bar, docs drawer, bench panel, local circuits, import, dev workspaces)
+│   ├── workspace/       /workspace SPA (project shell/pages, notes, bench, dense-view, DOM helpers)
 │   ├── harness/         Node-only hwb harness core (project validate/context/status, BOM, orders, audit, datasheets, schematic, adapters, project registry)
-│   └── shared/          Shared helpers: urls.ts (all URL contracts), bench-checklist.ts, project-links.ts, bom.ts
+│   │   ├── operations/  One operation registry (schemas, annotations, handlers, structured results) for CLI + MCP
+│   │   └── workspace/   Workspace server split by concern (common helpers, read models, settings/projects, UI commands) behind workspace-data.ts
+│   └── shared/          Pure shared helpers: urls.ts, bench-checklist.ts, project-links.ts, refs.ts, pictures.ts, bom.ts
 ├── circuits/            YAML netlists (source of truth); hardware-project mirrors under circuits/<project>/
 ├── catalog/             Part extensions (Clocker, …)
 ├── scripts/             hwb CLI, compile CLI, stdio MCP, layout generators, Vite dev APIs
@@ -27,14 +31,17 @@ hardware-workbench/                    (this repo)
 ## Layers (dependency rule)
 
 ```text
-ui/  app/  →  view/  →  engine/
-compile/ (under engine/)  →  no view, no Three.js
-harness/  →  Node builtins + yaml only (no view, no Three.js, no ui/app)
-shared/   →  pure helpers used by ui/app/tests (legacy shared/bom.ts also imports ui part metadata)
-scripts/  →  CLI/MCP/Vite glue; may combine harness/ + engine/compile/pipeline.ts
+workspace/  ui/  app/  →  view/  →  engine/
+workspace/  may reuse ui DOM helpers + shared + engine (workspace/ is a sibling presentation layer)
+compile/ (under engine/)  →  no view, no Three.js, no ui/app/harness/workspace
+harness/  →  Node builtins + yaml + zod (operation schemas) + pure shared/engine; no ui/view/app/workspace
+shared/   →  pure helpers; may import engine; no ui/view/app/harness/workspace
+scripts/  →  CLI/MCP/Vite adapters; may combine harness/ + engine/compile/pipeline.ts
 ```
 
-**Harness** (`npm run hwb`, `npm run compile|lvs`, `npm run mcp`) and **visualizer** (browser) share `engine/compile/pipeline.ts`. The harness CLI is active (`scripts/hwb.ts` → `src/harness/`); `src/harness/project-registry.ts` backs the visualizer's linked-project dev API (`scripts/vite-project-api.ts`).
+`tests/architecture-boundaries.test.ts` enforces the dependency rules and a cycle-free `src/` import graph.
+
+**Harness** (`npm run hwb`, `npm run compile|lvs`, `npm run mcp`) and **visualizer** (browser) share `engine/compile/pipeline.ts`. `src/harness/operations/` is the single workflow operation module; `scripts/hwb.ts` and `scripts/hwb-mcp.ts` are thin adapters. `src/harness/project-registry.ts` backs the visualizer's linked-project dev API (`scripts/vite-project-api.ts`); `src/harness/workspace-data.ts` is the facade over the split workspace server.
 
 ## Build surfaces
 
@@ -42,8 +49,8 @@ scripts/  →  CLI/MCP/Vite glue; may combine harness/ + engine/compile/pipeline
 | --- | --- |
 | `npm run dev` | `http://localhost:5173/` → `/workspace/` project workspace (dev APIs); standalone desk at `/app/` |
 | `npm run compile` / `lvs` | Headless YAML → JSON / LVS |
-| `npm run mcp` | stdio MCP for agents (circuit tools + writable project workflow tools) |
-| `npm run hwb -- validate\|context\|status\|prime\|bom\|order\|bredbord\|schematic\|adapter\|datasheet\|project` | Hardware Workbench harness CLI (active) |
+| `npm run mcp` | stdio MCP for agents (generated inventory: `docs/workbench/mcp-tools.md`) |
+| `npm run hwb -- validate\|context\|status\|prime\|file\|bom\|order\|bredbord\|schematic\|pcb\|footprints\|hea\|adapter\|datasheet\|models\|bench\|sim\|log\|desk\|project` | Hardware Workbench harness CLI (active) |
 
 Production build: **workbench + embed only** (`vite.config.ts`).
 
@@ -64,8 +71,8 @@ Current order + snapshot: [docs/plans/2026-12-18-proof-then-product-roadmap.md](
 - **Landed Phase 2:** P2.1 CLI parity, P2.2 JSON schemas + stale-lock/circuit validation depth,
   P2.3 MCP project workflow tools (writable except human-only locks) + skills/docs, P2.5 generic
   KiCad/SKiDL import-only adapter, P2.6 Clocker reference lane + TLP2355 grounding fixture.
-  **P2.4:** design direction A-refined validated in `docs/workbench/mock/` (design-lab mocks) —
-  real visualizer shell implementation pending. **P2.7** (LATER/OUT) not started.
+  **P2.4:** direction A-refined workspace frontend implemented in `/workspace/` (see
+  [docs/workbench/workspace-frontend.md](docs/workbench/workspace-frontend.md)); **P2.7** (LATER/OUT) not started.
 - **Landed earlier:** visualizer rework (project ▸ variant bar, docs drawer, human lock UI,
   bench checklist, current-flow dots), Pico option c real RP2040 emulation. Follow-up browser
   polish, Pico TFT/amp/Doom extras, SQLite index, and new feature breadth are not started.

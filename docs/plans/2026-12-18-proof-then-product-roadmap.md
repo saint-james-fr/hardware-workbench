@@ -41,6 +41,29 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-19 architecture + agent-surface audit remediation landed:**
+> - **Gates:** CI triggers on `master`; Prettier baseline is green; machine-local `.mcp.json` /
+>   `.cursor/mcp.json` are gitignored with `.example` files; `.scratch/` removed; active `scripts/`
+>   are typechecked.
+> - **Tracking:** GitHub triage/wayfinder scaffolding (docs + labels) removed — work tracking is
+>   file-based in this roadmap + `docs/plans/`.
+> - **Agent surface:** CLI + MCP collapsed onto one operation registry (`src/harness/operations/`,
+>   44 tools, uniform `structuredContent`); added `hwb_project_file_read/write` (`hwb file`),
+>   `hwb_sim_probe` (`hwb sim probe`), `hwb_desk_restore/label`, `hwb_hea_list/template`,
+>   `hwb_bom_migrate`; `hwb_context` now includes spec contents, notes, comments/doc locks,
+>   circuits and scenario progress.
+> - **Architecture:** `workspace-data.ts` split by concern behind a facade; pure refs/PDF/SVG
+>   helpers moved to `shared/` + `engine/schematic/`; sim shared types moved to a leaf module
+>   (zero cycles); dependency rules + cycle-free imports enforced by
+>   `tests/architecture-boundaries.test.ts`.
+> - **Workspace tests:** happy-dom adapter mounts pages through `WorkspacePageModule` (BOM, Bench,
+>   Spec, Settings); pure BOM/Spec view-models extracted.
+> - **EDA recipes:** EasyEDA Pro E2 fallbacks codified as tested `.mjs` recipes under
+>   `docs/workbench/easyeda-invoke/`.
+> - **Docs:** `AGENTS.md` shrunk to durable rules + pointers; status single-sourced here; tool
+>   inventory generated at `docs/workbench/mcp-tools.md` (`npm run hwb -- ops`); stale counts and
+>   P2.4 "pending" claims removed.
+
 > History: polling window 02:25 → 02:48 CET; Pico option c 02:54 CET; PO decision session 09:27 CET
 > recorded DS-1/DS-2/DS-3 + net-label wiring; serial PROOF chain W1.3–W1.7 executed 09:34–09:50 CET;
 > PO closed G2 human lock at 09:56 CET → **HWB v1 PROOF validated**. Details in §1.6.
@@ -141,7 +164,7 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 | No in-app agent pipelines | **Followed** | Visualizer has no agent chat/pipeline; agents drive via CLI/MCP/skills; bench UI records human actions. |
 | Emit before explain (scene 3) | **Followed** | Proof-only schematic emitted + netlist-export/DRC verified; live `CLK_O` explain with datasheet p.3 citation logged. |
 | Three-layer grounding never collapses | **Followed; G2 closed** | Datasheets + sidecars, human-locked U2 pinout (`locked_at 2026-12-18T08:56:23Z`), DS-3 Option B deterministic lock↔circuit validate gate with tests, schematic netlist-export parity + DRC; no pin-function↔net-name inference; Clocker TLP2355 lesson preserved. |
-| Catalog tags / PROOF-first | **Followed** | All work maps to roadmap W1.3–W1.7; visualizer feature breadth stayed parked; design mocks stayed input only during the PROOF chain (direction A-refined validated after, shell implementation pending). |
+| Catalog tags / PROOF-first | **Followed** | All work maps to roadmap W1.3–W1.7; visualizer feature breadth stayed parked during the PROOF chain (direction A-refined validated after; workspace shell implemented in P2.4). |
 | EasyEDA sole PROOF adapter (ADR-0001) | **Followed** | EasyEDA Pro 4.1.128 used for schematic + PCB + netlist/DRC/Gerber/pick-place; no KiCad fallback in demo-pedal. |
 | Bredbord/LVS YAML-first | **Followed** | `circuits/prototype-v1.yaml` + mirror byte-identical (TL072CP), compile 28 parts/55 wires 0 findings + LVS OK + MCP round-trip. |
 | Fork trim | **Followed** | Visualizer rework item 2 + `tests/rework-trim.test.ts`; no new visualizer features. |
@@ -149,7 +172,7 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 | Human-only locks / first power | **Followed; G2 closed** | `locks/u2-pt2399.yaml` locked by human (`locked_at: 2026-12-18T08:56:23Z`) after PO explicit confirmation; `hwb validate` rejects non-human locked_by and passes cleanly; audit `PINOUT_HUMAN_LOCKED`; first power remains human-only. |
 | Evidence honesty (`seeded` ≠ live) | **Followed** | Seeded order/bench stay labeled/PO-waived; audit refreshed `seeded:false`; BOM procurement draft warning explicit; no seeded row claimed live; G2 human lock closed by PO with real fields before marking “HWB v1 PROOF validated”. |
 | Observability / cold-agent resume | **Live** | `hwb context` cold-agent resume #2 fresh process logged (0 findings; G2 was only then-open NEEDS YOU and is now closed); all stream counts synced in proof-ledger. |
-| Workspace/scope discipline | **Followed** | Serial PROOF lane only; Clocker reference lane committed separately; design direction A-refined validated in mocks (shell impl pending); explicit-path commits per item in both repos. |
+| Workspace/scope discipline | **Followed** | Serial PROOF lane only; Clocker reference lane committed separately; design direction A-refined validated in mocks and implemented in `/workspace/` (P2.4); explicit-path commits per item in both repos. |
 
 ### 1.5 Remaining caveats / open items
 
@@ -157,7 +180,7 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 2. **BOM rev D is procurement-draft:** 38 items, generic proof MPNs, no supplier SKUs/stock/price; DigiKey CSV is a proof export, not orderable vendor data (`BOM_PROCUREMENT_UNVERIFIED`). Ten BOM-only items (D1/D2/LED1/DC1/RLED/FSW/XU1–XU4) are not in the accepted proof-only netlist/schematic.
 3. **Proof-only vs production:** DS-1 keeps EasyEDA/prototype on proof-only `prototype-v1.yaml`; production pedal topology/filters/optional LED/final values are PRODUCT/rev-2.
 4. **Phase 2 progress (P2.1/P2.2/P2.3/P2.5/P2.6 landed):** CLI parity, schemas/validation depth, MCP writable project workflow tools/skills docs, generic KiCad/SKiDL import + adapter matrix, Clocker reference lane + TLP2355 grounding fixture. **P2.4:** direction A-refined real workspace frontend implemented (`/workspace/`; `workspace-frontend.md`, `2026-12-19-frontend-workspace-implementation.md`). P2.7 LATER/OUT not started.
-5. **Design mocks + Clocker:** design direction A-refined validated in mocks (implementation pending); Clocker reference lane committed (`ead4958`/`8272272`/`5bfa519`).
+5. **Design mocks + Clocker:** design direction A-refined validated in mocks and implemented as the real `/workspace/` frontend; Clocker reference lane committed (`ead4958`/`8272272`/`5bfa519`).
 6. **Workspace settings expansion:** landed 2026-12-18 (verification mode, default variant, author actor identity, gate strictness, toolchain paths + install help, history retention, project roots). Remaining workspace-settings follow-up: default BOM export vendor (DigiKey/JLCPCB) as a workspace preference; `kicadCli`/`skidlPython` paths are stored/detected but the KiCad/SKiDL adapter path is still import-only.
 
 ### 1.6 Poll window & close-out commits

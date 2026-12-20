@@ -7,7 +7,12 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { runOperation, type OperationOutcome } from '../src/harness/operations/index.ts';
+import {
+  formatOperationMarkdown,
+  operationInventory,
+  runOperation,
+  type OperationOutcome,
+} from '../src/harness/operations/index.ts';
 
 const usage = `Usage:
   npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--build-medium breadboard|perfboard|pcb] [--visualizer <path>] [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb easyeda-mcp|kicad|skidl|import-only] [--git-policy track|ignore|manifest_only] [--verification-mode full-bench|desk-analysis] [--variant prototype-v1] [--actor <name>]
@@ -52,6 +57,7 @@ const usage = `Usage:
   npm run hwb -- desk label <version-id> --label <text> --variant <id> [--project <dir>]
 
 Defaults: <project-dir> is the current directory; log events default --by agent (tool events use by: tool).
+Operations inventory: npm run hwb -- ops [--json] (generated from src/harness/operations/).
 Auto-logging: mutating project actions (bom new-revision/export/import non-dry-run, order attach, bredbord audit when writing a report, adapter kicad-import when --out writes a file, datasheet fetch/extract, project new, file write) append one schema-valid event to <project>/events/tool.jsonl with artifact paths + sha256, inputs, and exit status. Dry-run and read-only commands do not append; hwb log appends decisions/log.jsonl or events/session.jsonl and does not self-log a tool event.
 Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, notes/notes.md, reports/debug-scenarios/, bom/variants/<variant>/exports/, datasheets/, orders/, pcb/versions/) and never overwrite hwb.yaml or locks/**. hwb pcb export-sync alone may append export rows to eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
 `;
@@ -221,6 +227,12 @@ const failUsage = (): never => {
 };
 
 const projectDirFlag = (): string => resolve(flagValue('--project') ?? process.cwd());
+
+if (command === 'ops') {
+  if (wantsJson) writeText(process.stdout, JSON.stringify(operationInventory(), null, 2));
+  else writeText(process.stdout, formatOperationMarkdown());
+  process.exit(0);
+}
 
 if (command === 'project' && args[1] === 'new') {
   const target = positional(2) ?? failUsage();

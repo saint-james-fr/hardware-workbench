@@ -2,7 +2,7 @@
 
 You arrive with an idea — a delay pedal, a synth module, a sensor board — and that's all you need. Describe it, answer a few kickoff questions, and Hardware Workbench turns it into a real project: specs, architecture, BOM with supplier exports, datasheet-grounded pinouts, a schematic, a routed board, bench tests, and a 3D breadboard you can actually play with. No tool-hopping, no mystery files — everything lives in clean git-tracked project files, and the workspace wraps it in one place: project pages, live schematic, interactive BOM, notes, debugging bench, and a pure fullscreen Bredbord with real circuit emulation, RP2040 firmware execution, current flow and probing. The full delay-pedal journey is proven end-to-end, from a vague idea to fab-ready artifacts.
 
-Under the hood it's a serious hardware engine — YAML netlist → layout solver → geometry LVS → 3D/sim desk — with conventions enforced so truth stays grounded: three-layer evidence (datasheet pinout ≠ breakout map ≠ netlist), human-only locks, hashed evidence, immutable audits, automatic decision and tool logs. And it's agent-native by design, not bolted on: a CLI harness and a 29-tool MCP server expose every workflow step, shipped skills teach agents how to work (kickoff questionnaire, BOM, EDA sync, bench verification, 3D modeling), and a cold-start brief plus resume pack means any fresh agent picks up exactly where you left off. So you bring the idea — agents research, draft, validate and build alongside you, while you keep the locks that matter and stay in control.
+Under the hood it's a serious hardware engine — YAML netlist → layout solver → geometry LVS → 3D/sim desk — with conventions enforced so truth stays grounded: three-layer evidence (datasheet pinout ≠ breakout map ≠ netlist), human-only locks, hashed evidence, immutable audits, automatic decision and tool logs. And it's agent-native by design, not bolted on: a CLI harness and stdio MCP server expose every workflow step (generated inventory: [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md)), shipped skills teach agents how to work (kickoff questionnaire, BOM, EDA sync, bench verification, 3D modeling), and a cold-start brief plus resume pack means any fresh agent picks up exactly where you left off. So you bring the idea — agents research, draft, validate and build alongside you, while you keep the locks that matter and stay in control.
 
 ## Requirements
 
@@ -44,7 +44,7 @@ The workspace is where you steer and verify; your coding agent does the research
 2. Answer the short kickoff question rounds (goals, I/O, power, enclosure, constraints, open questions).
 3. The agent writes the specs, decisions, and open questions into the project files. Follow along in **Home**, **Spec & decisions**, **History**, and **Artifacts** — comment, freeze docs, and make the calls that matter.
 
-To connect an MCP client (Cursor, Claude Code, etc.) to the 29-tool stdio server, point it at the server script (use absolute paths; run `npm install` first). `npm run mcp` starts the same server from the repo root, and the project skills live under `.cursor/skills/`:
+To connect an MCP client (Cursor, Claude Code, etc.) to the stdio server, copy [`.mcp.json.example`](.mcp.json.example) or [`.cursor/mcp.json.example`](.cursor/mcp.json.example) to the local ignored config and adjust the absolute paths (run `npm install` first). `npm run mcp` starts the same server from the repo root, and the project skills live under `.cursor/skills/`. The generated tool list and per-tool descriptions live in [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md) (`npm run hwb -- ops`).
 
 ```json
 {
@@ -89,7 +89,8 @@ Agents and power users can drive every workflow step from the CLI. Commands acce
 | --- | --- |
 | `npm run hwb -- project new <dir> --full` | Scaffold a new hardware project from the conventions template |
 | `npm run hwb -- validate <project-dir>` | Check the project tree, BOM, locks, circuits, datasheets, and EDA conventions |
-| `npm run hwb -- context <project-dir>` | Cold-agent resume pack (decisions, open questions, BOM, locks, bench, recent tool runs) |
+| `npm run hwb -- context <project-dir>` | Cold-agent resume pack (specs, notes, comments/doc locks, decisions, open questions, BOM, locks, circuits, bench/scenarios, recent tool runs) |
+| `npm run hwb -- file read <path> --project <dir>` / `file write <path> …` | Sandboxed project spec/notes/bench-scenario/variant-netlist read/write |
 | `npm run hwb -- status <project-dir>` | Gates, needs-you items, and next step |
 | `npm run hwb -- prime <project-dir>` | Skills + project state primer |
 | `npm run hwb -- bom new-revision / diff / export / import` | Versioned BOMs and supplier exports |
@@ -97,7 +98,9 @@ Agents and power users can drive every workflow step from the CLI. Commands acce
 | `npm run hwb -- bredbord audit` | Catalog, pin, bridge, 3D/sim model-gap audit |
 | `npm run compile -- <netlist.yaml> -o <out.json>` | Compile a YAML netlist to desk JSON |
 | `npm run lvs -- <netlist.yaml>` | Real layout-vs-schematic check on the netlist |
-| `npm run mcp` | Start the 29-tool stdio MCP server |
+| `npm run hwb -- sim probe --kind dcv --red <net|REF.pin> [--black …]` | Advisory headless circuit probe (simulator + net rules; physical measurements remain authoritative) |
+| `npm run hwb -- ops [--json]` | Print the generated MCP/CLI operation inventory |
+| `npm run mcp` | Start the stdio MCP server (inventory in [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md)) |
 
 ## Repository docs
 

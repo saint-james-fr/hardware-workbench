@@ -215,6 +215,14 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
   `tests/workspace-data.test.ts`, `tests/workspace-notes-ui.test.ts` (markdown images,
   attachment helpers, notes/asset wiring + docs), `tests/debug-scenarios.test.ts`,
   `tests/workspace-debug-pages.test.ts`, `tests/desk-bridge.test.ts`, `tests/embed-mode.test.ts`.
+- `tests/workspace-pages-dom.test.ts` mounts the real BOM, Bench, Spec and Settings pages through
+  `WorkspacePageModule.mount(root, ctx)` using a happy-dom adapter (`tests/helpers/workspace-dom.ts`)
+  and a fake real-file API, covering export/new-revision dialog, bench pass logging, doc freeze +
+  decision submit, and settings autosave; pure BOM/Spec view-models live in `bom-model.ts` /
+  `spec-model.ts`.
+- `tests/project-file-ops.test.ts` covers the agent project-file read/write seam (safe paths,
+  desk-pinned layout preservation, CLI parity); `tests/architecture-boundaries.test.ts` enforces
+  the layer rules and a cycle-free `src/` import graph.
 - `npx vite build` emits `workspace/index.html` + chunks.
 - Browser smoke: `/workspace/` pages render with real demo-pedal data; Bredbord embed hides
   workspace/docs/bench/menu-file chrome; `window.hwbDesk.focus` selects/frames parts and places

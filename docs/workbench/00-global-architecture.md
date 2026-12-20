@@ -61,7 +61,7 @@ One **`hwb`** CLI; thin **MCP** wrapper (`workbench-mcp` or extend `hwb-mcp`).
 
 Checks return **structured findings** (`code`, `ref`, expected, actual, `next_action`) — not prose-only LVS. Grounding lesson from TLP2355: **chip pinout**, **breakout map**, and **netlist** are **separate artifacts**; `validate` compares them and datasheet evidence.
 
-MCP today (`hwb-mcp`): **stdio works**; serves 5 circuit tools + 17 project workflow tools mirroring the `hwb` CLI — read/analyze (`hwb_validate` read-only, `hwb_status`, `hwb_context`, `hwb_prime`, `hwb_bom_diff`, `hwb_schematic_plan/explain/emit`, `hwb_adapter_list`) and writable workflow tools (`hwb_bom_new_revision/export/import`, `hwb_order_attach`, `hwb_bredbord_audit`, `hwb_adapter_kicad_import`, `hwb_datasheet_fetch`, `hwb_project_new`). Human-only physical-fact locks and gates are **not** exposed as agent MCP writes. Covered by stdio integration tests (`tests/mcp-roundtrip.test.ts`). User-side Cursor registration snippet is in [mcp-proof.md](./mcp-proof.md) (not auto-installed).
+MCP today (`hwb-mcp`): **stdio works**; operations are declared once in `src/harness/operations/` and mirrored by both `hwb` CLI and MCP, with the generated inventory in [mcp-tools.md](./mcp-tools.md) (`npm run hwb -- ops`). Tools cover circuit compile/LVS, project read/analyze (`validate`, `status`, `context`, `prime`, BOM diff, schematic/PCB readiness/explain, footprints, adapters, HEA, model gaps, bench verify, headless `sim probe`), project authoring (`hwb_project_file_read/write` for specs/notes/bench scenarios/variant netlists, BOM/variant/order writes, audit, exports, datasheets, project/variant scaffold, desk history/commit/restore/label, event logging), and every tool returns `{ ok, ...payload }` structured content plus text. Human-only physical-fact locks and gates are **not** exposed as agent MCP writes. Covered by stdio integration tests (`tests/mcp-roundtrip.test.ts`); config examples live in `.mcp.json.example` / `.cursor/mcp.json.example` ([mcp-proof.md](./mcp-proof.md)).
 
 ## Refined gates (G0–G7, aligned to harness)
 
@@ -100,7 +100,7 @@ Start by **listing what we remove** from upstream — [bredbord-fork-trim-list.m
 - **Imported docs**: datasheet PDF, BOM, order recap in a drawer.
 - **External agent + copied selection context**: selection context is copied for an external agent that generates a checklist; the human answers in the bench panel and results append to `events/bench.jsonl`. **No in-app agent chat or pipeline.**
 
-Shell UX: design-lab mocks validated **direction A-refined** (project spine, stage tokens, real 3D desk embed; see `docs/workbench/mock/DESIGN-BRIEF.md`); real shell implementation is pending (P2.4).
+Shell UX: design-lab mocks validated **direction A-refined** (project spine, stage tokens, real 3D desk embed; see `docs/workbench/mock/DESIGN-BRIEF.md`); the real workspace shell is implemented in `/workspace/` (P2.4).
 
 ## EDA adapters (pluggable — user picks the tool)
 
