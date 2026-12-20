@@ -2,7 +2,7 @@
 
 import type { DecisionEntry, DocLock, SpecWorkspaceView } from '../../shared/workspace-types';
 import type { WorkspacePageContext } from '../types';
-import { buildSpecHandoffPrompt, formatTimestamp, openQuestionInfo } from '../ui';
+import { buildSpecHandoffPrompt, formatTimestamp, openQuestionInfo } from '../view-utils';
 
 export const SPEC_PAGE_LEAD =
   'Edit spec files and decisions in place, comment on them, and freeze documents to block agent edits.';

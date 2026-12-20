@@ -106,7 +106,8 @@ Everything the UI writes is a plain project file documented in
   step's last result, recent event rows and diagnosis prompts.
 - **Physical locks** stay human-only (`locks/*.yaml`), never exposed as agent MCP writes.
 
-Server-side aggregation and safe writes live in `src/harness/workspace-data.ts`; the dev API plugin
+Server-side aggregation and safe writes live in `src/harness/workspace/` behind the
+`src/harness/workspace-data.ts` facade; the dev API plugin
 is `scripts/vite-workspace-api.ts` (`/api/workspace/*`, token meta `hwb-workspace-token` injected
 into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspace-Token`.
 
@@ -218,8 +219,8 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
 - `tests/workspace-pages-dom.test.ts` mounts the real BOM, Bench, Spec and Settings pages through
   `WorkspacePageModule.mount(root, ctx)` using a happy-dom adapter (`tests/helpers/workspace-dom.ts`)
   and a fake real-file API, covering export/new-revision dialog, bench pass logging, doc freeze +
-  decision submit, and settings autosave; pure BOM/Spec view-models live in `bom-model.ts` /
-  `spec-model.ts`.
+  decision submit, and settings autosave; view-model helpers live in `bom-model.ts`,
+  `spec-model.ts` and `bench-model.ts`.
 - `tests/project-file-ops.test.ts` covers the agent project-file read/write seam (safe paths,
   desk-pinned layout preservation, CLI parity); `tests/architecture-boundaries.test.ts` enforces
   the layer rules and a cycle-free `src/` import graph.

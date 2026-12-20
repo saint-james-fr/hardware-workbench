@@ -42,6 +42,14 @@ let alive = false;
 let mountSeq = 0;
 let closeActiveModal: (() => void) | null = null;
 
+const itemsViewStorage = (): Storage | null => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+
 const PAGE_LEAD = 'Browse revisions, compare changes, open part links and reach exports and orders.';
 
 type BomHandlers = {
@@ -1509,7 +1517,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
     busyRevision: null,
     busyAction: null,
     activeTab: 'bom',
-    itemsView: readBomItemsViewPreference(),
+    itemsView: readBomItemsViewPreference(itemsViewStorage()),
   };
   let tabsController: TabsController | null = null;
 
@@ -1701,7 +1709,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
         onItemsViewChange: (mode) => {
           if (state.itemsView === mode) return;
           state.itemsView = mode;
-          saveBomItemsViewPreference(mode);
+          saveBomItemsViewPreference(mode, itemsViewStorage());
           render();
           root
             .querySelector<HTMLButtonElement>(

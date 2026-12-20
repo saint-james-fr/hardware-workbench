@@ -32,13 +32,18 @@ const collectEdges = (files: string[], mode: 'all' | 'runtime'): ImportEdge[] =>
   const fileSet = new Set(files);
   const edges: ImportEdge[] = [];
   const pattern = /^(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/gm;
+  const dynamicPattern = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
     for (const match of text.matchAll(pattern)) {
       const typeOnly = match[1] !== undefined;
       if (mode === 'runtime' && typeOnly) continue;
       const resolved = resolveImport(file, match[2]!, fileSet);
-      if (resolved) edges.push({ from: relative(SRC, file), to: relative(SRC, resolved), typeOnly });
+      if (resolved) edges.push({ from: relative(ROOT, file), to: relative(ROOT, resolved), typeOnly });
+    }
+    for (const match of text.matchAll(dynamicPattern)) {
+      const resolved = resolveImport(file, match[1]!, fileSet);
+      if (resolved) edges.push({ from: relative(ROOT, file), to: relative(ROOT, resolved), typeOnly: false });
     }
   }
   return edges;
@@ -77,23 +82,50 @@ const findCycles = (edges: ImportEdge[]): string[] => {
 };
 
 describe('architecture dependency rules', () => {
-  const files = listTsFiles(SRC);
+  const files = [...listTsFiles(SRC), ...listTsFiles(join(ROOT, 'scripts'))];
   const allEdges = collectEdges(files, 'all');
 
   it('keeps compile isolated from Three.js, UI, app, harness and workspace layers', () => {
-    expect(importsFrom(allEdges, 'engine/compile/', ['view/', 'ui/', 'app/', 'harness/', 'workspace/'])).toEqual([]);
+    expect(
+      importsFrom(allEdges, 'src/engine/compile/', [
+        'src/view/',
+        'src/ui/',
+        'src/app/',
+        'src/harness/',
+        'src/workspace/',
+      ]),
+    ).toEqual([]);
     const threeImports = allEdges.filter(
-      (edge) => edge.from.startsWith('engine/') && (edge.to.startsWith('view/') || edge.to.startsWith('ui/')),
+      (edge) =>
+        edge.from.startsWith('src/engine/') && (edge.to.startsWith('src/view/') || edge.to.startsWith('src/ui/')),
     );
     expect(threeImports).toEqual([]);
   });
 
+  it('keeps all engine code free of presentation/app/harness layers', () => {
+    expect(
+      importsFrom(allEdges, 'src/engine/', ['src/view/', 'src/ui/', 'src/app/', 'src/harness/', 'src/workspace/']),
+    ).toEqual([]);
+  });
+
   it('keeps harness Node-safe: no ui/view/app/workspace imports', () => {
-    expect(importsFrom(allEdges, 'harness/', ['ui/', 'view/', 'app/', 'workspace/'])).toEqual([]);
+    expect(importsFrom(allEdges, 'src/harness/', ['src/ui/', 'src/view/', 'src/app/', 'src/workspace/'])).toEqual([]);
   });
 
   it('keeps shared helpers pure: no ui/view/app/harness/workspace imports', () => {
-    expect(importsFrom(allEdges, 'shared/', ['ui/', 'view/', 'app/', 'harness/', 'workspace/'])).toEqual([]);
+    expect(
+      importsFrom(allEdges, 'src/shared/', ['src/ui/', 'src/view/', 'src/app/', 'src/harness/', 'src/workspace/']),
+    ).toEqual([]);
+  });
+
+  it('keeps workspace pages out of view/app/harness and ui out of harness/workspace', () => {
+    expect(importsFrom(allEdges, 'src/workspace/', ['src/view/', 'src/app/', 'src/harness/'])).toEqual([]);
+    expect(importsFrom(allEdges, 'src/ui/', ['src/harness/', 'src/workspace/'])).toEqual([]);
+  });
+
+  it('keeps app and scripts within their adapter layers', () => {
+    expect(importsFrom(allEdges, 'src/app/', ['src/harness/', 'src/workspace/'])).toEqual([]);
+    expect(importsFrom(allEdges, 'scripts/', ['src/ui/', 'src/view/', 'src/workspace/'])).toEqual([]);
   });
 
   it('has no circular imports (including type-only edges)', () => {

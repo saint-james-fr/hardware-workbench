@@ -5,6 +5,9 @@ import type { ArtifactEntry, StageId, StageState } from '../shared/workspace-typ
 import type { PageId, WorkspacePageContext } from './types';
 import { buildWorkspaceHref, isPageId, parseWorkspaceRoute, stagePage, workspaceRouteHref } from './router';
 import { apiUrls } from '../shared/urls';
+import { firstString } from './view-utils';
+export { buildSpecHandoffPrompt, findArtifactByPath, formatTimestamp, openQuestionInfo } from './view-utils';
+export type { OpenQuestionInfo } from './view-utils';
 
 // ---------------------------------------------------------------------------
 // Tiny DOM builder
@@ -250,17 +253,6 @@ export function stateChip(state: StageState, small = false): HTMLElement {
 // Formatting helpers
 // ---------------------------------------------------------------------------
 
-/** Consistent UTC `YYYY-MM-DD HH:mm:ss` timestamp from an ISO string. */
-export function formatTimestamp(value: string | null | undefined): string {
-  if (typeof value !== 'string' || !value.trim()) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(
-    date.getUTCHours(),
-  )}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
-}
-
 export function formatBytes(bytes: number | null | undefined): string {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '—';
   if (bytes < 1024) return `${bytes} B`;
@@ -323,26 +315,8 @@ export function opensInNewTab(artifact: Pick<ArtifactEntry, 'path' | 'kind' | 'u
   return isPdfArtifact(artifact) || isExternalUrl(artifact.url);
 }
 
-export function findArtifactByPath(
-  artifacts: ArtifactEntry[] | null | undefined,
-  path: string,
-): ArtifactEntry | undefined {
-  if (!Array.isArray(artifacts) || !path) return undefined;
-  const target = path.replace(/^\.\//, '');
-  const exact = artifacts.find((a) => a.path === target || a.path === `./${target}`);
-  if (exact) return exact;
-  return artifacts.find((a) => a.path.endsWith(`/${target}`) || target.endsWith(`/${a.path}`));
-}
-
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-}
-
-export function firstString(...values: unknown[]): string | null {
-  for (const value of values) {
-    if (typeof value === 'string' && value.trim()) return value.trim();
-  }
-  return null;
 }
 
 /** Optional project description/tagline read conservatively from context/manifest. */
@@ -394,24 +368,6 @@ export function manifestRows(
     if (rows.length >= max) break;
   }
   return rows;
-}
-
-export type OpenQuestionInfo = {
-  title: string;
-  detail: string | null;
-  needsYou: boolean | null;
-};
-
-export function openQuestionInfo(q: Record<string, unknown>): OpenQuestionInfo {
-  const title = firstString(q.title, q.question, q.body, q.text, q.summary, q.prompt) ?? 'Open question';
-  const detail = firstString(q.detail, q.note, q.context, q.excerpt, q.description);
-  const needsRaw = q.needsYou ?? q.needs_you;
-  let needsYou: boolean | null = null;
-  if (typeof needsRaw === 'boolean') needsYou = needsRaw;
-  else if (q.resolved === false) needsYou = true;
-  else if (q.resolved === true) needsYou = false;
-  else if (q.kind === 'open_question') needsYou = true;
-  return { title, detail: detail && detail !== title ? detail : null, needsYou };
 }
 
 export function summarizeLocks(
@@ -518,30 +474,6 @@ export function buildKickoffPrompt(
     if (options.variantName) bits.push(`variant=${options.variantName}`);
     lines.splice(2, 0, `Project defaults: ${bits.join(', ')}.`);
   }
-  return lines.join('\n');
-}
-
-export function buildSpecHandoffPrompt(input: {
-  projectId?: string | null;
-  dir?: string | null;
-  docs?: ReadonlyArray<{ path: string }> | null;
-  openQuestions?: ReadonlyArray<Record<string, unknown>> | null;
-  decisions?: ReadonlyArray<Record<string, unknown>> | null;
-}): string {
-  const projectId = input.projectId ?? 'project';
-  const lines: string[] = [];
-  lines.push(`Spec & decisions handoff for project "${projectId}" at ${input.dir || '<project folder>'}.`);
-  lines.push(
-    'Read spec/*.md, decisions/log.jsonl, events/comments.jsonl, doc-locks.json and locks/*.yaml before editing.',
-  );
-  const docs = (input.docs ?? []).map((d) => d.path).filter(Boolean);
-  if (docs.length) lines.push(`Spec files: ${docs.join(', ')}.`);
-  lines.push(
-    'Respect doc freezes: locked documents are frozen for agents until a human unlocks them; comments live in events/comments.jsonl.',
-  );
-  const questions = (input.openQuestions ?? []).map((q) => openQuestionInfo(q).title).filter(Boolean);
-  if (questions.length) lines.push(`Open questions: ${questions.join('; ')}.`);
-  if (input.decisions?.length) lines.push(`Decisions recorded: ${input.decisions.length}.`);
   return lines.join('\n');
 }
 

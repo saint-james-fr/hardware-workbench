@@ -2,7 +2,7 @@
 
 import type { ArtifactEntry, BomWorkspaceView, WorkspaceOverview } from '../../shared/workspace-types';
 import type { BomViewMode } from '../bom-group';
-import { findArtifactByPath } from '../ui';
+import { findArtifactByPath } from '../view-utils';
 
 export type BomTabId = 'bom' | 'exports';
 export type BomActionId = 'export-digikey' | 'export-jlcpcb' | 'import' | 'order' | 'new-revision' | null;
@@ -18,19 +18,22 @@ export type BomPageState = {
 
 export const ITEMS_VIEW_STORAGE_KEY = 'hwb.bom.itemsView';
 
-export function readBomItemsViewPreference(storage?: Pick<Storage, 'getItem'>): BomViewMode {
+export function readBomItemsViewPreference(storage: Pick<Storage, 'getItem'> | null | undefined): BomViewMode {
+  if (!storage) return 'expanded';
   try {
-    const store = storage ?? localStorage;
-    return store.getItem(ITEMS_VIEW_STORAGE_KEY) === 'compact' ? 'compact' : 'expanded';
+    return storage.getItem(ITEMS_VIEW_STORAGE_KEY) === 'compact' ? 'compact' : 'expanded';
   } catch {
     return 'expanded';
   }
 }
 
-export function saveBomItemsViewPreference(mode: BomViewMode, storage?: Pick<Storage, 'setItem'>): void {
+export function saveBomItemsViewPreference(
+  mode: BomViewMode,
+  storage: Pick<Storage, 'setItem'> | null | undefined,
+): void {
+  if (!storage) return;
   try {
-    const store = storage ?? localStorage;
-    store.setItem(ITEMS_VIEW_STORAGE_KEY, mode);
+    storage.setItem(ITEMS_VIEW_STORAGE_KEY, mode);
   } catch {
     // preference persistence is best-effort
   }

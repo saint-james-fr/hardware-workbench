@@ -68,7 +68,8 @@ Existing read APIs still serve project summaries/details/content:
 | DELETE | `/api/workspace/projects/:id` | token | — | moves the project folder to `<root>/.hwb-trash/<id>-<timestamp>` (recoverable on disk; refuses project roots themselves; `{ ok, id, dir, trashedTo }`) |
 
 Shared TypeScript contracts live in `src/shared/workspace-types.ts` (client-safe). Server
-aggregation/writes live in `src/harness/workspace-data.ts`.
+aggregation/writes live in `src/harness/workspace/` (common helpers, read models, settings/projects,
+UI commands) behind the `src/harness/workspace-data.ts` facade.
 
 ### Desk persistence (`/api/desk/*`)
 
