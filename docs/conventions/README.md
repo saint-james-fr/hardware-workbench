@@ -77,7 +77,7 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | 6 | BOM | **YAML** `bom/variants/<variant>/versions/` + `current.yaml` |
 | 7 | EasyEDA tree | **User chooses** via `eda.git_policy`; default **`ignore`** + manifest in git; use **`track`** for PROOF snapshots |
 | 8 | Locks | **One file per ref** (`locks/<ref>-<mpn>.yaml`) |
-| 9 | GitHub issues | **Not** used for convention rollout yet |
+| 9 | Work tracking | File-based: roadmap + `docs/plans/`; **no** GitHub Issues tracker or triage labels |
 | 10 | Workspace project defaults | Stored in `.hwb/workspace-settings.json`; editable in workspace Settings and prefilled on New project (`projectRoots`, `adapters`, `edaGitPolicy`, `verificationMode`, `defaultVariantName`, `authorName`, `gateStrictness`, `tools`, `retention`) |
 | 11 | Verification modes | PO choice per project: physical bench measurements can be waived; datasheet-analysis review (pinout/package/evidence quote) + human lock remain required (see [verification-policy.md](./verification-policy.md)) |
 

@@ -103,4 +103,4 @@ scenarios are reported as `BENCH_SCHEMA_INVALID` and never run silently.
 
 ## Skills in this set
 
-`hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` (HEA reference audit/calculators), `hardware-pcb-layout`, and `bredbord-visualization` (desk compile/LVS). Use `triage`/`to-tickets` against the hardware project's own GitHub Issues, not `hardware-workbench`'s, for pedal work.
+`hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` (HEA reference audit/calculators), `hardware-pcb-layout`, and `bredbord-visualization` (desk compile/LVS). Work tracking is file-based: use the project's `docs/plans/` / roadmap and project files; no GitHub Issues tracker is configured.

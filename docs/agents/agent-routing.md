@@ -11,12 +11,12 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | `AGENTS.md` | Commands, MCP, compile pipeline |
 | `GLOSSARY.md` | Shared vocabulary |
 | `docs/workbench/` | Product canon (not a roadmap) |
-| `docs/agents/issue-tracker.md` | GitHub Issues on this repo |
+| `docs/plans/2026-12-18-proof-then-product-roadmap.md` | Work order + single state snapshot |
 
 | Skills (typical) | Purpose |
 | --- | --- |
 | `bredbord-visualization` | Desk URLs, YAML compile loop |
-| Matt Pocock: `triage`, `to-tickets`, `to-spec`, `wayfinder` | Issues on **this** GitHub repo |
+| Matt Pocock: `codebase-design`, `improve-codebase-architecture`, `code-review`, `writing-for-agents` | Repo engineering / architecture reviews |
 | `ripwire-*`, `check-compiler-errors`, etc. | TypeScript / repo engineering |
 
 **Not primary here:** full demo-pedal BOM/schematic scenes — those live in the hardware project repo.
@@ -38,7 +38,7 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` + `hardware-pcb-layout` | Scenes 2–6; HEA is the reference for schematic/PCB audits |
 | `bredbord-visualization` | When editing `circuits/*.yaml` + LVS |
 
-GitHub Issues for **demo-pedal** track project work; Issues on **hardware-workbench** track the tool.
+Work tracking is file-based for both this repo and its hardware projects: the roadmap + `docs/plans/` hold the plan and state. GitHub Issues and triage labels are not used; do not add issue-tracker scaffolding unless the PO re-enables it.
 
 ## C. Convention pack location
 
@@ -59,4 +59,4 @@ Project skill files live under `.cursor/skills/`:
 - `hardware-pcb-layout` — PCB layout/fab workflow, BOM revision linkage, HEA DFM gate
 - `bredbord-visualization` — this repo's YAML netlist → desk/LVS loop + workspace/desk Bench debug scenarios + multimeter bridge
 
-Matt Pocock skills are installed in the user’s Cursor skill path; routing above tells agents **when** to prefer hardware-* vs engineering triage.
+Matt Pocock skills are installed in the user’s Cursor skill path; routing above tells agents **when** to prefer hardware-* vs engineering skills. The `triage`/`wayfinder` workflows need a configured issue tracker, which this repo intentionally does not have.

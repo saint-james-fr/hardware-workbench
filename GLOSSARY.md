@@ -131,7 +131,7 @@ Current flow on wires, Pico sim, project ▸ variant bar, docs drawer, human loc
 | `hardware-eda-sync` | SKiDL/KiCad/EasyEDA |
 | `bredbord-visualization` | desk compile loop |
 
-Matt Pocock engineering skills (`triage`, `to-tickets`, …) use `docs/agents/` — see `docs/agents/agent-routing.md`.
+Matt Pocock engineering skills (`codebase-design`, `improve-codebase-architecture`, `code-review`, `writing-for-agents`) use `docs/agents/` — see `docs/agents/agent-routing.md`. Work tracking is file-based (roadmap + `docs/plans/`); no issue tracker is configured.
 
 ## References
 
