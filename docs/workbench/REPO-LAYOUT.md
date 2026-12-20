@@ -39,7 +39,6 @@ Upstream community UI, Supabase sync, phone `public-m`, landing/marketing pages 
 
 ## Current state pointers
 
-- HWB v1 PROOF validated (demo-pedal); Phase 2 P2.1/P2.2/P2.3/P2.5/P2.6 landed; P2.4 real
-  workspace frontend implemented in `/workspace/`; P2.7 not started — see the
+- Live state and execution order are single-sourced in §1 of the
   [roadmap](../plans/2026-12-18-proof-then-product-roadmap.md).
 - `hwb` CLI is active (`npm run hwb -- …`); package name is `hardware-workbench`.

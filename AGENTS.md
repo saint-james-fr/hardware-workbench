@@ -67,7 +67,7 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
 
 ## Commands
 
-Run `npm run hwb -- --help` for the full CLI surface; `npm run hwb -- ops [--json]` prints the generated
+Run `npm run hwb -- --help` for the full CLI surface; `npm run --silent ops [--json]` prints the generated
 MCP/CLI operation inventory (source: the registry in `src/harness/operations/`).
 
 ```bash
@@ -79,6 +79,7 @@ npm run format:check
 npm run lvs -- circuits/breadboard-debug.yaml
 npm run compile -- circuits/foo.yaml -o out.json
 npm run hwb -- validate|context|status|prime <project-dir>
+npm run hwb -- circuit list|read|write|lvs|compile ...
 npm run hwb -- file read <path> --project <dir>   # project file read/write (sandboxed)
 npm run hwb -- file write <path> --project <dir> --file <source>
 npm run hwb -- project new <dir> --full [--schematic ... --pcb ... --git-policy ...]
@@ -118,11 +119,12 @@ npm run dev                 # http://localhost:5173/ → /workspace/ (desk at /a
 - **One operation registry** in `src/harness/operations/` declares each operation's description,
   input schema, annotations, safe-path/auto-log rules and handler; `scripts/hwb.ts` and
   `scripts/hwb-mcp.ts` are thin adapters. Generated inventory: [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md)
-  (regenerate with `npm run hwb -- ops > docs/workbench/mcp-tools.md`).
+  (regenerate with `npm run --silent ops > docs/workbench/mcp-tools.md`).
 - Every MCP tool returns `structuredContent` (`{ ok, ...payload }`) plus text; `json: true` where
-  supported returns pretty JSON. Mutating writes auto-log one schema-valid `tool.run` event to
-  `<project>/events/tool.jsonl` (inputs, artifact paths + sha256, exit); dry-runs and read-only calls
-  do not log; `hwb log`/`hwb_log` append decisions/session events and never self-log a tool event.
+  supported returns pretty JSON. Mutating project writes auto-log one schema-valid `tool.run` event
+  to `<project>/events/tool.jsonl` (inputs, artifact paths + sha256, exit); dry-runs and read-only
+  calls do not log; repo-level circuit tools have no linked project event stream; `hwb log`/`hwb_log`
+  append decisions/session events and never self-log a tool event.
 - **Project authoring tools:** `hwb_project_file_read` / `hwb_project_file_write`
   (`hwb file read|write`) cover `spec/**/*.md`, `notes/notes.md`, `reports/debug-scenarios/*.yaml`
   and variant netlists under `circuits/*.yaml` (desk-pinned layouts preserved unless `layoutReset`).

@@ -160,6 +160,5 @@ validates: roleplay-delay-pedal-session.md
    2026-12-18): **close demo-pedal PROOF before PRODUCT breadth**; this catalog remains the tag
    source of truth, not the order. **Started**: `hwb project new --full`, `hwb validate`,
    `hwb context`, `hwb datasheet fetch`, `hwb bom new-revision`/`diff`; at the time demo-pedal
-   PROOF was still mostly seeded/partial (historical). **Current:** PROOF validated 2026-12-18;
-   Phase 2 P2.1–P2.3/P2.5/P2.6 landed; P2.4 real workspace frontend implemented in `/workspace/`;
-   P2.7 not started.
+   PROOF was still mostly seeded/partial (historical). **Current phase status is single-sourced in
+   §1 of the roadmap**; this catalog remains the tag source of truth.

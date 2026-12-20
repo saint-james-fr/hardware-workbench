@@ -59,4 +59,4 @@ Project skill files live under `.cursor/skills/`:
 - `hardware-pcb-layout` — PCB layout/fab workflow, BOM revision linkage, HEA DFM gate
 - `bredbord-visualization` — this repo's YAML netlist → desk/LVS loop + workspace/desk Bench debug scenarios + multimeter bridge
 
-Matt Pocock skills are installed in the user’s Cursor skill path; routing above tells agents **when** to prefer hardware-* vs engineering skills. The `triage`/`wayfinder` workflows need a configured issue tracker, which this repo intentionally does not have.
+Matt Pocock skills are installed in the user’s Cursor skill path; routing above tells agents **when** to prefer hardware-* vs engineering skills (codebase-design, improve-codebase-architecture, code-review, writing-for-agents).

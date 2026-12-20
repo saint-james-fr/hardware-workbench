@@ -4,7 +4,7 @@ Use with `hardware-eda-sync` / `hardware-pcb-layout` skills. Always:
 
 1. `node scripts/easyeda-cli.mjs doctor` (connected: true)
 2. `open --path <abs>/eda/<project>/<project>.eprj3 --headless true`
-3. `invoke --session <id> --code-file <recipe.js>`
+3. `invoke --session <id> --code-file <recipe.mjs>`
 4. `session close --session <id>` for headless sessions you opened
 
 API discovery (installed client is authoritative):

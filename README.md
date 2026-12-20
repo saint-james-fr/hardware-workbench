@@ -44,7 +44,7 @@ The workspace is where you steer and verify; your coding agent does the research
 2. Answer the short kickoff question rounds (goals, I/O, power, enclosure, constraints, open questions).
 3. The agent writes the specs, decisions, and open questions into the project files. Follow along in **Home**, **Spec & decisions**, **History**, and **Artifacts** — comment, freeze docs, and make the calls that matter.
 
-To connect an MCP client (Cursor, Claude Code, etc.) to the stdio server, copy [`.mcp.json.example`](.mcp.json.example) or [`.cursor/mcp.json.example`](.cursor/mcp.json.example) to the local ignored config and adjust the absolute paths (run `npm install` first). `npm run mcp` starts the same server from the repo root, and the project skills live under `.cursor/skills/`. The generated tool list and per-tool descriptions live in [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md) (`npm run hwb -- ops`).
+To connect an MCP client (Cursor, Claude Code, etc.) to the stdio server, copy [`.mcp.json.example`](.mcp.json.example) or [`.cursor/mcp.json.example`](.cursor/mcp.json.example) to the local ignored config and adjust the absolute paths (run `npm install` first). `npm run mcp` starts the same server from the repo root, and the project skills live under `.cursor/skills/`. The generated tool list and per-tool descriptions live in [docs/workbench/mcp-tools.md](docs/workbench/mcp-tools.md) (`npm run --silent ops`).
 
 ```json
 {

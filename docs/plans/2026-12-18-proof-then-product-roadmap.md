@@ -57,7 +57,7 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 >   (zero cycles); dependency rules + cycle-free imports enforced by
 >   `tests/architecture-boundaries.test.ts`.
 > - **Workspace tests:** happy-dom adapter mounts pages through `WorkspacePageModule` (BOM, Bench,
->   Spec, Settings); pure BOM/Spec view-models extracted.
+>   Spec, Settings); BOM/Spec/Bench view-model helpers extracted.
 > - **EDA recipes:** EasyEDA Pro E2 fallbacks codified as tested `.mjs` recipes under
 >   `docs/workbench/easyeda-invoke/`.
 > - **Docs:** `AGENTS.md` shrunk to durable rules + pointers; status single-sourced here; tool

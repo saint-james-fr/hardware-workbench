@@ -22,6 +22,7 @@ async function loadRecipe(name: string): Promise<Record<string, any>> {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('EasyEDA invoke recipe files', () => {
@@ -53,6 +54,276 @@ describe('EasyEDA invoke recipe files', () => {
       expect(result, file).toMatchObject({ ok: false, error: 'missing_eda_api' });
     }
     expect(log).toHaveBeenCalled();
+  });
+});
+
+describe('recipe default run() fake-API wiring', () => {
+  it('syncs schematic → PCB with forced importChanges, waits, then verifies parity', async () => {
+    const sync = await loadRecipe('sync-schematic-to-pcb.mjs');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const events: string[] = [];
+    const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    const importChanges = vi.fn(async (...args: unknown[]) => {
+      events.push('importChanges');
+      expect(args).toEqual(['sch-uuid', true]);
+      return true;
+    });
+    const fakeEda = {
+      dmt_Schematic: {
+        getAllPages: vi.fn(async () => [{ uuid: 'page-1' }, { uuid: 'page-2' }]),
+        getNetlist: vi.fn(async (pageId: string) => {
+          events.push(`schNetlist:${pageId}`);
+          return pageId === 'page-1' ? [{ name: 'VCC' }] : [{ name: 'GND' }];
+        }),
+      },
+      sch_PrimitiveComponent: {
+        getAll: vi.fn(async (pageId: string) => {
+          events.push(`schGetAll:${pageId}`);
+          return pageId === 'page-1' ? [{ designator: 'R1' }, { component: { designator: 'C1' } }] : ['U1'];
+        }),
+      },
+      pcb_Document: {
+        importChanges,
+        getNetlist: vi.fn(async () => [{ name: 'VCC' }, { name: 'GND' }]),
+      },
+      pcb_PrimitiveComponent: {
+        getAll: vi.fn(async () => {
+          events.push('pcbGetAll');
+          return [{ designator: 'R1' }, { designator: 'C1' }, { designator: 'U1' }];
+        }),
+      },
+    };
+    vi.stubGlobal('HWB_EASYEDA_ARGS', { schematicUuid: 'sch-uuid', waitMs: 0 });
+
+    const result = await sync.default({ eda: fakeEda });
+
+    expect(result.ok).toBe(true);
+    expect(result.importArgs).toEqual(['sch-uuid', true]);
+    expect(result.importChanges).toMatchObject({ started: true, verifiedApplied: false });
+    expect(result.parity.refs).toMatchObject({ ok: true, schematicCount: 3, pcbCount: 3 });
+    expect(result.parity.nets).toMatchObject({ ok: true, schematicCount: 2, pcbCount: 2 });
+    expect(importChanges).toHaveBeenCalledTimes(1);
+    expect(fakeEda.sch_PrimitiveComponent.getAll).toHaveBeenCalledWith('page-1');
+    expect(fakeEda.sch_PrimitiveComponent.getAll).toHaveBeenCalledWith('page-2');
+    expect(events[0]).toBe('importChanges');
+    expect(events).toEqual([
+      'importChanges',
+      'schGetAll:page-1',
+      'schNetlist:page-1',
+      'schGetAll:page-2',
+      'schNetlist:page-2',
+      'pcbGetAll',
+    ]);
+    expect(timeoutSpy.mock.calls.some((call) => call[1] === 0)).toBe(true);
+    expect(JSON.parse(String(log.mock.calls.at(-1)?.[0])).ok).toBe(true);
+  });
+
+  it('creates the board outline through polygon + layer-11 polyline calls', async () => {
+    const outline = await loadRecipe('create-board-outline.mjs');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const polygon = { id: 'poly-1' };
+    const createPolygon = vi.fn(async () => polygon);
+    const create = vi.fn(async () => ({ id: 'line-1' }));
+    const fakeEda = {
+      pcb_MathPolygon: { createPolygon },
+      pcb_PrimitivePolyline: { create },
+    };
+
+    const result = await outline.default({
+      eda: fakeEda,
+      args: {
+        outline: { x: 10, y: 20, width: 50, height: 30, units: 'mm', ySign: -1, lineWidthMil: 12 },
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.plan.layer).toBe(11);
+    expect(result.plan.ySign).toBe(-1);
+    expect(result.plan.rect.width).toBeCloseTo(50 * 39.37, 1);
+    expect(result.plan.rect.height).toBeCloseTo(30 * 39.37, 1);
+    expect(result.plan.rect.y).toBeCloseTo(-(20 + 30) * 39.37, 1);
+    expect(createPolygon).toHaveBeenCalledTimes(1);
+    expect(createPolygon).toHaveBeenCalledWith(result.plan.polygonSource);
+    expect(result.plan.polygonSource[0]).toBe('R');
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith('', 11, polygon, 12, false);
+    expect(result.created).toEqual({ id: 'line-1' });
+    expect(JSON.parse(String(log.mock.calls.at(-1)?.[0])).ok).toBe(true);
+  });
+
+  it('places components via modify with Y-sign handling and verifies actual canvas containment', async () => {
+    const placement = await loadRecipe('place-align-components.mjs');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const components = new Map<string, Record<string, unknown>>([
+      ['R1', { designator: 'R1', x: 0, y: 0 }],
+      ['C1', { designator: 'C1', x: 0, y: 0 }],
+    ]);
+    const modify = vi.fn(async (ref: string, patch: { x: number; y: number; rotation: number }) => {
+      const current = components.get(ref);
+      if (!current) throw new Error(`unknown ref ${ref}`);
+      components.set(ref, { ...current, x: patch.x, y: patch.y, rotation: patch.rotation });
+    });
+    const getAll = vi.fn(async () => [...components.values()]);
+    const fakeEda = { pcb_PrimitiveComponent: { modify, getAll } };
+    vi.stubGlobal('HWB_EASYEDA_ARGS', {
+      placements: [
+        { ref: 'R1', x: 2.54, y: 2.54, rotation: 90, ySign: -1 },
+        { ref: 'C1', x: 25.4, y: 25.4, rotation: 0 },
+      ],
+      boardBounds: { minX: 0, minY: -500, maxX: 4000, maxY: 2500 },
+      bridgeReport: { placed: 0, unplaced: 2 },
+      capture3d: false,
+    });
+
+    const result = await placement.default({ eda: fakeEda });
+
+    expect(result.ok).toBe(true);
+    expect(result.applied).toEqual([
+      { ref: 'R1', patch: { x: 100, y: -100, rotation: 90 }, ySign: -1 },
+      { ref: 'C1', patch: { x: 1000, y: 1000, rotation: 0 }, ySign: 1 },
+    ]);
+    expect(modify.mock.calls).toEqual([
+      ['R1', { x: 100, y: -100, rotation: 90 }],
+      ['C1', { x: 1000, y: 1000, rotation: 0 }],
+    ]);
+    expect(getAll).toHaveBeenCalledTimes(1);
+    expect(result.canvas).toMatchObject({ ok: true, total: 2, insideCount: 2, outside: [], unpositioned: [] });
+    expect(result.bridgeComparison).toMatchObject({
+      ok: true,
+      canvasOk: true,
+      verifiedBy: 'canvas',
+      bridgeDisagrees: true,
+    });
+    expect(result.visual3d).toMatchObject({ rendered: false, reason: '3d_capture_unavailable' });
+    expect(JSON.parse(String(log.mock.calls.at(-1)?.[0])).ok).toBe(true);
+  });
+
+  it('runs the auto-route job, polls to completion, reads the log and runs strict DRC', async () => {
+    const route = await loadRecipe('auto-route-pcb.mjs');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const pcb = { uuid: 'pcb-1' };
+    const statuses = [{ status: 'running' }, { status: 'success' }];
+    let statusIndex = 0;
+    const startAutoRouting = vi.fn(async () => ({ jobId: 'job-1' }));
+    const getAutoJobStatus = vi.fn(async (jobId: string) => {
+      expect(jobId).toBe('job-1');
+      return statuses[Math.min(statusIndex++, statuses.length - 1)];
+    });
+    const getAutoJobLog = vi.fn(async (jobId: string) => {
+      expect(jobId).toBe('job-1');
+      return { result: { traces: 221, vias: 37, routability: 1, warnings: [] } };
+    });
+    const getActive = vi.fn(() => pcb);
+    const runDrc = vi.fn(async (target: unknown) => {
+      expect(target).toBe(pcb);
+      return { errors: 0, warnings: 0 };
+    });
+    const tracks = Array.from({ length: 221 }, (_, id) => ({ id }));
+    const vias = Array.from({ length: 37 }, (_, id) => ({ id }));
+    const fakeEda = {
+      pcb_Document: { startAutoRouting, getAutoJobStatus, getAutoJobLog },
+      dmt_Pcb: { getActive, runDrc },
+      pcb_PrimitiveTrack: { getAll: vi.fn(async () => tracks) },
+      pcb_PrimitiveVia: { getAll: vi.fn(async () => vias) },
+    };
+    vi.stubGlobal('HWB_EASYEDA_ARGS', { timeoutMs: 1000, pollIntervalMs: 0 });
+
+    const result = await route.default({ eda: fakeEda });
+
+    expect(result.ok).toBe(true);
+    expect(result.jobId).toBe('job-1');
+    expect(result.options).toEqual({ optimization: 1, cornerStyle: 0, existingPrimitiveMode: 'remove' });
+    expect(result.traces).toBe(221);
+    expect(result.vias).toBe(37);
+    expect(result.routability).toBe(1);
+    expect(result.warningCodes).toEqual([]);
+    expect(result.drc).toEqual({ provided: true, errors: 0, warnings: 0, clean: true });
+    expect(result.readback).toEqual({ tracks: 221, vias: 37 });
+    expect(startAutoRouting).toHaveBeenCalledTimes(1);
+    expect(startAutoRouting).toHaveBeenCalledWith({
+      optimization: 1,
+      cornerStyle: 0,
+      existingPrimitiveMode: 'remove',
+    });
+    expect(getAutoJobStatus).toHaveBeenCalledTimes(2);
+    expect(getAutoJobStatus).toHaveBeenCalledWith('job-1');
+    expect(getAutoJobLog).toHaveBeenCalledTimes(1);
+    expect(getAutoJobLog).toHaveBeenCalledWith('job-1');
+    expect(getActive).toHaveBeenCalledTimes(1);
+    expect(runDrc).toHaveBeenCalledTimes(1);
+    expect(runDrc).toHaveBeenCalledWith(pcb);
+    expect(JSON.parse(String(log.mock.calls.at(-1)?.[0])).ok).toBe(true);
+  });
+
+  it('opens 3D preview, sets framed camera, captures image and converts Blob to dataURL', async () => {
+    const preview = await loadRecipe('pcb-3d-preview.mjs');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    class FakeFileReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: ((error?: unknown) => void) | null = null;
+      readAsDataURL(blob: { content?: string }) {
+        this.result = `data:image/png;base64,${Buffer.from(blob.content ?? '').toString('base64')}`;
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('FileReader', FakeFileReader);
+
+    let cameraState: unknown = null;
+    const openPcb3DPreview = vi.fn(async () => ({ tabId: 'tab-3d' }));
+    const getEngineInfo = vi.fn(async () => ({ engine: 'fake-3d' }));
+    const setCamera = vi.fn(async (camera: unknown) => {
+      cameraState = camera;
+    });
+    const getCamera = vi.fn(async () => cameraState);
+    const getCurrentRenderedAreaImage = vi.fn(async (tabId: unknown) => {
+      expect(tabId).toBe('tab-3d');
+      return { content: 'fake-png' };
+    });
+    const fakeEda = {
+      dmt_EditorControl: { openPcb3DPreview },
+      pcb_3DPreview: {
+        getEngineInfo,
+        setCamera,
+        getCamera,
+        getCurrentRenderedAreaImage,
+      },
+    };
+    vi.stubGlobal('HWB_EASYEDA_ARGS', {
+      boardBounds: { minX: 0, minY: 0, maxX: 4000, maxY: 2500 },
+      fovDeg: 45,
+      aspect: 16 / 9,
+      margin: 1.2,
+      waitMs: 0,
+    });
+
+    const result = await preview.default({ eda: fakeEda });
+
+    expect(result.ok).toBe(true);
+    expect(result.framing.target).toEqual({ x: 2000, y: 1250, z: 0 });
+    expect(result.cameraRequest).toEqual({
+      position: result.framing.position,
+      target: { x: 2000, y: 1250, z: 0 },
+    });
+    expect(result.cameraRequest.position.x).toBe(2000);
+    expect(result.cameraRequest.position.y).toBe(1250);
+    expect(result.cameraRequest.position.z).toBeGreaterThan(0);
+    expect(result.cameraSet).toBe(true);
+    expect(result.engineInfo).toEqual({ engine: 'fake-3d' });
+    expect(result.camera).toEqual(result.cameraRequest);
+    expect(result.image).toMatchObject({
+      valid: true,
+      dataUrl: `data:image/png;base64,${Buffer.from('fake-png').toString('base64')}`,
+      byteLength: 8,
+    });
+    expect(openPcb3DPreview).toHaveBeenCalledTimes(1);
+    expect(getEngineInfo).toHaveBeenCalledTimes(1);
+    expect(setCamera).toHaveBeenCalledTimes(1);
+    expect(setCamera).toHaveBeenCalledWith(result.cameraRequest);
+    expect(getCamera).toHaveBeenCalledTimes(1);
+    expect(getCurrentRenderedAreaImage).toHaveBeenCalledTimes(1);
+    expect(getCurrentRenderedAreaImage).toHaveBeenCalledWith('tab-3d');
+    expect(JSON.parse(String(log.mock.calls.at(-1)?.[0])).ok).toBe(true);
   });
 });
 

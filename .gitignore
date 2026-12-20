@@ -5,7 +5,6 @@ dist
 .cache
 .hwb/
 agent-out/
-.scratch/
 .env
 .DS_Store
 .warp.vars

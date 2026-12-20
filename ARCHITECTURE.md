@@ -62,17 +62,6 @@ Production build: **workbench + embed only** (`vite.config.ts`).
 
 ## Execution order
 
-Current order + snapshot: [docs/plans/2026-12-18-proof-then-product-roadmap.md](docs/plans/2026-12-18-proof-then-product-roadmap.md).
-
-- **HWB v1 PROOF VALIDATED (2026-12-18):** demo-pedal is live or PO-waived across all PROOF rows
-  (28-symbol / 83-net-label / 25-net EasyEDA schematic with exact JLCEDA netlist parity, routed
-  2-layer PCB with clean DRC + Gerber/pick-place, tracked `eda/demo-pedal/`, tag `hwb/proof/v1`,
-  BOM rev D export/SBOM/audit, human lock `locks/u2-pt2399.yaml`, `hwb validate` 0/0). Evidence
-- **Landed Phase 2:** P2.1 CLI parity, P2.2 JSON schemas + stale-lock/circuit validation depth,
-  P2.3 MCP project workflow tools (writable except human-only locks) + skills/docs, P2.5 generic
-  KiCad/SKiDL import-only adapter, P2.6 Clocker reference lane + TLP2355 grounding fixture.
-  **P2.4:** direction A-refined workspace frontend implemented in `/workspace/` (see
-  [docs/workbench/workspace-frontend.md](docs/workbench/workspace-frontend.md)); **P2.7** (LATER/OUT) not started.
-- **Landed earlier:** visualizer rework (project ▸ variant bar, docs drawer, human lock UI,
-  bench checklist, current-flow dots), Pico option c real RP2040 emulation. Follow-up browser
-  polish, Pico TFT/amp/Doom extras, SQLite index, and new feature breadth are not started.
+Live state, phase progress and execution order are **single-sourced** in §1 of the
+[PROOF-then-PRODUCT roadmap](docs/plans/2026-12-18-proof-then-product-roadmap.md). This file owns
+repository layout/layers/build surfaces only; do not duplicate status snapshots here.
