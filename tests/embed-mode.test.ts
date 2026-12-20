@@ -95,14 +95,14 @@ describe('embed chrome cleanup', () => {
       'html.embed #docs-drawer',
       'html.embed #bench-panel',
       'html.embed .bench-open',
-      'html.embed #menu-main [data-file="new"]',
-      'html.embed #menu-main [data-file="open"]',
-      'html.embed #menu-main [data-file="import-yaml"]',
-      'html.embed #menu-main [data-file="add"]',
-      'html.embed #menu-main [data-file="save"]',
+      "html.embed #menu-main [data-file='new']",
+      "html.embed #menu-main [data-file='open']",
+      "html.embed #menu-main [data-file='import-yaml']",
+      "html.embed #menu-main [data-file='add']",
+      "html.embed #menu-main [data-file='save']",
       'html.embed #menu-main [data-workspaces]',
       'html.embed #menu-main [data-circuit-library]',
-      'html.embed #menu-main a.mi[href*="github"]',
+      "html.embed #menu-main a.mi[href*='github']",
     ]) {
       expect(css).toContain(token);
     }
