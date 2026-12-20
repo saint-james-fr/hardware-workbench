@@ -52,6 +52,7 @@ import { validateBenchChecklist } from './bench.js';
 import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
 import { sidecarStale } from './desk-state.js';
 import { appendDecisionEvent } from './tool-log.js';
+import { parseDebugScenarioYaml } from '../shared/debug-scenarios.js';
 import {
   isVerificationMode,
   isValidVariantName,
@@ -90,6 +91,21 @@ export type HwbContext = {
   projectDir: string;
   manifest: HwbManifest | null;
   specFiles: string[];
+  /** Full spec markdown contents so a cold agent can resume without filesystem reads first. */
+  specDocs: { path: string; content: string }[];
+  notes: { path: string; content: string; exists: boolean };
+  comments: Record<string, unknown>[];
+  docLocks: Record<string, unknown>;
+  circuits: string[];
+  scenarios: {
+    id: string;
+    path: string;
+    title: string;
+    steps: number;
+    errors: number;
+    passed: number;
+    failed: number;
+  }[];
   decisions: Record<string, unknown>[];
   openQuestions: Record<string, unknown>[];
   toolRuns: Record<string, unknown>[];
@@ -2595,6 +2611,74 @@ export const buildContext = (projectDir: string): HwbContext => {
         .sort()
         .map((name) => `spec/${name}`)
     : [];
+  const specDocs = specFiles.map((file) => ({
+    path: file,
+    content: readText(join(root, file)) ?? '',
+  }));
+
+  const notesPath = 'notes/notes.md';
+  const notesContent = readText(join(root, notesPath));
+
+  const docLocksText = readText(join(root, 'doc-locks.json'));
+  let docLocks: Record<string, unknown> = {};
+  if (docLocksText !== null) {
+    try {
+      const parsed: unknown = JSON.parse(docLocksText);
+      if (isRecord(parsed) && isRecord(parsed.locks)) docLocks = parsed.locks;
+    } catch {
+      docLocks = {};
+    }
+  }
+
+  const circuitsDir = join(root, 'circuits');
+  const circuits: string[] = [];
+  const walkCircuits = (dir: string, rel: string): void => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith('.')) continue;
+      const childAbs = join(dir, entry.name);
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walkCircuits(childAbs, childRel);
+      else if (/\.ya?ml$/i.test(entry.name) && entry.name !== 'library.yaml') circuits.push(`circuits/${childRel}`);
+    }
+  };
+  walkCircuits(circuitsDir, '');
+
+  const benchEvents = readJsonl(join(root, 'events/bench.jsonl'));
+  const scenariosDir = join(root, 'reports/debug-scenarios');
+  const scenarioFiles = existsSync(scenariosDir)
+    ? readdirSync(scenariosDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name) && !entry.name.startsWith('.'))
+        .map((entry) => entry.name)
+        .sort()
+    : [];
+  const scenarios = scenarioFiles.map((file) => {
+    const path = `reports/debug-scenarios/${file}`;
+    const text = readText(join(scenariosDir, file)) ?? '';
+    const parsed = parseDebugScenarioYaml(text, { sourcePath: path });
+    const stem = file.replace(/\.ya?ml$/i, '');
+    if (!parsed.ok) {
+      return {
+        id: stem,
+        path,
+        title: stem,
+        steps: 0,
+        errors: parsed.errors.length,
+        passed: 0,
+        failed: 0,
+      };
+    }
+    const events = benchEvents.filter((event) => event.scenario === parsed.scenario.id);
+    return {
+      id: parsed.scenario.id,
+      path,
+      title: parsed.scenario.title,
+      steps: parsed.scenario.steps.length,
+      errors: 0,
+      passed: events.filter((event) => event.result === 'pass').length,
+      failed: events.filter((event) => event.result === 'fail').length,
+    };
+  });
 
   const session = readJsonl(join(root, 'events/session.jsonl'));
   const openQuestions = session.filter(
@@ -2640,10 +2724,16 @@ export const buildContext = (projectDir: string): HwbContext => {
     projectDir: root,
     manifest,
     specFiles,
+    specDocs,
+    notes: { path: notesPath, content: notesContent ?? '', exists: notesContent !== null },
+    comments: readJsonl(join(root, 'events/comments.jsonl')).slice(-20),
+    docLocks,
+    circuits: circuits.sort(),
+    scenarios,
     decisions: readJsonl(join(root, 'decisions/log.jsonl')),
     openQuestions,
     toolRuns: readJsonl(join(root, 'events/tool.jsonl')),
-    bench: readJsonl(join(root, 'events/bench.jsonl')),
+    bench: benchEvents,
     locks,
     bom: {
       variant: bomVariant,
@@ -2689,7 +2779,23 @@ export const formatContextMarkdown = (context: HwbContext): string => {
       ? '- (no spec markdown yet)'
       : context.specFiles.map((file) => `- \`${file}\``).join('\n'),
   );
+  for (const doc of context.specDocs) {
+    const content = doc.content.trim();
+    if (!content) continue;
+    const excerpt =
+      content.length > 1200
+        ? `${content.slice(0, 1200)}\n\n… (truncated; read \`${doc.path}\` for the full spec)`
+        : content;
+    lines.push('', `### \`${doc.path}\``, '', excerpt);
+  }
   lines.push('');
+
+  if (context.notes.exists && context.notes.content.trim()) {
+    const content = context.notes.content.trim();
+    const excerpt =
+      content.length > 2000 ? `${content.slice(0, 2000)}\n\n… (truncated; read \`${context.notes.path}\`)` : content;
+    lines.push('## Notes', '', excerpt, '');
+  }
 
   lines.push('## Current BOM', '');
   lines.push(`- **Variant:** ${context.bom.variant ?? '(none)'}`);
@@ -2706,6 +2812,50 @@ export const formatContextMarkdown = (context: HwbContext): string => {
       ? '- (no locks yet — human gate G2 open)'
       : context.locks.map((lock) => `- \`${lock.ref}\` ${lock.mpn} — ${lock.status.toUpperCase()}`).join('\n'),
   );
+  lines.push('');
+
+  const docLockEntries = Object.entries(context.docLocks).sort(([a], [b]) => a.localeCompare(b));
+  lines.push('## Docs, comments & circuits', '');
+  if (docLockEntries.length === 0) {
+    lines.push('- **Doc locks:** (none)');
+  } else {
+    lines.push(
+      '- **Doc locks:** ' +
+        docLockEntries
+          .map(([path, raw]) => {
+            const lock = isRecord(raw) ? raw : {};
+            const state = lock.locked === true ? 'locked' : 'unlocked';
+            const by = typeof lock.by === 'string' ? ` by ${lock.by}` : '';
+            const note = typeof lock.note === 'string' && lock.note.trim() ? ` — ${lock.note.trim()}` : '';
+            return `\`${path}\` (${state}${by}${note})`;
+          })
+          .join(', '),
+    );
+  }
+  lines.push(
+    context.circuits.length === 0
+      ? '- **Circuits:** (none)'
+      : `- **Circuits:** ${context.circuits.map((path) => `\`${path}\``).join(', ')}`,
+  );
+  if (context.scenarios.length === 0) {
+    lines.push('- **Bench scenarios:** (none)');
+  } else {
+    for (const scenario of context.scenarios) {
+      lines.push(
+        `- **Scenario \`${scenario.id}\`:** ${scenario.title} — ${scenario.steps} step(s), ${scenario.passed} pass, ${scenario.failed} fail${scenario.errors > 0 ? `, ${scenario.errors} schema error(s)` : ''} (\`${scenario.path}\`)`,
+      );
+    }
+  }
+  if (context.comments.length === 0) {
+    lines.push('- **Recent comments:** (none)');
+  } else {
+    for (const raw of context.comments.slice(-8)) {
+      const doc = stringifyValue(raw.doc);
+      const body = stringifyValue(raw.body);
+      const by = raw.by === 'agent' ? 'agent' : 'human';
+      lines.push(`- **Comment on \`${doc}\` (${by}):** ${body}`);
+    }
+  }
   lines.push('');
 
   lines.push('## Recent decisions', '');

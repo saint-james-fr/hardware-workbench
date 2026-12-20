@@ -43,6 +43,7 @@ const usage = `Usage:
   npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- models gaps [--project <dir>] [--json]
   npm run hwb -- bench verify [--project <dir>] [--json]
+  npm run hwb -- sim probe --kind dcv|acv|freq|cont|ohm --red <net|REF.pin> [--black <net|REF.pin>] [--project <dir>] [--json]
   npm run hwb -- log decision --project <dir> --topic <topic> --decision <text> [--scene <1-7>] [--by human|agent|tool] [--actor <name>] [--rejected a,b] [--refs x,y] [--json]
   npm run hwb -- log session --project <dir> --kind <kind> --body <text> [--scene <1-7>] [--by human|agent|tool] [--actor <name>] [--needs-you] [--resolved] [--json]
   npm run hwb -- desk history --variant <id> [--project <dir>] [--json]
@@ -101,6 +102,8 @@ const VALUE_FLAGS = [
   '--placed',
   '--bom-revision',
   '--netlist',
+  '--red',
+  '--black',
   '--net',
   '--ref',
   '--block',
@@ -777,6 +780,23 @@ if (command === 'bench' && args[1] === 'verify') {
   finish(await run('hwb_bench_verify', { projectDir: projectDirFlag(), json: wantsJson }), {
     json: wantsJson,
   });
+}
+
+if (command === 'sim' && args[1] === 'probe') {
+  const kind = flagValue('--kind') ?? 'dcv';
+  const red = flagValue('--red');
+  if (red === null || !['dcv', 'acv', 'freq', 'cont', 'ohm'].includes(kind)) failUsage();
+  const black = flagValue('--black');
+  finish(
+    await run('hwb_sim_probe', {
+      projectDir: projectDirFlag(),
+      kind,
+      red,
+      ...(black !== null ? { black } : {}),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
+  );
 }
 
 if (command === 'desk') {

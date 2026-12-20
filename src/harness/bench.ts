@@ -754,6 +754,39 @@ export function simulateExpectedBenchValue(
   return simulateWithContext(buildCircuitContext(projectDir), step as unknown as TypedBenchStep);
 }
 
+export type CircuitProbeInput = {
+  kind: Extract<BenchStepKind, 'dcv' | 'acv' | 'freq' | 'cont' | 'ohm'>;
+  /** Probe target: a declared net name or `REF.pin` (e.g. `PWR_5V`, `U1.8`). */
+  red: string;
+  /** Probe target (defaults to `GND`). */
+  black?: string;
+};
+
+export type CircuitProbeResult = SimulatedBenchValue & {
+  kind: CircuitProbeInput['kind'];
+  probes: { red: string; black: string };
+};
+
+/**
+ * Headless advisory probe of a linked project's circuits (DC simulator + conservative net rules).
+ * Never physical truth; intended for agent iteration without opening the browser desk.
+ */
+export const probeCircuit = (projectDir: string, input: CircuitProbeInput): CircuitProbeResult => {
+  const probes = [input.red, ...(input.black !== undefined && input.black.trim() ? [input.black.trim()] : [])];
+  const step: TypedBenchStep = {
+    step: 'agent-probe',
+    title: `Agent probe ${input.kind} ${input.red}`,
+    kind: input.kind,
+    probes,
+  };
+  const result = simulateWithContext(buildCircuitContext(projectDir), step);
+  return {
+    ...result,
+    kind: input.kind,
+    probes: { red: input.red, black: input.black?.trim() || 'GND' },
+  };
+};
+
 export type BenchSimCheckStatus = 'match' | 'mismatch' | 'unsupported' | 'inconclusive';
 
 export type BenchSimCheck = {

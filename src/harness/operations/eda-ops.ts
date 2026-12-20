@@ -9,7 +9,7 @@ import {
   parseImportMapping,
   parseKicadNetlist,
 } from '../adapters.ts';
-import { crossCheckBenchAgainstSimulator } from '../bench.ts';
+import { crossCheckBenchAgainstSimulator, probeCircuit } from '../bench.ts';
 import { extractDatasheet } from '../datasheet-extract.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../datasheet.ts';
 import { checkFootprints } from '../footprints.ts';
@@ -508,6 +508,52 @@ export const edaOperations = [
         data: result,
         jsonValue: result,
         text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_sim_probe',
+    cliToolName: 'hwb sim probe',
+    description:
+      'Headless advisory circuit probe (DC voltage, continuity or resistance) across a project net/pin pair using the simulator and conservative net rules; physical measurements remain authoritative',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      kind: z.enum(['dcv', 'acv', 'freq', 'cont', 'ohm']),
+      red: z.string().describe('Declared net name or REF.pin, e.g. PWR_5V or U1.8'),
+      black: z.string().optional().describe('Declared net name or REF.pin (defaults to GND)'),
+      json: z.boolean().optional(),
+    }),
+    annotations: READ_ONLY,
+    mcpDefaultJson: true,
+    run: ({ projectDir, kind, red, black, json }, ctx) => {
+      const result = probeCircuit(resolveProjectDir(ctx, projectDir), {
+        kind,
+        red,
+        ...(black !== undefined ? { black } : {}),
+      });
+      const open = result.value === Infinity;
+      const finite = result.value !== undefined && Number.isFinite(result.value);
+      const payload = {
+        ...result,
+        ...(open ? { open: true, value: null } : {}),
+      };
+      const reading = result.supported
+        ? result.value === Infinity
+          ? 'open'
+          : finite
+            ? `${result.value}${result.unit ?? ''}`
+            : 'unsupported'
+        : 'unsupported';
+      const lines = [
+        `Probe ${kind.toUpperCase()} ${result.probes.red} / ${result.probes.black}: ${reading}${result.source ? ` via ${result.source}` : ''}`,
+        `Advisory only: ${result.reason}`,
+        ...(result.notes ?? []).map((note) => `- ${note}`),
+        'Physical human measurements remain authoritative.',
+      ];
+      return makeOutcome({
+        data: payload,
+        jsonValue: payload,
+        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
       });
     },
   }),
