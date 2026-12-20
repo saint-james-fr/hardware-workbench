@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "hardware-workbench": {
+      "command": "/absolute/path/to/hardware-workbench/node_modules/.bin/tsx",
+      "args": ["/absolute/path/to/hardware-workbench/scripts/hwb-mcp.ts"],
+      "cwd": "/absolute/path/to/hardware-workbench"
+    }
+  }
+}
