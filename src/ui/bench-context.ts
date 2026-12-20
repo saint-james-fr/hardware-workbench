@@ -4,7 +4,7 @@ import type { CircuitDoc } from '../engine/circuit';
 import { deskTraceFor } from '../engine/compile/analyze/desk-trace';
 import { compilePinKey, declaredNetForPin } from '../engine/compile/analyze/pin-keys';
 import { PARTS } from '../engine/parts';
-import { partRef, wireRef } from './refs';
+import { partRef, wireRef } from '../shared/refs';
 
 export type Pick = { kind: 'part' | 'wire' | 'board'; id: string } | { kind: string; id: string };
 

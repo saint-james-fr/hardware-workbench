@@ -21,7 +21,7 @@ import { emptyDoc, WIRE_COLORS, type CircuitDoc, type WireColor } from './engine
 import { readDoc } from './engine/document';
 import { displayId, PARTS, type LedColor } from './engine/parts';
 import { LED_COLORS, optionsOf, pinsOf, subtitleOf, type DeskOption, type DeskPins } from './embed-options';
-import { partRef, supplyRef } from './ui/refs';
+import { partRef, supplyRef } from './shared/refs';
 import { PROBE_COLORS } from './view/markers';
 import { applyBench, benchOf } from './embed-bench';
 import { sketchOf } from './engine/sim/nano';

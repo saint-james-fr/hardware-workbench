@@ -2,6 +2,9 @@
 // pixels at every browser zoom.
 
 import type { WireColor } from '../engine/circuit';
+import { BLUE, INK, RED, SILK } from '../engine/schematic/theme';
+
+export { BLUE, INK, RED, SILK };
 
 /** The icons, 9 × 9 art pixels each, `#` = ink. Drawn for Bredbord; new ones go on the same grid. */
 export const PX = {
@@ -677,19 +680,6 @@ export function wireIcon(color: string): string {
   );
   return `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">${s}</svg>`;
 }
-
-export const RED = '#e2362a';
-export const BLUE = '#2a62d8';
-export const INK = '#1f1d1a';
-
-/** BREDBORD in 5-pixel silkscreen capitals; the logo puts it between a red rail and a blue one. */
-export const SILK = [
-  '###...###...###..###...###....##...###...###.',
-  '#..#..#..#..#....#..#..#..#..#..#..#..#..#..#',
-  '####..###...###..#..#..####..#..#..###...#..#',
-  '#..#..#.#...#....#..#..#..#..#..#..#.#...#..#',
-  '###...#..#..###..###...###....##...#..#..###.',
-];
 
 /** The logo's art, 45 × 11: the rails on rows 0 and 10, the letters on rows 3 to 7. */
 export function logoSVG(svg: SVGSVGElement): void {

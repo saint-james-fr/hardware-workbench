@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { CircuitDoc } from '../src/engine/circuit';
 import { buildNets } from '../src/engine/schematic/nets';
 import { drawSchematic, SHEET_H, SHEET_W } from '../src/engine/schematic/schematic';
-import { partRef, supplyRef } from '../src/ui/refs';
-import { schematicPdf } from '../src/ui/pdf';
-import { sheetSvg } from '../src/ui/schematic-svg';
+import { partRef, supplyRef } from '../src/shared/refs';
+import { schematicPdf } from '../src/engine/schematic/pdf';
+import { sheetSvg } from '../src/engine/schematic/svg';
 
 const files = import.meta.glob('../src/app/examples/*.breadboard.json', { eager: true, import: 'default' });
 const examples = Object.entries(files).map(([path, doc]) => [path.split('/').pop()!, doc as CircuitDoc] as const);

@@ -9,9 +9,9 @@ import { resolveEdaProjectTarget } from '../eda-target';
 import { buildEdaHandoffPrompt } from '../eda-handoff-prompt';
 import { compileFromYaml } from '../../engine/compile/pipeline';
 import { drawSchematic, SHEET_H, SHEET_W, type Schematic } from '../../engine/schematic/schematic';
-import { partRef, supplyRef } from '../../ui/refs';
-import { sheetSvg } from '../../ui/schematic-svg';
-import { schematicPdf } from '../../ui/pdf';
+import { partRef, supplyRef } from '../../shared/refs';
+import { sheetSvg } from '../../engine/schematic/svg';
+import { schematicPdf } from '../../engine/schematic/pdf';
 import { buildSchematicPdfCard } from '../schematic-pdf';
 import {
   asRecord,

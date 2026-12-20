@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { CircuitDoc } from '../src/engine/circuit';
 import { allocId, createDoc } from '../src/engine/circuit';
-import { partRef } from '../src/ui/refs';
+import { partRef } from '../src/shared/refs';
 
 const clockerDesk = JSON.parse(
   readFileSync(new URL('../public/circuits/clocker-breadboard-3x30.breadboard.json', import.meta.url), 'utf8'),

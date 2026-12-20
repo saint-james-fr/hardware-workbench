@@ -9,7 +9,7 @@ import { PARTS, type LedColor, type PartDef } from '../engine/parts';
 import { CATALOGUE, SAME_TILE, SECTIONS, type Section } from './catalogue';
 import { $ } from './dom';
 import { closeMenus } from './menus';
-import { pictureSVG, type PictureName } from './pictures';
+import { pictureSVG, type PictureName } from '../shared/pictures';
 import { readJson, writeJson } from './settings';
 
 const RECENT_MAX = 6;

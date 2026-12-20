@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PART_LIST } from '../src/engine/parts';
 import { CATALOGUE, SAME_TILE, catalogueHasPart } from '../src/ui/catalogue';
-import { partPictureBody } from '../src/ui/part-picture';
-import { pictureSVG } from '../src/ui/pictures';
+import { partPictureBody } from '../src/shared/part-picture';
+import { pictureSVG } from '../src/shared/pictures';
 
 describe('parts panel catalogue', () => {
   it('has a tile for every part in the engine parts bin', () => {

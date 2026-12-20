@@ -24,7 +24,7 @@ import { allocId, type Id, type WireDoc } from '../engine/circuit';
 import { addDeskItem } from '../app/tools/edits';
 import { planBenchInstrument, type BenchMeterLead } from './bench-instrument';
 import { benchSelectionContext } from '../ui/bench-context';
-import { partRef } from '../ui/refs';
+import { partRef } from '../shared/refs';
 import type { DebugOverlay } from '../view/debug-overlay';
 import type { View } from '../view/view';
 import { findPartByRef } from './resolve';

@@ -5,10 +5,10 @@
 // ink, words in the warm greys, Atkinson Hyperlegible (mono for reference names and chip labels).
 // The one colour is the circuit's own: wires in the blue of the wire colours, LEDs' light in theirs.
 
-import type { PathCmd, Prim } from '../engine/schematic/draw';
-import { SHEET_H, SHEET_W, type Sheet } from '../engine/schematic/schematic';
-import { splitBars } from '../engine/schematic/text';
-import { BLUE, INK, RED, SILK } from './px';
+import type { PathCmd, Prim } from './draw';
+import { SHEET_H, SHEET_W, type Sheet } from './schematic';
+import { splitBars } from './text';
+import { BLUE, INK, RED, SILK } from './theme';
 
 export const SCH_COLORS = {
   paper: '#fbfaf7',

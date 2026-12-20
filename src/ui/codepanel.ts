@@ -14,7 +14,7 @@ import { encodeBytes } from '../engine/sim/simulator';
 import { select } from './card';
 import { $, el } from './dom';
 import { icon, paintIcons } from './px';
-import { partRef } from './refs';
+import { partRef } from '../shared/refs';
 
 const OPCODES = new Set(
   'LDA LDX LDY STA STX STY STZ INC DEC ADC SBC CMP CPX CPY AND ORA EOR BIT JMP JSR ROR ROL ASL LSR BNE BEQ BCC BCS BMI BPL BVC BVS BRA NOP RTS RTI BRK CLC SEC CLI SEI CLD SED CLV INX INY DEX DEY TAX TXA TAY TYA TXS TSX PHA PLA PHP PLP PHX PLX PHY PLY WAI STP TRB TSB BBR BBS RMB SMB'.split(

@@ -8,9 +8,9 @@
 import { pieceOf, RAIL_HOLES, railStrip, type BoardType } from '../engine/breadboard';
 import type { BoardDoc, CircuitDoc, PartDoc } from '../engine/circuit';
 import { formatFarads, formatOhms, PARTS } from '../engine/parts';
-import { partName } from '../ui/part-picture';
-import { PICTURES } from '../ui/pictures';
-import { partRef } from '../ui/refs';
+import { partName } from './part-picture';
+import { PICTURES } from './pictures';
+import { partRef } from './refs';
 
 /** What to ask a shop for: the value first where there is one. */
 function partLabel(p: PartDoc): string | null {

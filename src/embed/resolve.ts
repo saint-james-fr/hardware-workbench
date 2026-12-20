@@ -7,7 +7,7 @@ import { deskTraceFor } from '../engine/compile/analyze/desk-trace';
 import { compilePinKey } from '../engine/compile/analyze/pin-keys';
 import { PARTS, type PartDef } from '../engine/parts';
 import type { DeskProbePoint } from '../shared/desk-bridge';
-import { partRef } from '../ui/refs';
+import { partRef } from '../shared/refs';
 
 export type ResolvedProbe = {
   hole: HoleRef;

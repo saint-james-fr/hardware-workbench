@@ -10,7 +10,7 @@ import { describePin, describeSwitching } from '../app/tools/describe';
 import { boardSpec } from '../engine/breadboard';
 import { holeKey } from '../engine/circuit';
 import { $, barred, el } from './dom';
-import { partRef, probeRef, wireRef } from './refs';
+import { partRef, probeRef, wireRef } from '../shared/refs';
 
 const DELAY_MS = 300;
 

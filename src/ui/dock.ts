@@ -19,7 +19,7 @@ import { arrived, FOLLOWING, scrolled, type Follow } from './busfollow';
 import { $, el, setText } from './dom';
 import { levelOf } from './hover';
 import { icon, paintIcons } from './px';
-import { probeRef } from './refs';
+import { probeRef } from '../shared/refs';
 import { readSetting, writeSetting } from './settings';
 
 /** A probe's colour, as its head on the desk, for CSS and the canvas. */

@@ -3,7 +3,7 @@
 
 import type { BoardType } from '../engine/breadboard';
 import { PART_LIST, PARTS, type PartDef } from '../engine/parts';
-import type { PictureName } from './pictures';
+import type { PictureName } from '../shared/pictures';
 
 export const SECTIONS = [
   'Boards and power',

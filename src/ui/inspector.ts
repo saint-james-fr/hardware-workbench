@@ -47,7 +47,7 @@ import {
 import { $, barred, capitalise, download, el, hexDigits, safeFileName, setText } from './dom';
 import { syncSelect } from './menus';
 import { icon, paintIcons, WIRE_CSS } from './px';
-import { meterRef, nextRef, partRef, scopeRef, supplyRef, wireRef } from './refs';
+import { meterRef, nextRef, partRef, scopeRef, supplyRef, wireRef } from '../shared/refs';
 import { scopeCard } from './scope-card';
 import { aboutPart } from './about';
 import { deskTraceFor } from '../engine/compile/analyze/desk-trace.js';

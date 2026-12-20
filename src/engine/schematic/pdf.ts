@@ -2,12 +2,12 @@
 // every PDF reader, so nothing is embedded). The sheet's units are hundredths of an inch; a PDF point
 // is a seventy-second, so the page is drawn at 0.72 with y turned downwards.
 
-import type { PathCmd, Prim } from '../engine/schematic/draw';
-import { KAPPA } from '../engine/schematic/draw';
-import type { Schematic } from '../engine/schematic/schematic';
-import { prefixWidth, splitBars } from '../engine/schematic/text';
-import { BLUE, INK, RED, SILK } from './px';
-import { STROKE, TEXT_FILL } from './schematic-svg';
+import type { PathCmd, Prim } from './draw';
+import { KAPPA } from './draw';
+import type { Schematic } from './schematic';
+import { prefixWidth, splitBars } from './text';
+import { BLUE, INK, RED, SILK } from './theme';
+import { STROKE, TEXT_FILL } from './svg';
 
 const num = (v: number): string => String(Math.round(v * 100) / 100);
 

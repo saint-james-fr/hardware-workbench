@@ -6,10 +6,10 @@
 import type { CircuitDoc } from '../engine/circuit';
 import { drawSchematic, SHEET_H, SHEET_W, type Schematic } from '../engine/schematic/schematic';
 import { download, el, safeFileName } from './dom';
-import { schematicPdf } from './pdf';
+import { schematicPdf } from '../engine/schematic/pdf';
 import { icon } from './px';
-import { partRef, supplyRef } from './refs';
-import { sheetSvg } from './schematic-svg';
+import { partRef, supplyRef } from '../shared/refs';
+import { sheetSvg } from '../engine/schematic/svg';
 
 const today = (): string =>
   new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });

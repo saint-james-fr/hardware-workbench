@@ -9,7 +9,7 @@ import { MODE_JACK, meterTerminalPos, type MeterMode, type MeterTerminalName } f
 import type { DeskFocus, DeskInstrument, DeskProbePlacement } from '../shared/desk-bridge';
 import { findPartByRef, resolveProbePoint, type ResolvedProbe } from '../embed/resolve';
 import { resolveProbePlacement } from '../embed/probe-target';
-import { partRef } from '../ui/refs';
+import { partRef } from '../shared/refs';
 import type { SceneSync } from '../app/scene-sync';
 import type { Store } from '../app/store';
 import type { View } from './view';

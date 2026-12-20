@@ -7,8 +7,8 @@ import { readDoc } from './engine/document';
 import { SHEET_H, SHEET_W, type Schematic } from './engine/schematic/schematic';
 import { loadFonts } from './fonts';
 import { safeFileName } from './ui/dom';
-import { schematicPdf } from './ui/pdf';
-import { sheetSvg } from './ui/schematic-svg';
+import { schematicPdf } from './engine/schematic/pdf';
+import { sheetSvg } from './engine/schematic/svg';
 import { schematicOf } from './ui/schematic-view';
 
 type ToSchematic =

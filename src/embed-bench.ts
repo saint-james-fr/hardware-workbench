@@ -18,7 +18,7 @@ import {
   SCOPE_VOLTS_PER_DIV,
 } from './engine/scope';
 import type { DeskOption } from './embed-options';
-import { meterRef, scopeRef, supplyRef, wireRef } from './ui/refs';
+import { meterRef, scopeRef, supplyRef, wireRef } from './shared/refs';
 
 export interface BenchDeps {
   store: Store;

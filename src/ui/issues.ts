@@ -8,7 +8,7 @@ import { PARTS } from '../engine/parts';
 import type { Problem } from '../engine/sim/simulator';
 import { $, el } from './dom';
 import { closeMenus } from './menus';
-import { partRef, supplyRef } from './refs';
+import { partRef, supplyRef } from '../shared/refs';
 
 export class Issues {
   private readonly root = $('#probs');
