@@ -11,6 +11,7 @@ import { READ_ONLY, WRITE } from './types.ts';
 export const circuitOperations = [
   defineOperation({
     name: 'circuits_list',
+    cliToolName: 'hwb circuit list',
     description: 'List YAML circuit files in circuits/',
     inputSchema: z.object({}),
     annotations: READ_ONLY,
@@ -27,6 +28,7 @@ export const circuitOperations = [
   }),
   defineOperation({
     name: 'circuit_read',
+    cliToolName: 'hwb circuit read',
     description: 'Read a netlist YAML file under circuits/ or agent-out/ (repo-relative)',
     inputSchema: z.object({
       path: z.string().describe('e.g. circuits/breadboard-debug.netlist.yaml'),
@@ -44,6 +46,7 @@ export const circuitOperations = [
   }),
   defineOperation({
     name: 'circuit_write',
+    cliToolName: 'hwb circuit write',
     description:
       'Write netlist YAML under circuits/ or agent-out/ (overwrites an existing file in those dirs). A file whose layout a human arranged on the desk (meta.layout: desk) keeps its placement/wires: edit parts/nets and leave those sections in place (new parts are placed around them on load); dropping them needs layoutReset: true.',
     inputSchema: z.object({
@@ -82,6 +85,7 @@ export const circuitOperations = [
   }),
   defineOperation({
     name: 'netlist_lvs',
+    cliToolName: 'hwb circuit lvs',
     description: 'Run LVS on a netlist (yaml text or repo-relative path under circuits/ or agent-out/)',
     inputSchema: z.object({
       yaml: z.string().optional().describe('YAML netlist text (alternative to path)'),
@@ -116,6 +120,7 @@ export const circuitOperations = [
   }),
   defineOperation({
     name: 'netlist_compile',
+    cliToolName: 'hwb circuit compile',
     description:
       'Compile a netlist to bredbord CircuitDoc JSON. Always writes desk JSON to deskJsonPath or spills to agent-out/ and returns the path + summary (never the full JSON inline).',
     inputSchema: z.object({

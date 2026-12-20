@@ -225,7 +225,7 @@ describe('P2.1 harness CLI parity', () => {
     expect(plan.status).toBe(1);
     expect(plan.stderr).toContain('Schematic plan not found: spec/schematic-plan.md');
     expect(plan.stderr).toMatch(/docs\/conventions\/eda-storage\.md/);
-  });
+  }, 30_000);
 
   it('builds status and prime output including skills and gates', () => {
     const project = track(makeTempProject({ name: 'status-prime' }));

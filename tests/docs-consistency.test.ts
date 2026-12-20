@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatOperationMarkdown, TOOL_NAMES } from '../src/harness/operations/index.ts';
+import { formatOperationMarkdown, operationInventory, TOOL_NAMES } from '../src/harness/operations/index.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
@@ -31,6 +31,8 @@ describe('docs single-source consistency', () => {
     expect(checkedIn).toBe(generated);
     expect(TOOL_NAMES).toHaveLength(44);
     expect(checkedIn).toContain(`**${TOOL_NAMES.length} operations**`);
+    expect(operationInventory().every((item) => item.cliToolName !== null)).toBe(true);
+    expect(checkedIn).not.toContain('| — |');
   });
 
   it('has no stale tool counts, pending P2.4 claims, or removed triage/issue-tracker pointers', () => {

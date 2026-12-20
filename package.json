@@ -20,7 +20,8 @@
     "compile": "tsx scripts/compile-cli.ts",
     "lvs": "COMPILE_MODE=lvs tsx scripts/compile-cli.ts",
     "mcp": "tsx scripts/hwb-mcp.ts",
-    "hwb": "tsx scripts/hwb.ts"
+    "hwb": "tsx scripts/hwb.ts",
+    "ops": "tsx scripts/hwb.ts ops"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-mono": "^5.3.0",

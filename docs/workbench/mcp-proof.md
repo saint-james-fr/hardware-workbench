@@ -10,9 +10,9 @@ status: operations-registry-structured-results
 
 | Piece | Location | Status |
 | --- | --- | --- |
-| Operation registry | `src/harness/operations/` | **44 operations** declared once (description, zod input schema, annotations, handler, safe-path and auto-log rules) and shared by CLI + MCP. Generated inventory: [mcp-tools.md](./mcp-tools.md) (`npm run hwb -- ops`) — 25 read-only + 19 write/workflow. |
+| Operation registry | `src/harness/operations/` | **44 operations** declared once (description, zod input schema, annotations, handler, safe-path and auto-log rules) and shared by CLI + MCP. Generated inventory: [mcp-tools.md](./mcp-tools.md) (`npm run --silent ops`) — 25 read-only + 19 write/workflow. |
 | stdio MCP server | `scripts/hwb-mcp.ts` | Thin adapter: registers every registry operation with its schema/annotations, returns `content` + `structuredContent: { ok, ...payload }` (+ `isError` on failures); MCP instructions include the generated count/list. |
-| CLI | `scripts/hwb.ts` | Thin adapter: parses flags, calls the same operations, prints text or JSON; `npm run hwb -- ops [--json]` prints the inventory. |
+| CLI | `scripts/hwb.ts` | Thin adapter: parses flags, calls the same operations, prints text or JSON; `npm run --silent ops [--json]` prints the inventory. |
 | Pipeline | `src/engine/compile/pipeline.ts` | Same as CLI and visualizer |
 | Write guard | `src/harness/safe-path.ts` + operation handlers | Centralized sandbox: rejects `..`/absolute escapes, checks resolved + symlink containment; repo tools stay under `circuits/` or `agent-out/`; project outputs stay in intended dirs and never overwrite `hwb.yaml`, `locks/**`, or `eda/manifest.yaml`. |
 | Project file authoring | `hwb_project_file_read` / `hwb_project_file_write` | Project-relative, sandboxed: read any contained text file; write `spec/**/*.md`, `notes/notes.md`, `reports/debug-scenarios/*.yaml`, `circuits/*.yaml` (desk-pinned layouts preserved unless `layoutReset: true`); auto-logs writes. |
@@ -47,7 +47,7 @@ Example project calls:
 
 ### Automatic tool logging (`events/tool.jsonl`)
 
-Mutating CLI/MCP operations append **exactly one** schema-valid `tool.run` event to `<projectDir>/events/tool.jsonl` inside the operation seam (never double-logged; CLI and MCP keep their historical tool names):
+Mutating **project** operations append **exactly one** schema-valid `tool.run` event to `<projectDir>/events/tool.jsonl` inside the operation seam (never double-logged; CLI and MCP keep their historical tool names). Repo-level circuit tools (`circuit_write`, `netlist_compile`) write repo files and have no linked project event stream:
 
 | Action | CLI tool name | MCP tool name |
 | --- | --- | --- |
@@ -62,6 +62,7 @@ Mutating CLI/MCP operations append **exactly one** schema-valid `tool.run` event
 | Datasheet fetch / extract (writes artifact) | `hwb datasheet fetch` / `hwb datasheet extract` | `hwb_datasheet_fetch` / `hwb_datasheet_extract` |
 | Project new | `hwb project new` | `hwb_project_new` |
 | Project file write | `hwb file write` | `hwb_project_file_write` |
+| Desk commit / restore / label | `hwb desk commit` / `restore` / `label` | `hwb_desk_commit` / `hwb_desk_restore` / `hwb_desk_label` |
 
 - Event shape: `ts`, `kind: "tool.run"`, `by: "tool"`, `tool`, `inputs`, `outputs` (primary `artifact` + `sha256`, `artifacts` list, counts/warnings), `exit`, optional `note`.
 - **Dry-runs do not log** (`bom import --dry-run`, `bredbord audit --dry-run`, `pcb export-sync --dry-run`, `datasheet extract --dry-run`); adapter import logs only when it writes a file; read-only actions and `hwb_log`/`hwb log` (decisions/session only) never self-log. Repo-level circuit writes have no linked project stream.

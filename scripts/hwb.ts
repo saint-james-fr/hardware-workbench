@@ -20,6 +20,11 @@ const usage = `Usage:
   npm run hwb -- context [<project-dir>] [--json]
   npm run hwb -- status [<project-dir>] [--json]
   npm run hwb -- prime [<project-dir>] [--json]
+  npm run hwb -- circuit list [--json]
+  npm run hwb -- circuit read <path> [--json]
+  npm run hwb -- circuit write <path> (--file <yaml>|--yaml <text>) [--layout-reset] [--json]
+  npm run hwb -- circuit lvs [<path>|--path <rel>|--file <yaml>|--yaml <text>] [--json]
+  npm run hwb -- circuit compile [<path>|--path <rel>|--file <yaml>|--yaml <text>] [--out <desk-json-path>] [--json]
   npm run hwb -- file read <path> --project <dir> [--json]
   npm run hwb -- file write <path> --project <dir> (--file <source>|--content <text>) [--layout-reset] [--json]
   npm run hwb -- variant new --id <variant-id> [--name <label>] [--from <variant-id>] [--copy-layout] [--project <dir>]
@@ -101,6 +106,7 @@ const VALUE_FLAGS = [
   '--since',
   '--vendor',
   '--revision',
+  '--pcb-status',
   '--smt-assembly',
   '--out',
   '--kind',
@@ -108,6 +114,8 @@ const VALUE_FLAGS = [
   '--placed',
   '--bom-revision',
   '--netlist',
+  '--path',
+  '--yaml',
   '--red',
   '--black',
   '--net',
@@ -232,6 +240,63 @@ if (command === 'ops') {
   if (wantsJson) writeText(process.stdout, JSON.stringify(operationInventory(), null, 2));
   else writeText(process.stdout, formatOperationMarkdown());
   process.exit(0);
+}
+
+if (command === 'circuit' && args[1] === 'list') {
+  finish(await run('circuits_list', {}), { json: wantsJson });
+}
+
+if (command === 'circuit' && args[1] === 'read') {
+  const path = positional(2) ?? failUsage();
+  finish(await run('circuit_read', { path }), { json: wantsJson });
+}
+
+if (command === 'circuit' && args[1] === 'write') {
+  const path = positional(2) ?? failUsage();
+  const file = flagValue('--file');
+  const inlineYaml = flagValue('--yaml');
+  if ((file === null) === (inlineYaml === null)) failUsage();
+  const yaml = inlineYaml !== null ? inlineYaml : readFileSync(resolve(file!), 'utf8');
+  finish(
+    await run('circuit_write', {
+      path,
+      yaml,
+      layoutReset: args.includes('--layout-reset'),
+    }),
+    { json: wantsJson },
+  );
+}
+
+if (command === 'circuit' && args[1] === 'lvs') {
+  const path = flagValue('--path') ?? positional(2);
+  const file = flagValue('--file');
+  const inlineYaml = flagValue('--yaml');
+  if (path === null && file === null && inlineYaml === null) failUsage();
+  const yaml = inlineYaml ?? (file !== null ? readFileSync(resolve(file), 'utf8') : undefined);
+  finish(
+    await run('netlist_lvs', {
+      ...(path !== null ? { path } : {}),
+      ...(yaml !== undefined ? { yaml } : {}),
+    }),
+    { json: wantsJson },
+  );
+}
+
+if (command === 'circuit' && args[1] === 'compile') {
+  const path = flagValue('--path') ?? positional(2);
+  const file = flagValue('--file');
+  const inlineYaml = flagValue('--yaml');
+  if (path === null && file === null && inlineYaml === null) failUsage();
+  const yaml = inlineYaml ?? (file !== null ? readFileSync(resolve(file), 'utf8') : undefined);
+  const out = flagValue('--out');
+  finish(
+    await run('netlist_compile', {
+      ...(path !== null ? { path } : {}),
+      ...(yaml !== undefined ? { yaml } : {}),
+      ...(out !== null ? { deskJsonPath: out } : {}),
+    }),
+    { json: wantsJson },
+  );
 }
 
 if (command === 'project' && args[1] === 'new') {

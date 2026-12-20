@@ -165,6 +165,20 @@ export const projectOperations = [
     run: ({ projectDir, variant, message }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const version = commitAgentVersion(dir, variant, `circuits/${variant}.yaml`, message, undefined, retentionOf());
+      const artifact = `circuits/${variant}.yaml`;
+      const sha256 = sha256Artifact(join(dir, artifact));
+      appendToolEvent(dir, {
+        tool: ctx.toolLogName,
+        inputs: { variant, message },
+        outputs: {
+          artifact,
+          sha256,
+          artifacts: [{ path: artifact, sha256 }],
+          version_id: version.id,
+          author: version.author,
+        },
+        exit: 0,
+      });
       return makeOutcome({
         data: { version },
         text: `Version ${version.id} by agent: ${version.message ?? version.summary}`,
@@ -184,6 +198,20 @@ export const projectOperations = [
     run: ({ projectDir, variant, versionId }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const result = restoreVersion(dir, variant, `circuits/${variant}.yaml`, versionId, undefined, retentionOf());
+      const artifact = `circuits/${variant}.yaml`;
+      const sha256 = sha256Artifact(join(dir, artifact));
+      appendToolEvent(dir, {
+        tool: ctx.toolLogName,
+        inputs: { variant, version_id: versionId },
+        outputs: {
+          artifact,
+          sha256,
+          artifacts: [{ path: artifact, sha256 }],
+          restored_from: versionId,
+          version_id: result.version.id,
+        },
+        exit: 0,
+      });
       return makeOutcome({
         data: { version: result.version, restoredFrom: versionId },
         text: `Restored ${versionId} as version ${result.version.id}`,
@@ -204,6 +232,20 @@ export const projectOperations = [
     run: ({ projectDir, variant, versionId, label }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const version = labelVersion(dir, variant, `circuits/${variant}.yaml`, versionId, label);
+      const artifact = `.hwb/desk-history/${variant}/index.jsonl`;
+      const sha256 = sha256Artifact(join(dir, artifact));
+      appendToolEvent(dir, {
+        tool: ctx.toolLogName,
+        inputs: { variant, version_id: versionId, label },
+        outputs: {
+          artifact,
+          sha256,
+          artifacts: [{ path: artifact, sha256 }],
+          version_id: version.id,
+          label: version.label ?? null,
+        },
+        exit: 0,
+      });
       return makeOutcome({
         data: { version },
         text: version.label ? `Named ${versionId} “${version.label}”` : `Removed the name of ${versionId}`,
@@ -274,6 +316,7 @@ export const projectOperations = [
   }),
   defineOperation({
     name: 'hwb_log',
+    cliToolName: 'hwb log',
     description:
       'Append a schema-valid decision (stream decision → decisions/log.jsonl) or session event (stream session → events/session.jsonl); defaults by: agent and returns the JSON event (does not self-log a tool event)',
     inputSchema: z.object({

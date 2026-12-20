@@ -48,7 +48,7 @@ export const formatOperationMarkdown = (): string => {
     '',
     `Generated from \`src/harness/operations\` — **${OPERATIONS.length} operations** (${readOnly.length} read-only, ${writes.length} write/workflow).`,
     '',
-    'Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutation writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not).',
+    'Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutating project writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not); repo-level circuit tools have no linked project event stream.',
     '',
     '| Tool | Mode | CLI | Description |',
     '| --- | --- | --- | --- |',

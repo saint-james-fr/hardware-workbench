@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { runBredbordAudit } from '../audit.ts';
@@ -419,10 +420,32 @@ export const bomOperations = [
       const dir = resolveProjectDir(ctx, projectDir);
       const result = migrateLegacyBom(dir, variant ? { variant } : {});
       if (result.migrated) {
+        const artifactPaths: string[] = [];
+        if (result.variant !== null) {
+          for (const revision of result.revisions) {
+            artifactPaths.push(`bom/variants/${result.variant}/versions/${revision}.yaml`);
+          }
+          if (existsSync(join(dir, `bom/variants/${result.variant}/current.yaml`))) {
+            artifactPaths.push(`bom/variants/${result.variant}/current.yaml`);
+          }
+          for (const moved of result.movedFiles) {
+            if (moved.startsWith('bom/exports/')) {
+              artifactPaths.push(`bom/variants/${result.variant}/exports/${moved.slice('bom/exports/'.length)}`);
+            } else if (moved.startsWith('orders/') && existsSync(join(dir, moved))) {
+              artifactPaths.push(moved);
+            }
+          }
+        }
+        const artifacts = [...new Set(artifactPaths)]
+          .filter((path) => existsSync(join(dir, path)))
+          .map((path) => ({ path, sha256: sha256Artifact(join(dir, path)) }));
+        const primary = artifacts[0];
         appendToolEvent(dir, {
           tool: ctx.toolLogName,
           inputs: { ...(variant ? { variant } : {}) },
           outputs: {
+            ...(primary ? { artifact: primary.path, sha256: primary.sha256 } : {}),
+            artifacts,
             variant: result.variant,
             revisions: result.revisions,
             moved_files: result.movedFiles,

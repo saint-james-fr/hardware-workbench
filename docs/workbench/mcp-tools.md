@@ -2,15 +2,15 @@
 
 Generated from `src/harness/operations` — **44 operations** (25 read-only, 19 write/workflow).
 
-Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutation writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not).
+Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutating project writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not); repo-level circuit tools have no linked project event stream.
 
 | Tool | Mode | CLI | Description |
 | --- | --- | --- | --- |
-| `circuits_list` | read | — | List YAML circuit files in circuits/ |
-| `circuit_read` | read | — | Read a netlist YAML file under circuits/ or agent-out/ (repo-relative) |
-| `circuit_write` | write | — | Write netlist YAML under circuits/ or agent-out/ (overwrites an existing file in those dirs). A file whose layout a human arranged on the desk (meta.layout: desk) keeps its placement/wires: edit parts/nets and leave those sections in place (new parts are placed around them on load); dropping them needs layoutReset: true. |
-| `netlist_lvs` | read | — | Run LVS on a netlist (yaml text or repo-relative path under circuits/ or agent-out/) |
-| `netlist_compile` | write | — | Compile a netlist to bredbord CircuitDoc JSON. Always writes desk JSON to deskJsonPath or spills to agent-out/ and returns the path + summary (never the full JSON inline). |
+| `circuits_list` | read | `hwb circuit list` | List YAML circuit files in circuits/ |
+| `circuit_read` | read | `hwb circuit read` | Read a netlist YAML file under circuits/ or agent-out/ (repo-relative) |
+| `circuit_write` | write | `hwb circuit write` | Write netlist YAML under circuits/ or agent-out/ (overwrites an existing file in those dirs). A file whose layout a human arranged on the desk (meta.layout: desk) keeps its placement/wires: edit parts/nets and leave those sections in place (new parts are placed around them on load); dropping them needs layoutReset: true. |
+| `netlist_lvs` | read | `hwb circuit lvs` | Run LVS on a netlist (yaml text or repo-relative path under circuits/ or agent-out/) |
+| `netlist_compile` | write | `hwb circuit compile` | Compile a netlist to bredbord CircuitDoc JSON. Always writes desk JSON to deskJsonPath or spills to agent-out/ and returns the path + summary (never the full JSON inline). |
 | `hwb_parts` | read | `parts` | List supported YAML part types, desk DIP ids, desk palette parts and simulator-model availability (read-only) |
 | `hwb_validate` | read | `validate` | Validate a hardware project directory with hwb conventions (read-only) |
 | `hwb_context` | read | `context` | Return the cold-agent resume pack for a hardware project (read-only) |
@@ -21,7 +21,7 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_desk_restore` | write | `hwb desk restore` | Restore a desk history version as a new current version without losing history |
 | `hwb_desk_label` | write (non-destructive) | `hwb desk label` | Name (or un-name with an empty label) a desk history version |
 | `hwb_project_new` | write | `hwb project new` | Scaffold a new full HWB project directory from the template (build medium, schematic/pcb adapters, eda git policy, verification mode, starter variant name and author identity options; workspace UI scaffold applies workspace settings defaults) |
-| `hwb_log` | write | — | Append a schema-valid decision (stream decision → decisions/log.jsonl) or session event (stream session → events/session.jsonl); defaults by: agent and returns the JSON event (does not self-log a tool event) |
+| `hwb_log` | write | `hwb log` | Append a schema-valid decision (stream decision → decisions/log.jsonl) or session event (stream session → events/session.jsonl); defaults by: agent and returns the JSON event (does not self-log a tool event) |
 | `hwb_project_file_read` | read | `hwb file read` | Read a text file inside a linked hardware project (project-relative path; read-only). Use project-file-write for spec/notes/bench-scenario/circuit authoring. |
 | `hwb_project_file_write` | write | `hwb file write` | Write a project text file under spec/, circuits/, notes/notes.md, or reports/debug-scenarios/ (project-relative; safe-path checked; desk-pinned circuit layouts are preserved unless layoutReset is true). Auto-logs a tool.run event. |
 | `hwb_bom_new_revision` | write | `hwb bom new-revision` | Create a new BOM revision for a variant copied from that variant current/--from (or empty items on first revision) and update bom/variants/<variant>/current.yaml |

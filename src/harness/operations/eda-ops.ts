@@ -174,12 +174,15 @@ export const edaOperations = [
         ...(pcbStatus !== undefined ? { pcbStatus } : {}),
       });
       if (dryRun !== true) {
+        const primary = result.files[0];
         appendToolEvent(dir, {
           tool: ctx.toolLogName,
           inputs: { revision, files: files.map((file) => file.src), kinds: files.map((file) => file.kind) },
           outputs: {
-            artifact: result.versionDir,
+            artifact: primary?.path ?? result.versionDir,
+            ...(primary ? { sha256: primary.sha256 } : {}),
             artifacts: result.files.map((file) => ({ path: file.path, sha256: file.sha256 })),
+            version_dir: result.versionDir,
           },
           exit: 0,
           note: `manifest ${result.manifestPath}`,

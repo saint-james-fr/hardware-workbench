@@ -52,7 +52,7 @@ import { validateBenchChecklist } from './bench.js';
 import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
 import { sidecarStale } from './desk-state.js';
 import { appendDecisionEvent } from './tool-log.js';
-import { parseDebugScenarioYaml } from '../shared/debug-scenarios.js';
+import { mergeBenchScenarioResults, parseDebugScenarioYaml } from '../shared/debug-scenarios.js';
 import {
   isVerificationMode,
   isValidVariantName,
@@ -2044,7 +2044,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
   }
 };
 
-const LINK_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', '.scratch']);
+const LINK_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist']);
 const isExternalLink = (target: string): boolean =>
   /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//') || target.startsWith('#');
 const stripLinkTarget = (target: string): string => {
@@ -2668,15 +2668,16 @@ export const buildContext = (projectDir: string): HwbContext => {
         failed: 0,
       };
     }
-    const events = benchEvents.filter((event) => event.scenario === parsed.scenario.id);
+    const merged = mergeBenchScenarioResults([parsed.scenario], benchEvents);
+    const steps = (merged.scenarios[0]?.steps ?? []) as Array<{ status?: 'pass' | 'fail' | 'skip' | null }>;
     return {
       id: parsed.scenario.id,
       path,
       title: parsed.scenario.title,
       steps: parsed.scenario.steps.length,
       errors: 0,
-      passed: events.filter((event) => event.result === 'pass').length,
-      failed: events.filter((event) => event.result === 'fail').length,
+      passed: steps.filter((step) => step.status === 'pass').length,
+      failed: steps.filter((step) => step.status === 'fail').length,
     };
   });
 

@@ -62,6 +62,7 @@ describe('cold-agent context pack', () => {
       [
         JSON.stringify({ ts: '2026-12-19T02:00:00Z', scenario: 'power', step: 1, result: 'pass' }),
         JSON.stringify({ ts: '2026-12-19T02:01:00Z', scenario: 'power', step: 2, result: 'fail' }),
+        JSON.stringify({ ts: '2026-12-19T02:02:00Z', scenario: 'power', step: 2, result: 'pass' }),
         '',
       ].join('\n'),
       'utf8',
@@ -89,8 +90,8 @@ describe('cold-agent context pack', () => {
         title: 'Power rail smoke test',
         steps: 2,
         errors: 0,
-        passed: 1,
-        failed: 1,
+        passed: 2,
+        failed: 0,
       },
     ]);
 
@@ -101,6 +102,6 @@ describe('cold-agent context pack', () => {
     expect(markdown).toContain('`spec/goals.md` (locked by human — approved)');
     expect(markdown).toContain('circuits/prototype-v1.yaml');
     expect(markdown).toContain('Scenario `power`');
-    expect(markdown).toContain('1 pass, 1 fail');
+    expect(markdown).toContain('2 pass, 0 fail');
   });
 });
