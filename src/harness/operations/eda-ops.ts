@@ -1,0 +1,514 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { stringify as stringifyYaml } from 'yaml';
+import { z } from 'zod';
+import {
+  ADAPTER_INFO,
+  formatAdaptersMarkdown,
+  kicadNetlistToBredbordDoc,
+  parseImportMapping,
+  parseKicadNetlist,
+} from '../adapters.ts';
+import { crossCheckBenchAgainstSimulator } from '../bench.ts';
+import { extractDatasheet } from '../datasheet-extract.ts';
+import { fetchDatasheetUrl, importDatasheetFile } from '../datasheet.ts';
+import { checkFootprints } from '../footprints.ts';
+import { analyzeModelGaps } from '../model-gaps.ts';
+import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../pcb.ts';
+import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../schematic.ts';
+import { appendToolEvent, sha256Artifact } from '../tool-log.ts';
+import {
+  defineOperation,
+  displayProjectPath,
+  makeOutcome,
+  resolveProjectDir,
+  resolveProjectOutputPath,
+  resolveProjectPath,
+} from './common.ts';
+import { READ_ONLY, WRITE, WRITE_OPEN_WORLD } from './types.ts';
+
+export const edaOperations = [
+  defineOperation({
+    name: 'hwb_schematic_plan',
+    cliToolName: 'hwb schematic plan',
+    description: 'Read spec/schematic-plan.md for a project (read-only)',
+    inputSchema: z.object({ projectDir: z.string(), json: z.boolean().optional() }),
+    annotations: READ_ONLY,
+    run: ({ projectDir, json }, ctx) => {
+      const result = getSchematicPlan(resolveProjectDir(ctx, projectDir));
+      const text =
+        result.exists && result.markdown !== null
+          ? result.markdown
+          : `Schematic plan not found: ${result.path}\nCreate spec/schematic-plan.md before schematic emit (scene 3); see docs/conventions/eda-storage.md and docs/agents/agent-routing.md §B.`;
+      return makeOutcome({
+        ok: result.exists,
+        exitCode: result.exists ? 0 : 1,
+        data: result,
+        jsonValue: result,
+        text: json === true ? JSON.stringify(result, null, 2) : text,
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_schematic_emit',
+    cliToolName: 'hwb schematic emit',
+    description: 'Report adapter/project/index/manifest readiness for schematic emit (read-only wrapper)',
+    inputSchema: z.object({ projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() }),
+    annotations: READ_ONLY,
+    run: ({ projectDir, variant, json }, ctx) => {
+      const report = schematicEmitReport(resolveProjectDir(ctx, projectDir), variant ?? null);
+      const lines = [
+        ...(report.variant ? [`Variant: ${report.variant}`] : []),
+        `Adapter: ${report.adapter ?? '(unconfigured)'}`,
+        `Project: ${report.projectDir ?? '(missing)'}`,
+        `Index: ${report.indexPath ?? '(missing)'} (${report.indexExists ? 'present' : 'missing'})`,
+        `Schematic: ${report.schematicPage ?? '(none)'} rev=${report.revision ?? '—'} bom=${report.bomRevision ?? '—'}`,
+        `Exports hashed: ${report.exports}`,
+        `HEA: electrical=${report.hea.electricalReport ?? 'missing'} dfm=${report.hea.dfmReport ?? 'missing'}`,
+        ...report.hea.advisory.map((line) => `HEA advisory: ${line}`),
+        `Status: ${report.status}`,
+      ];
+      return makeOutcome({
+        ok: report.status === 'ready',
+        exitCode: report.status === 'ready' ? 0 : 1,
+        data: report,
+        jsonValue: report,
+        text: json === true ? JSON.stringify(report, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_schematic_explain',
+    cliToolName: 'hwb schematic explain',
+    description: 'File-based schematic explain over circuits/locks/datasheets with citations (read-only)',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      net: z.string().optional(),
+      ref: z.string().optional(),
+      block: z.string().optional(),
+      datasheet: z.string().optional(),
+      page: z.number().optional(),
+      section: z.string().optional(),
+      json: z.boolean().optional(),
+    }),
+    annotations: READ_ONLY,
+    run: ({ projectDir, net, ref, block, datasheet, page, section, json }, ctx) => {
+      const result = explainSchematic(resolveProjectDir(ctx, projectDir), {
+        ...(net !== undefined ? { net } : {}),
+        ...(ref !== undefined ? { ref } : {}),
+        ...(block !== undefined ? { block } : {}),
+        ...(datasheet !== undefined ? { datasheet } : {}),
+        ...(page !== undefined ? { page } : {}),
+        ...(section !== undefined ? { section } : {}),
+      });
+      return makeOutcome({
+        data: result,
+        jsonValue: result,
+        text: json === true ? JSON.stringify(result, null, 2) : result.markdown,
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_pcb_plan',
+    cliToolName: 'hwb pcb plan',
+    description: 'Read spec/pcb-plan.md for a project (read-only)',
+    inputSchema: z.object({ projectDir: z.string(), json: z.boolean().optional() }),
+    annotations: READ_ONLY,
+    run: ({ projectDir, json }, ctx) => {
+      const result = getPcbPlan(resolveProjectDir(ctx, projectDir));
+      const text =
+        result.exists && result.markdown !== null
+          ? result.markdown
+          : `PCB plan not found: ${result.path}\nCreate spec/pcb-plan.md before pcb layout (scene 6).`;
+      return makeOutcome({
+        ok: result.exists,
+        exitCode: result.exists ? 0 : 1,
+        data: result,
+        jsonValue: result,
+        text: json === true ? JSON.stringify(result, null, 2) : text,
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_pcb_emit',
+    cliToolName: 'hwb pcb emit',
+    description: 'Report schematic gate, PCB document, and fab-export readiness (read-only)',
+    inputSchema: z.object({ projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() }),
+    annotations: READ_ONLY,
+    run: ({ projectDir, variant, json }, ctx) => {
+      const report = pcbEmitReport(resolveProjectDir(ctx, projectDir), variant ?? null);
+      const exitOk = report.status === 'ready' || report.status === 'draft';
+      const body = `${report.variant ? `Variant: ${report.variant}\n` : ''}Adapter: ${report.adapter ?? '(unconfigured)'}\nSchematic ready: ${report.schematicReady}\nPCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})\nGerber in manifest: ${report.gerberPresent}\nStatus: ${report.status}\n${report.message}`;
+      return makeOutcome({
+        ok: exitOk,
+        isError: !exitOk,
+        exitCode: exitOk ? 0 : 1,
+        data: report,
+        jsonValue: report,
+        text: json === true ? JSON.stringify(report, null, 2) : body,
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_pcb_export_sync',
+    cliToolName: 'hwb pcb export-sync',
+    description:
+      'Copy EasyEDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      revision: z.string(),
+      files: z.array(z.object({ src: z.string(), kind: z.string(), destName: z.string().optional() })),
+      pcbStatus: z.string().optional(),
+      variant: z.string().optional(),
+      dryRun: z.boolean().optional(),
+      json: z.boolean().optional(),
+    }),
+    annotations: WRITE,
+    run: ({ projectDir, revision, files, pcbStatus, variant, dryRun, json }, ctx) => {
+      const dir = resolveProjectDir(ctx, projectDir);
+      const result = syncPcbExports(dir, {
+        revision,
+        files,
+        dryRun: dryRun === true,
+        ...(variant !== undefined ? { variant } : {}),
+        ...(pcbStatus !== undefined ? { pcbStatus } : {}),
+      });
+      if (dryRun !== true) {
+        appendToolEvent(dir, {
+          tool: ctx.toolLogName,
+          inputs: { revision, files: files.map((file) => file.src), kinds: files.map((file) => file.kind) },
+          outputs: {
+            artifact: result.versionDir,
+            artifacts: result.files.map((file) => ({ path: file.path, sha256: file.sha256 })),
+          },
+          exit: 0,
+          note: `manifest ${result.manifestPath}`,
+        });
+      }
+      const lines = [
+        dryRun === true
+          ? `Dry-run: would copy ${result.files.length} file(s) into ${result.versionDir}`
+          : `Synced ${result.files.length} file(s) into ${result.versionDir}; manifest updated`,
+        ...result.files.map((row) => `  ${row.kind}: ${row.path} sha256=${row.sha256}`),
+      ];
+      return makeOutcome({
+        data: result,
+        jsonValue: result,
+        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_footprints_check',
+    cliToolName: 'hwb footprints check',
+    description:
+      'Validate spec/footprint-assignments.yaml against a variant circuit and effective EDA adapter (read-only)',
+    inputSchema: z.object({ projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() }),
+    annotations: READ_ONLY,
+    run: ({ projectDir, variant, json }, ctx) => {
+      const report = checkFootprints(resolveProjectDir(ctx, projectDir), variant ?? null);
+      const lines = [
+        ...(report.variant ? [`Variant: ${report.variant} (adapter ${report.adapter ?? '—'})`] : []),
+        `${report.path}: ${report.coveredRefs}/${report.totalRefs} refs · ${report.message}`,
+        `ready=${report.counts.ready} online=${report.counts.online} create-custom=${report.counts.createCustom}`,
+        ...report.problems.map(
+          (problem) => `  ${problem.severity.toUpperCase()} [${problem.code}] ${problem.ref}: ${problem.message}`,
+        ),
+      ];
+      return makeOutcome({
+        ok: report.status === 'ok',
+        isError: report.status !== 'ok',
+        exitCode: report.status === 'ok' ? 0 : 1,
+        data: report,
+        jsonValue: report,
+        text: json === true ? JSON.stringify(report, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_adapter_list',
+    cliToolName: 'hwb adapter list',
+    description: 'List EDA adapter capabilities/matrix (read-only)',
+    inputSchema: z.object({ json: z.boolean().optional() }),
+    annotations: READ_ONLY,
+    run: ({ json }) =>
+      makeOutcome({
+        data: { adapters: ADAPTER_INFO },
+        jsonValue: ADAPTER_INFO,
+        text: json === true ? JSON.stringify(ADAPTER_INFO, null, 2) : formatAdaptersMarkdown(),
+      }),
+  }),
+  defineOperation({
+    name: 'hwb_adapter_kicad_import',
+    cliToolName: 'hwb adapter kicad-import',
+    description:
+      'Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project (writes circuits/ only). Reports warnings, unmapped refs, and allowUnmapped parity with the CLI.',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      file: z.string(),
+      mapping: z
+        .record(z.string(), z.any())
+        .optional()
+        .describe('Mapping keyed by ref: {type,part,pins,...} or { byRef, byPart }'),
+      mappingFile: z.string().optional(),
+      name: z.string().optional(),
+      out: z.string().optional().describe('Project-relative output YAML path under circuits/'),
+      allowUnmapped: z
+        .boolean()
+        .optional()
+        .describe('Accept partial import with unmapped refs (otherwise the tool result is marked isError)'),
+      json: z.boolean().optional(),
+    }),
+    annotations: WRITE,
+    run: ({ projectDir, file, mapping, mappingFile, name, out, allowUnmapped, json }, ctx) => {
+      const dir = resolveProjectDir(ctx, projectDir);
+      const fileAbs = resolveProjectPath(dir, file);
+      const parsed = parseKicadNetlist(readFileSync(fileAbs, 'utf8'));
+      let parsedMapping: ReturnType<typeof parseImportMapping> =
+        mapping !== undefined ? parseImportMapping(mapping) : {};
+      const mappingFileAbs = mappingFile !== undefined ? resolveProjectPath(dir, mappingFile) : undefined;
+      if (mappingFileAbs !== undefined) {
+        parsedMapping = parseImportMapping(readFileSync(mappingFileAbs, 'utf8'));
+      }
+      const resolvedName = name ?? file.replace(/^.*[\\/]/, '').replace(/\.net$/, '');
+      const result = kicadNetlistToBredbordDoc(parsed, {
+        name: resolvedName,
+        source: fileAbs,
+        ...parsedMapping,
+      });
+      let artifact: string | null = null;
+      let artifactAbs: string | null = null;
+      if (out !== undefined) {
+        const abs = resolveProjectOutputPath(dir, out, ['circuits']);
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, stringifyYaml(result.doc), 'utf8');
+        artifact = relative(dir, abs).split('\\').join('/');
+        artifactAbs = abs;
+      }
+      const partialFailure = result.unmappedRefs.length > 0 && allowUnmapped !== true;
+      if (artifact !== null && artifactAbs !== null) {
+        const artifactSha = sha256Artifact(artifactAbs);
+        appendToolEvent(dir, {
+          tool: ctx.toolLogName,
+          inputs: {
+            file: displayProjectPath(dir, fileAbs),
+            ...(mappingFileAbs !== undefined ? { mapping_file: displayProjectPath(dir, mappingFileAbs) } : {}),
+            ...(mapping !== undefined ? { mapping: 'inline' } : {}),
+            name: resolvedName,
+            allow_unmapped: allowUnmapped === true,
+          },
+          outputs: {
+            artifact,
+            sha256: artifactSha,
+            artifacts: [{ path: artifact, sha256: artifactSha }],
+            parts: Object.keys(result.doc.parts).length,
+            nets: Object.keys(result.doc.nets).length,
+            unconnected: result.doc.unconnected.length,
+            nc_pins: result.ncPinCount,
+            warnings: result.warnings.length,
+            warning_codes: result.warnings.map((warning) => warning.code),
+            unmapped_refs: result.unmappedRefs,
+          },
+          exit: partialFailure ? 1 : 0,
+          ...(partialFailure
+            ? { note: 'unmapped refs present; pass allowUnmapped: true to accept partial import' }
+            : {}),
+        });
+      }
+      const payload = { ...result, artifact };
+      const lines = [
+        `Imported ${Object.keys(result.doc.parts).length} parts, ${Object.keys(result.doc.nets).length} nets, ${result.doc.unconnected.length} unconnected (${result.ncPinCount} NC pins)`,
+        ...result.warnings.map(
+          (warning) =>
+            `  ${warning.severity.toUpperCase()} [${warning.code}]${warning.ref !== undefined ? ` ${warning.ref}` : ''}: ${warning.message}`,
+        ),
+        ...(result.unmappedRefs.length > 0
+          ? [
+              `  Unmapped refs (skipped): ${result.unmappedRefs.join(', ')}${
+                allowUnmapped === true ? '' : ' (pass allowUnmapped: true to accept partial import)'
+              }`,
+            ]
+          : []),
+        ...(artifact !== null ? [`Wrote ${artifact}`] : []),
+      ];
+      return makeOutcome({
+        ok: !partialFailure,
+        isError: partialFailure,
+        exitCode: partialFailure ? 1 : 0,
+        data: payload,
+        jsonValue: payload,
+        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_datasheet_fetch',
+    cliToolName: 'hwb datasheet fetch',
+    description: 'Import or fetch a datasheet PDF + sha256 sidecar for an MPN (writes datasheets/)',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      mpn: z.string(),
+      url: z.string().url().optional(),
+      file: z.string().optional().describe('Local PDF path (absolute or relative to projectDir)'),
+      source: z.string().optional(),
+      note: z.string().optional(),
+    }),
+    annotations: WRITE_OPEN_WORLD,
+    mcpDefaultJson: true,
+    run: async ({ projectDir, mpn, url, file, source, note }, ctx) => {
+      const dir = resolveProjectDir(ctx, projectDir);
+      if ((url === undefined) === (file === undefined)) throw new Error('Provide exactly one of url or file');
+      const options = { ...(source !== undefined ? { source } : {}), ...(note !== undefined ? { note } : {}) };
+      const fileAbs = file !== undefined ? resolveProjectPath(dir, file) : undefined;
+      const sidecar =
+        url !== undefined
+          ? await fetchDatasheetUrl(dir, mpn, url, options)
+          : importDatasheetFile(dir, mpn, fileAbs!, options);
+      const sidecarPath = `datasheets/${mpn}.sha256.json`;
+      const sidecarSha = sha256Artifact(join(dir, sidecarPath));
+      appendToolEvent(dir, {
+        tool: ctx.toolLogName,
+        inputs: {
+          mpn,
+          ...(url !== undefined ? { url } : { file: displayProjectPath(dir, fileAbs!) }),
+          ...(source !== undefined ? { source } : {}),
+          ...(note !== undefined ? { note } : {}),
+        },
+        outputs: {
+          artifact: sidecar.file,
+          sha256: sidecar.sha256,
+          artifacts: [
+            { path: sidecar.file, sha256: sidecar.sha256 },
+            { path: sidecarPath, sha256: sidecarSha },
+          ],
+          sidecar: sidecarPath,
+          mpn: sidecar.mpn,
+          bytes: sidecar.bytes,
+          source: sidecar.source,
+        },
+        exit: 0,
+      });
+      return makeOutcome({ data: sidecar, text: JSON.stringify(sidecar, null, 2) });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_datasheet_extract',
+    cliToolName: 'hwb datasheet extract',
+    description:
+      'Extract pin-table candidate rows from a datasheet PDF (pdftotext -layout) into datasheets/extracted/<MPN>.json (drafting aid; human still locks evidence)',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      mpn: z.string(),
+      pages: z
+        .array(z.number().int().min(1))
+        .optional()
+        .describe('Optional explicit pages (default: first pages up to 10)'),
+      dryRun: z.boolean().optional().describe('Do not write the extraction artifact'),
+      json: z.boolean().optional(),
+    }),
+    annotations: WRITE,
+    mcpDefaultJson: true,
+    run: ({ projectDir, mpn, pages, dryRun, json }, ctx) => {
+      const dir = resolveProjectDir(ctx, projectDir);
+      const result = extractDatasheet(dir, mpn, {
+        ...(pages !== undefined ? { pages } : {}),
+        write: dryRun !== true,
+      });
+      if (dryRun !== true) {
+        const outputAbs = join(dir, result.output);
+        appendToolEvent(dir, {
+          tool: ctx.toolLogName,
+          inputs: { mpn, ...(pages !== undefined ? { pages } : {}), sidecar: result.sidecar, pdf: result.pdf },
+          outputs: {
+            artifact: result.output,
+            sha256: sha256Artifact(outputAbs),
+            rows: result.rows.length,
+            pages: result.pages,
+            warnings: result.warnings,
+          },
+          exit: 0,
+        });
+      }
+      const lines = [
+        `Extracted ${result.rows.length} pin-row candidate(s) from ${result.pdf} (pages: ${result.pages.join(', ') || 'none'})`,
+        ...result.rows.map(
+          (row) => `  p.${row.page} pin ${row.pin}: ${row.name}${row.description ? ` — ${row.description}` : ''}`,
+        ),
+        ...result.warnings.map((warning) => `  WARN: ${warning}`),
+        dryRun === true ? 'Dry run — no file written' : `Wrote ${result.output}`,
+      ];
+      return makeOutcome({
+        data: result,
+        jsonValue: result,
+        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_model_gaps',
+    cliToolName: 'hwb models gaps',
+    description:
+      'Analyze 3D representation gaps (specific/precision/mechanical/enclosure) and unmodelled simulation parts; suggests assets + hardware-3d-model skill (read-only)',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      netlist: z.string().optional().describe('Optional explicit netlist path (absolute or project-relative)'),
+      json: z.boolean().optional(),
+    }),
+    annotations: READ_ONLY,
+    mcpDefaultJson: true,
+    run: ({ projectDir, netlist, json }, ctx) => {
+      const analysis = analyzeModelGaps(resolveProjectDir(ctx, projectDir), {
+        ...(netlist !== undefined ? { netlist } : {}),
+      });
+      const summary = analysis.summary;
+      const lines = [
+        `Model gaps — ${summary.circuit_parts} parts, ${summary.project_assets} project asset(s), ${summary.gaps_3d} 3D gap(s), ${summary.gaps_sim} sim gap(s), ${summary.findings} manifest warning(s)`,
+        ...(analysis.enclosure !== null
+          ? [
+              `Enclosure: ${analysis.enclosure.model} (${analysis.enclosure.source}) asset=${analysis.enclosure.asset ?? 'missing'}`,
+            ]
+          : []),
+        ...analysis.gaps.map((gap) => `  [${gap.priority}] ${gap.code} ${gap.ref}: ${gap.actual} → ${gap.next_action}`),
+        ...analysis.findings.map(
+          (finding) => `  ${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.actual}`,
+        ),
+      ];
+      return makeOutcome({
+        data: analysis,
+        jsonValue: analysis,
+        text: json === true ? JSON.stringify(analysis, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_bench_verify',
+    cliToolName: 'hwb bench verify',
+    description:
+      'Advisory debug-scenario expect-range cross-check against the headless simulator/net rules (returns checks + BENCH_SIM_MISMATCH warnings; physical human results remain authoritative)',
+    inputSchema: z.object({ projectDir: z.string(), json: z.boolean().optional() }),
+    annotations: READ_ONLY,
+    mcpDefaultJson: true,
+    run: ({ projectDir, json }, ctx) => {
+      const result = crossCheckBenchAgainstSimulator(resolveProjectDir(ctx, projectDir));
+      const lines = [
+        'Bench simulator cross-check — advisory only; physical human measurements remain authoritative',
+        ...result.checks.map((check) => {
+          const sim =
+            check.simulated !== undefined
+              ? ` (${check.simulated.value}${check.simulated.unit} via ${check.simulated.source})`
+              : '';
+          return `  ${check.status.toUpperCase()} ${check.checklist} #${String(check.step)}: ${check.message}${sim}`;
+        }),
+        ...result.findings.map(
+          (finding) => `  ${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.message}`,
+        ),
+        ...(result.checks.length === 0 ? ['  (no typed checklist steps)'] : []),
+      ];
+      return makeOutcome({
+        data: result,
+        jsonValue: result,
+        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+];

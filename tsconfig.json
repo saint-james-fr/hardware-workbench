@@ -15,5 +15,6 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "tests", "vite.config.ts", "middleware.ts"]
+  "include": ["src", "scripts", "tests", "vite.config.ts", "middleware.ts"],
+  "exclude": ["node_modules", "dist", "scripts/**/*.mts"]
 }

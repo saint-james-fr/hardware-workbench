@@ -4,6 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { describe, expect, it } from 'vitest';
 import { makeTempProject } from '../src/harness/project';
+import { TOOL_NAMES } from '../src/harness/operations/index.ts';
 import { sha256Artifact } from '../src/harness/tool-log';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -30,7 +31,7 @@ describe('bredbord MCP stdio round-trip', () => {
     const spillFiles: string[] = [];
     try {
       const tools = await client.listTools();
-      expect(tools.tools).toHaveLength(36);
+      expect(tools.tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
       expect(tools.tools.map((tool) => tool.name)).toEqual(
         expect.arrayContaining([
           'circuits_list',
@@ -51,6 +52,13 @@ describe('bredbord MCP stdio round-trip', () => {
           'hwb_footprints_check',
           'hwb_hea_status',
           'hwb_hea_calc',
+          'hwb_hea_list',
+          'hwb_hea_template',
+          'hwb_desk_restore',
+          'hwb_desk_label',
+          'hwb_project_file_read',
+          'hwb_project_file_write',
+          'hwb_bom_migrate',
         ]),
       );
       expect(tools.tools.find((tool) => tool.name === 'circuits_list')?.annotations?.readOnlyHint).toBe(true);

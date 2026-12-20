@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { listCircuitLibrary, resolveCircuitLibraryPath, type CircuitLibraryItem } from './circuits-library-fs.js';
+import {
+  listCircuitLibrary,
+  resolveCircuitLibraryPath,
+  type CircuitLibraryItem,
+} from '../src/harness/circuits-library.ts';
 
 /** Dev-only: list and read YAML / desk JSON under `circuits/` and `public/circuits/`. */
 export const circuitsLibraryApi = (root: string): Plugin => {

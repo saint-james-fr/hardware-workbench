@@ -3,7 +3,7 @@ import {
   listCircuitLibrary,
   normalizeCircuitQueryPath,
   resolveCircuitLibraryPath,
-} from '../scripts/circuits-library-fs.js';
+} from '../src/harness/circuits-library.js';
 
 describe('circuits library fs', () => {
   const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');

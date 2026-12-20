@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizeCircuitQueryPath as normalizeDecodedLibraryPath } from '../src/shared/urls.js';
+import { normalizeCircuitQueryPath as normalizeDecodedLibraryPath } from '../shared/urls.js';
 
 export type CircuitLibraryItem = {
   /** Repo-relative, e.g. `circuits/clocker/foo.yaml` */
