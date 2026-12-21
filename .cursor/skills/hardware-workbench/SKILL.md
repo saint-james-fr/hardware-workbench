@@ -102,6 +102,10 @@ scenarios are reported as `BENCH_SCHEMA_INVALID` and never run silently.
 - **Don't edit on disk while EasyEDA is open** if you own the `.eprj3` folder unless using the editor's sync-aware API/CLI.
 - **Tool log:** record significant commands/CLI/MCP runs in `events/tool.jsonl` (`ts`, `kind`, `tool`, `inputs`, `outputs`, `exit`).
 
+## Panel/faceplate stack-up & product alignment (hard rule)
+
+Any faceplate/panel/enclosure front design requires a **datasheet-backed stack-up proof** for every through-panel/under-panel component (body height before bushing/shoulder, bushing/thread length + panel thickness max + cutout tolerance, shaft/knob protrusion, jack/DC/LED/light-pipe/standoff heights) and explicit stack arithmetic; never shrink standoffs by eyeballing a render. Treat the front panel as a product surface: intentional symmetry/alignment around the centerline, matching control families, deliberate LED/button grouping and label clearance. Full checklist: `docs/conventions/panel-faceplate.md`.
+
 ## Skills in this set
 
 `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` (HEA reference audit/calculators), `hardware-pcb-layout`, `hardware-product-visualization` (headless Blender/Cycles product renders), and `bredbord-visualization` (desk compile/LVS). Work tracking is file-based: use the project's `docs/plans/` / roadmap and project files; no GitHub Issues tracker is configured.

@@ -41,6 +41,12 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-21 panel/faceplate stack-up & alignment gate added:** mandatory datasheet-backed
+> stack proof for every through-panel/under-panel component and product-surface symmetry/alignment
+> review (`docs/conventions/panel-faceplate.md`, AGENTS hard rule, PCB-layout/product-visualization/
+> workbench skills, project template). Enforced after the FS5700/Alpha faceplate stack check and
+> TAP/BYPASS symmetry feedback.
+>
 > **Latest — 2026-12-21 product-visualization adapter landed:** optional headless Blender/Cycles
 > visualization path (`visualization` in `hwb.yaml`, `hwb visualization status/sync`, hashed
 > `visualization/manifest.yaml`, `hardware-product-visualization` skill, `docs/conventions/visualization.md`,

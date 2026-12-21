@@ -70,6 +70,7 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
   work or the user asks to see a mock/layout.
 
 - **PCB design reviews & layouts include product/UX + placement rationale:** every PCB review/design pass must explicitly reason about product use and physical placement — pot/switch shaft orientation and shaft-center coordinates, knob/pair ergonomics and spacing, panel/faceplate alignment, jack/connector edge accessibility, standoff/stack-up height, assembly/hand-solder access, and status/debug visibility. If a placement or UX decision is uncertain or materially affects the result, stop and grill the user with focused numbered question rounds before generating the board.
+- **Panel/faceplate stack-up + alignment gate (mandatory):** any faceplate/panel/enclosure front design must have a datasheet-backed stack-up proof for every through-panel/under-panel component (body height before bushing/shoulder, bushing/thread length + panel thickness/max + cutout tolerance, shaft/knob protrusion, jack/DC/LED/light-pipe/standoff heights) and exact stack arithmetic. Never shrink standoffs or holes by eyeballing a render. Also treat the front panel as a product surface: intentional symmetry/alignment around the centerline, matching control families, deliberate LED/button grouping and label clearance. Use the top faceplate render as a UX review artifact. Full checklist: [docs/conventions/panel-faceplate.md](docs/conventions/panel-faceplate.md).
 
 ## Commands
 

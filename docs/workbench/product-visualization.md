@@ -46,7 +46,14 @@ object/material slot, not only by material name (name suffixes change with impor
 
 ## 4. Review loop
 
-Use renders as a **product/UX review instrument**: check knob/label collision, jack spacing and
-plug clearance, button styles/heights through the faceplate, cutout tolerances and LED visibility;
-feed findings back into the PCB/faceplate and re-render. Renders never replace datasheet dimensions,
+Use renders as a **product/UX review instrument**: check **symmetry/alignment** (mirrored
+TAP/BYPASS-style controls, aligned rows/columns, intentional LED/button grouping), knob/label
+collision, jack spacing and plug clearance, button styles/heights through the faceplate, cutout
+tolerances and LED visibility; feed findings back into the PCB/faceplate and re-render.
+
+Before building the scene, complete the **datasheet stack-up proof** in
+`docs/conventions/panel-faceplate.md`: body/shoulder height above PCB, bushing/thread length +
+panel thickness max + cutout tolerance, shaft/knob protrusion, jack/DC/LED/light-pipe/standoff
+heights, and exact stack arithmetic. Never lower standoffs without checking the tallest body.
+Renders never replace datasheet dimensions,
 DRC, or human fit validation.

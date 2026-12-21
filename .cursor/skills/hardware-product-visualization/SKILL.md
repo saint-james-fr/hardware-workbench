@@ -37,9 +37,16 @@ from the desk's Three.js visualization.
 
 - Confirm target deliverables (hero, exploded, top faceplate, detail, optional animation) and the
   revision/variant to render.
-- Confirm **physical assumptions** with datasheets/renders: standoff stack height, knob diameter and
-  shaft, switches/buttons through faceplate, jack body/plug clearance, faceplate hole tolerances
-  (typically +0.2–0.5 mm over nominal for routed/panel fit; verify actual vendor drawing).
+- Confirm **physical assumptions with datasheets first** (never eyeball a render): for every
+  through-panel/under-panel component record body/shoulder height, bushing/thread length + panel
+  thickness max + cutout tolerance, shaft/actuator length, and exact `PCB top + standoff = faceplate
+  bottom` stack arithmetic. Check body clearance, nut/thread engagement and knob shaft protrusion;
+  verify faceplate hole tolerances against the vendor drawing. See
+  `docs/conventions/panel-faceplate.md`.
+- Before/after rendering, review **product alignment & symmetry**: mirrored controls at equal inset
+  and Y around the centerline, matching switch/knob families, deliberate LED/button grouping, and
+  label/knob/notch clearance. Renders + top faceplate view are product/UX review artifacts; reject
+  accidental asymmetry or cramped top-edge I/O.
 - Record material/placement/style choices in `decisions/log.jsonl` when they affect product/UX.
 
 ## 2. Export and prepare assets
@@ -69,7 +76,8 @@ from the desk's Three.js visualization.
 
 - Check label/knob overlap, pot row spacing, knob diameter, jack/DC spacing and plug exit clearance,
   switch/button similarity and side placement, faceplate cutout tolerances, LED visibility, stack
-  height, and standoff/screw access.
+  height, and standoff/screw access. Explicitly check **symmetry/alignment**: left/right mirrored
+  controls, aligned rows/columns, intentional LED grouping, and balanced top-I/O breathing room.
 - Separate **visualization approximations** (custom caps/jacks) from **physical BOM parts**; ask the
   user when a real part/UX choice is material (use focused QCM rounds, recommendation default).
 - Feed approved layout/UX changes back into PCB/faceplate/BOM/routing/DRC and re-render from the

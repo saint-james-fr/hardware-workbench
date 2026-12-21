@@ -63,6 +63,7 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | [templates/project/](./templates/project/) | Copyable tree |
 | [adapters.md](./adapters.md) | Pluggable EDA adapters (EasyEDA PROOF / KiCad-SKiDL PRODUCT / import-only) |
 | [3d-models.md](./3d-models.md) | Project 3D assets (`assets/parts/*.glb` + manifest), model gaps, `hardware-3d-model` skill |
+| [panel-faceplate.md](./panel-faceplate.md) | Mandatory datasheet stack-up proof for through-panel components + front-panel symmetry/alignment review checklist |
 | [visualization.md](./visualization.md) | Optional headless Blender/Cycles product-visualization adapter (`visualization` in `hwb.yaml`, `hwb visualization status/sync`, hashed renders, pre-requirements) |
 | [bench-checklist.md](./bench-checklist.md) | Bench debug scenarios (`reports/debug-scenarios/*.yaml`), expectations, validation codes, advisory simulator cross-check |
 | [circuit-desk.md](./circuit-desk.md) | When bredbord desk / geometry LVS is required vs skipped (`meta.layout: netlist`, `meta.desk: skip`) |
