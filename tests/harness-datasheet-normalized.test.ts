@@ -10,7 +10,8 @@ import {
   validateNormalizedDatasheets,
   type NormalizedPageReader,
 } from '../src/harness/datasheet-normalized';
-import { makeTempProject, validateProject } from '../src/harness/project';
+import { buildContext, formatContextMarkdown, makeTempProject, validateProject } from '../src/harness/project';
+import { explainSchematic } from '../src/harness/schematic';
 
 const ROOT = join(import.meta.dirname, '..');
 const TSX = join(ROOT, 'node_modules/.bin/tsx');
@@ -54,6 +55,11 @@ const PAGES: Record<number, string> = {
     'Low noise, SNR better than 90dB (typical)',
     'Low distortion, THD= 0.5%(typical)',
     'Supply voltage 6 V Supply voltage 4.5 V 5 V 5.5 V',
+  ].join('\n'),
+  2: [
+    'APPLICATION CIRCUIT',
+    'External Resistor having a value of 10 KΩ to 50 KΩ may be used.',
+    'The recommended Resistor Value(R) is 10 KΩ.',
   ].join('\n'),
   3: [
     'ORDER INFORMATION',
@@ -115,8 +121,29 @@ const baseDraft = (overrides: Record<string, unknown> = {}): Record<string, unkn
       conditions: 'typical',
       source: { page: 1, quote: 'SNR better than 90dB' },
     },
+    {
+      parameter: 'Total harmonic distortion',
+      symbol: 'THD',
+      typ: 0.5,
+      unit: '%',
+      conditions: 'typical',
+      source: { page: 1, quote: 'THD= 0.5%(typical)' },
+    },
+    {
+      parameter: 'External VCO resistor',
+      min: 10,
+      max: 50,
+      unit: 'kΩ',
+      conditions: 'application circuit',
+      source: { page: 2, quote: 'External Resistor having a value of 10 KΩ to 50 KΩ may be used.' },
+    },
   ],
   mechanical: [],
+  gaps: [
+    { parameter: 'Supply voltage / operating range', reason: 'test fixture has no ratings table' },
+    { parameter: 'Delay time / delay range', reason: 'test fixture has no delay table' },
+    { parameter: 'Supply current', reason: 'test fixture has no ratings table' },
+  ],
   ...overrides,
 });
 
@@ -138,8 +165,10 @@ describe('normalized datasheet export', () => {
       pins: 2,
       absolute_maximum: 1,
       recommended_operating: 1,
-      electrical: 1,
+      electrical: 3,
       mechanical: 0,
+      custom_sections: 0,
+      gaps: 3,
     });
     const written = JSON.parse(readFileSync(join(project, result.output), 'utf8')) as Record<string, unknown>;
     expect(written.source).toEqual({ pdf: pdfRel, sidecar: sidecarRel, sha256: sha });
@@ -170,7 +199,7 @@ describe('normalized datasheet export', () => {
       project,
       'PT2399',
       baseDraft({
-        mystery: true,
+        Mystery: true,
         electrical: [
           {
             parameter: 'Signal-to-noise ratio',
@@ -338,5 +367,203 @@ describe('normalized datasheet export', () => {
     const failedJson = JSON.parse(failedCheck.stdout) as { ok: boolean; findings: { code: string }[] };
     expect(failedJson.ok).toBe(false);
     expect(failedJson.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_STALE')).toBe(true);
+  });
+
+  it('verifies numeric bounds against the cited quote unless derived with a note', () => {
+    const project = track(makeTempProject({ name: 'norm-values' }));
+    seedDatasheet(project);
+    const customIdentity = { manufacturer: 'Test', category: 'custom-test', package: 'DIP-16' };
+    const wrongValue = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        identity: customIdentity,
+        electrical: [
+          {
+            parameter: 'Noise',
+            typ: 95,
+            unit: 'dB',
+            source: { page: 1, quote: 'SNR better than 90dB' },
+          },
+        ],
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(wrongValue.written).toBe(false);
+    const valueFinding = wrongValue.findings.find((f) => f.code === 'DATASHEET_NORMALIZED_VALUE_UNVERIFIED');
+    expect(valueFinding?.severity).toBe('error');
+    expect(valueFinding?.message).toContain('typ value 95');
+    expect(wrongValue.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_CATEGORY_UNTEMPLATED')).toBe(true);
+
+    const derived = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        identity: customIdentity,
+        electrical: [
+          {
+            parameter: 'Derived range',
+            min: 4.75,
+            max: 5.25,
+            derived: true,
+            note: 'nominal 5 V ±5%',
+            unit: 'V',
+            source: { page: 1, quote: 'Supply voltage 4.5 V 5 V 5.5 V' },
+          },
+        ],
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(derived.written).toBe(true);
+    expect(derived.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_VALUE_UNVERIFIED')).toBe(false);
+
+    const derivedWithoutNote = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        identity: customIdentity,
+        electrical: [
+          {
+            parameter: 'Derived range',
+            typ: 5,
+            derived: true,
+            unit: 'V',
+            source: { page: 1, quote: 'Supply voltage 4.5 V 5 V 5.5 V' },
+          },
+        ],
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(derivedWithoutNote.written).toBe(false);
+    expect(derivedWithoutNote.findings.some((f) => f.message.includes('Derived values must include a `note`'))).toBe(
+      true,
+    );
+  });
+
+  it('enforces template completeness with explicit gaps and accepts open custom sections/extra fields', () => {
+    const project = track(makeTempProject({ name: 'norm-template' }));
+    seedDatasheet(project);
+    const incomplete = normalizeDatasheet(project, 'PT2399', baseDraft({ gaps: [] }), { pageReader: pageReader() });
+    expect(incomplete.written).toBe(false);
+    const missing = incomplete.findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_INCOMPLETE');
+    expect(missing).toHaveLength(2);
+    expect(missing.some((f) => f.message.includes('Delay time / delay range'))).toBe(true);
+    expect(missing.some((f) => f.message.includes('Supply current'))).toBe(true);
+
+    const open = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        timing: [
+          {
+            parameter: 'Internal startup',
+            typ: 6,
+            unit: 'ms',
+            extra: { measured: true, bench: 'fixture' },
+            source: { page: 1, quote: 'Supply voltage 6 V' },
+          },
+        ],
+        gaps: [
+          { parameter: 'Supply voltage / operating range', reason: 'no ratings table' },
+          { parameter: 'Delay time / delay range', reason: 'no delay table' },
+          { parameter: 'Supply current', reason: 'no ratings table' },
+          { parameter: 'Unknown field gone', reason: 'should warn only' },
+        ],
+        pins: {
+          source: { page: 3, section: 'PIN DESCRIPTION', quote: 'Pin Name I/O Description Pin No.' },
+          entries: [
+            { pin: '1', name: 'VCC', extra: { power: true } },
+            { pin: '2', name: 'REF' },
+          ],
+        },
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(open.written).toBe(true);
+    expect(open.counts.custom_sections).toBe(1);
+    expect(open.counts.gaps).toBe(4);
+    const written = JSON.parse(readFileSync(join(project, open.output), 'utf8')) as Record<string, unknown>;
+    const timing = written.timing as Array<Record<string, unknown>>;
+    expect(timing[0]?.extra).toEqual({ bench: 'fixture', measured: true });
+    expect((written.pins as { entries: Array<Record<string, unknown>> }).entries[0]?.extra).toEqual({
+      power: true,
+    });
+    expect(open.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_GAP_UNMATCHED')).toBe(true);
+
+    const untemplated = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({ identity: { manufacturer: 'Test', category: 'mystery-part', package: 'DIP-16' } }),
+      { pageReader: pageReader() },
+    );
+    expect(untemplated.written).toBe(true);
+    expect(untemplated.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_CATEGORY_UNTEMPLATED')).toBe(true);
+  });
+
+  it('warns on weak one-token quotes while still verifying them', () => {
+    const project = track(makeTempProject({ name: 'norm-weak' }));
+    seedDatasheet(project);
+    const result = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        pins: {
+          source: { page: 3, quote: 'Pin' },
+          entries: [
+            { pin: '1', name: 'VCC' },
+            { pin: '2', name: 'REF' },
+          ],
+        },
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(result.written).toBe(true);
+    expect(result.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_WEAK')).toBe(true);
+  });
+
+  it('exposes category templates and wires normalized exports into context and schematic explain', () => {
+    const template = runHwb(['datasheet', 'template', 'op-amp', '--json']);
+    expect(template.status, template.stderr).toBe(0);
+    const templateJson = JSON.parse(template.stdout) as {
+      ok: boolean;
+      template: { category: string; parameters: Array<{ key: string }> };
+      skeleton: { identity: { category: string } };
+    };
+    expect(templateJson.template.category).toBe('op-amp');
+    expect(templateJson.template.parameters.some((p) => p.key === 'input_offset_voltage')).toBe(true);
+    expect(templateJson.skeleton.identity.category).toBe('op-amp');
+    const unknown = runHwb(['datasheet', 'template', 'nope', '--json']);
+    expect(unknown.status).toBe(1);
+
+    const project = track(makeTempProject({ name: 'norm-consumers' }));
+    seedDatasheet(project);
+    const written = normalizeDatasheet(project, 'PT2399', baseDraft(), { pageReader: pageReader() });
+    expect(written.written).toBe(true);
+    writeFileSync(
+      join(project, 'circuits/test.yaml'),
+      'name: test\nparts:\n  U1: { type: dip, part: PT2399 }\nnets:\n  A: [U1.1]\n',
+    );
+    writeFileSync(
+      join(project, 'locks/u1-pt2399.yaml'),
+      'ref: U1\nmpn: PT2399\nstatus: draft\npinout:\n  "1": VCC\nevidence: []\n',
+    );
+    const context = buildContext(project);
+    expect(context.normalizedDatasheets).toHaveLength(1);
+    expect(context.normalizedDatasheets[0]).toMatchObject({
+      mpn: 'PT2399',
+      path: 'datasheets/normalized/PT2399.json',
+      gaps: expect.arrayContaining([expect.objectContaining({ parameter: 'Supply voltage / operating range' })]),
+    });
+    const markdown = formatContextMarkdown(context);
+    expect(markdown).toContain('## Normalized datasheets');
+    expect(markdown).toContain('`datasheets/normalized/PT2399.json`');
+    expect(markdown).toContain('Supply voltage / operating range');
+
+    const explained = explainSchematic(project, { ref: 'U1' });
+    expect(explained.normalized).toHaveLength(1);
+    expect(explained.normalized[0]?.mpn).toBe('PT2399');
+    expect(explained.normalized[0]?.entries.some((entry) => entry.parameter === 'Signal-to-noise ratio')).toBe(true);
+    expect(explained.markdown).toContain('Normalized datasheets (advisory');
+    expect(explained.markdown).toContain('Signal-to-noise ratio');
   });
 });

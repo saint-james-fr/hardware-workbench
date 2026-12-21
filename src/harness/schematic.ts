@@ -2,6 +2,13 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { adaptersCompatible, manifestScopeForVariant, resolveEffectiveEda } from './eda-config.ts';
+import {
+  customSectionNames,
+  loadNormalizedDatasheet,
+  type NormalizedDatasheetCounts,
+  type NormalizedParameter,
+  type NormalizedValue,
+} from './datasheet-normalized.ts';
 import { buildHeaStatus, summarizeHea, type HeaAuditSummary } from './hea.ts';
 
 export type SchematicCitation = {
@@ -41,6 +48,37 @@ export type SchematicExplainResult = {
     locked_by: string | null;
     locked_at: string | null;
   }[];
+  normalized: SchematicNormalizedSheet[];
+};
+
+export type SchematicNormalizedEntry = {
+  section: string;
+  parameter: string;
+  symbol?: string;
+  min: NormalizedValue;
+  typ: NormalizedValue;
+  max: NormalizedValue;
+  unit: string;
+  conditions?: string;
+  note?: string;
+  derived?: boolean;
+  page: number;
+};
+
+export type SchematicNormalizedSheet = {
+  mpn: string;
+  path: string;
+  identity: {
+    manufacturer: string;
+    title?: string;
+    category: string;
+    package: string;
+    revision?: string;
+  } | null;
+  counts: NormalizedDatasheetCounts | null;
+  gaps: { parameter?: string; section?: string; reason: string }[];
+  customSections: string[];
+  entries: SchematicNormalizedEntry[];
 };
 
 export type SchematicExplainOptions = {
@@ -355,6 +393,54 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
       ...(sha !== undefined ? { sha256_file: `datasheets/${sidecarName}`, sha256: sha } : {}),
     });
   }
+  const normalizedMpns = new Set<string>();
+  for (const lock of lockSummary) {
+    if (lock.mpn.trim().length > 0) normalizedMpns.add(lock.mpn.trim());
+  }
+  if (options.datasheet !== undefined) {
+    const base = options.datasheet.split('/').pop() ?? options.datasheet;
+    const mpn = base.replace(/\.pdf$/i, '');
+    if (mpn.length > 0) normalizedMpns.add(mpn);
+  }
+  const normalized: SchematicNormalizedSheet[] = [...normalizedMpns].sort().flatMap((mpn) => {
+    const loaded = loadNormalizedDatasheet(root, mpn);
+    if (!loaded.exists || loaded.document === null) return [];
+    const document = loaded.document;
+    const sectionNames = [
+      'absolute_maximum',
+      'recommended_operating',
+      'electrical',
+      'mechanical',
+      ...customSectionNames(document),
+    ];
+    const entries: SchematicNormalizedEntry[] = sectionNames.flatMap((section) => {
+      const list = (document[section] as NormalizedParameter[] | undefined) ?? [];
+      return list.map((entry) => ({
+        section,
+        parameter: entry.parameter,
+        ...(entry.symbol !== undefined ? { symbol: entry.symbol } : {}),
+        min: entry.min,
+        typ: entry.typ,
+        max: entry.max,
+        unit: entry.unit,
+        ...(entry.conditions !== undefined ? { conditions: entry.conditions } : {}),
+        ...(entry.note !== undefined ? { note: entry.note } : {}),
+        ...(entry.derived === true ? { derived: true } : {}),
+        page: entry.source.page,
+      }));
+    });
+    return [
+      {
+        mpn: loaded.mpn,
+        path: loaded.path,
+        identity: document.identity,
+        counts: loaded.counts,
+        gaps: document.gaps ?? [],
+        customSections: customSectionNames(document),
+        entries,
+      },
+    ];
+  });
   const label = net !== null ? `net ${net}` : ref !== null ? `ref ${ref}` : `block ${block}`;
   const pinText =
     pins.length === 0
@@ -399,6 +485,31 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
   } else {
     lines.push('- **Citations:** (none found in locks or --datasheet)');
   }
+  if (normalized.length > 0) {
+    const formatBounds = (entry: SchematicNormalizedEntry): string => {
+      const bits: string[] = [];
+      if (entry.min !== null) bits.push(`min ${entry.min}`);
+      if (entry.typ !== null) bits.push(`typ ${entry.typ}`);
+      if (entry.max !== null) bits.push(`max ${entry.max}`);
+      return `${bits.join(' / ')} ${entry.unit}`;
+    };
+    lines.push('- **Normalized datasheets (advisory; read the JSON files for quotes):**');
+    for (const sheet of normalized) {
+      lines.push(
+        `  - \`${sheet.mpn}\` — \`${sheet.path}\`${sheet.identity !== null ? ` — ${sheet.identity.manufacturer}, ${sheet.identity.category}, ${sheet.identity.package}` : ''}`,
+      );
+      for (const entry of sheet.entries) {
+        lines.push(
+          `    - ${entry.section} · ${entry.parameter}${entry.symbol !== undefined ? ` (${entry.symbol})` : ''}: ${formatBounds(entry)}${entry.conditions !== undefined ? ` — ${entry.conditions}` : ''} [p.${entry.page}]${entry.derived === true ? ' (derived)' : ''}`,
+        );
+      }
+      if (sheet.gaps.length > 0) {
+        lines.push(
+          `    - gaps: ${sheet.gaps.map((gap) => `${gap.parameter ?? gap.section ?? '?'} — ${gap.reason}`).join('; ')}`,
+        );
+      }
+    }
+  }
   lines.push('');
   return {
     answer,
@@ -411,6 +522,7 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
     refs,
     citations,
     lockSummary,
+    normalized,
   };
 };
 

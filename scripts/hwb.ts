@@ -55,6 +55,7 @@ const usage = `Usage:
   npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- datasheet normalize <mpn> --file <draft.json> [--dry-run] [--project <dir>] [--json]
   npm run hwb -- datasheet check [<mpn>] [--project <dir>] [--json]
+  npm run hwb -- datasheet template [<category>] [--json]
   npm run hwb -- models gaps [--project <dir>] [--json]
   npm run hwb -- bench verify [--project <dir>] [--json]
   npm run hwb -- sim probe --kind dcv|acv|freq|cont|ohm --red <net|REF.pin> [--black <net|REF.pin>] [--project <dir>] [--json]
@@ -924,6 +925,17 @@ if (command === 'datasheet' && args[1] === 'check') {
     await run('hwb_datasheet_check', {
       projectDir: projectDirFlag(),
       ...(mpn !== null ? { mpn } : {}),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
+  );
+}
+
+if (command === 'datasheet' && args[1] === 'template') {
+  const category = positional(2);
+  finish(
+    await run('hwb_datasheet_template', {
+      ...(category !== null ? { category } : {}),
       json: wantsJson,
     }),
     { json: wantsJson },

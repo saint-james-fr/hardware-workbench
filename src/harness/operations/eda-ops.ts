@@ -12,6 +12,12 @@ import {
 import { crossCheckBenchAgainstSimulator, probeCircuit } from '../bench.ts';
 import { extractDatasheet } from '../datasheet-extract.ts';
 import { checkNormalizedDatasheets, normalizeDatasheet } from '../datasheet-normalized.ts';
+import {
+  DATASHEET_TEMPLATES,
+  datasheetTemplateSkeleton,
+  findDatasheetTemplate,
+  formatDatasheetTemplatesMarkdown,
+} from '../datasheet-templates.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../datasheet.ts';
 import { checkFootprints } from '../footprints.ts';
 import { analyzeModelGaps } from '../model-gaps.ts';
@@ -456,6 +462,61 @@ export const edaOperations = [
     },
   }),
   defineOperation({
+    name: 'hwb_datasheet_template',
+    cliToolName: 'hwb datasheet template',
+    description:
+      'Show normalized-datasheet extraction templates per category (expected parameters, sections, aliases, hints + skeleton; open template with gaps/extra/custom sections)',
+    inputSchema: z.object({
+      category: z
+        .string()
+        .optional()
+        .describe(
+          'Category template (e.g. op-amp, regulator, digital-potentiometer, audio-delay, switch, potentiometer)',
+        ),
+      json: z.boolean().optional(),
+    }),
+    annotations: READ_ONLY,
+    mcpDefaultJson: true,
+    run: ({ category, json }) => {
+      if (category !== undefined) {
+        const template = findDatasheetTemplate(category);
+        if (template === null) {
+          const available = DATASHEET_TEMPLATES.map((entry) => entry.category);
+          const payload = {
+            ok: false,
+            error: `Unknown datasheet template category: ${category}`,
+            available,
+          };
+          return makeOutcome({
+            ok: false,
+            isError: true,
+            exitCode: 1,
+            data: payload,
+            jsonValue: payload,
+            text:
+              json === true
+                ? JSON.stringify(payload, null, 2)
+                : `No datasheet template for category "${category}". Available: ${available.join(', ')}`,
+          });
+        }
+        const markdown = formatDatasheetTemplatesMarkdown(category);
+        const payload = { ok: true, template, skeleton: datasheetTemplateSkeleton(template), markdown };
+        return makeOutcome({
+          data: payload,
+          jsonValue: payload,
+          text: json === true ? JSON.stringify(payload, null, 2) : markdown,
+        });
+      }
+      const markdown = formatDatasheetTemplatesMarkdown();
+      const payload = { ok: true, templates: DATASHEET_TEMPLATES, markdown };
+      return makeOutcome({
+        data: payload,
+        jsonValue: payload,
+        text: json === true ? JSON.stringify(payload, null, 2) : markdown,
+      });
+    },
+  }),
+  defineOperation({
     name: 'hwb_datasheet_normalize',
     cliToolName: 'hwb datasheet normalize',
     description:
@@ -515,6 +576,8 @@ export const edaOperations = [
         `${result.counts.recommended_operating} recommended`,
         `${result.counts.electrical} electrical`,
         `${result.counts.mechanical} mechanical`,
+        `${result.counts.custom_sections} custom section(s)`,
+        `${result.counts.gaps} gap(s)`,
       ].join(', ');
       const lines = [
         ok

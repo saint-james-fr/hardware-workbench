@@ -41,18 +41,23 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
-> **Latest — 2026-12-21 datasheet normalized-export tooling added:** cherry-picked from the Datasheet
-> Intelligence brainstorm as **tools/instructions only, no in-app model/OCR/DB service**:
-> `hwb_datasheet_normalize` (`hwb datasheet normalize <MPN> --file <draft.json> [--dry-run]`) validates
-> an agent-authored normalized export (`datasheets/normalized/<MPN>.json`), binds it to the tracked
-> sidecar sha256, checks schema/min-typ-max ordering/recommended-vs-absolute-max and quote/page
-> provenance against `pdftotext -layout`, then writes + logs; `hwb_datasheet_check` (`hwb datasheet
-> check [<MPN>]`, read-only) and `hwb validate` enforce it project-wide. Advisory only — never locks;
-> `pdftotext` + external agent + deterministic TS validation; Docling/Mistral OCR/LLM extraction/
-> Postgres/pgvector/LangGraph/curve digitization intentionally skipped. Schema
-> (`docs/conventions/schemas/datasheet-normalized.schema.json`), workflow + per-category checklists for
-> current designs (op-amp/regulator/digital-pot/audio-delay/switch/potentiometer) in
-> `docs/conventions/datasheets.md`, `hardware-datasheet` skill updated, 48 operations.
+> **Latest — 2026-12-21 datasheet normalized-export tooling + verification/consumers added:** cherry-picked
+> from the Datasheet Intelligence brainstorm as **tools/instructions only, no in-app model/OCR/DB service**:
+> `hwb_datasheet_normalize` (`hwb datasheet normalize <MPN> --file <draft.json> [--dry-run]`) validates an
+> agent-authored open-template normalized export (`datasheets/normalized/<MPN>.json`), binds it to the
+> tracked sidecar sha256, checks schema/min-typ-max ordering/recommended-vs-absolute-max, quote/page
+> provenance against `pdftotext -layout`, **numeric bounds appearing in the cited quote** (`derived: true` +
+> note for tolerance/unit derivations), and **category-template completeness with explicit `gaps`**
+> (`hwb_datasheet_template` prints expected fields/aliases/hints/skeleton for op-amp/regulator/digital-pot/
+> audio-delay/switch/potentiometer); custom lowercase snake_case sections + `extra` fields are open.
+> `hwb_datasheet_check` and `hwb validate` enforce project-wide; consumers wired: `hwb context` includes
+> normalized identity/counts/gaps summaries, `hwb schematic explain` lists normalized values/citations;
+> workspace files index the JSON under `datasheets/` and `hwb file read` works. Advisory only — never locks;
+> `pdftotext` + external agent + deterministic TS validation; Docling/Mistral OCR/LLM extraction/Postgres/
+> pgvector/LangGraph/curve digitization intentionally skipped. Schema
+> (`docs/conventions/schemas/datasheet-normalized.schema.json`), workflow + checklists/validation codes in
+> `docs/conventions/datasheets.md`, `hardware-datasheet` skill updated, 49 operations. Six real drafts
+> (TL072CP/LM78L05/MCP41050/PT2399/FS5700/RD901F) pass the stricter validation against dub-multi-fx PDFs.
 >
 > **Latest — 2026-12-21 panel/faceplate stack-up & alignment gate added:** mandatory datasheet-backed
 > stack proof for every through-panel/under-panel component and product-surface symmetry/alignment

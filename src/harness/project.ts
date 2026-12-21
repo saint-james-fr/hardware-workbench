@@ -65,7 +65,12 @@ import {
   readPdfPageText,
   validateDatasheets,
 } from './datasheet.js';
-import { validateNormalizedDatasheets } from './datasheet-normalized.js';
+import {
+  customSectionNames,
+  listNormalizedDatasheets,
+  validateNormalizedDatasheets,
+  type NormalizedDatasheetCounts,
+} from './datasheet-normalized.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { validateBenchChecklist } from './bench.js';
 import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
@@ -136,6 +141,20 @@ export type HwbContext = {
   toolRuns: Record<string, unknown>[];
   bench: Record<string, unknown>[];
   locks: { ref: string; mpn: string; status: string }[];
+  normalizedDatasheets: {
+    mpn: string;
+    path: string;
+    identity: {
+      manufacturer: string;
+      title?: string;
+      category: string;
+      package: string;
+      revision?: string;
+    } | null;
+    counts: NormalizedDatasheetCounts | null;
+    gaps: { parameter?: string; section?: string; reason: string }[];
+    customSections: string[];
+  }[];
   bom: {
     variant: string | null;
     revision: string | null;
@@ -2925,6 +2944,15 @@ export const buildContext = (projectDir: string): HwbContext => {
         })
     : [];
 
+  const normalizedDatasheets = listNormalizedDatasheets(root).map((loaded) => ({
+    mpn: loaded.mpn,
+    path: loaded.path,
+    identity: loaded.document?.identity ?? null,
+    counts: loaded.counts,
+    gaps: loaded.document?.gaps ?? [],
+    customSections: loaded.document !== null ? customSectionNames(loaded.document) : [],
+  }));
+
   return {
     projectDir: root,
     manifest,
@@ -2940,6 +2968,7 @@ export const buildContext = (projectDir: string): HwbContext => {
     toolRuns: readJsonl(join(root, 'events/tool.jsonl')),
     bench: benchEvents,
     locks,
+    normalizedDatasheets,
     bom: {
       variant: bomVariant,
       revision: typeof bomCurrent?.revision === 'string' ? bomCurrent.revision : null,
@@ -3019,6 +3048,39 @@ export const formatContextMarkdown = (context: HwbContext): string => {
       ? '- (no locks yet — human gate G2 open)'
       : context.locks.map((lock) => `- \`${lock.ref}\` ${lock.mpn} — ${lock.status.toUpperCase()}`).join('\n'),
   );
+  lines.push('');
+
+  lines.push('## Normalized datasheets', '');
+  if (context.normalizedDatasheets.length === 0) {
+    lines.push(
+      '- (none — author one with `hwb datasheet normalize <MPN> --file <draft.json>`; schema/checklists in docs/conventions/datasheets.md)',
+    );
+  } else {
+    for (const sheet of context.normalizedDatasheets) {
+      const identity = sheet.identity;
+      const identityText =
+        identity !== null
+          ? `${identity.manufacturer} — ${identity.category} — ${identity.package}${identity.revision !== undefined ? ` (${identity.revision})` : ''}`
+          : 'invalid/incomplete';
+      lines.push(`- \`${sheet.mpn}\` — \`${sheet.path}\` — ${identityText}`);
+      if (sheet.counts !== null) {
+        lines.push(
+          `  - counts: ${sheet.counts.pins} pins, ${sheet.counts.absolute_maximum} abs-max, ${sheet.counts.recommended_operating} recommended, ${sheet.counts.electrical} electrical, ${sheet.counts.mechanical} mechanical, ${sheet.counts.custom_sections} custom section(s), ${sheet.counts.gaps} gap(s)`,
+        );
+      }
+      if (sheet.customSections.length > 0) {
+        lines.push(`  - custom sections: ${sheet.customSections.map((name) => `\`${name}\``).join(', ')}`);
+      }
+      if (sheet.gaps.length > 0) {
+        lines.push(
+          `  - gaps: ${sheet.gaps.map((gap) => `${gap.parameter ?? gap.section ?? '?'} — ${gap.reason}`).join('; ')}`,
+        );
+      }
+    }
+    lines.push(
+      '- Advisory only (never a lock): read `datasheets/normalized/<MPN>.json` (or `hwb file read`) for values + citations.',
+    );
+  }
   lines.push('');
 
   const docLockEntries = Object.entries(context.docLocks).sort(([a], [b]) => a.localeCompare(b));

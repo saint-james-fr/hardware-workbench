@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hardware-workbench.local/schemas/datasheet-normalized.schema.json",
   "title": "Hardware Workbench normalized datasheet export (datasheets/normalized/<MPN>.json)",
-  "description": "Agent-authored, provenance-cited normalized datasheet export. Advisory only; never a physical-fact lock.",
+  "description": "Agent-authored, provenance-cited normalized datasheet export template. Core fields are fixed; any additional lowercase snake_case top-level key is an open custom parameter section. Advisory only; never a physical-fact lock.",
   "type": "object",
   "required": [
     "schema_version",
@@ -16,7 +16,10 @@
     "electrical",
     "mechanical"
   ],
-  "additionalProperties": false,
+  "additionalProperties": {
+    "type": "array",
+    "items": { "$ref": "#/$defs/parameter" }
+  },
   "properties": {
     "schema_version": {
       "const": 1
@@ -78,6 +81,7 @@
               "name": { "type": "string", "minLength": 1 },
               "io": { "type": "string", "minLength": 1 },
               "description": { "type": "string", "minLength": 1 },
+              "extra": { "$ref": "#/$defs/extra" },
               "source": { "$ref": "#/$defs/citation" }
             }
           }
@@ -103,6 +107,10 @@
     "notes": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
+    },
+    "gaps": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/gap" }
     }
   },
   "$defs": {
@@ -119,7 +127,7 @@
     },
     "parameter": {
       "type": "object",
-      "description": "A normalized specification value with min/typ/max preserved separately, unit, test conditions, and citation. At least one of min/typ/max is required (strings allowed for formulas/text).",
+      "description": "A normalized specification value with min/typ/max preserved separately, unit, test conditions, and citation. At least one of min/typ/max is required (strings allowed for formulas/text). Numeric bounds must appear in the cited quote unless derived:true with a note. extra is an open extension bag.",
       "required": ["parameter", "unit", "source"],
       "additionalProperties": false,
       "properties": {
@@ -131,7 +139,26 @@
         "unit": { "type": "string", "minLength": 1 },
         "conditions": { "type": "string", "minLength": 1 },
         "note": { "type": "string", "minLength": 1 },
+        "derived": { "type": "boolean" },
+        "extra": { "$ref": "#/$defs/extra" },
         "source": { "$ref": "#/$defs/citation" }
+      }
+    },
+    "extra": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean", "null"]
+      }
+    },
+    "gap": {
+      "type": "object",
+      "description": "Explicit acknowledgement that an expected template field is not stated in the datasheet. At least one of parameter/section is required; reason is mandatory.",
+      "required": ["reason"],
+      "additionalProperties": false,
+      "properties": {
+        "parameter": { "type": "string", "minLength": 1 },
+        "section": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 }
       }
     },
     "bound": {

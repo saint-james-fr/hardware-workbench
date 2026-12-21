@@ -7,7 +7,7 @@ Hardware project repo (not `hardware-workbench`).
 - `visualization/` — optional Blender/Cycles product-visualization path (scripts/assets/renders + `visualization/manifest.yaml`); check `hwb visualization status --smoke`; sync rendered outputs with `hwb visualization sync` (see `hardware-workbench/docs/conventions/visualization.md`)
 - `modules/<id>.yaml` — optional breakout/module pad → leg map + dimensions + source (`docs/conventions/modules.md`); parts can reference a carrier with `module: <id>`
 - `bom/` — variant-scoped BOM store (label extra BOM rows with `kind`/`needed_qty`/`pack_size`/`used_by`; see `docs/conventions/bom.md`)
-- `datasheets/` — PDFs (gitignored) + tracked `<MPN>.sha256.json` sidecars + agent-authored advisory `normalized/<MPN>.json` export (`hwb datasheet normalize|check`; schema, per-category checklists and validation codes in `hardware-workbench/docs/conventions/datasheets.md`); normalized exports are never locks
+- `datasheets/` — PDFs (gitignored) + tracked `<MPN>.sha256.json` sidecars + agent-authored advisory open-template `normalized/<MPN>.json` export (`hwb datasheet template|normalize|check`; expected fields + explicit `gaps`; schema/consumers/validation codes in `hardware-workbench/docs/conventions/datasheets.md`; summaries in `hwb context`, values in `hwb schematic explain`); normalized exports are never locks
 - Vocabulary: `hardware-workbench/GLOSSARY.md`
 - Conventions: `hardware-workbench/docs/conventions/` (incl. `hea.md`, `bom.md`, `footprints.md`)
 - Routing: `hardware-workbench/docs/agents/agent-routing.md` (section B)
@@ -19,7 +19,7 @@ Hardware project repo (not `hardware-workbench`).
 
 Skills: `hardware-workbench`, `hardware-engineering-assistant`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-pcb-layout`, `hardware-product-visualization`, `bredbord-visualization`.
 
-Commands: `hwb validate`, `hwb status`, `hwb prime`, `hwb context`, `hwb variant new`, `hwb bom migrate`, `hwb bom new-revision/export/import`, `hwb bom diff`, `hwb order attach`, `hwb bredbord audit`, `hwb schematic plan/emit/explain`, `hwb pcb plan/emit/export-sync`, `hwb footprints check`, `hwb hea list/status/calc/template`, `hwb datasheet fetch/extract/normalize/check`, `hwb adapter kicad-import`, `hwb visualization status/sync`, `hwb log decision/session`.
+Commands: `hwb validate`, `hwb status`, `hwb prime`, `hwb context`, `hwb variant new`, `hwb bom migrate`, `hwb bom new-revision/export/import`, `hwb bom diff`, `hwb order attach`, `hwb bredbord audit`, `hwb schematic plan/emit/explain`, `hwb pcb plan/emit/export-sync`, `hwb footprints check`, `hwb hea list/status/calc/template`, `hwb datasheet fetch/extract/normalize/check/template`, `hwb adapter kicad-import`, `hwb visualization status/sync`, `hwb log decision/session`.
 
 Auto-logging: successful mutating project CLI/MCP write actions (`bom new-revision/export/import/migrate`, `variant new`, `order attach`, `bredbord audit` report write, `pcb export-sync` non-dry-run, `adapter kicad-import` with `--out`/`out`, `datasheet fetch/extract/normalize`, `project new`, `file write`, `desk commit/restore/label`) append one schema-valid `tool.run` event to `events/tool.jsonl` with inputs, artifact paths + sha256, and exit status. Read-only commands and dry-runs do not log; `hwb log` / `hwb_log` append `decisions/log.jsonl` or `events/session.jsonl` (default `by: agent`) and do not self-log a tool event. Keep `hwb validate` clean after writes.
 

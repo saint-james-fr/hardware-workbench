@@ -43,6 +43,7 @@ describe('bredbord MCP stdio round-trip', () => {
           'hwb_datasheet_extract',
           'hwb_datasheet_normalize',
           'hwb_datasheet_check',
+          'hwb_datasheet_template',
           'hwb_model_gaps',
           'hwb_bench_verify',
           'hwb_desk_history',
@@ -75,6 +76,7 @@ describe('bredbord MCP stdio round-trip', () => {
         false,
       );
       expect(tools.tools.find((tool) => tool.name === 'hwb_datasheet_check')?.annotations?.readOnlyHint).toBe(true);
+      expect(tools.tools.find((tool) => tool.name === 'hwb_datasheet_template')?.annotations?.readOnlyHint).toBe(true);
 
       const lvs = await client.callTool({
         name: 'netlist_lvs',
