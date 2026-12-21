@@ -53,6 +53,42 @@ export type ArtifactEntry = {
   editable?: boolean;
 };
 
+export type RenderMediaKind = 'image' | 'video' | 'other';
+
+export type RenderEntryStatus = 'synced' | 'draft' | 'unverified' | 'missing' | 'hash-mismatch';
+
+/** One product-visualization render surfaced by the workspace render gallery. */
+export type RenderEntry = {
+  path: string;
+  /** Workspace content URL when the file exists on disk, else null. */
+  url: string | null;
+  /** Manifest `kind` (hero, exploded, top, …) or file stem for unsynced drafts. */
+  kind: string;
+  label: string;
+  media: RenderMediaKind;
+  variant: string | null;
+  revision: string | null;
+  ts: string | null;
+  sha256: string | null;
+  bytes: number | null;
+  updatedAt: string | null;
+  status: RenderEntryStatus;
+  unsynced: boolean;
+};
+
+export type RenderGalleryView = {
+  configured: boolean;
+  adapter: string;
+  projectDir: string;
+  outputDir: string;
+  manifestPath: string;
+  manifestExists: boolean;
+  revision: string | null;
+  activeVariant: string | null;
+  entries: RenderEntry[];
+  warnings: string[];
+};
+
 export type BomItem = {
   ref: string;
   mpn: string;
@@ -500,6 +536,7 @@ export type WorkspaceOverview = {
   recent: HistoryEvent[];
   history: HistoryEvent[];
   artifacts: ArtifactEntry[];
+  renders?: RenderGalleryView | null;
   bom: BomSummary | null;
   schematic: SchematicSummary | null;
   pcb: PcbSummary | null;

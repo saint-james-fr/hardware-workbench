@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { sha256Artifact } from './tool-log.ts';
+import { apiUrls } from '../shared/urls';
+import type { RenderEntry, RenderGalleryView, RenderMediaKind } from '../shared/workspace-types';
 
 export const VISUALIZATION_ADAPTER_IDS = ['none', 'blender'] as const;
 export type VisualizationAdapterId = (typeof VISUALIZATION_ADAPTER_IDS)[number];
@@ -335,6 +337,257 @@ const readExports = (scope: Record<string, unknown> | null): ManifestExportRow[]
 
 export const visualizationManifestRel = (config: VisualizationConfig): string =>
   `${config.project_dir.replace(/\/+$/, '')}/manifest.yaml`;
+
+const RENDER_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
+const RENDER_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)$/i;
+
+export const renderMediaForPath = (rel: string): RenderMediaKind => {
+  if (RENDER_IMAGE_EXT_RE.test(rel)) return 'image';
+  if (RENDER_VIDEO_EXT_RE.test(rel)) return 'video';
+  return 'other';
+};
+
+const isRenderMediaPath = (rel: string): boolean => renderMediaForPath(rel) !== 'other';
+
+const safeProjectRelative = (raw: string): string | null => {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith('/') || trimmed.startsWith('\\') || trimmed.includes('\0')) return null;
+  const normalized = trimmed.replaceAll('\\', '/').replace(/^\.\//, '');
+  if (!normalized || normalized.split('/').includes('..')) return null;
+  return normalized;
+};
+
+const isInsideRoot = (root: string, rel: string): boolean => {
+  const abs = resolve(root, rel);
+  const fromRoot = relative(root, abs);
+  return fromRoot !== '' && !fromRoot.startsWith('..') && !isAbsolute(fromRoot);
+};
+
+const fileStat = (abs: string): { bytes: number; updatedAt: string } | null => {
+  try {
+    const stat = statSync(abs);
+    if (!stat.isFile()) return null;
+    return { bytes: stat.size, updatedAt: stat.mtime.toISOString() };
+  } catch {
+    return null;
+  }
+};
+
+const draftFilesIn = (root: string, dirRel: string, depth = 0): string[] => {
+  if (depth > 6) return [];
+  const absDir = resolve(root, dirRel);
+  let entries;
+  try {
+    entries = readdirSync(absDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.name.startsWith('.')) continue;
+    const rel = `${dirRel}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...draftFilesIn(root, rel, depth + 1));
+    else if (entry.isFile() && isRenderMediaPath(rel)) out.push(rel);
+  }
+  return out;
+};
+
+/**
+ * Read model for the workspace render gallery: hashed manifest exports (variant-keyed or root),
+ * legacy `renders` map entries, missing/mismatched files, and unsynced working drafts under
+ * `visualization.output_dir`. Pure read; never mutates the manifest or files.
+ */
+export const readRenderGallery = (
+  projectDir: string,
+  options: { variant?: string | null; projectId?: string | null } = {},
+): RenderGalleryView => {
+  const root = resolve(projectDir);
+  const activeVariant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
+  const config = resolveEffectiveVisualization(root, { variant: activeVariant });
+  const projectDirRel = config.project_dir.replace(/\/+$/, '') || 'visualization';
+  const outputDirRel = config.output_dir.replace(/\/+$/, '') || `${projectDirRel}/renders`;
+  const manifestRel = visualizationManifestRel(config);
+  const manifestAbs = join(root, manifestRel);
+  const manifestExistsOnDisk = existsSync(manifestAbs);
+  const manifest = readYamlObject(manifestAbs);
+  const manifestExists = manifest !== null;
+  const projectId = isNonEmptyString(options.projectId) ? options.projectId.trim() : null;
+  const contentUrl = (rel: string): string | null => (projectId ? apiUrls.workspaceContent(projectId, rel) : null);
+  const warnings: string[] = [];
+  const entries: RenderEntry[] = [];
+  const byPath = new Map<string, RenderEntry>();
+
+  if (manifestExistsOnDisk && manifest === null) {
+    warnings.push(`${manifestRel} is unreadable YAML and was ignored.`);
+  }
+
+  const addEntry = (entry: RenderEntry): void => {
+    if (byPath.has(entry.path)) return;
+    byPath.set(entry.path, entry);
+    entries.push(entry);
+  };
+
+  const addManifestScope = (scope: Record<string, unknown>, variantId: string | null): void => {
+    const revision = isNonEmptyString(scope.revision) ? scope.revision.trim() : null;
+    const scopePaths = new Set<string>();
+    for (const row of readExports(scope)) {
+      const rel = safeProjectRelative(row.path);
+      if (rel === null || !isInsideRoot(root, rel)) {
+        warnings.push(`Ignored manifest render outside the project: ${row.path}`);
+        continue;
+      }
+      scopePaths.add(rel);
+      const stat = fileStat(join(root, rel));
+      if (stat === null) {
+        warnings.push(`Render listed in ${manifestRel} is missing on disk: ${rel}`);
+        addEntry({
+          path: rel,
+          url: null,
+          kind: row.kind,
+          label: row.kind,
+          media: renderMediaForPath(rel),
+          variant: variantId,
+          revision: row.revision ?? revision,
+          ts: row.ts,
+          sha256: row.sha256,
+          bytes: null,
+          updatedAt: null,
+          status: 'missing',
+          unsynced: false,
+        });
+        continue;
+      }
+      let hashOk = false;
+      try {
+        hashOk = sha256Artifact(join(root, rel)) === row.sha256;
+      } catch {
+        hashOk = false;
+      }
+      if (!hashOk) warnings.push(`Render hash mismatch: ${rel}`);
+      addEntry({
+        path: rel,
+        url: contentUrl(rel),
+        kind: row.kind,
+        label: row.kind,
+        media: renderMediaForPath(rel),
+        variant: variantId,
+        revision: row.revision ?? revision,
+        ts: row.ts,
+        sha256: row.sha256,
+        bytes: stat.bytes,
+        updatedAt: stat.updatedAt,
+        status: hashOk ? 'synced' : 'hash-mismatch',
+        unsynced: false,
+      });
+    }
+    if (isRecord(scope.renders)) {
+      for (const [kind, rawPath] of Object.entries(scope.renders)) {
+        if (typeof rawPath !== 'string') continue;
+        const rel = safeProjectRelative(rawPath);
+        if (rel === null || !isInsideRoot(root, rel)) {
+          warnings.push(`Ignored manifest render outside the project: ${rawPath}`);
+          continue;
+        }
+        if (scopePaths.has(rel) || byPath.has(rel)) continue;
+        const stat = fileStat(join(root, rel));
+        if (stat === null) {
+          warnings.push(`Render listed in ${manifestRel} is missing on disk: ${rel}`);
+          addEntry({
+            path: rel,
+            url: null,
+            kind: kind.trim() || rel.split('/').pop() || 'render',
+            label: kind,
+            media: renderMediaForPath(rel),
+            variant: variantId,
+            revision,
+            ts: null,
+            sha256: null,
+            bytes: null,
+            updatedAt: null,
+            status: 'missing',
+            unsynced: false,
+          });
+          continue;
+        }
+        addEntry({
+          path: rel,
+          url: contentUrl(rel),
+          kind: kind.trim() || rel.split('/').pop() || 'render',
+          label: kind,
+          media: renderMediaForPath(rel),
+          variant: variantId,
+          revision,
+          ts: null,
+          sha256: null,
+          bytes: stat.bytes,
+          updatedAt: stat.updatedAt,
+          status: 'unverified',
+          unsynced: false,
+        });
+      }
+    }
+  };
+
+  if (manifest !== null) {
+    addManifestScope(manifest, null);
+    if (isRecord(manifest.variants)) {
+      for (const [variantId, scope] of Object.entries(manifest.variants)) {
+        if (isRecord(scope)) addManifestScope(scope, variantId);
+      }
+    }
+  }
+
+  for (const rel of draftFilesIn(root, outputDirRel)) {
+    if (byPath.has(rel)) continue;
+    const stat = fileStat(join(root, rel));
+    if (stat === null) continue;
+    const file = rel.split('/').pop() ?? rel;
+    const kind = file.replace(/\.[^.]+$/, '') || 'render';
+    addEntry({
+      path: rel,
+      url: contentUrl(rel),
+      kind,
+      label: kind,
+      media: renderMediaForPath(rel),
+      variant: null,
+      revision: null,
+      ts: null,
+      sha256: null,
+      bytes: stat.bytes,
+      updatedAt: stat.updatedAt,
+      status: 'draft',
+      unsynced: true,
+    });
+  }
+
+  const entryTime = (entry: RenderEntry): number => {
+    const raw = entry.ts ?? entry.updatedAt;
+    const parsed = raw ? Date.parse(raw) : Number.NaN;
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  entries.sort((a, b) => entryTime(b) - entryTime(a) || a.kind.localeCompare(b.kind) || a.path.localeCompare(b.path));
+
+  const scope =
+    activeVariant !== null && manifest && isRecord(manifest.variants)
+      ? isRecord(manifest.variants[activeVariant])
+        ? manifest.variants[activeVariant]
+        : null
+      : manifest;
+  const revision = scope && isNonEmptyString(scope.revision) ? scope.revision.trim() : null;
+
+  return {
+    configured: config.adapter !== 'none',
+    adapter: config.adapter,
+    projectDir: projectDirRel,
+    outputDir: outputDirRel,
+    manifestPath: manifestRel,
+    manifestExists,
+    revision,
+    activeVariant,
+    entries,
+    warnings: [...new Set(warnings)],
+  };
+};
 
 export type VisualizationStatus = {
   adapter: VisualizationAdapterId;

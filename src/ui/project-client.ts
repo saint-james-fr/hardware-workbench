@@ -27,8 +27,9 @@ export type ProjectDocEntry = {
     | 'datasheets'
     | 'orders'
     | 'eda'
-    | 'circuits';
-  kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text';
+    | 'circuits'
+    | 'visualization';
+  kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text' | 'image' | 'video';
   bytes: number;
 };
 

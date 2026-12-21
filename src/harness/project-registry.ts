@@ -41,8 +41,9 @@ export type ProjectDocEntry = {
     | 'datasheets'
     | 'orders'
     | 'eda'
-    | 'circuits';
-  kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text';
+    | 'circuits'
+    | 'visualization';
+  kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text' | 'image' | 'video';
   bytes: number;
 };
 
@@ -103,6 +104,7 @@ const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
   orders: 'orders',
   eda: 'eda',
   circuits: 'circuits',
+  visualization: 'visualization',
 };
 
 /** Top-level dirs a project file endpoint may serve (read-only docs drawer). */
@@ -375,6 +377,8 @@ const docKind = (file: string): ProjectDocEntry['kind'] => {
   if (/\.json$/i.test(file)) return 'json';
   if (/\.csv$/i.test(file)) return 'csv';
   if (/\.ya?ml$/i.test(file)) return 'yaml';
+  if (/\.(png|jpe?g|webp|gif|svg|avif)$/i.test(file)) return 'image';
+  if (/\.(mp4|webm|mov|m4v)$/i.test(file)) return 'video';
   return 'text';
 };
 

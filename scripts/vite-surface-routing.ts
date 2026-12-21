@@ -27,6 +27,7 @@ const MOCK_PAGE_MAP: Record<string, PageId> = {
   'bench-multimeter.html': 'bench',
   'lock-inspector.html': 'home',
   'pcb.html': 'pcb',
+  'renders.html': 'renders',
   'history.html': 'history',
   'artifacts.html': 'artifacts',
 };

@@ -36,6 +36,7 @@ export const WORKSPACE_READ_GROUPS = new Set([
   'eda',
   'circuits',
   'pcb',
+  'visualization',
   'assets',
   'notes',
 ]);

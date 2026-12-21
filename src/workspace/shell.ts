@@ -45,6 +45,7 @@ const pageLoaders: Record<PageId, () => Promise<{ page: WorkspacePageModule }>> 
   bredbord: () => import('./pages/bredbord'),
   bench: () => import('./pages/bench'),
   pcb: () => import('./pages/pcb'),
+  renders: () => import('./pages/renders'),
   history: () => import('./pages/history'),
   artifacts: () => import('./pages/artifacts'),
 };
@@ -327,6 +328,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         { page: 'bredbord', label: 'Bredbord', icon: 'bredbord', stage: 'bredbord' },
         { page: 'bench', label: 'Bench', icon: 'bench', stage: 'bredbord' },
         { page: 'pcb', label: 'PCB & fab', icon: 'pcb', stage: 'pcb' },
+        { page: 'renders', label: 'Renders', icon: 'render' },
         { page: 'history', label: 'History', icon: 'history' },
         { page: 'artifacts', label: 'Artifacts', icon: 'artifacts' },
       ];
@@ -677,6 +679,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         { page: 'bredbord', label: 'Bredbord', sub: 'live 3D desk' },
         { page: 'bench', label: 'Bench', sub: 'debug scenario · probe steps' },
         { page: 'pcb', label: 'PCB & fab', sub: 'layout handoff · fab checklist' },
+        { page: 'renders', label: 'Renders', sub: 'product renders gallery · hero shots' },
         { page: 'history', label: 'History', sub: 'timeline · observability files' },
         { page: 'artifacts', label: 'Artifacts', sub: 'all project files' },
       ];

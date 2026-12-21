@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkspacePageModule } from '../src/workspace/types';
@@ -14,6 +15,7 @@ const teardownDom = installWorkspaceDom();
 const { page: benchPage } = await import('../src/workspace/pages/bench');
 const { page: bomPage } = await import('../src/workspace/pages/bom');
 const { page: pcbPage } = await import('../src/workspace/pages/pcb');
+const { page: rendersPage } = await import('../src/workspace/pages/renders');
 const { page: settingsPage } = await import('../src/workspace/pages/settings');
 const { page: specPage } = await import('../src/workspace/pages/spec');
 
@@ -138,6 +140,102 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       );
     } finally {
       settingsPage.unmount?.();
+    }
+  });
+
+  it('mounts the Renders gallery, filters cards, opens the lightbox and copies the sync command', async () => {
+    const fixture = createWorkspaceDomFixture('dom-renders', { page: 'renders' });
+    try {
+      const dir = fixture.dir;
+      const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+      const hwb = readFileSync(join(dir, 'hwb.yaml'), 'utf8');
+      writeFileSync(join(dir, 'hwb.yaml'), `${hwb.replace(/\n?$/, '\n')}visualization:\n  adapter: blender\n`, 'utf8');
+      mkdirSync(join(dir, 'visualization/versions/prototype-v1/viz-1'), { recursive: true });
+      mkdirSync(join(dir, 'visualization/versions/pcb-v1/viz-2'), { recursive: true });
+      mkdirSync(join(dir, 'visualization/renders'), { recursive: true });
+      writeFileSync(join(dir, 'visualization/versions/prototype-v1/viz-1/hero.png'), 'hero-bytes');
+      writeFileSync(join(dir, 'visualization/versions/prototype-v1/viz-1/top.png'), 'top-bytes');
+      writeFileSync(join(dir, 'visualization/versions/pcb-v1/viz-2/hero.png'), 'pcb-hero');
+      writeFileSync(join(dir, 'visualization/renders/draft.png'), 'draft-bytes');
+      writeFileSync(
+        join(dir, 'visualization/manifest.yaml'),
+        [
+          'adapter: blender',
+          'variants:',
+          '  prototype-v1:',
+          '    adapter: blender',
+          '    revision: viz-1',
+          '    exports:',
+          `      - { ts: 2026-12-21T15:15:00.000Z, kind: hero, path: visualization/versions/prototype-v1/viz-1/hero.png, sha256: "${sha('hero-bytes')}", revision: viz-1 }`,
+          `      - { ts: 2026-12-21T15:16:00.000Z, kind: top, path: visualization/versions/prototype-v1/viz-1/top.png, sha256: "${'c'.repeat(64)}", revision: viz-1 }`,
+          '  pcb-v1:',
+          '    adapter: blender',
+          '    revision: viz-2',
+          '    exports:',
+          `      - { ts: 2026-12-22T09:00:00.000Z, kind: exploded, path: visualization/versions/pcb-v1/viz-2/hero.png, sha256: "${sha('pcb-hero')}", revision: viz-2 }`,
+          '',
+        ].join('\n'),
+      );
+      await mount(fixture, rendersPage);
+
+      expect(fixture.rootEl.textContent).toContain('Renders');
+      expect(fixture.rootEl.querySelector('[data-testid="renders-summary"]')?.textContent).toContain('blender');
+      const cards = Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card'));
+      expect(cards).toHaveLength(3);
+      expect(cards.map((card) => card.dataset.renderPath)).toContain('visualization/renders/draft.png');
+      expect(cards.some((card) => card.dataset.renderStatus === 'draft')).toBe(true);
+      expect(cards.some((card) => card.dataset.renderStatus === 'hash-mismatch')).toBe(true);
+      expect(fixture.rootEl.querySelector('[data-testid="renders-warnings"]')?.textContent).toContain('hash mismatch');
+
+      const heroCard = cards.find((card) => card.dataset.renderPath?.endsWith('prototype-v1/viz-1/hero.png'))!;
+      heroCard.querySelector<HTMLButtonElement>('[data-testid="render-open"]')!.click();
+      await flushDom();
+      expect(document.querySelector('[data-testid="render-lightbox"]')).toBeTruthy();
+      expect(document.querySelector('[data-testid="render-lightbox-media"]')?.getAttribute('src')).toContain(
+        'visualization%2Fversions%2Fprototype-v1%2Fviz-1%2Fhero.png',
+      );
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await flushDom();
+      expect(document.querySelector('[data-testid="render-lightbox"]')).toBeNull();
+
+      const heroChip = fixture.rootEl.querySelector<HTMLButtonElement>('.render-chip[data-kind="hero"]');
+      heroChip!.click();
+      await flushDom();
+      expect(
+        Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card')).map((card) => card.dataset.renderKind),
+      ).toEqual(['hero']);
+
+      fixture.rootEl.querySelector<HTMLButtonElement>('.render-chip[data-kind="all"]')!.click();
+      await flushDom();
+      fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="renders-scope-all"]')!.click();
+      await flushDom();
+      expect(fixture.rootEl.querySelectorAll('.render-card')).toHaveLength(4);
+      expect(
+        Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card')).map(
+          (card) => card.dataset.renderVariant,
+        ),
+      ).toContain('pcb-v1');
+
+      fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="render-copy-path"]')!.click();
+      await flushDom();
+      expect(fixture.toasts.some((toast) => toast.message === 'Render path copied')).toBe(true);
+    } finally {
+      rendersPage.unmount?.();
+    }
+
+    const emptyFixture = createWorkspaceDomFixture('dom-renders-empty', { page: 'renders' });
+    try {
+      await mount(emptyFixture, rendersPage);
+      expect(emptyFixture.rootEl.querySelector('[data-testid="renders-empty"]')).toBeTruthy();
+      expect(emptyFixture.rootEl.querySelector('[data-testid="renders-sync-command"]')?.textContent).toContain(
+        'visualization sync',
+      );
+      emptyFixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="renders-copy-command"]')!.click();
+      await flushDom();
+      expect(emptyFixture.toasts.some((toast) => toast.message === 'Sync command copied')).toBe(true);
+      expect(emptyFixture.rootEl.querySelector('[data-testid="renders-gallery"]')).toBeNull();
+    } finally {
+      rendersPage.unmount?.();
     }
   });
 

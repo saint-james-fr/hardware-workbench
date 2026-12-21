@@ -61,6 +61,7 @@ addressed); real-code implementation follows PO review. Feedback synthesis:
 | `schematic.html` | EDA handoff: artifact table, netlist excerpt, data sources |
 | `bredbord.html` | desk-only real 3D embed + guided Explore / Debug scenario / Validate modes |
 | `pcb.html` | PCB revision path, fab checklist, exports/orders |
+| `renders.html` | product render gallery: synced manifest exports + drafts, status badges, variant/kind filters, lightbox |
 | `history.html` | compact stage-token timeline + Copy resume prompt + Observability files tab |
 | `artifacts.html` | plain file list + search/filter/sort + open/visualize links |
 | `notes.html` | **add-on mock:** notes side panel (docked / overlay / closed) + pasted images — spec benchmark with inline images, bench step photos, paste-anywhere demos and artifacts image gallery with usage chips. Self-contained interactive HTML (scenes: Spec & benchmark · Bench + step photos · Paste anywhere & gallery). |

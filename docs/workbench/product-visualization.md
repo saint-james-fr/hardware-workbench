@@ -43,6 +43,9 @@ object/material slot, not only by material name (name suffixes change with impor
 - Render hero 3/4, exploded sandwich, top-down faceplate, and a detail; save `.blend` + scripts.
 - Use `hwb visualization sync` to hash outputs into `visualization/versions/<variant>/<revision>/`
   and record them in `visualization/manifest.yaml`.
+- Review renders in the workspace **Renders** page (`/workspace/?page=renders`): synced manifest
+  exports, hash mismatches/missing files and unsynced drafts under `visualization/renders/` appear
+  in one gallery with a lightbox.
 
 ## 4. Review loop
 

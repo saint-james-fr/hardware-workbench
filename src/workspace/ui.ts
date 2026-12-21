@@ -127,6 +127,8 @@ const ICON_BODIES: Record<string, string> = {
     '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/>',
   bench: '<path d="M2.5 12.5V3.5M2.5 12.5h11"/><path d="M4.5 9 6.5 5l2 5 2-4 1.5 2.5"/>',
   pcb: '<rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/>',
+  render:
+    '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="M2.5 11l3.5-3 2.5 2 2-1.5 3 2.5"/>',
   history: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
   artifacts: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
   release: '<path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M10.5 2.5v3h3M5 9l2 2 4-4"/>',

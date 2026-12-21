@@ -16,6 +16,7 @@ import {
 import { derivePcbDrc, pcbEmitReport } from '../pcb.ts';
 import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig } from '../eda-config.ts';
 import { readBuildConfigView } from '../build-config.ts';
+import { readRenderGallery } from '../visualization.ts';
 import { buildContext } from '../project';
 import {
   projectDetail,
@@ -100,6 +101,7 @@ const stageForPath = (rel: string, group = ''): StageId => {
   if (rel === 'doc-locks.json') return 'spec';
   if (rel.startsWith('pcb/')) return 'pcb';
   if (rel.startsWith('spec/')) return 'spec';
+  if (rel.startsWith('visualization/')) return 'pcb';
   if (rel.startsWith('reports/debug-scenarios/')) return 'bredbord';
   if (rel.startsWith('events/bench') || rel.startsWith('reports/bench')) return 'bredbord';
   if (rel.startsWith('events/tool') || rel.startsWith('reports/schematic')) return 'eda';
@@ -1044,6 +1046,7 @@ export const readWorkspaceOverview = (
     pcbReadiness = null;
   }
   const artifacts = buildArtifacts(detail.id, projectDir, detail.docs, docLocks);
+  const renders = readRenderGallery(projectDir, { variant: variantId, projectId: detail.id });
   const specDocs = readSpecDocs(projectDir);
   const openQuestions = detail.context?.openQuestions ?? [];
 
@@ -1251,6 +1254,7 @@ export const readWorkspaceOverview = (
     recent: history.slice(0, 8),
     history,
     artifacts,
+    renders,
     bom,
     schematic,
     pcb,

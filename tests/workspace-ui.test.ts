@@ -35,11 +35,25 @@ import {
 } from '../src/workspace/ui';
 import { filterAndSortArtifacts } from '../src/workspace/pages/artifacts';
 import {
+  defaultRenderScope,
+  filterRenderEntries,
+  humanizeRenderKind,
+  renderEntryCounts,
+  renderKindOptions,
+  sortRenderEntries,
+} from '../src/workspace/render-model';
+import {
   filterObservabilityArtifacts,
   historyEventsForTab,
   isObservabilityArtifact,
 } from '../src/workspace/pages/history';
-import type { ArtifactEntry, HistoryEvent, SchematicSummary, WorkspaceOverview } from '../src/shared/workspace-types';
+import type {
+  ArtifactEntry,
+  HistoryEvent,
+  RenderEntry,
+  SchematicSummary,
+  WorkspaceOverview,
+} from '../src/shared/workspace-types';
 import type { WorkspacePageContext } from '../src/workspace/types';
 import { resolveEdaProjectTarget, resolvePcbEdaTarget } from '../src/workspace/eda-target';
 import { buildScaffoldRequestPayload, kickoffOptionsFromSettings } from '../src/workspace/pages/kickoff';
@@ -61,6 +75,7 @@ describe('workspace router', () => {
       'bredbord',
       'bench',
       'pcb',
+      'renders',
       'history',
       'artifacts',
     ]);
@@ -686,6 +701,124 @@ describe('history filters', () => {
       'reports/audit.json',
       'doc-locks.json',
     ]);
+  });
+});
+
+describe('render gallery view model', () => {
+  const entry = (over: Partial<RenderEntry> & Pick<RenderEntry, 'path' | 'kind'>): RenderEntry => ({
+    url: '/api/workspace/projects/demo/content?path=' + encodeURIComponent(over.path),
+    label: over.kind,
+    media: 'image',
+    variant: null,
+    revision: null,
+    ts: null,
+    sha256: 'a'.repeat(64),
+    bytes: 100,
+    updatedAt: '2026-12-20T10:00:00.000Z',
+    status: 'synced',
+    unsynced: false,
+    ...over,
+  });
+  const entries: RenderEntry[] = [
+    entry({
+      path: 'visualization/versions/prototype-v1/viz-2/hero.png',
+      kind: 'hero',
+      variant: 'prototype-v1',
+      revision: 'viz-2',
+      ts: '2026-12-21T15:15:00.000Z',
+      updatedAt: '2026-12-21T15:15:00.000Z',
+    }),
+    entry({
+      path: 'visualization/versions/pcb-v1/viz-1/exploded.png',
+      kind: 'exploded-sandwich',
+      variant: 'pcb-v1',
+      revision: 'viz-1',
+      ts: '2026-12-20T10:00:00.000Z',
+      updatedAt: '2026-12-20T10:00:00.000Z',
+    }),
+    entry({
+      path: 'visualization/renders/hero.png',
+      kind: 'hero',
+      revision: null,
+      ts: null,
+      sha256: null,
+      status: 'draft',
+      unsynced: true,
+      updatedAt: '2026-12-22T09:00:00.000Z',
+    }),
+    entry({
+      path: 'visualization/versions/prototype-v1/viz-1/top.png',
+      kind: 'top',
+      variant: 'prototype-v1',
+      revision: 'viz-1',
+      ts: '2026-12-19T09:00:00.000Z',
+      status: 'missing',
+      url: null,
+      bytes: null,
+      updatedAt: null,
+    }),
+    entry({
+      path: 'visualization/versions/prototype-v1/viz-1/detail.png',
+      kind: 'detail',
+      variant: 'prototype-v1',
+      revision: 'viz-1',
+      ts: '2026-12-19T08:00:00.000Z',
+      status: 'hash-mismatch',
+    }),
+  ];
+
+  it('humanizes kinds and lists stable kind options', () => {
+    expect(humanizeRenderKind('hero')).toBe('Hero');
+    expect(humanizeRenderKind('exploded_sandwich')).toBe('Exploded sandwich');
+    expect(humanizeRenderKind('  ')).toBe('Render');
+    expect(renderKindOptions(entries)).toEqual(['detail', 'exploded-sandwich', 'hero', 'top']);
+  });
+
+  it('defaults variant scope to the active variant when it has renders or drafts', () => {
+    expect(defaultRenderScope(entries, 'prototype-v1')).toBe('variant');
+    expect(defaultRenderScope(entries, 'other-variant')).toBe('variant');
+    expect(defaultRenderScope([entries[1]!], 'prototype-v1')).toBe('all');
+    expect(defaultRenderScope(entries, null)).toBe('all');
+  });
+
+  it('filters by variant scope (keeping project-wide drafts), kind, source and search', () => {
+    expect(filterRenderEntries(entries, { variant: 'prototype-v1', scope: 'variant' }).map((e) => e.path)).toEqual([
+      'visualization/renders/hero.png',
+      'visualization/versions/prototype-v1/viz-2/hero.png',
+      'visualization/versions/prototype-v1/viz-1/top.png',
+      'visualization/versions/prototype-v1/viz-1/detail.png',
+    ]);
+    expect(filterRenderEntries(entries, { scope: 'all' })).toHaveLength(entries.length);
+    expect(filterRenderEntries(entries, { kind: 'hero', scope: 'all' }).map((e) => e.status)).toEqual([
+      'draft',
+      'synced',
+    ]);
+    expect(filterRenderEntries(entries, { source: 'drafts' }).map((e) => e.path)).toEqual([
+      'visualization/renders/hero.png',
+    ]);
+    expect(filterRenderEntries(entries, { source: 'manifest' })).toHaveLength(4);
+    expect(filterRenderEntries(entries, { query: 'viz-2 hero', scope: 'all' }).map((e) => e.kind)).toEqual(['hero']);
+    expect(filterRenderEntries(entries, { variant: 'prototype-v1', scope: 'variant', kind: 'top' })[0]?.status).toBe(
+      'missing',
+    );
+  });
+
+  it('sorts newest first and counts statuses', () => {
+    expect(sortRenderEntries(entries).map((e) => e.path)).toEqual([
+      'visualization/renders/hero.png',
+      'visualization/versions/prototype-v1/viz-2/hero.png',
+      'visualization/versions/pcb-v1/viz-1/exploded.png',
+      'visualization/versions/prototype-v1/viz-1/top.png',
+      'visualization/versions/prototype-v1/viz-1/detail.png',
+    ]);
+    expect(renderEntryCounts(entries)).toEqual({
+      total: 5,
+      synced: 2,
+      unverified: 0,
+      drafts: 1,
+      missing: 1,
+      mismatched: 1,
+    });
   });
 });
 

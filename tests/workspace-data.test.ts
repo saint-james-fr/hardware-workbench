@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -63,6 +64,112 @@ const writeJsonl = (file: string, rows: Array<Record<string, unknown>>): void =>
 };
 
 describe('workspace overview aggregation', () => {
+  it('builds the render gallery from manifest exports, missing/hash-mismatch files and drafts', () => {
+    const project = tempProject('ws-renders');
+    const hwb = readFileSync(join(project, 'hwb.yaml'), 'utf8');
+    writeFileSync(
+      join(project, 'hwb.yaml'),
+      `${hwb.replace(/\n?$/, '\n')}visualization:\n  adapter: blender\n`,
+      'utf8',
+    );
+    const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+    mkdirSync(join(project, 'visualization/versions/prototype-v1/viz-1'), { recursive: true });
+    mkdirSync(join(project, 'visualization/renders'), { recursive: true });
+    writeFileSync(join(project, 'visualization/versions/prototype-v1/viz-1/hero.png'), 'hero-bytes');
+    writeFileSync(join(project, 'visualization/versions/prototype-v1/viz-1/exploded.mp4'), 'video-bytes');
+    writeFileSync(join(project, 'visualization/versions/prototype-v1/viz-1/detail.png'), 'tampered');
+    writeFileSync(join(project, 'visualization/renders/draft.png'), 'draft-bytes');
+    writeFileSync(
+      join(project, 'visualization/manifest.yaml'),
+      [
+        'adapter: blender',
+        'variants:',
+        '  prototype-v1:',
+        '    adapter: blender',
+        '    revision: viz-1',
+        '    exports:',
+        `      - { ts: 2026-12-21T15:15:00.000Z, kind: hero, path: visualization/versions/prototype-v1/viz-1/hero.png, sha256: "${sha('hero-bytes')}", revision: viz-1 }`,
+        `      - { ts: 2026-12-21T15:16:00.000Z, kind: exploded, path: visualization/versions/prototype-v1/viz-1/exploded.mp4, sha256: "${sha('video-bytes')}", revision: viz-1 }`,
+        `      - { ts: 2026-12-21T15:17:00.000Z, kind: top, path: visualization/versions/prototype-v1/viz-1/top.png, sha256: "${'b'.repeat(64)}", revision: viz-1 }`,
+        `      - { ts: 2026-12-21T15:18:00.000Z, kind: detail, path: visualization/versions/prototype-v1/viz-1/detail.png, sha256: "${sha('original-bytes')}", revision: viz-1 }`,
+        '    renders:',
+        '      hero: visualization/versions/prototype-v1/viz-1/hero.png',
+        '',
+      ].join('\n'),
+    );
+
+    const overview = readWorkspaceOverview(summaryFor(project), null, { variantId: 'prototype-v1' });
+    const gallery = overview.renders;
+    expect(gallery).toBeTruthy();
+    expect(gallery).toMatchObject({
+      configured: true,
+      adapter: 'blender',
+      projectDir: 'visualization',
+      outputDir: 'visualization/renders',
+      manifestPath: 'visualization/manifest.yaml',
+      manifestExists: true,
+      revision: 'viz-1',
+      activeVariant: 'prototype-v1',
+    });
+    const byPath = Object.fromEntries(gallery!.entries.map((entry) => [entry.path, entry]));
+    const hero = byPath['visualization/versions/prototype-v1/viz-1/hero.png'];
+    expect(hero).toMatchObject({
+      kind: 'hero',
+      media: 'image',
+      variant: 'prototype-v1',
+      revision: 'viz-1',
+      status: 'synced',
+      unsynced: false,
+      url: '/api/workspace/projects/ws-renders/content?path=visualization%2Fversions%2Fprototype-v1%2Fviz-1%2Fhero.png',
+    });
+    expect(byPath['visualization/versions/prototype-v1/viz-1/exploded.mp4']).toMatchObject({
+      media: 'video',
+      status: 'synced',
+    });
+    expect(byPath['visualization/versions/prototype-v1/viz-1/top.png']).toMatchObject({
+      status: 'missing',
+      url: null,
+    });
+    expect(byPath['visualization/versions/prototype-v1/viz-1/detail.png']).toMatchObject({
+      status: 'hash-mismatch',
+    });
+    expect(byPath['visualization/renders/draft.png']).toMatchObject({
+      status: 'draft',
+      unsynced: true,
+      variant: null,
+      url: '/api/workspace/projects/ws-renders/content?path=visualization%2Frenders%2Fdraft.png',
+    });
+    expect(
+      gallery!.warnings.some((warning) =>
+        warning.includes('missing on disk: visualization/versions/prototype-v1/viz-1/top.png'),
+      ),
+    ).toBe(true);
+    expect(
+      gallery!.warnings.some((warning) =>
+        warning.includes('hash mismatch: visualization/versions/prototype-v1/viz-1/detail.png'),
+      ),
+    ).toBe(true);
+    expect(overview.artifacts.find((a) => a.path === 'visualization/manifest.yaml')).toMatchObject({
+      group: 'visualization',
+      stage: 'pcb',
+      kind: 'yaml',
+    });
+    expect(
+      overview.artifacts.find((a) => a.path === 'visualization/versions/prototype-v1/viz-1/hero.png'),
+    ).toMatchObject({
+      group: 'visualization',
+      kind: 'image',
+    });
+    const served = readWorkspaceContent(project, 'visualization/versions/prototype-v1/viz-1/hero.png');
+    expect(served.contentType).toBe('image/png');
+    expect(served.data.toString('utf8')).toBe('hero-bytes');
+
+    const otherVariant = readWorkspaceOverview(summaryFor(project), null, { variantId: 'other-variant' });
+    expect(otherVariant.renders?.activeVariant).toBe('other-variant');
+    expect(otherVariant.renders?.revision).toBeNull();
+    expect(otherVariant.renders?.entries.map((entry) => entry.variant)).toContain('prototype-v1');
+  });
+
   it('aggregates stages, BOM/EDA/PCB summaries, history, artifacts, locks and needs-you from real files', () => {
     const project = tempProject('ws-overview');
     writeFileSync(join(project, 'spec/goals.md'), '# Goals\n\nShip a pedal.\n', 'utf8');

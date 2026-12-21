@@ -81,6 +81,17 @@ MCP tools: `hwb_visualization_status`, `hwb_visualization_sync`. `sync` (non-dry
 errors on hash mismatches (`VISUALIZATION_EXPORT_MISSING` / `VISUALIZATION_EXPORT_HASH_MISMATCH`),
 mirroring EDA export-manifest checks.
 
+## Workspace render gallery (`/workspace/?page=renders`)
+
+The workspace **Renders** page is a read-only gallery over the same files (no new render truth, no
+writes): `overview.renders` scans `visualization/manifest.yaml` (root exports and `variants.<id>`
+scopes, including legacy `renders` maps), verifies sha256 against disk, lists unsynced working
+previews from `visualization.output_dir`, and surfaces missing files/hash mismatches as warnings.
+The page filters by active variant/kind/source/search and opens images/videos in a lightbox with
+copied path/sha256. Manifest, image and video files under `visualization/` are readable through the
+workspace content route and listed in Artifacts under the `visualization` group. Renders stay
+advisory: datasheet stack-up proofs, DRC and human fit checks remain authoritative.
+
 ## Rules
 
 - **Separate from EDA adapters:** never replace or silently switch `easyeda-mcp`/`kicad`/`skidl`.

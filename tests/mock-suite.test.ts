@@ -15,6 +15,7 @@ const PAGES = [
   'bredbord',
   'bench',
   'pcb',
+  'renders',
   'history',
   'artifacts',
   'notes',
@@ -144,6 +145,13 @@ describe('design-lab mock suite', () => {
     expect(artifacts).toContain('data-artifact-filter');
     expect(artifacts).toContain('data-artifact-sort');
     expect(artifacts).not.toContain('id="preview"');
+
+    const renders = read('renders.html');
+    expect(renders).toContain('render-card');
+    expect(renders).toContain('render-toolbar');
+    expect(renders).toContain('Draft · unsynced');
+    expect(renders).toContain('Hash mismatch');
+    expect(renders).toContain('File missing on disk');
   });
 
   it('includes the notes & images add-on mock with self-contained scenes and paste affordances', () => {

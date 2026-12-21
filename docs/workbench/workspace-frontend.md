@@ -36,8 +36,9 @@ real workspace routes in dev.
 | `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards). **PCB-only variants** (`meta.layout: netlist` on the active variant) show an intentional empty state with links to Schematic/PCB instead of a failing auto-place embed — see [circuit-desk.md](../conventions/circuit-desk.md). |
 | `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk |
 | `pcb` | PCB & fab: `Open EasyEDA/KiCad project` + `Open EasyEDA/KiCad PCB` links and folder reveal, variant-scoped `Files & exports` list (PCB source, manifest, versioned exports with sha256/timestamps, other-revision files), board preview PDF/image viewer, DRC chip, collapsed agent handoff prompt, fab checklist and collapsed handoff details |
+| `renders` | **render gallery**: card grid of product renders from `visualization/manifest.yaml` (variant-keyed or root exports; synced, unverified, missing-file and hash-mismatch states) plus unsynced working drafts under `visualization.output_dir`; variant scope (this variant / all variants), kind chips, manifest/drafts source filter and search; click opens a keyboard-navigable lightbox (←/→/Escape) with media, revision, timestamp, size, path and sha256 copy actions; unconfigured/empty state shows the `hwb visualization sync` command; read-only page over `overview.renders` |
 | `history` | compact timeline + Copy resume prompt + Observability files tab |
-| `artifacts` | file index with search/stage filter/sort and open links |
+| `artifacts` | file index with search/stage filter/sort and open links (includes the `visualization/` group) |
 
 All other pages share the standard bounded content width; `bredbord`/`bench` use full-width desk
 surfaces so page widths are consistent. URL state is deep-linkable (History API + popstate); all

@@ -72,6 +72,12 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 > workbench skills, project template). Enforced after the FS5700/Alpha faceplate stack check and
 > TAP/BYPASS symmetry feedback.
 >
+> **Latest — 2026-12-21 workspace render gallery landed:** new **Renders** page
+> (`/workspace/?page=renders`) shows `visualization/manifest.yaml` exports (variant-keyed or root,
+> synced/unverified/missing/hash-mismatch) plus unsynced drafts in a filterable gallery with a
+> keyboard-navigable lightbox; `overview.renders` read model, `visualization/` content serving and
+> Artifacts/docs-drawer group; static mock `docs/workbench/mock/renders.html`.
+>
 > **Latest — 2026-12-21 product-visualization adapter landed:** optional headless Blender/Cycles
 > visualization path (`visualization` in `hwb.yaml`, `hwb visualization status/sync`, hashed
 > `visualization/manifest.yaml`, `hardware-product-visualization` skill, `docs/conventions/visualization.md`,
