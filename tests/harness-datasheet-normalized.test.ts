@@ -301,6 +301,17 @@ describe('normalized datasheet export', () => {
     }).findings;
     expect(findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_UNVERIFIED')).toHaveLength(1);
     expect(validateProject(project).findings.filter((f) => f.severity === 'error')).toEqual([]);
+
+    // Image-only/scanned pages have no extractable text layer: cannot verify quotes, warn once (advisory)
+    // instead of emitting misleading quote-mismatch errors.
+    const imageOnlyPages = pageReader({ 1: '', 3: '' });
+    const imageOnly = normalizeDatasheet(project, 'PT2399', baseDraft(), { pageReader: imageOnlyPages });
+    expect(imageOnly.written).toBe(true);
+    expect(imageOnly.findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_MISMATCH')).toEqual([]);
+    const imageWarnings = imageOnly.findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_UNVERIFIED');
+    expect(imageWarnings).toHaveLength(1);
+    expect(imageWarnings[0]?.severity).toBe('warning');
+    expect(imageWarnings[0]?.message).toContain('no extractable text layer');
   });
 
   it('checks malformed/missing normalized files through check helpers', () => {

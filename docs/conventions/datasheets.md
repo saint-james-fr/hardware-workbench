@@ -251,7 +251,7 @@ templates (`src/harness/datasheet-templates.ts`):
 | `DATASHEET_NORMALIZED_CATEGORY_UNTEMPLATED` | warning | Category has no completeness template (base validation still applies) |
 | `DATASHEET_NORMALIZED_QUOTE_MISMATCH` | error | Cited quote not found on the cited page (whitespace/case-normalized) |
 | `DATASHEET_NORMALIZED_QUOTE_WEAK` | warning | Quote is shorter than 6 chars (weak provenance) |
-| `DATASHEET_NORMALIZED_QUOTE_UNVERIFIED` | warning | PDF missing or `pdftotext` unavailable — quotes not checked yet (one warning per export) |
+| `DATASHEET_NORMALIZED_QUOTE_UNVERIFIED` | warning | PDF missing, `pdftotext` unavailable, or the cited page has no extractable text layer (image-only/scanned drawing) — quotes not checked yet (one warning per export); image-only pages no longer emit misleading quote-mismatch errors |
 | `DATASHEET_NORMALIZED_MISSING` | error | `datasheet check <MPN>` found no `datasheets/normalized/<MPN>.json` |
 
 Warnings are advisory; errors block `normalize` writes and fail `datasheet check`. In `--strict` project

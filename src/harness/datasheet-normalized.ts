@@ -860,6 +860,11 @@ export const validateNormalizedDatasheetDocument = (
       unavailableReasons.set(reason, (unavailableReasons.get(reason) ?? 0) + 1);
       continue;
     }
+    if (result.text.trim().length === 0) {
+      const reason = 'PDF page has no extractable text layer (image-only/scanned drawing)';
+      unavailableReasons.set(reason, (unavailableReasons.get(reason) ?? 0) + 1);
+      continue;
+    }
     if (!quoteMatchesPageText(target.source.quote, result.text)) {
       findings.push({
         code: 'DATASHEET_NORMALIZED_QUOTE_MISMATCH',
@@ -898,9 +903,9 @@ export const validateNormalizedDatasheetDocument = (
       severity: 'warning',
       ref,
       message: `Cannot verify ${total} source quote(s): ${[...unavailableReasons.keys()].join('; ')}`,
-      expected: 'datasheet PDF on disk and pdftotext available to verify quotes',
+      expected: 'datasheet PDF on disk with a text layer and pdftotext available to verify quotes',
       next_action:
-        'Keep datasheets/<MPN>.pdf on disk and install poppler-utils (pdftotext); normalized data stays advisory until quotes verify',
+        'Keep datasheets/<MPN>.pdf on disk and install poppler-utils (pdftotext); image-only/scanned pages cannot be quote-checked and stay advisory until transcribed against a text-layer PDF',
     });
   }
 
