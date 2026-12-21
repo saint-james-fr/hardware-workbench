@@ -2,8 +2,9 @@
 name: hardware-datasheet
 description: >-
   Fetch primary component datasheets into a hardware project, hash them, extract pin
-  tables/page references, and prepare lock evidence. Use when verifying pinouts, creating
-  datasheet sidecars, or auditing stale/unsupported parts before schematic/breadboard work.
+  tables/page references, author the normalized datasheet export with provenance quotes,
+  and prepare lock evidence. Use when verifying pinouts/ratings, creating datasheet
+  sidecars, normalizing specs, or auditing stale/unsupported parts before schematic/breadboard work.
 ---
 
 # Hardware datasheet & pin evidence
@@ -38,14 +39,29 @@ Always get the **manufacturer's own datasheet** (PDF) when possible; vendor prod
    ```
    Compute with `shasum -a 256`/`sha256sum`; never write a placeholder hash.
 5. **Extract evidence as a drafting aid** with `pdftotext -layout datasheets/<MPN>.pdf -` (or `hwb datasheet extract <MPN> --project ~/hardware-projects/<project> --pages <n>` / `extractDatasheet` once CLI wiring is present). Extraction writes candidate pin-table rows to `datasheets/extracted/<MPN>.json`; **it is not a lock** and never auto-locks or flips `stale`/`locked`. Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
-6. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. Evidence entries have `type` plus optional `mpn`, `page`, `section`, `sha256_file`, `sha256` (no required `ref`): bind the digest with `sha256: <sidecar sha256>` so locked evidence is provenance-bound. You may add:
+6. **Author the normalized datasheet export** (`datasheets/normalized/<MPN>.json`, advisory only — never a lock):
+   - Read the relevant PDF pages with `pdftotext -layout -f <n> -l <n> datasheets/<MPN>.pdf -` (quotes are checked against this exact layout text with whitespace/case normalization).
+   - Build a draft JSON per [docs/conventions/datasheets.md](../../../docs/conventions/datasheets.md) / `docs/conventions/schemas/datasheet-normalized.schema.json`: identity (manufacturer, category, package, revision), pins + pin-table citation, and parameter lists `absolute_maximum`, `recommended_operating`, `electrical`, `mechanical` (use `[]` if absent and explain in `notes`).
+   - Extract only the **important** parameters for the part's job — follow the per-category checklist in `docs/conventions/datasheets.md` (op-amp, regulator, digital potentiometer, audio/delay IC, switch, potentiometer, passives). Always keep `min`/`typ`/`max` separate, capture test `conditions` (temperature/supply/load/package variant), and cite `source: { page, section?, quote }` for every value. **Absolute maximum ratings are stress limits, never operating points** — keep them in `absolute_maximum`, never copy them into `recommended_operating`.
+   - Omit `source` in the draft; the harness binds it to the sidecar `sha256` and stamps `generated_at`:
+     ```bash
+     npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
+       datasheet normalize <MPN> --file /path/to/<MPN>.draft.json --project ~/hardware-projects/<project>
+     # iterate with --dry-run; re-check any time with:
+     npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
+       datasheet check <MPN> --project ~/hardware-projects/<project>
+     ```
+   - The tool rejects errors and leaves the old export untouched (min ≤ typ ≤ max, recommended within matching absolute max, sidecar-digest staleness, mpn/filename mismatch, duplicate pins, quote mismatches). Missing PDF/`pdftotext` is a single `DATASHEET_NORMALIZED_QUOTE_UNVERIFIED` warning. `hwb validate` checks all exports too. If the PDF was re-fetched, re-extract values/quotes and re-normalize.
+   - Record gaps/limitations in `notes` rather than guessing; never invent pin functions or ratings.
+7. **Draft lock only** (`locks/<ref>-<mpn>.yaml`): fill pinout map, package, `status: draft`, evidence entries pointing to the sidecar + page. Evidence entries have `type` plus optional `mpn`, `page`, `section`, `sha256_file`, `sha256` (no required `ref`): bind the digest with `sha256: <sidecar sha256>` so locked evidence is provenance-bound. You may add:
    - `quote`: verbatim text from the cited page (validated by `hwb validate` via `pdftotext -layout -f <page> -l <page>`, whitespace/case-normalized; mismatch -> `LOCK_EVIDENCE_QUOTE_MISMATCH`, tool/PDF/page absent -> warning `LOCK_EVIDENCE_QUOTE_UNVERIFIED`);
    - `pdf_page_text_sha256`: canonical hash of the cited page text (`canonicalizePdfPageText` / `pdfPageTextSha256` in `src/harness/datasheet.ts`; mismatch -> `LOCK_EVIDENCE_PAGE_HASH_MISMATCH`).
    **Do not set `locked_by: human` / `status: locked` / `pinout_sha256` / `evidence_sha256`** — human gate G2. The human lock flow writes both content-addressed hashes and appends a `lock` event to `events/locks.jsonl`. Agents never edit `events/locks.jsonl` or lock files to lock/unlock.
-7. **Log** the fetch/hash/extraction in `events/tool.jsonl` and note any stale/contradictory source.
+8. **Log** the fetch/hash/extraction/normalize in `events/tool.jsonl` (fetch/extract/normalize auto-log; a manual edit of `datasheets/normalized/*.json` is not a lock) and note any stale/contradictory source.
 
 ## Checks
 
+- **Normalized export** (`hwb datasheet check [<MPN>]` / `hwb validate`): schema fields, sidecar digest binding/staleness (`DATASHEET_NORMALIZED_STALE`/`_SOURCE_MISMATCH`/`_SOURCE_MISSING`), mpn/filename match, duplicate pins, numeric min ≤ typ ≤ max (`DATASHEET_NORMALIZED_ORDER`), recommended bounds within matching absolute-maximum bounds (`DATASHEET_NORMALIZED_RECOMMENDED_EXCEEDS_ABS_MAX`), and quote/page matching against `pdftotext -layout` (`DATASHEET_NORMALIZED_QUOTE_MISMATCH` error; `DATASHEET_NORMALIZED_QUOTE_UNVERIFIED` warning when PDF/`pdftotext` absent). Normalized data is advisory and never substitutes for a human lock.
 - `hwb validate` checks lock shape (`ref`, `mpn`, `status`; non-empty `pinout`/`evidence` required for `status: locked`; strict ISO `locked_at` and human-only `locked_by` for `locked`), content-addressed hashes (`pinout_sha256`/`evidence_sha256`: mismatches are errors `LOCK_PINOUT_HASH_MISMATCH` / `LOCK_EVIDENCE_HASH_MISMATCH`; locked locks missing them warn `LOCK_HASH_UNBOUND`), evidence entries (`type` required; `sha256_file` must be a relative `datasheets/*.sha256.json` path inside the project; sidecar shape/MPN must match; locked evidence without `sha256` gets `LOCK_EVIDENCE_UNBOUND`; digest mismatch gets `LOCK_STALE_EVIDENCE`; quote/page-hash evidence gets `LOCK_EVIDENCE_QUOTE_UNVERIFIED` warning or `LOCK_EVIDENCE_QUOTE_MISMATCH` / `LOCK_EVIDENCE_PAGE_HASH_MISMATCH` errors; invalid/missing timestamps fail closed as stale), `events/locks.jsonl` when present (`kind: lock|unlock`, `by: human`, required fields), and lock↔circuit coverage/MPN/package (`LOCK_PINOUT_MISSING`/`EXTRA`, `LOCK_MPN_MISMATCH`, `LOCK_PACKAGE_MISMATCH`, `LOCK_PACKAGE_UNVERIFIED` for unverifiable locked DIP packages). Function labels are never inferred from net names; swapped pin functions within a covered set remain a human review risk.
 - Datasheet sidecars require `mpn`, `file`, `sha256` (64-hex, case-insensitive compare), `bytes`, `source`, strict ISO `fetched_at`; sidecar `mpn` must match `<MPN>.sha256.json`; `file` must stay inside the project; on-disk PDF hash and byte length must match when the PDF exists.
 - If the PDF hash changes or netlist refs/nets touching a lock change, mark the lock `status: stale` in a commit until a human re-locks. Agents never flip `stale`/`locked` automatically.
@@ -56,3 +72,4 @@ Always get the **manufacturer's own datasheet** (PDF) when possible; vendor prod
 - Fake/reject ICs and mislabeled marketplace datasheets (especially PT2399 clones/fakes): cite genuine manufacturer docs and buy from reputable distributors.
 - Pin numbering vs viewing direction (top view) and package variants (DIP/SOIC/TO-92) — record package explicitly.
 - Do not trust generic “equivalent” datasheets when pinout/polarity/package differs.
+- Do not turn absolute maximum ratings into operating recommendations; keep conditions/package/chip-variant qualifiers with the values, and never digitize/guess curve data (keep plots as evidence).

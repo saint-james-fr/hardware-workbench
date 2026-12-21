@@ -53,6 +53,8 @@ const usage = `Usage:
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
   npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--source <label>] [--note <text>] [--project <dir>]
   npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir>] [--json]
+  npm run hwb -- datasheet normalize <mpn> --file <draft.json> [--dry-run] [--project <dir>] [--json]
+  npm run hwb -- datasheet check [<mpn>] [--project <dir>] [--json]
   npm run hwb -- models gaps [--project <dir>] [--json]
   npm run hwb -- bench verify [--project <dir>] [--json]
   npm run hwb -- sim probe --kind dcv|acv|freq|cont|ohm --red <net|REF.pin> [--black <net|REF.pin>] [--project <dir>] [--json]
@@ -65,7 +67,7 @@ const usage = `Usage:
 
 Defaults: <project-dir> is the current directory; log events default --by agent (tool events use by: tool).
 Operations inventory: npm run hwb -- ops [--json] (generated from src/harness/operations/).
-Auto-logging: mutating project actions (bom new-revision/export/import non-dry-run, order attach, bredbord audit when writing a report, adapter kicad-import when --out writes a file, datasheet fetch/extract, project new, file write) append one schema-valid event to <project>/events/tool.jsonl with artifact paths + sha256, inputs, and exit status. Dry-run and read-only commands do not append; hwb log appends decisions/log.jsonl or events/session.jsonl and does not self-log a tool event.
+Auto-logging: mutating project actions (bom new-revision/export/import non-dry-run, order attach, bredbord audit when writing a report, adapter kicad-import when --out writes a file, datasheet fetch/extract/normalize, project new, file write) append one schema-valid event to <project>/events/tool.jsonl with artifact paths + sha256, inputs, and exit status. Dry-run and read-only commands do not append; hwb log appends decisions/log.jsonl or events/session.jsonl and does not self-log a tool event.
 Safety: BOM revision ids must look like YYYY-MM-DD-<suffix>; project outputs must stay in their intended dirs (reports/, circuits/, notes/notes.md, reports/debug-scenarios/, bom/variants/<variant>/exports/, datasheets/, orders/, pcb/versions/) and never overwrite hwb.yaml or locks/**. hwb pcb export-sync alone may append export rows to eda/manifest.yaml. bredbord audit refuses to overwrite an existing report unless --force is passed (use --out reports/<new-file>.json for a new report).
 `;
 
@@ -894,6 +896,34 @@ if (command === 'datasheet' && args[1] === 'extract') {
       mpn,
       ...(pages !== undefined ? { pages } : {}),
       dryRun: args.includes('--dry-run'),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
+  );
+}
+
+if (command === 'datasheet' && args[1] === 'normalize') {
+  const mpn = positional(2);
+  const file = flagValue('--file');
+  if (mpn === null || file === null) failUsage();
+  finish(
+    await run('hwb_datasheet_normalize', {
+      projectDir: projectDirFlag(),
+      mpn,
+      file: resolve(file!),
+      dryRun: args.includes('--dry-run'),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
+  );
+}
+
+if (command === 'datasheet' && args[1] === 'check') {
+  const mpn = positional(2);
+  finish(
+    await run('hwb_datasheet_check', {
+      projectDir: projectDirFlag(),
+      ...(mpn !== null ? { mpn } : {}),
       json: wantsJson,
     }),
     { json: wantsJson },

@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hardware-workbench.local/schemas/datasheet-normalized.schema.json",
+  "title": "Hardware Workbench normalized datasheet export (datasheets/normalized/<MPN>.json)",
+  "description": "Agent-authored, provenance-cited normalized datasheet export. Advisory only; never a physical-fact lock.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "mpn",
+    "identity",
+    "source",
+    "generated_at",
+    "pins",
+    "absolute_maximum",
+    "recommended_operating",
+    "electrical",
+    "mechanical"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "mpn": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "identity": {
+      "type": "object",
+      "required": ["manufacturer", "category", "package"],
+      "additionalProperties": false,
+      "properties": {
+        "manufacturer": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "package": { "type": "string", "minLength": 1 },
+        "revision": { "type": "string", "minLength": 1 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["pdf", "sidecar", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "pdf": { "type": "string", "minLength": 1, "description": "Project-relative PDF path matching the sidecar" },
+        "sidecar": {
+          "type": "string",
+          "pattern": "^datasheets/[^/\\\\]+\\.sha256\\.json$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "description": "Digest bound to the current datasheet sidecar; changes make the export stale"
+        }
+      }
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Strict ISO-8601 timestamp stamped by `hwb datasheet normalize`"
+    },
+    "pins": {
+      "type": "object",
+      "required": ["source", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "$ref": "#/$defs/citation" },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["pin", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "pin": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 },
+              "io": { "type": "string", "minLength": 1 },
+              "description": { "type": "string", "minLength": 1 },
+              "source": { "$ref": "#/$defs/citation" }
+            }
+          }
+        }
+      }
+    },
+    "absolute_maximum": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/parameter" }
+    },
+    "recommended_operating": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/parameter" }
+    },
+    "electrical": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/parameter" }
+    },
+    "mechanical": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/parameter" }
+    },
+    "notes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "citation": {
+      "type": "object",
+      "description": "Provenance for a value/table: page number + verbatim quote checked against the cited page text.",
+      "required": ["page", "quote"],
+      "additionalProperties": false,
+      "properties": {
+        "page": { "type": "integer", "minimum": 1 },
+        "section": { "type": "string", "minLength": 1 },
+        "quote": { "type": "string", "minLength": 1 }
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "description": "A normalized specification value with min/typ/max preserved separately, unit, test conditions, and citation. At least one of min/typ/max is required (strings allowed for formulas/text).",
+      "required": ["parameter", "unit", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "parameter": { "type": "string", "minLength": 1 },
+        "symbol": { "type": "string", "minLength": 1 },
+        "min": { "$ref": "#/$defs/bound" },
+        "typ": { "$ref": "#/$defs/bound" },
+        "max": { "$ref": "#/$defs/bound" },
+        "unit": { "type": "string", "minLength": 1 },
+        "conditions": { "type": "string", "minLength": 1 },
+        "note": { "type": "string", "minLength": 1 },
+        "source": { "$ref": "#/$defs/citation" }
+      }
+    },
+    "bound": {
+      "type": ["number", "string", "null"]
+    }
+  }
+}

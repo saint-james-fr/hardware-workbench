@@ -30,7 +30,7 @@ describe('docs single-source consistency', () => {
     const generated = formatOperationMarkdown().trimEnd();
     const checkedIn = read('docs/workbench/mcp-tools.md').trimEnd();
     expect(checkedIn).toBe(generated);
-    expect(TOOL_NAMES).toHaveLength(46);
+    expect(TOOL_NAMES).toHaveLength(48);
     expect(checkedIn).toContain(`**${TOOL_NAMES.length} operations**`);
     expect(operationInventory().every((item) => item.cliToolName !== null)).toBe(true);
     expect(checkedIn).not.toContain('| — |');

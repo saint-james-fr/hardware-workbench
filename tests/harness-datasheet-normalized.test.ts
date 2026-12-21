@@ -1,0 +1,342 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  checkNormalizedDatasheets,
+  normalizeDatasheet,
+  validateNormalizedDatasheetFile,
+  validateNormalizedDatasheets,
+  type NormalizedPageReader,
+} from '../src/harness/datasheet-normalized';
+import { makeTempProject, validateProject } from '../src/harness/project';
+
+const ROOT = join(import.meta.dirname, '..');
+const TSX = join(ROOT, 'node_modules/.bin/tsx');
+const HWB = join(ROOT, 'scripts/hwb.ts');
+
+const temps: string[] = [];
+const track = (dir: string): string => {
+  temps.push(join(dir, '..'));
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const seedDatasheet = (project: string, mpn = 'PT2399'): { sha: string; sidecarRel: string; pdfRel: string } => {
+  const pdf = Buffer.from('%PDF-1.4\n% normalized datasheet tests\n');
+  const sha = createHash('sha256').update(pdf).digest('hex');
+  mkdirSync(join(project, 'datasheets'), { recursive: true });
+  const pdfRel = `datasheets/${mpn}.pdf`;
+  const sidecarRel = `datasheets/${mpn}.sha256.json`;
+  writeFileSync(join(project, pdfRel), pdf);
+  writeFileSync(
+    join(project, sidecarRel),
+    JSON.stringify({
+      mpn,
+      file: pdfRel,
+      sha256: sha,
+      bytes: pdf.byteLength,
+      source: 'https://example.test/datasheet.pdf',
+      fetched_at: '2026-12-21T10:00:00Z',
+    }),
+    'utf8',
+  );
+  return { sha, sidecarRel, pdfRel };
+};
+
+const PAGES: Record<number, string> = {
+  1: [
+    'PT2399 Echo Processor IC',
+    'Low noise, SNR better than 90dB (typical)',
+    'Low distortion, THD= 0.5%(typical)',
+    'Supply voltage 6 V Supply voltage 4.5 V 5 V 5.5 V',
+  ].join('\n'),
+  3: [
+    'ORDER INFORMATION',
+    'PIN DESCRIPTION',
+    'Pin Name I/O Description Pin No.',
+    'VCC - Analog supply voltage input 1',
+    'REF - Analog reference voltage (1/2VCC) 2',
+  ].join('\n'),
+};
+
+const pageReader =
+  (pages: Record<number, string> = PAGES): NormalizedPageReader =>
+  (page) => ({
+    ok: true,
+    text: pages[page] ?? '',
+  });
+
+const baseDraft = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  schema_version: 1,
+  mpn: 'PT2399',
+  identity: { manufacturer: 'Princeton Technology Corp.', category: 'audio-delay', package: 'DIP-16' },
+  pins: {
+    source: { page: 3, section: 'PIN DESCRIPTION', quote: 'Pin Name I/O Description Pin No.' },
+    entries: [
+      { pin: '1', name: 'VCC', io: '-', description: 'Analog supply voltage input' },
+      { pin: '2', name: 'REF', io: '-', description: 'Analog reference voltage (1/2VCC)' },
+    ],
+  },
+  absolute_maximum: [
+    {
+      parameter: 'Supply voltage',
+      symbol: 'VCC',
+      min: null,
+      typ: null,
+      max: 6,
+      unit: 'V',
+      conditions: 'TA = 25°C',
+      source: { page: 1, quote: 'Supply voltage 6 V' },
+    },
+  ],
+  recommended_operating: [
+    {
+      parameter: 'Supply voltage',
+      symbol: 'VCC',
+      min: 4.5,
+      typ: 5,
+      max: 5.5,
+      unit: 'V',
+      conditions: 'TA = 25°C',
+      source: { page: 1, quote: 'Supply voltage 4.5 V 5 V 5.5 V' },
+    },
+  ],
+  electrical: [
+    {
+      parameter: 'Signal-to-noise ratio',
+      symbol: 'SNR',
+      typ: '90',
+      unit: 'dB',
+      conditions: 'typical',
+      source: { page: 1, quote: 'SNR better than 90dB' },
+    },
+  ],
+  mechanical: [],
+  ...overrides,
+});
+
+const runHwb = (args: string[]) => spawnSync(TSX, [HWB, ...args], { cwd: ROOT, encoding: 'utf8' });
+
+describe('normalized datasheet export', () => {
+  it('validates a draft, binds source digest + timestamp, writes canonical JSON, and passes project validation', () => {
+    const project = track(makeTempProject({ name: 'norm-ok' }));
+    const { sha, sidecarRel, pdfRel } = seedDatasheet(project);
+    const result = normalizeDatasheet(project, 'PT2399', baseDraft(), {
+      now: '2026-12-21T12:00:00Z',
+      pageReader: pageReader(),
+    });
+    expect(result.findings).toEqual([]);
+    expect(result.written).toBe(true);
+    expect(result.output).toBe('datasheets/normalized/PT2399.json');
+    expect(result.source).toEqual({ pdf: pdfRel, sidecar: sidecarRel, sha256: sha });
+    expect(result.counts).toEqual({
+      pins: 2,
+      absolute_maximum: 1,
+      recommended_operating: 1,
+      electrical: 1,
+      mechanical: 0,
+    });
+    const written = JSON.parse(readFileSync(join(project, result.output), 'utf8')) as Record<string, unknown>;
+    expect(written.source).toEqual({ pdf: pdfRel, sidecar: sidecarRel, sha256: sha });
+    expect(written.generated_at).toBe('2026-12-21T12:00:00Z');
+    expect((written.electrical as Array<Record<string, unknown>>)[0]).toMatchObject({
+      parameter: 'Signal-to-noise ratio',
+      min: null,
+      typ: 90,
+      max: null,
+      unit: 'dB',
+    });
+    expect(validateNormalizedDatasheetFile(project, 'PT2399', { pageReader: pageReader() }).findings).toEqual([]);
+    expect(validateNormalizedDatasheets(project).filter((f) => f.severity === 'error')).toEqual([]);
+    expect(validateNormalizedDatasheets(project).every((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_UNVERIFIED')).toBe(
+      true,
+    );
+    expect(
+      validateProject(project).findings.filter(
+        (f) => f.code.startsWith('DATASHEET_NORMALIZED_') && f.severity === 'error',
+      ),
+    ).toEqual([]);
+  });
+
+  it('rejects out-of-order bounds, duplicate pins, unknown fields, and recommended limits beyond absolute maximum', () => {
+    const project = track(makeTempProject({ name: 'norm-errors' }));
+    seedDatasheet(project);
+    const bad = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        mystery: true,
+        electrical: [
+          {
+            parameter: 'Signal-to-noise ratio',
+            min: 95,
+            typ: 90,
+            max: 90,
+            unit: 'dB',
+            source: { page: 1, quote: 'SNR better than 90dB' },
+          },
+        ],
+        pins: {
+          source: { page: 3, quote: 'Pin Name I/O Description Pin No.' },
+          entries: [
+            { pin: '1', name: 'VCC' },
+            { pin: '1', name: 'VCC-ALT' },
+          ],
+        },
+        absolute_maximum: [
+          {
+            parameter: 'Supply voltage',
+            symbol: 'VCC',
+            max: 5,
+            unit: 'V',
+            conditions: 'TA = 25°C',
+            source: { page: 1, quote: 'Supply voltage 6 V' },
+          },
+        ],
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(bad.written).toBe(false);
+    expect(existsSync(join(project, bad.output))).toBe(false);
+    const codes = bad.findings.map((f) => f.code);
+    expect(codes).toContain('DATASHEET_NORMALIZED_INVALID');
+    expect(codes).toContain('DATASHEET_NORMALIZED_ORDER');
+    expect(codes).toContain('DATASHEET_NORMALIZED_PIN_DUPLICATE');
+    expect(codes).toContain('DATASHEET_NORMALIZED_RECOMMENDED_EXCEEDS_ABS_MAX');
+    expect(bad.findings.some((f) => f.message.includes('Unknown field'))).toBe(true);
+  });
+
+  it('flags stale source digests and mismatched MPNs without overwriting a prior export', () => {
+    const project = track(makeTempProject({ name: 'norm-stale' }));
+    const { sha, sidecarRel, pdfRel } = seedDatasheet(project);
+    normalizeDatasheet(project, 'PT2399', baseDraft(), {
+      now: '2026-12-21T12:00:00Z',
+      pageReader: pageReader(),
+    });
+    const before = readFileSync(join(project, 'datasheets/normalized/PT2399.json'), 'utf8');
+
+    const stale = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({ source: { pdf: pdfRel, sidecar: sidecarRel, sha256: 'f'.repeat(64) } }),
+      { pageReader: pageReader() },
+    );
+    expect(stale.written).toBe(false);
+    expect(stale.findings.find((f) => f.code === 'DATASHEET_NORMALIZED_STALE')?.severity).toBe('error');
+    expect(readFileSync(join(project, 'datasheets/normalized/PT2399.json'), 'utf8')).toBe(before);
+
+    const wrongMpn = normalizeDatasheet(project, 'PT2399', baseDraft({ mpn: 'OTHER' }), {
+      pageReader: pageReader(),
+    });
+    expect(wrongMpn.written).toBe(false);
+    expect(wrongMpn.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_MPN_MISMATCH')).toBe(true);
+
+    // On-disk verification also catches a tampered digest.
+    const tampered = JSON.parse(before) as Record<string, unknown>;
+    tampered.source = { pdf: pdfRel, sidecar: sidecarRel, sha256: 'e'.repeat(64) };
+    writeFileSync(join(project, 'datasheets/normalized/PT2399.json'), JSON.stringify(tampered), 'utf8');
+    const check = validateNormalizedDatasheetFile(project, 'PT2399', { pageReader: pageReader() });
+    expect(check.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_STALE' && f.severity === 'error')).toBe(true);
+    expect(validateProject(project).findings.some((f) => f.code === 'DATASHEET_NORMALIZED_STALE')).toBe(true);
+    expect(sha).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('verifies quotes against page text; missing PDF pages warn once and stay advisory', () => {
+    const project = track(makeTempProject({ name: 'norm-quotes' }));
+    seedDatasheet(project);
+    const mismatch = normalizeDatasheet(project, 'PT2399', baseDraft(), {
+      pageReader: pageReader({ 1: 'nothing matching here', 3: PAGES[3]! }),
+    });
+    expect(mismatch.written).toBe(false);
+    const quoteMismatch = mismatch.findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_MISMATCH');
+    expect(quoteMismatch.length).toBeGreaterThan(0);
+    expect(quoteMismatch.every((f) => f.severity === 'error')).toBe(true);
+    expect(quoteMismatch[0]?.ref).toContain('datasheets/normalized/PT2399.json#');
+
+    const unverified = normalizeDatasheet(project, 'PT2399', baseDraft(), {
+      pageReader: () => ({ ok: false, code: 'PDF_MISSING', message: 'not on disk' }),
+    });
+    expect(unverified.written).toBe(true);
+    const warnings = unverified.findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_UNVERIFIED');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.severity).toBe('warning');
+    expect(unverified.findings.some((f) => f.severity === 'error')).toBe(false);
+    const findings = validateNormalizedDatasheetFile(project, 'PT2399', {
+      pageReader: () => ({ ok: false, code: 'PDFTOTEXT_UNAVAILABLE', message: 'missing pdftotext' }),
+    }).findings;
+    expect(findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_UNVERIFIED')).toHaveLength(1);
+    expect(validateProject(project).findings.filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('checks malformed/missing normalized files through check helpers', () => {
+    const project = track(makeTempProject({ name: 'norm-check' }));
+    seedDatasheet(project);
+    const missing = checkNormalizedDatasheets(project, 'PT2399');
+    expect(missing.results[0]?.exists).toBe(false);
+    expect(missing.results[0]?.findings[0]?.code).toBe('DATASHEET_NORMALIZED_MISSING');
+    mkdirSync(join(project, 'datasheets/normalized'), { recursive: true });
+    writeFileSync(join(project, 'datasheets/normalized/PT2399.json'), '{not json', 'utf8');
+    const bad = checkNormalizedDatasheets(project, 'PT2399');
+    expect(bad.results[0]?.findings[0]?.code).toBe('DATASHEET_NORMALIZED_PARSE');
+    expect(validateProject(project).findings.some((f) => f.code === 'DATASHEET_NORMALIZED_PARSE')).toBe(true);
+  });
+
+  it('CLI normalize writes + logs, check is read-only, and dry-run writes nothing', () => {
+    const project = track(makeTempProject({ name: 'norm-cli' }));
+    seedDatasheet(project);
+    const draftPath = join(project, 'draft.json');
+    writeFileSync(draftPath, JSON.stringify(baseDraft()), 'utf8');
+
+    const dry = runHwb([
+      'datasheet',
+      'normalize',
+      'PT2399',
+      '--file',
+      draftPath,
+      '--dry-run',
+      '--json',
+      '--project',
+      project,
+    ]);
+    expect(dry.status, dry.stderr).toBe(0);
+    const dryJson = JSON.parse(dry.stdout) as { ok: boolean; written: boolean };
+    expect(dryJson.ok).toBe(true);
+    expect(dryJson.written).toBe(false);
+    expect(existsSync(join(project, 'datasheets/normalized/PT2399.json'))).toBe(false);
+    expect(existsSync(join(project, 'events/tool.jsonl'))).toBe(false);
+
+    const write = runHwb(['datasheet', 'normalize', 'PT2399', '--file', draftPath, '--json', '--project', project]);
+    expect(write.status, write.stderr).toBe(0);
+    expect(existsSync(join(project, 'datasheets/normalized/PT2399.json'))).toBe(true);
+    const events = readFileSync(join(project, 'events/tool.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ kind: 'tool.run', tool: 'hwb datasheet normalize', exit: 0 });
+    expect((events[0]?.outputs as Record<string, unknown>).artifact).toBe('datasheets/normalized/PT2399.json');
+
+    const check = runHwb(['datasheet', 'check', 'PT2399', '--json', '--project', project]);
+    expect(check.status, check.stderr).toBe(0);
+    expect((JSON.parse(check.stdout) as { ok: boolean }).ok).toBe(true);
+    expect(existsSync(join(project, 'events/tool.jsonl'))).toBe(true);
+    expect(readFileSync(join(project, 'events/tool.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1);
+
+    const broken = JSON.parse(readFileSync(join(project, 'datasheets/normalized/PT2399.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    broken.source = { pdf: 'datasheets/PT2399.pdf', sidecar: 'datasheets/PT2399.sha256.json', sha256: '0'.repeat(64) };
+    writeFileSync(join(project, 'datasheets/normalized/PT2399.json'), JSON.stringify(broken), 'utf8');
+    const failedCheck = runHwb(['datasheet', 'check', 'PT2399', '--json', '--project', project]);
+    expect(failedCheck.status).toBe(1);
+    const failedJson = JSON.parse(failedCheck.stdout) as { ok: boolean; findings: { code: string }[] };
+    expect(failedJson.ok).toBe(false);
+    expect(failedJson.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_STALE')).toBe(true);
+  });
+});

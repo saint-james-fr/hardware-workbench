@@ -52,6 +52,12 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
   save reports under `reports/hea/`, fix or explicitly waive findings and rerun until clean/PO-waived.
   Advisory only: verify datasheets/vendor facts; never promote to human locks. See
   [docs/conventions/hea.md](docs/conventions/hea.md).
+- **Datasheet normalization:** `hwb datasheet normalize <MPN> --file <draft.json>` writes an
+  agent-authored advisory export at `datasheets/normalized/<MPN>.json` (sidecar-digest bound,
+  quote/page-verified, per-category checklists; `hwb datasheet check` and `hwb validate` enforce
+  schema + numeric bounds). Never a lock and never mutates `locks/`; schema/workflow/validation codes
+  in [docs/conventions/datasheets.md](docs/conventions/datasheets.md) and the `hardware-datasheet`
+  skill. No in-app LLM/OCR/DB/vector pipeline — `pdftotext` + external agent + deterministic harness.
 - **Footprint reporting rule:** report custom / verify / online / missing footprints as **Markdown
   bullet points** — one bullet per group/ref (`refs — footprint — status — required action`) — never
   prose or semicolon lists. See [docs/conventions/footprints.md](docs/conventions/footprints.md).
@@ -99,7 +105,7 @@ npm run hwb -- bredbord audit|schematic plan|emit|explain|pcb plan|emit|export-s
 npm run hwb -- footprints check --variant <id> --project <dir>
 npm run hwb -- hea list|status|calc|template ...
 npm run hwb -- adapter list|kicad-import ...
-npm run hwb -- datasheet fetch|extract ...
+npm run hwb -- datasheet fetch|extract|normalize|check ...
 npm run hwb -- models gaps [--project <dir>] [--json]
 npm run hwb -- bench verify|sim probe --kind dcv|cont|... --red <net|REF.pin> [--black ...]
 npm run hwb -- log decision|session --project <dir> ...

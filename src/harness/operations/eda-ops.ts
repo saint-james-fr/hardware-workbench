@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import {
 } from '../adapters.ts';
 import { crossCheckBenchAgainstSimulator, probeCircuit } from '../bench.ts';
 import { extractDatasheet } from '../datasheet-extract.ts';
+import { checkNormalizedDatasheets, normalizeDatasheet } from '../datasheet-normalized.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../datasheet.ts';
 import { checkFootprints } from '../footprints.ts';
 import { analyzeModelGaps } from '../model-gaps.ts';
@@ -21,6 +22,7 @@ import { appendToolEvent, sha256Artifact } from '../tool-log.ts';
 import {
   defineOperation,
   displayProjectPath,
+  formatValidateFinding,
   makeOutcome,
   resolveProjectDir,
   resolveProjectOutputPath,
@@ -450,6 +452,126 @@ export const edaOperations = [
         data: result,
         jsonValue: result,
         text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_datasheet_normalize',
+    cliToolName: 'hwb datasheet normalize',
+    description:
+      'Validate and write an agent-authored normalized datasheet export (datasheets/normalized/<MPN>.json): binds the sidecar sha256, checks min/typ/max ordering and quote/page provenance (advisory; never locks or mutates locks/)',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      mpn: z.string(),
+      file: z.string().optional().describe('Draft normalized JSON path (absolute or relative to projectDir)'),
+      document: z.unknown().optional().describe('Draft normalized JSON object (alternative to file)'),
+      dryRun: z.boolean().optional().describe('Validate without writing the normalized export'),
+      json: z.boolean().optional(),
+    }),
+    annotations: WRITE,
+    mcpDefaultJson: true,
+    run: ({ projectDir, mpn, file, document, dryRun, json }, ctx) => {
+      const dir = resolveProjectDir(ctx, projectDir);
+      if ((file === undefined) === (document === undefined)) throw new Error('Provide exactly one of file or document');
+      let draft: unknown;
+      let fileAbs: string | null = null;
+      if (file !== undefined) {
+        fileAbs = resolveProjectPath(dir, file);
+        if (!existsSync(fileAbs)) throw new Error(`Draft file does not exist: ${fileAbs}`);
+        try {
+          draft = JSON.parse(readFileSync(fileAbs, 'utf8')) as unknown;
+        } catch (error) {
+          throw new Error(`Invalid draft JSON (${file}): ${error instanceof Error ? error.message : String(error)}`);
+        }
+      } else {
+        draft = document;
+      }
+      const result = normalizeDatasheet(dir, mpn, draft, { write: dryRun !== true });
+      const errors = result.findings.filter((finding) => finding.severity === 'error');
+      const warnings = result.findings.filter((finding) => finding.severity === 'warning');
+      const ok = errors.length === 0;
+      if (result.written) {
+        const outputAbs = join(dir, result.output);
+        appendToolEvent(dir, {
+          tool: ctx.toolLogName,
+          inputs: {
+            mpn,
+            ...(fileAbs !== null ? { file: displayProjectPath(dir, fileAbs) } : { document: true }),
+            source: result.source.sidecar,
+          },
+          outputs: {
+            artifact: result.output,
+            sha256: sha256Artifact(outputAbs),
+            datasheet_sha256: result.source.sha256,
+            counts: result.counts,
+            warnings: warnings.length,
+          },
+          exit: 0,
+        });
+      }
+      const summary = [
+        `${result.counts.pins} pins`,
+        `${result.counts.absolute_maximum} abs-max`,
+        `${result.counts.recommended_operating} recommended`,
+        `${result.counts.electrical} electrical`,
+        `${result.counts.mechanical} mechanical`,
+      ].join(', ');
+      const lines = [
+        ok
+          ? `${result.written ? 'Wrote' : 'Validated'} normalized datasheet for ${mpn} (${summary})`
+          : `Normalized datasheet for ${mpn} has ${errors.length} error(s) — not written`,
+        ...result.findings.map(formatValidateFinding),
+        ...(dryRun === true && ok ? ['Dry run — no file written'] : result.written ? [`Wrote ${result.output}`] : []),
+      ];
+      const payload = { ok, ...result };
+      return makeOutcome({
+        ok,
+        isError: !ok,
+        exitCode: ok ? 0 : 1,
+        data: payload,
+        jsonValue: payload,
+        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
+      });
+    },
+  }),
+  defineOperation({
+    name: 'hwb_datasheet_check',
+    cliToolName: 'hwb datasheet check',
+    description: 'Validate project normalized datasheet export(s) under datasheets/normalized/ (read-only)',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      mpn: z.string().optional().describe('Check only this MPN (otherwise all normalized exports)'),
+      json: z.boolean().optional(),
+    }),
+    annotations: READ_ONLY,
+    mcpDefaultJson: true,
+    run: ({ projectDir, mpn, json }, ctx) => {
+      const dir = resolveProjectDir(ctx, projectDir);
+      const { results } = checkNormalizedDatasheets(dir, mpn);
+      const findings = results.flatMap((result) => result.findings);
+      const errors = findings.filter((finding) => finding.severity === 'error');
+      const ok = errors.length === 0;
+      const lines =
+        results.length === 0
+          ? ['No normalized datasheet exports found under datasheets/normalized/']
+          : results.flatMap((result) => [
+              result.exists
+                ? `${result.mpn}: ${result.path}${
+                    result.counts !== null
+                      ? ` (${result.counts.pins} pins, ${result.counts.absolute_maximum} abs-max, ${result.counts.recommended_operating} recommended, ${result.counts.electrical} electrical, ${result.counts.mechanical} mechanical)`
+                      : ''
+                  }`
+                : `${result.mpn}: ${result.path} (missing)`,
+              ...result.findings.map(formatValidateFinding),
+            ]);
+      const payload = { ok, results, findings };
+      return makeOutcome({
+        ok,
+        isError: !ok,
+        exitCode: ok ? 0 : 1,
+        data: payload,
+        jsonValue: payload,
+        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
       });
     },
   }),

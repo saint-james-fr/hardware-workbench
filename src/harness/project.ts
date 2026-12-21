@@ -65,6 +65,7 @@ import {
   readPdfPageText,
   validateDatasheets,
 } from './datasheet.js';
+import { validateNormalizedDatasheets } from './datasheet-normalized.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { validateBenchChecklist } from './bench.js';
 import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
@@ -2762,6 +2763,7 @@ export const validateProject = (
   validateVisualizationProject(root, manifest ? { visualization: manifest.visualization } : null, findings);
   validateOrders(root, findings);
   findings.push(...validateDatasheets(root));
+  findings.push(...validateNormalizedDatasheets(root));
   validateLinks(root, findings);
   findings.push(...validateBenchChecklist(root));
 

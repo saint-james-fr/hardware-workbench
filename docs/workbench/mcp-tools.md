@@ -1,6 +1,6 @@
 # Hardware Workbench MCP tool inventory
 
-Generated from `src/harness/operations` — **46 operations** (26 read-only, 20 write/workflow).
+Generated from `src/harness/operations` — **48 operations** (27 read-only, 21 write/workflow).
 
 Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutating project writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not); repo-level circuit tools have no linked project event stream.
 
@@ -43,6 +43,8 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_adapter_kicad_import` | write | `hwb adapter kicad-import` | Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project (writes circuits/ only). Reports warnings, unmapped refs, and allowUnmapped parity with the CLI. |
 | `hwb_datasheet_fetch` | write | `hwb datasheet fetch` | Import or fetch a datasheet PDF + sha256 sidecar for an MPN (writes datasheets/) |
 | `hwb_datasheet_extract` | write | `hwb datasheet extract` | Extract pin-table candidate rows from a datasheet PDF (pdftotext -layout) into datasheets/extracted/<MPN>.json (drafting aid; human still locks evidence) |
+| `hwb_datasheet_normalize` | write | `hwb datasheet normalize` | Validate and write an agent-authored normalized datasheet export (datasheets/normalized/<MPN>.json): binds the sidecar sha256, checks min/typ/max ordering and quote/page provenance (advisory; never locks or mutates locks/) |
+| `hwb_datasheet_check` | read | `hwb datasheet check` | Validate project normalized datasheet export(s) under datasheets/normalized/ (read-only) |
 | `hwb_model_gaps` | read | `hwb models gaps` | Analyze 3D representation gaps (specific/precision/mechanical/enclosure) and unmodelled simulation parts; suggests assets + hardware-3d-model skill (read-only) |
 | `hwb_bench_verify` | read | `hwb bench verify` | Advisory debug-scenario expect-range cross-check against the headless simulator/net rules (returns checks + BENCH_SIM_MISMATCH warnings; physical human results remain authoritative) |
 | `hwb_sim_probe` | read | `hwb sim probe` | Headless advisory circuit probe (DC voltage, continuity or resistance) across a project net/pin pair using the simulator and conservative net rules; physical measurements remain authoritative |
