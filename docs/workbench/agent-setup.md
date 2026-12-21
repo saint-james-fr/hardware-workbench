@@ -5,7 +5,7 @@ status: active
 audience: users + agents
 ---
 
-# Agent setup — Hardware Workbench MCP, EasyEDA Pro and KiCad
+# Agent setup — Hardware Workbench MCP, EasyEDA Pro, KiCad and Blender
 
 This is the installation and verification hub for agents using Hardware Workbench:
 
@@ -72,7 +72,7 @@ npm run --silent ops -- --json
 The reviewed project skills live under [`.cursor/skills/`](../../.cursor/skills/):
 `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`,
 `hardware-eda-sync`, `hardware-engineering-assistant`, `hardware-pcb-layout`, `hardware-3d-model`,
-and `bredbord-visualization`. Install copies globally (or point your agent's workspace at them):
+`hardware-product-visualization`, and `bredbord-visualization`. Install copies globally (or point your agent's workspace at them):
 
 ```bash
 mkdir -p ~/.cursor/skills
@@ -348,7 +348,49 @@ Use your project's KiCad symbol library environment (SKiDL is usually configured
 `sym-lib-table`/environment; consult [SKiDL docs](https://github.com/devbisme/skidl)). Then set
 `adapters.schematic`/`adapters.pcb` to `skidl` or `kicad` and import the generated `.net`.
 
-## 4. Verification checklist
+## 4. Blender / Cycles (product-visualization adapter `blender`)
+
+Optional product-render path, independent from EDA adapters. Free, local, headless, agent-driven.
+
+### 4a. Install Blender
+
+- **macOS:** `brew install --cask blender` (or official download from [blender.org](https://www.blender.org/download/)); CLI is `/opt/homebrew/bin/blender` or `/Applications/Blender.app/Contents/MacOS/Blender` (HWB detects/accepts `visualization.blender_path`).
+- **Linux:** install from your distro or extract the official tarball; ensure `blender` is on `PATH`.
+- **Windows:** official installer; set `visualization.blender_path` if needed.
+- Use Blender 4.5+/5.x; no paid software required. Cycles is built in.
+
+Verify:
+
+```bash
+blender --version
+npm run hwb -- visualization status --project ~/hardware-projects/my-project --smoke
+```
+
+`status --smoke` checks the executable, version, and a tiny headless `import bpy` probe.
+
+### 4b. Configure a project for Blender / Cycles
+
+```bash
+npm run hwb -- project new ~/hardware-projects/my-visual-project --visualization blender
+# or add to hwb.yaml:
+# visualization:
+#   adapter: blender
+#   project_dir: visualization
+#   output_dir: visualization/renders
+#   renderer: cycles
+#   device: cpu
+```
+
+- `renderer: cycles` is recommended; `device: cpu` is the headless-safe default. **Known issue:** Cycles Metal can crash in headless Blender 5.3.1 on Apple Silicon; use CPU unless GPU headless is verified.
+- KiCad projects can export GLB assets with `kicad-cli pcb export glb ...` (tracks/pads/zones/silkscreen/soldermask); see the workflow in [product-visualization.md](./product-visualization.md) and [docs/conventions/visualization.md](../conventions/visualization.md).
+- Render scripts live in the project under `visualization/scripts/`; outputs in `visualization/renders/`. Sync hashed outputs into `visualization/versions/<variant>/<revision>/` with `hwb visualization sync`; `visualization/manifest.yaml` is validated by `hwb validate` (missing files warn, hash mismatch errors).
+- Optional third-party Blender MCP servers exist for live scene editing; HWB does not bundle them. The reproducible path is **headless Python scripts** (`blender -b --python`) so renders are deterministic and CI-friendly.
+
+### 4c. Visualization skill
+
+Use `hardware-product-visualization` (`.cursor/skills/hardware-product-visualization/SKILL.md`) for the full plan → export → scene → review → sync loop. It complements `hardware-3d-model` (project GLB assets/provenance) and `hardware-pcb-layout` (layout/product/UX review).
+
+## 5. Verification checklist
 
 - **HWB MCP:** `circuits_list` returns circuits; `hwb_status` with a project `projectDir` returns
   gates; `npm run hwb -- validate <project>` passes (or reports expected draft warnings).
@@ -363,7 +405,7 @@ Use your project's KiCad symbol library environment (SKiDL is usually configured
 - **Security:** EasyEDA VLab/CLI bridges and KiCad MCP bind/communicate locally only. Do not expose
   them on untrusted networks; keep human gates and `eda/manifest.yaml` hashes authoritative.
 
-## 5. Troubleshooting quick table
+## 6. Troubleshooting quick table
 
 | Symptom | Fix |
 | --- | --- |

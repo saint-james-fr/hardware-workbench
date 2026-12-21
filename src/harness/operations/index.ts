@@ -4,6 +4,7 @@ import { errorOutcome, type OperationContext, type OperationOutcome } from './co
 import { edaOperations } from './eda-ops.ts';
 import { heaOperations } from './hea-ops.ts';
 import { projectOperations } from './project-ops.ts';
+import { visualizationOperations } from './visualization-ops.ts';
 import type { Operation, OperationCaller } from './types.ts';
 
 export const OPERATIONS: readonly Operation[] = [
@@ -12,6 +13,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...bomOperations,
   ...edaOperations,
   ...heaOperations,
+  ...visualizationOperations,
 ];
 
 export const OPERATION_MAP: ReadonlyMap<string, Operation> = new Map(

@@ -15,7 +15,7 @@ import {
 } from '../src/harness/operations/index.ts';
 
 const usage = `Usage:
-  npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--build-medium breadboard|perfboard|pcb] [--visualizer <path>] [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb easyeda-mcp|kicad|skidl|import-only] [--git-policy track|ignore|manifest_only] [--verification-mode full-bench|desk-analysis] [--variant prototype-v1] [--actor <name>]
+  npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--build-medium breadboard|perfboard|pcb] [--desk auto|skip] [--assembly-smd direct|breakout|mixed] [--visualizer <path>] [--visualization none|blender] [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb easyeda-mcp|kicad|skidl|import-only] [--git-policy track|ignore|manifest_only] [--verification-mode full-bench|desk-analysis] [--variant prototype-v1] [--actor <name>]
   npm run hwb -- validate [<project-dir>] [--strict] [--json]
   npm run hwb -- context [<project-dir>] [--json]
   npm run hwb -- status [<project-dir>] [--json]
@@ -47,6 +47,8 @@ const usage = `Usage:
   npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--variant <id>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- footprints check --variant <id> [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
+  npm run hwb -- visualization status [--variant <id>] [--smoke] [--project <dir>] [--json]
+  npm run hwb -- visualization sync --revision <id> --file <abs-path>:<kind> [...] [--variant <id>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- parts [--json]
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
   npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--source <label>] [--note <text>] [--project <dir>]
@@ -88,6 +90,7 @@ const VALUE_FLAGS = [
   '--mode',
   '--build-medium',
   '--visualizer',
+  '--visualization',
   '--schematic',
   '--pcb',
   '--git-policy',
@@ -320,11 +323,14 @@ if (command === 'project' && args[1] === 'new') {
   ] as const);
   const pcbAdapter = enumFlag('--pcb', 'pcb adapter', ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const);
   const buildMedium = enumFlag('--build-medium', 'build medium', ['breadboard', 'perfboard', 'pcb'] as const);
+  const deskMode = enumFlag('--desk', 'bredbord desk mode', ['auto', 'skip'] as const);
+  const assemblySmd = enumFlag('--assembly-smd', 'SMD assembly strategy', ['direct', 'breakout', 'mixed'] as const);
   const edaGitPolicy = enumFlag('--git-policy', 'EDA git policy', ['track', 'ignore', 'manifest_only'] as const);
   const verificationMode = enumFlag('--verification-mode', 'verification mode', [
     'full-bench',
     'desk-analysis',
   ] as const);
+  const visualizationAdapter = enumFlag('--visualization', 'visualization adapter', ['none', 'blender'] as const);
   const variantName = flagValue('--variant');
   const authorName = flagValue('--actor');
   finish(
@@ -335,11 +341,64 @@ if (command === 'project' && args[1] === 'new') {
       ...(schematicAdapter !== undefined ? { schematicAdapter } : {}),
       ...(pcbAdapter !== undefined ? { pcbAdapter } : {}),
       ...(buildMedium !== undefined ? { buildMedium } : {}),
+      ...(deskMode !== undefined ? { deskMode } : {}),
+      ...(assemblySmd !== undefined ? { assembly: { smd: assemblySmd } } : {}),
       ...(edaGitPolicy !== undefined ? { edaGitPolicy } : {}),
       ...(verificationMode !== undefined ? { verificationMode } : {}),
+      ...(visualizationAdapter !== undefined ? { visualizationAdapter } : {}),
       ...(variantName !== null ? { variantName } : {}),
       ...(authorName !== null ? { authorName } : {}),
     }),
+  );
+}
+
+if (command === 'visualization' && args[1] === 'status') {
+  const variant = flagValue('--variant');
+  finish(
+    await run('hwb_visualization_status', {
+      projectDir: projectDirFlag(),
+      ...(variant !== null ? { variant } : {}),
+      ...(args.includes('--smoke') ? { smoke: true } : {}),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
+  );
+}
+
+if (command === 'visualization' && args[1] === 'sync') {
+  const revision = flagValue('--revision');
+  if (revision === null) {
+    console.error('visualization sync requires --revision <id>');
+    process.exit(1);
+  }
+  const files: Array<{ src: string; kind: string }> = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--file' && args[i + 1]) {
+      const spec = args[i + 1]!;
+      const colon = spec.lastIndexOf(':');
+      if (colon <= 0) {
+        console.error(`--file must be <absolute-path>:<kind> (got ${spec})`);
+        process.exit(1);
+      }
+      files.push({ src: spec.slice(0, colon), kind: spec.slice(colon + 1) });
+      i += 1;
+    }
+  }
+  if (files.length === 0) {
+    console.error('visualization sync requires at least one --file <abs>:<kind>');
+    process.exit(1);
+  }
+  const variant = flagValue('--variant');
+  finish(
+    await run('hwb_visualization_sync', {
+      projectDir: projectDirFlag(),
+      revision,
+      files,
+      dryRun: args.includes('--dry-run'),
+      ...(variant !== null ? { variant } : {}),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
   );
 }
 

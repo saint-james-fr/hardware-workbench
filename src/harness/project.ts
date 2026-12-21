@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isDeskSkipped } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import {
@@ -38,7 +38,25 @@ import {
   validateBomRevisions,
 } from './bom.js';
 import { PROJECT_BUILD_MEDIA, isProjectBuildMedium, type ProjectBuildMedium } from './bom-extras.js';
+import {
+  ASSEMBLY_SMD_MODES,
+  BUILD_MEDIA,
+  DESK_MODES,
+  isAssemblySmd,
+  isBuildMedium,
+  isDeskMode,
+  normalizeAssemblyConfig,
+  resolveEffectiveBuildConfig,
+  type AssemblyConfig,
+  type DeskMode,
+} from '../shared/build-config.js';
 import { validateModules } from './modules.js';
+import {
+  VISUALIZATION_ADAPTER_IDS,
+  validateVisualizationBlock,
+  validateVisualizationProject,
+  type VisualizationConfig,
+} from './visualization.ts';
 import {
   isContainedPath,
   parseStrictIsoTimestamp,
@@ -82,9 +100,15 @@ export type HwbManifest = {
   name: string;
   mode: ProjectMode;
   build_medium?: ProjectBuildMedium;
+  /** Project default bredbord desk/layout mode: `auto` (desk on) or `skip` (PCB-only). */
+  desk?: DeskMode;
+  /** Project default SMD assembly strategy (`smd`, `breakouts`). */
+  assembly?: AssemblyConfig;
   adapters: { schematic: string; pcb: string };
   visualizer: { repo: string; circuits_dir: string };
   eda?: { project_dir: string; git_policy: GitPolicy };
+  /** Optional product-visualization adapter config (`visualization.adapter: none|blender`). */
+  visualization?: Partial<VisualizationConfig>;
 };
 
 export type HwbContext = {
@@ -252,6 +276,59 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
       });
     }
   }
+  let deskMode: DeskMode | undefined;
+  if (raw.desk !== undefined) {
+    if (isDeskMode(raw.desk)) deskMode = raw.desk;
+    else {
+      findings.push({
+        code: 'HWB_DESK_MODE_INVALID',
+        severity: 'error',
+        ref: 'hwb.yaml',
+        message: `desk must be one of: ${DESK_MODES.join(', ')}`,
+        actual: String(raw.desk),
+        next_action: 'Set desk to auto (desk on) or skip (PCB-only) — or remove it',
+      });
+    }
+  }
+  let assembly: AssemblyConfig | undefined;
+  if (raw.assembly !== undefined) {
+    if (!isRecord(raw.assembly)) {
+      findings.push({
+        code: 'HWB_ASSEMBLY_INVALID',
+        severity: 'error',
+        ref: 'hwb.yaml#assembly',
+        message: 'assembly must be a mapping/object with optional smd and breakouts',
+        actual: JSON.stringify(raw.assembly),
+      });
+    } else {
+      const rawAssembly = raw.assembly;
+      if (rawAssembly.smd !== undefined && !isAssemblySmd(rawAssembly.smd)) {
+        findings.push({
+          code: 'HWB_ASSEMBLY_SMD_INVALID',
+          severity: 'error',
+          ref: 'hwb.yaml#assembly.smd',
+          message: `assembly.smd must be one of: ${ASSEMBLY_SMD_MODES.join(', ')}`,
+          actual: String(rawAssembly.smd),
+          next_action: 'Use direct | breakout | mixed or remove it',
+        });
+      }
+      if (
+        rawAssembly.breakouts !== undefined &&
+        (!Array.isArray(rawAssembly.breakouts) || !rawAssembly.breakouts.every((item) => isNonEmptyString(item)))
+      ) {
+        findings.push({
+          code: 'HWB_ASSEMBLY_BREAKOUTS_INVALID',
+          severity: 'error',
+          ref: 'hwb.yaml#assembly.breakouts',
+          message: 'assembly.breakouts must be a list of module ids',
+          actual: JSON.stringify(rawAssembly.breakouts),
+          next_action: 'List module ids recorded under modules/<id>.yaml',
+        });
+      }
+      const normalized = normalizeAssemblyConfig(rawAssembly);
+      if (Object.keys(normalized).length > 0) assembly = normalized;
+    }
+  }
   const checkAdapter = (key: 'schematic' | 'pcb'): string | null => {
     const value = adaptersRaw?.[key];
     if (typeof value === 'string' && ADAPTERS.has(value)) return value;
@@ -291,6 +368,13 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
     }
   }
 
+  let visualization: Partial<VisualizationConfig> | undefined;
+  if (raw.visualization !== undefined) {
+    const checked = validateVisualizationBlock(raw.visualization);
+    for (const issue of checked.issues) findings.push(issue);
+    visualization = checked.config;
+  }
+
   if (
     name === null ||
     mode === null ||
@@ -306,9 +390,12 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
     name,
     mode,
     ...(buildMedium !== undefined ? { build_medium: buildMedium } : {}),
+    ...(deskMode !== undefined ? { desk: deskMode } : {}),
+    ...(assembly !== undefined ? { assembly } : {}),
     adapters: { schematic, pcb },
     visualizer: { repo: visualizerRepo, circuits_dir: circuitsDir },
     ...(eda !== undefined ? { eda } : {}),
+    ...(visualization !== undefined ? { visualization } : {}),
   };
 };
 
@@ -1357,9 +1444,19 @@ const validateCircuitNetlists = (
   projectDir: string,
   findings: Finding[],
   reportedCircuits: Set<string> = new Set(),
+  manifest: HwbManifest | null = null,
 ): void => {
   const circuitsDir = join(projectDir, 'circuits');
   if (!existsSync(circuitsDir)) return;
+  const projectDefaults = manifest
+    ? {
+        buildMedium: manifest.build_medium ?? null,
+        deskMode: manifest.desk ?? null,
+        assembly: manifest.assembly ?? null,
+      }
+    : {};
+  const moduleExists = (id: string): boolean =>
+    existsSync(join(projectDir, 'modules', `${id}.yaml`)) || existsSync(join(projectDir, 'modules', `${id}.yml`));
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const abs = join(dir, entry.name);
@@ -1387,19 +1484,121 @@ const validateCircuitNetlists = (
         continue;
       }
       if (!isRecord(parsed.parts)) continue;
-      const netlistDoc = parsed as NetlistDoc;
-      if (isDeskSkipped(netlistDoc)) {
+      const metaRaw = parsed.meta;
+      const variantConfig = resolveEffectiveBuildConfig(projectDefaults, {
+        buildMedium: isRecord(metaRaw) && isBuildMedium(metaRaw.build_medium) ? metaRaw.build_medium : null,
+        layout: isRecord(metaRaw) ? metaRaw.layout : undefined,
+        desk: isRecord(metaRaw) ? metaRaw.desk : undefined,
+        assembly: isRecord(metaRaw) ? normalizeAssemblyConfig(metaRaw.assembly) : {},
+      });
+      if (variantConfig.deskSkipped) {
         findings.push({
           code: 'DESK_BREDBORD_SKIPPED',
           severity: 'info',
           ref: circuit,
           message: 'Variant opts out of bredbord desk auto-place and geometry LVS (PCB/EDA-authoritative lane)',
-          expected: 'meta.layout: netlist or meta.desk: skip on PCB-only variants',
-          actual: 'bredbord desk skipped for this circuit',
+          expected: 'PCB-only variant (project desk/build_medium default or variant meta.layout: netlist)',
+          actual: `bredbord desk skipped (source: ${variantConfig.deskSource})`,
           next_action: 'Use Schematic/PCB pages and EDA exports for verification; do not chase bb830 auto-place errors',
         });
       }
-      const metaRaw = parsed.meta;
+      if (isRecord(metaRaw)) {
+        if (metaRaw.build_medium !== undefined && !isBuildMedium(metaRaw.build_medium)) {
+          findings.push({
+            code: 'VARIANT_BUILD_MEDIUM_INVALID',
+            severity: 'error',
+            ref: `${circuit}#meta.build_medium`,
+            message: `meta.build_medium must be one of: ${BUILD_MEDIA.join(', ')}`,
+            actual: String(metaRaw.build_medium),
+            next_action: 'Set meta.build_medium override or remove it',
+          });
+        }
+        if (
+          metaRaw.desk !== undefined &&
+          !isDeskMode(metaRaw.desk) &&
+          !(isRecord(metaRaw.desk) && (metaRaw.desk.skip === undefined || typeof metaRaw.desk.skip === 'boolean'))
+        ) {
+          findings.push({
+            code: 'VARIANT_DESK_MODE_INVALID',
+            severity: 'error',
+            ref: `${circuit}#meta.desk`,
+            message: 'meta.desk must be auto | skip or a desk mapping ({ skip, boards })',
+            actual: JSON.stringify(metaRaw.desk),
+            next_action: 'Use meta.desk: auto | skip or meta.layout: desk | netlist',
+          });
+        }
+        if (metaRaw.assembly !== undefined) {
+          if (!isRecord(metaRaw.assembly)) {
+            findings.push({
+              code: 'VARIANT_ASSEMBLY_INVALID',
+              severity: 'error',
+              ref: `${circuit}#meta.assembly`,
+              message: 'meta.assembly must be a mapping/object with optional smd and breakouts',
+              actual: JSON.stringify(metaRaw.assembly),
+            });
+          } else {
+            const assemblyRaw = metaRaw.assembly;
+            if (assemblyRaw.smd !== undefined && !isAssemblySmd(assemblyRaw.smd)) {
+              findings.push({
+                code: 'VARIANT_ASSEMBLY_SMD_INVALID',
+                severity: 'error',
+                ref: `${circuit}#meta.assembly.smd`,
+                message: `meta.assembly.smd must be one of: ${ASSEMBLY_SMD_MODES.join(', ')}`,
+                actual: String(assemblyRaw.smd),
+              });
+            }
+            if (assemblyRaw.breakouts !== undefined) {
+              if (
+                !Array.isArray(assemblyRaw.breakouts) ||
+                !assemblyRaw.breakouts.every((item) => isNonEmptyString(item))
+              ) {
+                findings.push({
+                  code: 'VARIANT_ASSEMBLY_BREAKOUTS_INVALID',
+                  severity: 'error',
+                  ref: `${circuit}#meta.assembly.breakouts`,
+                  message: 'meta.assembly.breakouts must be a list of module ids',
+                  actual: JSON.stringify(assemblyRaw.breakouts),
+                });
+              } else {
+                for (const id of assemblyRaw.breakouts) {
+                  if (!moduleExists(String(id))) {
+                    findings.push({
+                      code: 'ASSEMBLY_BREAKOUT_MISSING',
+                      severity: 'warning',
+                      ref: `${circuit}#meta.assembly.breakouts`,
+                      message: `Breakout module record not found for "${String(id)}"`,
+                      expected: `modules/${String(id)}.yaml with pad → leg map`,
+                      next_action: 'Create the module record or fix the id',
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+        for (const [ref, spec] of Object.entries(parsed.parts)) {
+          if (!isRecord(spec) || spec.module === undefined) continue;
+          if (!isNonEmptyString(spec.module)) {
+            findings.push({
+              code: 'CIRCUIT_MODULE_INVALID',
+              severity: 'error',
+              ref: `${circuit}#parts.${ref}.module`,
+              message: 'Part `module` must be a module id string',
+              actual: String(spec.module),
+              next_action: 'Reference modules/<id>.yaml by its id',
+            });
+          } else if (!moduleExists(spec.module.trim())) {
+            findings.push({
+              code: 'CIRCUIT_MODULE_MISSING',
+              severity: 'warning',
+              ref: `${circuit}#parts.${ref}.module`,
+              message: `Part references missing module record: ${spec.module.trim()}`,
+              expected: `modules/${spec.module.trim()}.yaml`,
+              next_action: 'Add the breakout/module record or fix the reference',
+            });
+          }
+        }
+      }
       if (isRecord(metaRaw) && metaRaw.eda !== undefined) {
         if (!isRecord(metaRaw.eda)) {
           findings.push({
@@ -1570,9 +1769,12 @@ const validateCircuitNetlists = (
  * desk. Not an error — the desk recompiles and carries details over on the next open — but worth
  * knowing (desk-only parts/instruments may need a look).
  */
-const validateDeskSidecars = (projectDir: string, findings: Finding[]): void => {
+const validateDeskSidecars = (projectDir: string, findings: Finding[], manifest: HwbManifest | null = null): void => {
   const circuitsDir = join(projectDir, 'circuits');
   if (!existsSync(circuitsDir)) return;
+  const projectDefaults = manifest
+    ? { buildMedium: manifest.build_medium ?? null, deskMode: manifest.desk ?? null }
+    : {};
   for (const name of readdirSync(circuitsDir)
     .filter((n) => n.endsWith('.yaml') && n !== 'library.yaml')
     .sort()) {
@@ -1585,15 +1787,14 @@ const validateDeskSidecars = (projectDir: string, findings: Finding[]): void => 
     } catch {
       yamlDoc = null;
     }
-    if (yamlDoc !== null && isDeskSkipped(yamlDoc)) {
+    if (yamlDoc !== null && isDeskSkipped(yamlDoc, projectDefaults)) {
       const sidecar = join(projectDir, rel.replace(/\.ya?ml$/, '.desk.json'));
       if (existsSync(sidecar)) {
         findings.push({
           code: 'DESK_SIDECAR_ON_SKIPPED',
           severity: 'warning',
           ref: relative(projectDir, sidecar).split('\\').join('/'),
-          message:
-            'A desk sidecar exists but this variant skips the bredbord desk (meta.layout: netlist / meta.desk: skip)',
+          message: 'A desk sidecar exists but this variant skips the bredbord desk (project/variant PCB-only mode)',
           expected: 'No desk autosave for PCB-only variants',
           actual: 'circuits/*.desk.json present',
           next_action: 'Remove the sidecar or open a breadboard/perfboard variant for desk work',
@@ -2554,10 +2755,11 @@ export const validateProject = (
   }
   validateModules(root, findings);
   const reportedCircuits = new Set<string>();
-  validateCircuitNetlists(root, findings, reportedCircuits);
-  validateDeskSidecars(root, findings);
+  validateCircuitNetlists(root, findings, reportedCircuits, manifest);
+  validateDeskSidecars(root, findings, manifest);
   validateLocks(root, findings, reportedCircuits, strict);
   validateEda(root, manifest, findings);
+  validateVisualizationProject(root, manifest ? { visualization: manifest.visualization } : null, findings);
   validateOrders(root, findings);
   findings.push(...validateDatasheets(root));
   validateLinks(root, findings);
@@ -2763,6 +2965,8 @@ export const formatContextMarkdown = (context: HwbContext): string => {
     lines.push(
       `- **Mode:** ${context.manifest.mode}`,
       `- **Build medium:** ${context.manifest.build_medium ?? '(unset)'}`,
+      `- **Desk mode default:** ${context.manifest.desk ?? '(auto)'}`,
+      `- **Assembly default:** ${context.manifest.assembly ? JSON.stringify(context.manifest.assembly) : '(unset)'}`,
       `- **Adapters:** schematic=\`${context.manifest.adapters.schematic}\`, pcb=\`${context.manifest.adapters.pcb}\``,
       `- **Visualizer:** \`${context.manifest.visualizer.repo}\` (\`${context.manifest.visualizer.circuits_dir}\`)`,
     );
@@ -2975,9 +3179,15 @@ export type CreateProjectOptions = {
   name?: string;
   visualizerRepo?: string;
   buildMedium?: ProjectBuildMedium;
+  /** Project default desk mode: auto (desk on) or skip (PCB-only). */
+  deskMode?: DeskMode;
+  /** Project default SMD assembly strategy. */
+  assembly?: AssemblyConfig;
   schematicAdapter?: ProjectAdapter;
   pcbAdapter?: ProjectAdapter;
   edaGitPolicy?: ProjectGitPolicy;
+  /** Optional visualization adapter (`none` default or `blender`). */
+  visualizationAdapter?: (typeof VISUALIZATION_ADAPTER_IDS)[number];
   /** Create a starter netlist at `circuits/<variant>.yaml` (workspace scaffold passes the default). */
   variantName?: string;
   /**
@@ -3015,9 +3225,30 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
   const schematicAdapter = assertAdapterChoice(options.schematicAdapter ?? 'easyeda-mcp', 'schematicAdapter');
   const pcbAdapter = assertAdapterChoice(options.pcbAdapter ?? 'easyeda-mcp', 'pcbAdapter');
   const edaGitPolicy = assertGitPolicyChoice(options.edaGitPolicy ?? 'ignore');
+  const visualizationAdapter = options.visualizationAdapter ?? 'none';
+  if (!(VISUALIZATION_ADAPTER_IDS as readonly string[]).includes(visualizationAdapter)) {
+    throw new Error(
+      `visualizationAdapter must be one of: ${VISUALIZATION_ADAPTER_IDS.join(', ')} (got: ${String(visualizationAdapter)})`,
+    );
+  }
   const buildMedium = options.buildMedium;
   if (buildMedium !== undefined && !isProjectBuildMedium(buildMedium)) {
     throw new Error(`buildMedium must be one of: ${PROJECT_BUILD_MEDIA.join(', ')} (got: ${String(buildMedium)})`);
+  }
+  const deskMode = options.deskMode;
+  if (deskMode !== undefined && !isDeskMode(deskMode)) {
+    throw new Error(`deskMode must be one of: ${DESK_MODES.join(', ')} (got: ${String(deskMode)})`);
+  }
+  const assembly = options.assembly !== undefined ? normalizeAssemblyConfig(options.assembly) : undefined;
+  if (assembly && assembly.smd !== undefined && !isAssemblySmd(assembly.smd)) {
+    throw new Error(`assembly.smd must be one of: ${ASSEMBLY_SMD_MODES.join(', ')} (got: ${String(assembly.smd)})`);
+  }
+  if (
+    assembly &&
+    assembly.breakouts !== undefined &&
+    (!Array.isArray(assembly.breakouts) || !assembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
+  ) {
+    throw new Error('assembly.breakouts must be a list of module ids');
   }
   const variantName = options.variantName;
   if (variantName !== undefined && !isValidVariantName(variantName)) {
@@ -3081,6 +3312,30 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
           text = text.replace(/^(mode:.*)$/m, `$1\nbuild_medium: ${buildMedium}`);
         }
       }
+      text = text.replace(/^#\s*desk:.*\n/m, '').replace(/^#\s*assembly:.*\n/m, '');
+      if (deskMode !== undefined) {
+        if (/^desk:/m.test(text)) {
+          text = text.replace(/^desk:\s*\S+.*$/m, `desk: ${deskMode}`);
+        } else {
+          text = text.replace(/^(mode:.*)$/m, `$1\ndesk: ${deskMode}`);
+        }
+      }
+      if (assembly !== undefined && Object.keys(assembly).length > 0) {
+        const block = stringifyYaml({ assembly }).trimEnd();
+        text = text.replace(/^(mode:.*)$/m, `$1\n${block.replace(/\n/g, '\n')}`);
+      }
+      if (visualizationAdapter !== 'none') {
+        const visBlock = stringifyYaml({
+          visualization: {
+            adapter: visualizationAdapter,
+            project_dir: 'visualization',
+            output_dir: 'visualization/renders',
+            renderer: 'cycles',
+            device: 'cpu',
+          },
+        }).trimEnd();
+        text = text.replace(/^(visualizer:\s*\n(?:\s+.*\n)+)/m, `$1\n${visBlock}\n`);
+      }
     }
     if (rel === 'eda/manifest.yaml') {
       text = text
@@ -3088,6 +3343,15 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
         .replace(/^git_policy:\s*\S+/m, `git_policy: ${edaGitPolicy}`);
     }
     writeFileSync(path, text, 'utf8');
+  }
+
+  if (visualizationAdapter === 'blender') {
+    mkdirSync(join(target, 'visualization'), { recursive: true });
+    writeFileSync(
+      join(target, 'visualization/README.md'),
+      '# Product visualization (Blender + Cycles)\n\nRun `hwb visualization status --smoke` to verify Blender, render with the project headless script, then sync hashed renders with `hwb visualization sync --revision <id> --file <path>:<kind>`.\nSee `hardware-workbench/docs/conventions/visualization.md` and `.cursor/skills/hardware-product-visualization/SKILL.md`.\n',
+      'utf8',
+    );
   }
 
   // Starter netlist variant so a workspace project opens with a named circuit instead of an empty list.

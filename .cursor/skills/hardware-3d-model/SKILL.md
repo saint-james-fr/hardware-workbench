@@ -92,6 +92,10 @@ run (source links, conversion commands, hashes). If a logged command wrapper suc
 exists in your environment use it; otherwise append records matching
 `docs/conventions/jsonl-events.md`.
 
+## 4b. Product renders (optional)
+
+For finished-product renders / exploded views / product-UX review with free headless Blender+Cycles, use the `hardware-product-visualization` skill and `docs/conventions/visualization.md`; keep asset provenance rules here (`visualization/assets/` vs `assets/parts/`).
+
 ## 5. Re-audit + human validation
 
 - Run `hwb bredbord audit --project <dir> --dry-run` (or archive a new report with `--out`), verify

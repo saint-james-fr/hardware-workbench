@@ -262,9 +262,20 @@ export const projectOperations = [
       name: z.string().optional(),
       visualizerRepo: z.string().optional(),
       buildMedium: z.enum(['breadboard', 'perfboard', 'pcb']).optional(),
+      deskMode: z.enum(['auto', 'skip']).optional(),
+      assembly: z
+        .object({
+          smd: z.enum(['direct', 'breakout', 'mixed']).optional(),
+          breakouts: z.array(z.string()).optional(),
+        })
+        .optional(),
       schematicAdapter: z.enum(['easyeda-mcp', 'kicad', 'skidl', 'import-only']).optional(),
       pcbAdapter: z.enum(['easyeda-mcp', 'kicad', 'skidl', 'import-only']).optional(),
       edaGitPolicy: z.enum(['track', 'ignore', 'manifest_only']).optional(),
+      visualizationAdapter: z
+        .enum(['none', 'blender'])
+        .optional()
+        .describe('Optional visualization adapter (none default or blender/Cycles)'),
       verificationMode: z.enum(['full-bench', 'desk-analysis']).optional(),
       variantName: z.string().optional(),
       authorName: z.string().optional(),
@@ -277,9 +288,12 @@ export const projectOperations = [
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.visualizerRepo !== undefined ? { visualizerRepo: input.visualizerRepo } : {}),
         ...(input.buildMedium !== undefined ? { buildMedium: input.buildMedium } : {}),
+        ...(input.deskMode !== undefined ? { deskMode: input.deskMode } : {}),
+        ...(input.assembly !== undefined ? { assembly: input.assembly } : {}),
         ...(input.schematicAdapter !== undefined ? { schematicAdapter: input.schematicAdapter } : {}),
         ...(input.pcbAdapter !== undefined ? { pcbAdapter: input.pcbAdapter } : {}),
         ...(input.edaGitPolicy !== undefined ? { edaGitPolicy: input.edaGitPolicy } : {}),
+        ...(input.visualizationAdapter !== undefined ? { visualizationAdapter: input.visualizationAdapter } : {}),
         ...(input.verificationMode !== undefined ? { verificationMode: input.verificationMode } : {}),
         ...(input.variantName !== undefined ? { variantName: input.variantName } : {}),
         ...(input.authorName !== undefined ? { authorName: input.authorName } : {}),
@@ -292,9 +306,12 @@ export const projectOperations = [
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.visualizerRepo !== undefined ? { visualizer_repo: input.visualizerRepo } : {}),
           ...(input.buildMedium !== undefined ? { build_medium: input.buildMedium } : {}),
+          ...(input.deskMode !== undefined ? { desk_mode: input.deskMode } : {}),
+          ...(input.assembly !== undefined ? { assembly: input.assembly } : {}),
           ...(input.schematicAdapter !== undefined ? { schematic_adapter: input.schematicAdapter } : {}),
           ...(input.pcbAdapter !== undefined ? { pcb_adapter: input.pcbAdapter } : {}),
           ...(input.edaGitPolicy !== undefined ? { eda_git_policy: input.edaGitPolicy } : {}),
+          ...(input.visualizationAdapter !== undefined ? { visualization_adapter: input.visualizationAdapter } : {}),
           ...(input.verificationMode !== undefined ? { verification_mode: input.verificationMode } : {}),
           ...(input.variantName !== undefined ? { variant: input.variantName } : {}),
           ...(input.authorName !== undefined ? { actor: input.authorName } : {}),

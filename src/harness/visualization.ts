@@ -1,0 +1,684 @@
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { sha256Artifact } from './tool-log.ts';
+
+export const VISUALIZATION_ADAPTER_IDS = ['none', 'blender'] as const;
+export type VisualizationAdapterId = (typeof VISUALIZATION_ADAPTER_IDS)[number];
+export const VISUALIZATION_RENDERERS = ['cycles', 'eevee'] as const;
+export const VISUALIZATION_DEVICES = ['cpu', 'gpu', 'auto'] as const;
+export type VisualizationRenderer = (typeof VISUALIZATION_RENDERERS)[number];
+export type VisualizationDevice = (typeof VISUALIZATION_DEVICES)[number];
+
+export type VisualizationAdapterInfo = {
+  id: VisualizationAdapterId;
+  role: 'visualization';
+  headless: boolean;
+  notes: string;
+};
+
+export const VISUALIZATION_ADAPTER_INFO: readonly VisualizationAdapterInfo[] = [
+  {
+    id: 'none',
+    role: 'visualization',
+    headless: false,
+    notes: 'Default: no external 3D render adapter configured; project can still use KiCad/desk previews.',
+  },
+  {
+    id: 'blender',
+    role: 'visualization',
+    headless: true,
+    notes:
+      'Free Blender + Cycles/EEVEE product visualization path: headless Blender scripts from KiCad GLB/STEP exports; status/sync managed by the harness (hwb visualization status/sync).',
+  },
+];
+
+export const VISUALIZATION_ADAPTER_SET = new Set<string>(VISUALIZATION_ADAPTER_IDS);
+export const isVisualizationAdapterId = (value: unknown): value is VisualizationAdapterId =>
+  typeof value === 'string' && VISUALIZATION_ADAPTER_SET.has(value);
+export const isVisualizationRenderer = (value: unknown): value is VisualizationRenderer =>
+  typeof value === 'string' && (VISUALIZATION_RENDERERS as readonly string[]).includes(value);
+export const isVisualizationDevice = (value: unknown): value is VisualizationDevice =>
+  typeof value === 'string' && (VISUALIZATION_DEVICES as readonly string[]).includes(value);
+
+export const formatVisualizationAdaptersMarkdown = (): string => {
+  const lines = [
+    '## Visualization adapters',
+    '',
+    'Optional product-visualization path, independent from the schematic/PCB EDA adapter pair. Projects without a `visualization` block stay on `none` (never forced).',
+    '',
+    '| Adapter | Role | Headless | Notes |',
+    '| --- | --- | --- | --- |',
+  ];
+  for (const info of VISUALIZATION_ADAPTER_INFO) {
+    lines.push(`| \`${info.id}\` | ${info.role} | ${info.headless ? 'yes' : 'no'} | ${info.notes} |`);
+  }
+  lines.push('');
+  return lines.join('\n');
+};
+
+export type VisualizationConfig = {
+  adapter: VisualizationAdapterId;
+  project_dir: string;
+  output_dir: string;
+  renderer: VisualizationRenderer;
+  device: VisualizationDevice;
+  blender_path: string | null;
+};
+
+export const DEFAULT_VISUALIZATION_CONFIG: VisualizationConfig = {
+  adapter: 'none',
+  project_dir: 'visualization',
+  output_dir: 'visualization/renders',
+  renderer: 'cycles',
+  device: 'cpu',
+  blender_path: null,
+};
+
+export type VisualizationIssue = {
+  code: string;
+  severity: 'error' | 'warning' | 'info';
+  ref: string;
+  message: string;
+  actual?: string;
+  next_action?: string;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+const readYamlObject = (path: string): Record<string, unknown> | null => {
+  if (!existsSync(path)) return null;
+  try {
+    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const parseVisualizationFields = (
+  raw: Record<string, unknown>,
+  refPrefix: string,
+  issues: VisualizationIssue[],
+): Partial<VisualizationConfig> => {
+  const out: Partial<VisualizationConfig> = {};
+  if (raw.adapter !== undefined) {
+    if (isVisualizationAdapterId(raw.adapter)) out.adapter = raw.adapter;
+    else {
+      issues.push({
+        code: 'HWB_VISUALIZATION_ADAPTER_INVALID',
+        severity: 'error',
+        ref: `${refPrefix}.adapter`,
+        message: `visualization.adapter must be one of: ${VISUALIZATION_ADAPTER_IDS.join(', ')}`,
+        actual: String(raw.adapter),
+        next_action: 'Set visualization.adapter to none | blender (or remove the visualization block)',
+      });
+    }
+  }
+  if (raw.project_dir !== undefined) {
+    if (isNonEmptyString(raw.project_dir)) out.project_dir = raw.project_dir.trim();
+    else {
+      issues.push({
+        code: 'HWB_VISUALIZATION_FIELD_INVALID',
+        severity: 'error',
+        ref: `${refPrefix}.project_dir`,
+        message: 'visualization.project_dir must be a non-empty project-relative path',
+        actual: JSON.stringify(raw.project_dir),
+      });
+    }
+  }
+  if (raw.output_dir !== undefined) {
+    if (isNonEmptyString(raw.output_dir)) out.output_dir = raw.output_dir.trim();
+    else {
+      issues.push({
+        code: 'HWB_VISUALIZATION_FIELD_INVALID',
+        severity: 'error',
+        ref: `${refPrefix}.output_dir`,
+        message: 'visualization.output_dir must be a non-empty project-relative path',
+        actual: JSON.stringify(raw.output_dir),
+      });
+    }
+  }
+  if (raw.renderer !== undefined) {
+    if (isVisualizationRenderer(raw.renderer)) out.renderer = raw.renderer;
+    else {
+      issues.push({
+        code: 'HWB_VISUALIZATION_RENDERER_INVALID',
+        severity: 'error',
+        ref: `${refPrefix}.renderer`,
+        message: `visualization.renderer must be one of: ${VISUALIZATION_RENDERERS.join(', ')}`,
+        actual: String(raw.renderer),
+        next_action: 'Use cycles (recommended) or eevee',
+      });
+    }
+  }
+  if (raw.device !== undefined) {
+    if (isVisualizationDevice(raw.device)) out.device = raw.device;
+    else {
+      issues.push({
+        code: 'HWB_VISUALIZATION_DEVICE_INVALID',
+        severity: 'error',
+        ref: `${refPrefix}.device`,
+        message: `visualization.device must be one of: ${VISUALIZATION_DEVICES.join(', ')}`,
+        actual: String(raw.device),
+        next_action: 'Use cpu (headless-safe default), gpu, or auto',
+      });
+    }
+  }
+  if (raw.blender_path !== undefined) {
+    if (isNonEmptyString(raw.blender_path)) out.blender_path = raw.blender_path.trim();
+    else {
+      issues.push({
+        code: 'HWB_VISUALIZATION_FIELD_INVALID',
+        severity: 'error',
+        ref: `${refPrefix}.blender_path`,
+        message: 'visualization.blender_path must be a non-empty path when set',
+        actual: JSON.stringify(raw.blender_path),
+      });
+    }
+  }
+  return out;
+};
+
+/** Validate the optional `hwb.yaml` `visualization` block. Returns normalized partial config + findings. */
+export const validateVisualizationBlock = (
+  raw: unknown,
+): { config: Partial<VisualizationConfig>; issues: VisualizationIssue[] } => {
+  const issues: VisualizationIssue[] = [];
+  if (raw === undefined) return { config: {}, issues };
+  if (!isRecord(raw)) {
+    issues.push({
+      code: 'HWB_VISUALIZATION_INVALID',
+      severity: 'error',
+      ref: 'hwb.yaml#visualization',
+      message: 'visualization must be a mapping/object with adapter and optional paths/renderer/device',
+      actual: JSON.stringify(raw),
+      next_action: 'Set visualization: { adapter: blender, project_dir: visualization, ... } or remove it',
+    });
+    return { config: {}, issues };
+  }
+  const config = parseVisualizationFields(raw, 'hwb.yaml#visualization', issues);
+  if (config.adapter === 'blender' && raw.project_dir === undefined) config.project_dir = 'visualization';
+  if (config.adapter === 'blender' && raw.output_dir === undefined) config.output_dir = 'visualization/renders';
+  return { config, issues };
+};
+
+export const resolveEffectiveVisualization = (
+  projectDir: string,
+  options: { hwb?: Record<string, unknown> | null; variant?: string | null } = {},
+): VisualizationConfig => {
+  const hwb = options.hwb === undefined ? readYamlObject(join(projectDir, 'hwb.yaml')) : options.hwb;
+  const raw = hwb && isRecord(hwb.visualization) ? hwb.visualization : {};
+  const issues: VisualizationIssue[] = [];
+  const base = parseVisualizationFields(raw, 'hwb.yaml#visualization', issues);
+  const variant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
+  let override: Partial<VisualizationConfig> = {};
+  if (variant !== null) {
+    const circuit = readYamlObject(join(projectDir, 'circuits', `${variant}.yaml`));
+    const meta = circuit && isRecord(circuit.meta) ? circuit.meta : null;
+    if (meta && isRecord(meta.visualization)) {
+      override = parseVisualizationFields(meta.visualization, `circuits/${variant}.yaml#meta.visualization`, issues);
+    }
+  }
+  const merged = { ...DEFAULT_VISUALIZATION_CONFIG, ...base, ...override };
+  if (merged.adapter === 'blender') {
+    if (base.project_dir === undefined && override.project_dir === undefined) merged.project_dir = 'visualization';
+    if (base.output_dir === undefined && override.output_dir === undefined) merged.output_dir = 'visualization/renders';
+  }
+  return merged;
+};
+
+export type BlenderDetection = {
+  configuredPath: string | null;
+  found: boolean;
+  executable: string | null;
+  version: string | null;
+  source: string | null;
+  candidates: string[];
+  headlessSmoke?: { ok: boolean; output?: string; error?: string };
+};
+
+/** Locate a free Blender executable and verify `--version` (and optionally a tiny headless import smoke). */
+export const detectBlender = (options: { blenderPath?: string | null; smoke?: boolean } = {}): BlenderDetection => {
+  const configuredPath = isNonEmptyString(options.blenderPath) ? options.blenderPath.trim() : null;
+  const candidates = Array.from(
+    new Set(
+      [
+        configuredPath,
+        process.env.HWB_BLENDER_PATH ?? null,
+        'blender',
+        '/opt/homebrew/bin/blender',
+        '/usr/local/bin/blender',
+        '/Applications/Blender.app/Contents/MacOS/Blender',
+      ].filter((item): item is string => typeof item === 'string' && item.trim().length > 0),
+    ),
+  );
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate, ['--version'], { encoding: 'utf8', timeout: 8000 });
+    if (probe.error !== undefined || probe.status !== 0) continue;
+    const output = `${probe.stdout ?? ''}\n${probe.stderr ?? ''}`;
+    const match = /Blender\s+(\d+\.\d+(?:\.\d+)?)/i.exec(output);
+    const version = match?.[1] ?? null;
+    let source: string | null = null;
+    if (configuredPath !== null && candidate === configuredPath) source = 'configured';
+    else if (candidate === process.env.HWB_BLENDER_PATH) source = 'env:HWB_BLENDER_PATH';
+    else if (candidate === 'blender') source = 'PATH';
+    else source = 'default-location';
+    const result: BlenderDetection = {
+      configuredPath,
+      found: true,
+      executable: candidate,
+      version,
+      source,
+      candidates,
+    };
+    if (options.smoke === true) {
+      const smokeProbe = spawnSync(
+        candidate,
+        ['-b', '--factory-startup', '--python-expr', "import bpy; print('HWB_BLENDER_OK')"],
+        { encoding: 'utf8', timeout: 25000 },
+      );
+      const smokeOut = `${smokeProbe.stdout ?? ''}\n${smokeProbe.stderr ?? ''}`;
+      const ok = smokeProbe.error === undefined && smokeProbe.status === 0 && smokeOut.includes('HWB_BLENDER_OK');
+      result.headlessSmoke = {
+        ok,
+        ...(ok
+          ? {}
+          : { error: smokeProbe.error?.message ?? `headless probe failed (exit ${String(smokeProbe.status)})` }),
+      };
+    }
+    return result;
+  }
+  return {
+    configuredPath,
+    found: false,
+    executable: null,
+    version: null,
+    source: null,
+    candidates,
+    ...(options.smoke === true ? { headlessSmoke: { ok: false, error: 'Blender executable not found' } } : {}),
+  };
+};
+
+type ManifestExportRow = {
+  ts: string;
+  kind: string;
+  path: string;
+  sha256: string;
+  revision?: string;
+};
+
+const readExports = (scope: Record<string, unknown> | null): ManifestExportRow[] => {
+  if (scope === null || !Array.isArray(scope.exports)) return [];
+  const rows: ManifestExportRow[] = [];
+  for (const item of scope.exports) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.ts === 'string' &&
+      typeof item.kind === 'string' &&
+      typeof item.path === 'string' &&
+      typeof item.sha256 === 'string'
+    ) {
+      rows.push({
+        ts: item.ts,
+        kind: item.kind,
+        path: item.path,
+        sha256: item.sha256,
+        ...(typeof item.revision === 'string' ? { revision: item.revision } : {}),
+      });
+    }
+  }
+  return rows;
+};
+
+export const visualizationManifestRel = (config: VisualizationConfig): string =>
+  `${config.project_dir.replace(/\/+$/, '')}/manifest.yaml`;
+
+export type VisualizationStatus = {
+  adapter: VisualizationAdapterId;
+  configured: boolean;
+  status:
+    | 'unconfigured'
+    | 'missing-blender'
+    | 'missing-project'
+    | 'missing-manifest'
+    | 'missing-variant'
+    | 'draft'
+    | 'ready'
+    | 'invalid';
+  message: string;
+  config: VisualizationConfig;
+  blender: BlenderDetection;
+  projectDir: string | null;
+  manifestPath: string;
+  manifestExists: boolean;
+  variant: string | null;
+  revision: string | null;
+  renders: number;
+  renderKinds: string[];
+  missingFiles: string[];
+  hashMismatches: string[];
+  findings: VisualizationIssue[];
+};
+
+export const visualizationStatus = (
+  projectDir: string,
+  options: { variant?: string | null; smoke?: boolean } = {},
+): VisualizationStatus => {
+  const root = resolve(projectDir);
+  const variant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
+  const config = resolveEffectiveVisualization(root, { variant });
+  const manifestRel = visualizationManifestRel(config);
+  const manifestAbs = join(root, manifestRel);
+  const projectDirRel = config.project_dir.replace(/\/+$/, '');
+  const projectDirAbs = join(root, projectDirRel);
+  const blender = detectBlender({
+    blenderPath: config.blender_path,
+    ...(options.smoke === true ? { smoke: true } : {}),
+  });
+  const findings: VisualizationIssue[] = [];
+  const manifest = readYamlObject(manifestAbs);
+  const manifestExists = manifest !== null;
+  const scope =
+    variant !== null && manifest && isRecord(manifest.variants)
+      ? isRecord(manifest.variants[variant])
+        ? manifest.variants[variant]
+        : null
+      : manifest;
+  const rows = readExports(scope);
+  const missingFiles: string[] = [];
+  const hashMismatches: string[] = [];
+  for (const row of rows) {
+    const abs = join(root, row.path);
+    if (!existsSync(abs)) {
+      missingFiles.push(row.path);
+      findings.push({
+        code: 'VISUALIZATION_EXPORT_MISSING',
+        severity: 'warning',
+        ref: `visualization/manifest.yaml#${row.path}`,
+        message: `Render export listed in ${manifestRel} is missing on disk: ${row.path}`,
+      });
+      continue;
+    }
+    if (sha256Artifact(abs) !== row.sha256) {
+      hashMismatches.push(row.path);
+      findings.push({
+        code: 'VISUALIZATION_EXPORT_HASH_MISMATCH',
+        severity: 'error',
+        ref: `visualization/manifest.yaml#${row.path}`,
+        message: `Render export hash mismatch: ${row.path}`,
+      });
+    }
+  }
+
+  const base: Omit<VisualizationStatus, 'status' | 'message'> = {
+    adapter: config.adapter,
+    configured: config.adapter !== 'none',
+    config,
+    blender,
+    projectDir: existsSync(projectDirAbs) ? projectDirRel : null,
+    manifestPath: manifestRel,
+    manifestExists,
+    variant,
+    revision: scope && isNonEmptyString(scope.revision) ? scope.revision : null,
+    renders: rows.length,
+    renderKinds: [...new Set(rows.map((row) => row.kind))],
+    missingFiles,
+    hashMismatches,
+    findings,
+  };
+  if (config.adapter === 'none') {
+    return {
+      ...base,
+      status: 'unconfigured',
+      message: 'No visualization adapter configured (hwb.yaml visualization.adapter: blender).',
+    };
+  }
+  if (!blender.found) {
+    return {
+      ...base,
+      status: 'missing-blender',
+      message:
+        'Blender executable not found. Install free Blender (brew install --cask blender or blender.org) or set visualization.blender_path.',
+    };
+  }
+  if (!existsSync(projectDirAbs)) {
+    return { ...base, status: 'missing-project', message: `Visualization directory missing: ${projectDirRel}` };
+  }
+  if (!manifestExists) {
+    return { ...base, status: 'missing-manifest', message: `Visualization manifest missing: ${manifestRel}` };
+  }
+  if (scope === null) {
+    return {
+      ...base,
+      status: 'missing-variant',
+      message: `Manifest ${manifestRel} has no variants.${variant ?? ''} entry`,
+    };
+  }
+  if (hashMismatches.length > 0) {
+    return {
+      ...base,
+      status: 'invalid',
+      message: `${hashMismatches.length} render export hash mismatch(es) in ${manifestRel}`,
+    };
+  }
+  if (rows.length === 0) {
+    return {
+      ...base,
+      status: 'draft',
+      message: `Visualization adapter ready; no hashed renders synced yet (${manifestRel}).`,
+    };
+  }
+  return {
+    ...base,
+    status: 'ready',
+    message: `${rows.length} hashed render export(s) in ${manifestRel}; Blender ${blender.version ?? '(version unknown)'} at ${blender.executable}.`,
+  };
+};
+
+export type VisualizationSyncFile = {
+  src: string;
+  kind: string;
+  destName?: string;
+};
+
+export type VisualizationSyncResult = {
+  revision: string;
+  versionDir: string;
+  files: Array<{ kind: string; path: string; sha256: string }>;
+  manifestPath: string;
+  dryRun: boolean;
+};
+
+const assertSafeRevision = (revision: string): string => {
+  const clean = revision.trim();
+  if (!/^[\w][\w.-]{0,63}$/.test(clean))
+    throw new Error(`Visualization revision id must be alphanumeric (got ${revision})`);
+  return clean;
+};
+
+/** Copy rendered images/videos into visualization/versions/... and append hashed rows to visualization/manifest.yaml. */
+export const syncVisualizationExports = (
+  projectDir: string,
+  options: {
+    revision: string;
+    files: VisualizationSyncFile[];
+    variant?: string | null;
+    dryRun?: boolean;
+  },
+): VisualizationSyncResult => {
+  const root = resolve(projectDir);
+  if (!existsSync(join(root, 'hwb.yaml'))) throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
+  const variant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
+  const config = resolveEffectiveVisualization(root, { variant });
+  if (config.adapter === 'none') {
+    throw new Error('hwb.yaml visualization.adapter is not configured (set visualization.adapter: blender)');
+  }
+  const revision = assertSafeRevision(options.revision);
+  if (options.files.length === 0) throw new Error('visualization sync requires at least one --file');
+  const baseDir = config.project_dir.replace(/\/+$/, '');
+  const versionRel =
+    variant !== null ? `${baseDir}/versions/${variant}/${revision}` : `${baseDir}/versions/${revision}`;
+  const dryRun = options.dryRun === true;
+  const copied: Array<{ kind: string; path: string; sha256: string }> = [];
+  const ts = new Date().toISOString();
+  for (const file of options.files) {
+    const src = resolve(file.src);
+    if (!existsSync(src) || !statSync(src).isFile()) throw new Error(`Source file not found: ${file.src}`);
+    const destName = file.destName?.trim() || src.split('/').pop() || 'render.png';
+    if (/[\\/]/.test(destName) || destName === '.' || destName === '..')
+      throw new Error(`Visualization destName must be a filename: ${destName}`);
+    const relDest = `${versionRel}/${destName}`;
+    const absDest = resolve(root, relDest);
+    const versionsRoot = resolve(root, baseDir, 'versions');
+    const relCheck = relative(versionsRoot, absDest);
+    if (relCheck.startsWith('..') || relCheck === '' || resolve(absDest) === versionsRoot) {
+      throw new Error(`Visualization output must stay under ${baseDir}/versions/ (got ${relDest})`);
+    }
+    if (!dryRun) {
+      mkdirSync(join(absDest, '..'), { recursive: true });
+      copyFileSync(src, absDest);
+    }
+    const sha256 = sha256Artifact(dryRun ? src : absDest);
+    copied.push({ kind: file.kind.trim() || 'render', path: relDest, sha256 });
+  }
+  const manifestAbs = join(root, visualizationManifestRel(config));
+  const manifest: Record<string, unknown> = readYamlObject(manifestAbs) ?? {
+    adapter: 'blender',
+    renders: [],
+    variants: {},
+  };
+  if (!dryRun) {
+    manifest.adapter = 'blender';
+    let scope: Record<string, unknown>;
+    if (variant !== null) {
+      const variants = isRecord(manifest.variants) ? { ...manifest.variants } : {};
+      scope = isRecord(variants[variant]) ? { ...variants[variant] } : {};
+      variants[variant] = scope;
+      manifest.variants = variants;
+    } else {
+      scope = manifest;
+    }
+    const existing = Array.isArray(scope.exports) ? [...scope.exports] : [];
+    scope.exports = [
+      ...existing,
+      ...copied.map((row) => ({ ts, kind: row.kind, path: row.path, sha256: row.sha256, revision })),
+    ];
+    const renders: Record<string, string> = {};
+    if (isRecord(scope.renders)) {
+      for (const [key, value] of Object.entries(scope.renders)) if (typeof value === 'string') renders[key] = value;
+    }
+    for (const row of copied) renders[row.kind] = row.path;
+    scope.renders = renders;
+    scope.revision = revision;
+    scope.adapter = 'blender';
+    scope.project_dir = baseDir;
+    mkdirSync(join(manifestAbs, '..'), { recursive: true });
+    writeFileSync(manifestAbs, stringifyYaml(manifest));
+  }
+  return {
+    revision,
+    versionDir: versionRel,
+    files: copied,
+    manifestPath: visualizationManifestRel(config),
+    dryRun,
+  };
+};
+
+/** Validate a project's optional visualization manifest/hashes (used by `validateProject`). */
+export const validateVisualizationProject = (
+  projectDir: string,
+  rawManifest: Record<string, unknown> | null,
+  findings: VisualizationIssue[],
+): void => {
+  const hwbVis = rawManifest && isRecord(rawManifest.visualization) ? rawManifest.visualization : null;
+  if (hwbVis === null) return;
+  const checked = validateVisualizationBlock(hwbVis);
+  findings.push(...checked.issues);
+  if (checked.config.adapter !== 'blender') return;
+  const config: VisualizationConfig = {
+    ...DEFAULT_VISUALIZATION_CONFIG,
+    ...checked.config,
+    adapter: 'blender',
+    project_dir: checked.config.project_dir ?? 'visualization',
+    output_dir: checked.config.output_dir ?? 'visualization/renders',
+  };
+  const manifestRel = visualizationManifestRel(config);
+  const manifestAbs = join(projectDir, manifestRel);
+  if (!existsSync(manifestAbs)) return;
+  const manifest = readYamlObject(manifestAbs);
+  if (manifest === null) {
+    findings.push({
+      code: 'VISUALIZATION_MANIFEST_INVALID',
+      severity: 'warning',
+      ref: manifestRel,
+      message: `${manifestRel} is unreadable YAML`,
+    });
+    return;
+  }
+  if (isNonEmptyString(manifest.adapter) && manifest.adapter !== 'blender') {
+    findings.push({
+      code: 'VISUALIZATION_ADAPTER_MISMATCH',
+      severity: 'warning',
+      ref: manifestRel,
+      message: `${manifestRel} declares adapter ${String(manifest.adapter)} but hwb.yaml visualizes with blender`,
+    });
+  }
+  const scopes: Array<{ ref: string; scope: Record<string, unknown> }> = [];
+  if (isRecord(manifest.variants)) {
+    for (const [id, scope] of Object.entries(manifest.variants)) {
+      if (isRecord(scope)) scopes.push({ ref: `${manifestRel}#variants.${id}`, scope });
+    }
+  }
+  scopes.push({ ref: manifestRel, scope: manifest });
+  for (const { ref, scope } of scopes) {
+    const exportsRaw = scope.exports;
+    if (exportsRaw === undefined) continue;
+    if (!Array.isArray(exportsRaw)) {
+      findings.push({
+        code: 'VISUALIZATION_MANIFEST_INVALID',
+        severity: 'warning',
+        ref,
+        message: `${ref} exports must be a list`,
+      });
+      continue;
+    }
+    for (const row of exportsRaw) {
+      if (
+        !isRecord(row) ||
+        !isNonEmptyString(row.ts) ||
+        !isNonEmptyString(row.kind) ||
+        !isNonEmptyString(row.path) ||
+        !/^[0-9a-f]{64}$/i.test(typeof row.sha256 === 'string' ? row.sha256 : '')
+      ) {
+        findings.push({
+          code: 'VISUALIZATION_MANIFEST_ENTRY_INVALID',
+          severity: 'warning',
+          ref,
+          message: `${ref} export entry needs ts, kind, path, and 64-hex sha256`,
+        });
+        continue;
+      }
+      const abs = join(projectDir, row.path);
+      if (!existsSync(abs)) {
+        findings.push({
+          code: 'VISUALIZATION_EXPORT_MISSING',
+          severity: 'warning',
+          ref: `${ref}#${row.path}`,
+          message: `Render export listed in ${ref} is missing: ${row.path}`,
+          next_action: 'Re-sync the rendered files with hwb visualization sync',
+        });
+      } else if (sha256Artifact(abs) !== row.sha256) {
+        findings.push({
+          code: 'VISUALIZATION_EXPORT_HASH_MISMATCH',
+          severity: 'error',
+          ref: `${ref}#${row.path}`,
+          message: `Render export hash does not match ${row.path}`,
+          next_action: 'Re-sync the rendered files with hwb visualization sync',
+        });
+      }
+    }
+  }
+};

@@ -12,7 +12,7 @@ across variants:
 | `skidl` | PRODUCT alternate | yes | yes | SKiDL generates KiCad `.net`; same importer handles it |
 | `import-only` | Reader only | no | no | Consume imported exports; do not require an editor |
 
-`hwb adapter list` prints the matrix as markdown (or `--json`).
+`hwb adapter list` prints the matrix as markdown (or `--json`), including the separate optional **visualization adapter** matrix (`none` / `blender`); see [visualization.md](./visualization.md).
 
 Installation and MCP/client registration for the adapters is documented in
 [docs/workbench/agent-setup.md](../workbench/agent-setup.md) (Hardware Workbench MCP, EasyEDA Pro

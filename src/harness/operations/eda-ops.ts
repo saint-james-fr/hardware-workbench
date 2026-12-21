@@ -14,6 +14,7 @@ import { extractDatasheet } from '../datasheet-extract.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../datasheet.ts';
 import { checkFootprints } from '../footprints.ts';
 import { analyzeModelGaps } from '../model-gaps.ts';
+import { formatVisualizationAdaptersMarkdown, VISUALIZATION_ADAPTER_INFO } from '../visualization.ts';
 import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../pcb.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../schematic.ts';
 import { appendToolEvent, sha256Artifact } from '../tool-log.ts';
@@ -231,15 +232,20 @@ export const edaOperations = [
   defineOperation({
     name: 'hwb_adapter_list',
     cliToolName: 'hwb adapter list',
-    description: 'List EDA adapter capabilities/matrix (read-only)',
+    description: 'List EDA and visualization adapter capabilities/matrices (read-only)',
     inputSchema: z.object({ json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ json }) =>
-      makeOutcome({
-        data: { adapters: ADAPTER_INFO },
-        jsonValue: ADAPTER_INFO,
-        text: json === true ? JSON.stringify(ADAPTER_INFO, null, 2) : formatAdaptersMarkdown(),
-      }),
+    run: ({ json }) => {
+      const payload = { adapters: ADAPTER_INFO, visualizationAdapters: VISUALIZATION_ADAPTER_INFO };
+      return makeOutcome({
+        data: payload,
+        jsonValue: payload,
+        text:
+          json === true
+            ? JSON.stringify(payload, null, 2)
+            : `${formatAdaptersMarkdown()}\n${formatVisualizationAdaptersMarkdown()}`,
+      });
+    },
   }),
   defineOperation({
     name: 'hwb_adapter_kicad_import',

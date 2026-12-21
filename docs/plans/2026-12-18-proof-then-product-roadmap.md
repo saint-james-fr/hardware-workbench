@@ -41,6 +41,13 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-21 product-visualization adapter landed:** optional headless Blender/Cycles
+> visualization path (`visualization` in `hwb.yaml`, `hwb visualization status/sync`, hashed
+> `visualization/manifest.yaml`, `hardware-product-visualization` skill, `docs/conventions/visualization.md`,
+> `docs/workbench/product-visualization.md`, `docs/workbench/agent-setup.md` Blender pre-requirements,
+> `hwb project new --visualization blender`). EDA adapters remain independent; 46 tools
+> (`hwb_visualization_status`, `hwb_visualization_sync`).
+>
 > **Latest — 2026-12-19 architecture + agent-surface audit remediation landed:**
 > - **Gates:** CI triggers on `master`; Prettier baseline is green; machine-local `.mcp.json` /
 >   `.cursor/mcp.json` are gitignored with `.example` files; `.scratch/` removed; active `scripts/`
@@ -182,6 +189,7 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 4. **Phase 2 progress (P2.1/P2.2/P2.3/P2.5/P2.6 landed):** CLI parity, schemas/validation depth, MCP writable project workflow tools/skills docs, generic KiCad/SKiDL import + adapter matrix, Clocker reference lane + TLP2355 grounding fixture. **P2.4:** direction A-refined real workspace frontend implemented (`/workspace/`; `workspace-frontend.md`, `2026-12-19-frontend-workspace-implementation.md`). P2.7 LATER/OUT not started.
 5. **Design mocks + Clocker:** design direction A-refined validated in mocks and implemented as the real `/workspace/` frontend; Clocker reference lane committed (`ead4958`/`8272272`/`5bfa519`).
 6. **Workspace settings expansion:** landed 2026-12-18 (verification mode, default variant, author actor identity, gate strictness, toolchain paths + install help, history retention, project roots). Remaining workspace-settings follow-up: default BOM export vendor (DigiKey/JLCPCB) as a workspace preference; `kicadCli`/`skidlPython` paths are stored/detected but the KiCad/SKiDL adapter path is still import-only.
+7. **DS-4 resolved & implemented (2026-12-20):** project build medium / PCB-only layout / SMD breakout configuration — PO answers 1A/2A/3A/4A(+agent asks)/5A/6A recorded in [2026-12-19-build-layout-configuration.md](./2026-12-19-build-layout-configuration.md). Implemented: project `hwb.yaml` `desk`/`assembly` + variant `meta.build_medium`/`meta.desk`/`meta.assembly` resolution, per-variant BOM rule, scaffold/kickoff/settings/new-variant/project-config card, Bredbord+Bench skip/checklist-only states, nav/CTA/status, and symbolic netlist schematic for PCB-only variants (fixes empty live viewer while PDF existed). Mixed Clocker perfboard variant still needs the new `meta.build_medium: perfboard` + `meta.assembly` override in its repo (sandbox prevented editing Clocker; use the Project configuration card or edit YAML).
 
 ### 1.6 Poll window & close-out commits
 
@@ -300,6 +308,7 @@ items below are executable.
 | **DS-3** grounding gate depth | PO + agent | **RESOLVED 2026-12-18** — Option B minimal deterministic lock↔circuit check accepted; W1.3 implements (fallback Option A + Phase 2 if it grows). Recorded. |
 | **G2** human lock | **PO only** | **RESOLVED 2026-12-18 08:56:23Z** — PO explicitly confirmed; `locks/u2-pt2399.yaml` = `status: locked`, `locked_by: human`, `locked_at: 2026-12-18T08:56:23Z`; validate green; **HWB v1 PROOF validated**. |
 | Frontend design direction | PO | **Direction A-refined implemented** in `/workspace/` (`workspace-frontend.md`, plan `2026-12-19-frontend-workspace-implementation.md`). |
+| **DS-4** project build medium / PCB-only layout / SMD breakout configuration | PO + agent | **RESOLVED 2026-12-20** — 1A/2A/3A/4A(+agent asks)/5A/6A; implemented with tests + docs; see [2026-12-19-build-layout-configuration.md](./2026-12-19-build-layout-configuration.md). |
 
 ---
 

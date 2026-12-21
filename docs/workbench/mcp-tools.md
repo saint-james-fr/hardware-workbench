@@ -1,6 +1,6 @@
 # Hardware Workbench MCP tool inventory
 
-Generated from `src/harness/operations` — **44 operations** (25 read-only, 19 write/workflow).
+Generated from `src/harness/operations` — **46 operations** (26 read-only, 20 write/workflow).
 
 Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutating project writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not); repo-level circuit tools have no linked project event stream.
 
@@ -39,7 +39,7 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_pcb_emit` | read | `hwb pcb emit` | Report schematic gate, PCB document, and fab-export readiness (read-only) |
 | `hwb_pcb_export_sync` | write | `hwb pcb export-sync` | Copy EasyEDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml |
 | `hwb_footprints_check` | read | `hwb footprints check` | Validate spec/footprint-assignments.yaml against a variant circuit and effective EDA adapter (read-only) |
-| `hwb_adapter_list` | read | `hwb adapter list` | List EDA adapter capabilities/matrix (read-only) |
+| `hwb_adapter_list` | read | `hwb adapter list` | List EDA and visualization adapter capabilities/matrices (read-only) |
 | `hwb_adapter_kicad_import` | write | `hwb adapter kicad-import` | Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project (writes circuits/ only). Reports warnings, unmapped refs, and allowUnmapped parity with the CLI. |
 | `hwb_datasheet_fetch` | write | `hwb datasheet fetch` | Import or fetch a datasheet PDF + sha256 sidecar for an MPN (writes datasheets/) |
 | `hwb_datasheet_extract` | write | `hwb datasheet extract` | Extract pin-table candidate rows from a datasheet PDF (pdftotext -layout) into datasheets/extracted/<MPN>.json (drafting aid; human still locks evidence) |
@@ -50,3 +50,5 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_hea_status` | read | `hwb hea status` | HEA advisory reference status for a project variant: catalog of vendored skills/templates/calculators, audit report paths/status/staleness, and recommended next HEA loop (read-only) |
 | `hwb_hea_calc` | read | `hwb hea calc` | Run a deterministic HEA calculator (ampacity IPC-2152, cpwg impedance, thermal-tj regulator dissipation/junction temperature); read-only advisory text |
 | `hwb_hea_template` | read | `hwb hea template` | Print a vendored HEA report template (electrical-audit or dfm-report) |
+| `hwb_visualization_status` | read | `hwb visualization status` | Report visualization adapter configuration, free Blender/Cycles prerequisite detection, manifest and rendered-output hashes (read-only) |
+| `hwb_visualization_sync` | write | `hwb visualization sync` | Copy rendered images/videos into visualization/versions/... and append hashed export rows to visualization/manifest.yaml |

@@ -46,6 +46,7 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
   workspace is an export target, not source of truth; keep engine/compile/3D/sim/instruments.
 - **When an item is done:** update the plan/roadmap snapshot and relevant docs; run `npm run typecheck`
   and `npm test` (plus `npm run build` / `npm run lvs` when relevant); keep `npm run format:check` green.
+- **Product visualization (optional):** headless free Blender + Cycles path via `visualization` in `hwb.yaml` (`hwb visualization status/sync`, `docs/conventions/visualization.md`, skill `hardware-product-visualization`); EDA adapters stay separate; renders are advisory and never replace DRC/datasheet/human fit checks.
 - **HEA is the reference (schematic + PCB review):** load vendored skills under `docs/workbench/hea/skills/`,
   follow methodology/templates, run the audit via `hwb hea ...` / MCP `hwb_hea_status|hwb_hea_calc`,
   save reports under `reports/hea/`, fix or explicitly waive findings and rerun until clean/PO-waived.
@@ -67,6 +68,8 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
   `tests/architecture-boundaries.test.ts`.
 - **Verify with tests/CLI rather than narration;** browser/preview only when the task asks for browser
   work or the user asks to see a mock/layout.
+
+- **PCB design reviews & layouts include product/UX + placement rationale:** every PCB review/design pass must explicitly reason about product use and physical placement — pot/switch shaft orientation and shaft-center coordinates, knob/pair ergonomics and spacing, panel/faceplate alignment, jack/connector edge accessibility, standoff/stack-up height, assembly/hand-solder access, and status/debug visibility. If a placement or UX decision is uncertain or materially affects the result, stop and grill the user with focused numbered question rounds before generating the board.
 
 ## Commands
 

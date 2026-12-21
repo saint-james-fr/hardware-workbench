@@ -2,6 +2,10 @@
 name: my-project
 mode: full # full | desk
 # build_medium: breadboard # breadboard | perfboard | pcb (see docs/conventions/bom.md)
+# desk: auto # auto | skip — project default for the bredbord desk/geometry LVS (pcb medium derives skip)
+# assembly: # optional default SMD strategy (agents ask during kickoff)
+#   smd: breakout # direct | breakout | mixed (breakout = SMD parts on adapter modules)
+#   breakouts: [bob-13655]
 
 adapters:
   schematic: easyeda-mcp # easyeda-mcp | kicad | skidl | import-only
@@ -14,6 +18,15 @@ eda:
 visualizer:
   repo: /absolute/path/to/hardware-workbench
   circuits_dir: circuits
+
+# optional product visualization (Blender + Cycles, free, headless-safe CPU default)
+# visualization:
+#   adapter: blender # none | blender
+#   project_dir: visualization
+#   output_dir: visualization/renders
+#   renderer: cycles
+#   device: cpu # cpu | gpu | auto
+#   blender_path: /opt/homebrew/bin/blender # optional; auto-detected otherwise
 
 # optional:
 # revision: 0
