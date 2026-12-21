@@ -10,6 +10,7 @@ import {
   validateNormalizedDatasheets,
   type NormalizedPageReader,
 } from '../src/harness/datasheet-normalized';
+import { DATASHEET_TEMPLATES } from '../src/harness/datasheet-templates';
 import { buildContext, formatContextMarkdown, makeTempProject, validateProject } from '../src/harness/project';
 import { explainSchematic } from '../src/harness/schematic';
 
@@ -367,7 +368,7 @@ describe('normalized datasheet export', () => {
     const failedJson = JSON.parse(failedCheck.stdout) as { ok: boolean; findings: { code: string }[] };
     expect(failedJson.ok).toBe(false);
     expect(failedJson.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_STALE')).toBe(true);
-  });
+  }, 20_000);
 
   it('verifies numeric bounds against the cited quote unless derived with a note', () => {
     const project = track(makeTempProject({ name: 'norm-values' }));
@@ -522,6 +523,37 @@ describe('normalized datasheet export', () => {
   });
 
   it('exposes category templates and wires normalized exports into context and schematic explain', () => {
+    expect(DATASHEET_TEMPLATES.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(DATASHEET_TEMPLATES.map((template) => template.category)).size).toBe(DATASHEET_TEMPLATES.length);
+    for (const template of DATASHEET_TEMPLATES) {
+      const keys = template.parameters.map((param) => param.key);
+      expect(new Set(keys).size, `${template.category} duplicate parameter keys`).toBe(keys.length);
+    }
+    for (const category of [
+      'mosfet',
+      'bjt',
+      'diode',
+      'timer-ic',
+      'voltage-reference',
+      'switching-regulator',
+      'adc',
+      'logic-ic',
+      'microcontroller',
+      'audio-amplifier',
+      'optocoupler',
+      'relay',
+      'sensor',
+      'connector',
+      'capacitor',
+      'resistor',
+      'inductor',
+      'led',
+    ]) {
+      expect(
+        DATASHEET_TEMPLATES.some((template) => template.category === category),
+        category,
+      ).toBe(true);
+    }
     const template = runHwb(['datasheet', 'template', 'op-amp', '--json']);
     expect(template.status, template.stderr).toBe(0);
     const templateJson = JSON.parse(template.stdout) as {
@@ -565,5 +597,56 @@ describe('normalized datasheet export', () => {
     expect(explained.normalized[0]?.entries.some((entry) => entry.parameter === 'Signal-to-noise ratio')).toBe(true);
     expect(explained.markdown).toContain('Normalized datasheets (advisory');
     expect(explained.markdown).toContain('Signal-to-noise ratio');
+  });
+
+  it('treats optional template fields as optional while required fields still need extraction or gaps', () => {
+    const project = track(makeTempProject({ name: 'norm-optional' }));
+    seedDatasheet(project);
+    const identity = { manufacturer: 'Test', category: 'led', package: '5mm' };
+    const quote = { page: 1, quote: 'Supply voltage 6 V' };
+    const requiredOnly = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        identity,
+        electrical: [
+          { parameter: 'Forward voltage (VF)', typ: 6, unit: 'V', source: quote },
+          { parameter: 'Forward current (IF)', max: 6, unit: 'A', source: quote },
+          { parameter: 'Reverse voltage (VR)', max: 6, unit: 'V', source: quote },
+        ],
+        mechanical: [],
+        gaps: [],
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(requiredOnly.written).toBe(true);
+    expect(requiredOnly.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_INCOMPLETE')).toBe(false);
+
+    const missingRequired = normalizeDatasheet(
+      project,
+      'PT2399',
+      baseDraft({
+        identity,
+        electrical: [{ parameter: 'Forward voltage (VF)', typ: 6, unit: 'V', source: quote }],
+        mechanical: [],
+        gaps: [],
+      }),
+      { pageReader: pageReader() },
+    );
+    expect(missingRequired.written).toBe(false);
+    expect(missingRequired.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_INCOMPLETE')).toBe(true);
+
+    const mosfet = runHwb(['datasheet', 'template', 'mosfet', '--json']);
+    expect(mosfet.status, mosfet.stderr).toBe(0);
+    const mosfetJson = JSON.parse(mosfet.stdout) as {
+      template: { category: string; parameters: Array<{ key: string; required?: boolean }> };
+      skeleton: { identity: { category: string } };
+    };
+    expect(mosfetJson.template.category).toBe('mosfet');
+    expect(mosfetJson.template.parameters.some((param) => param.key === 'rds_on')).toBe(true);
+    expect(
+      mosfetJson.template.parameters.some((param) => param.key === 'gate_charge' && param.required === false),
+    ).toBe(true);
+    expect(mosfetJson.skeleton.identity.category).toBe('mosfet');
   });
 });

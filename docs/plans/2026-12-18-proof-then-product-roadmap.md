@@ -58,6 +58,13 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 > (`docs/conventions/schemas/datasheet-normalized.schema.json`), workflow + checklists/validation codes in
 > `docs/conventions/datasheets.md`, `hardware-datasheet` skill updated, 49 operations. Six real drafts
 > (TL072CP/LM78L05/MCP41050/PT2399/FS5700/RD901F) pass the stricter validation against dub-multi-fx PDFs.
+> Template catalog expanded to **24 categories** (added mosfet, bjt, diode, timer-ic, voltage-reference,
+> switching-regulator, adc, logic-ic, microcontroller, audio-amplifier, optocoupler, relay, sensor,
+> connector, capacitor, resistor, inductor, led; optional fields supported), with aliases
+> sanity-checked against 19 iconic sample datasheets fetched to the ignored temp folder
+> `agent-out/datasheet-tools/agent-out/datasheet-samples/` (NE555, TL431, ADS1115, LM386, 74HC595,
+> BSS138, 2N7000, LM2596, ATmega328P, 1N4148, 1N4007, PN2222A, BC547, 4N25, SRD-05VDC-SL-C, BME280,
+> CUI PJ-102A; not committed).
 >
 > **Latest — 2026-12-21 panel/faceplate stack-up & alignment gate added:** mandatory datasheet-backed
 > stack proof for every through-panel/under-panel component and product-surface symmetry/alignment

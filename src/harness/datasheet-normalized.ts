@@ -737,6 +737,7 @@ export const validateNormalizedDatasheetDocument = (
         ...customSections,
       };
       for (const param of template.parameters) {
+        if (param.required === false) continue;
         const found = param.sections.some((section) =>
           (sections[section] ?? []).some((entry) =>
             templateParamMatchesText(param, `${entry.parameter} ${entry.symbol ?? ''}`),
