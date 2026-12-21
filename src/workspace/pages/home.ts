@@ -3,6 +3,14 @@
 // desk experiments/library links.
 
 import type { HistoryEvent, StageRow, WorkspaceOverview } from '../../shared/workspace-types';
+import {
+  ASSEMBLY_SMD_LABELS,
+  BUILD_MEDIUM_LABELS,
+  DESK_MODE_LABELS,
+  type AssemblySmd,
+  type BuildMedium,
+  type DeskMode,
+} from '../../shared/build-config';
 import type { PageId, WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
   PAGE_LABELS,
@@ -39,15 +47,197 @@ const PAGE_LEAD = 'Status across every stage, human actions and recent activity.
 
 type NeedsItem = WorkspaceOverview['needsYou'][number];
 
-function head(name: string, tagline: string | null, ctx: WorkspacePageContext): HTMLElement {
+function head(name: string, tagline: string | null, ctx: WorkspacePageContext, deskSkipped = false): HTMLElement {
+  const primary = deskSkipped
+    ? el('a', { class: 'btn primary', href: ctx.hrefFor('pcb'), 'data-testid': 'open-pcb' }, 'Open PCB & fab')
+    : el('a', { class: 'btn primary', href: ctx.hrefFor('bredbord'), 'data-testid': 'open-bredbord' }, 'Open Bredbord');
   return pageHead({
     eyebrow: 'PROJECT',
     title: name || ctx.projectId || 'Project',
     lead: tagline ?? PAGE_LEAD,
-    actions: [
-      el('a', { class: 'btn primary', href: ctx.hrefFor('bredbord'), 'data-testid': 'open-bredbord' }, 'Open Bredbord'),
-    ],
+    actions: [primary],
   });
+}
+
+const buildSelect = (options: Array<[string, string]>, value: string, testId: string): HTMLSelectElement => {
+  const select = el('select', { 'data-testid': testId }) as HTMLSelectElement;
+  select.id = testId;
+  for (const [optionValue, label] of options) {
+    select.appendChild(el('option', { value: optionValue }, label));
+  }
+  select.value = value;
+  return select;
+};
+
+function projectConfigCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, reload: () => void): HTMLElement {
+  const cfg = overview.buildConfig;
+  const variantId = ctx.variantId ?? overview.variantId ?? overview.project.variants[0]?.id ?? null;
+  const project = cfg?.project ?? {
+    buildMedium: overview.project.buildMedium ?? null,
+    deskMode: overview.project.deskMode ?? null,
+    assembly: overview.project.assembly ?? {},
+  };
+  const variant = cfg?.variant ?? {
+    id: variantId ?? '',
+    buildMedium: null,
+    deskMode: null,
+    layout: null,
+    assembly: {},
+  };
+  const effective = cfg?.effective ?? null;
+
+  const card = el('section', {
+    class: 'card home-config',
+    id: 'project-config',
+    'data-testid': 'project-config',
+  });
+
+  const projectMedium = buildSelect(
+    [
+      ['', 'Unset (agent asks / default)'],
+      ...Object.entries(BUILD_MEDIUM_LABELS).map(([v, l]) => [v, l] as [string, string]),
+    ],
+    project.buildMedium ?? '',
+    'config-project-build-medium',
+  );
+  const projectDesk = buildSelect(
+    [
+      ['', 'Auto (derive from build medium)'],
+      ['auto', DESK_MODE_LABELS.auto],
+      ['skip', DESK_MODE_LABELS.skip],
+    ],
+    project.deskMode ?? '',
+    'config-project-desk',
+  );
+  const variantMedium = buildSelect(
+    [
+      ['', 'Inherit project default'],
+      ...Object.entries(BUILD_MEDIUM_LABELS).map(([v, l]) => [v, l] as [string, string]),
+    ],
+    variant.buildMedium ?? '',
+    'config-variant-build-medium',
+  );
+  const variantDesk = buildSelect(
+    [
+      ['', 'Inherit project default'],
+      ['auto', DESK_MODE_LABELS.auto],
+      ['skip', DESK_MODE_LABELS.skip],
+    ],
+    variant.deskMode ?? '',
+    'config-variant-desk',
+  );
+  const variantSmd = buildSelect(
+    [['', 'Inherit / unset'], ...Object.entries(ASSEMBLY_SMD_LABELS).map(([v, l]) => [v, l] as [string, string])],
+    variant.assembly.smd ?? '',
+    'config-variant-smd',
+  );
+  const breakoutsInput = el('input', {
+    type: 'text',
+    id: 'config-variant-breakouts',
+    'data-testid': 'config-variant-breakouts',
+    placeholder: 'bob-13655, …',
+    value: (variant.assembly.breakouts ?? []).join(', '),
+  }) as HTMLInputElement;
+
+  const field = (label: string, control: HTMLElement): HTMLElement => {
+    const wrap = el('div', { class: 'field' });
+    const id = control.id || label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    control.id = id;
+    wrap.appendChild(el('label', { for: id }, label));
+    wrap.appendChild(control);
+    return wrap;
+  };
+
+  const save = el(
+    'button',
+    { type: 'button', class: 'btn sm primary', 'data-testid': 'config-save' },
+    'Save configuration',
+  ) as HTMLButtonElement;
+  save.addEventListener('click', () => {
+    if (!variantId) return;
+    save.disabled = true;
+    const breakouts = breakoutsInput.value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    const smd = variantSmd.value as AssemblySmd | '';
+    const variantAssembly =
+      !smd && breakouts.length === 0 ? null : { ...(smd ? { smd } : {}), ...(breakouts.length ? { breakouts } : {}) };
+    void ctx.api
+      .updateProjectConfig(overview.projectId || ctx.projectId || '', {
+        project: {
+          buildMedium: projectMedium.value ? (projectMedium.value as BuildMedium) : null,
+          deskMode: projectDesk.value ? (projectDesk.value as DeskMode) : null,
+        },
+        variant: {
+          id: variantId,
+          buildMedium: variantMedium.value ? (variantMedium.value as BuildMedium) : null,
+          deskMode: variantDesk.value ? (variantDesk.value as DeskMode) : null,
+          assembly: variantAssembly,
+        },
+      })
+      .then(async () => {
+        ctx.toast('Project configuration saved', 'ok');
+        await ctx.refreshShell();
+        reload();
+      })
+      .catch((error: unknown) => {
+        save.disabled = false;
+        ctx.toast(`Could not save configuration: ${error instanceof Error ? error.message : String(error)}`, 'bad');
+      });
+  });
+
+  const effectiveText = effective
+    ? `Effective: ${effective.buildMedium ?? 'unset'} · desk ${effective.deskMode} (${effective.deskSource}) · SMD ${effective.assembly.smd ?? 'unset'}${
+        effective.assembly.breakouts?.length ? ` (${effective.assembly.breakouts.join(', ')})` : ''
+      }`
+    : 'Project defaults and per-variant overrides for build medium, bredbord desk and SMD assembly.';
+
+  const cardHead = el('div', { class: 'card-h home-config-head' });
+  const titleWrap = el('div', { class: 'home-config-title' });
+  titleWrap.append(
+    el('h2', {}, 'Project settings'),
+    el('span', { class: 'mut small' }, 'Build medium, bredbord desk & SMD assembly · hwb.yaml + active variant meta'),
+  );
+  const headActions = el('div', { class: 'home-config-actions' });
+  headActions.append(el('span', { class: 'home-config-effective' }, effectiveText), save);
+  cardHead.append(titleWrap, headActions);
+
+  const body = el('div', { class: 'card-b home-config-body' });
+  const projectSection = el('div', { class: 'home-config-section' });
+  projectSection.append(
+    el(
+      'div',
+      { class: 'home-config-section-head' },
+      el('span', { class: 'field-label' }, 'Project defaults'),
+      el('span', { class: 'mut small' }, 'Stored in hwb.yaml · inherited by variants'),
+    ),
+    el('div', { class: 'home-config-fields' }, field('Build medium', projectMedium), field('Desk mode', projectDesk)),
+  );
+  const variantSection = el('div', { class: 'home-config-section' });
+  variantSection.append(
+    el(
+      'div',
+      { class: 'home-config-section-head' },
+      el('span', { class: 'field-label' }, 'Active variant overrides'),
+      el(
+        'span',
+        { class: 'mut small' },
+        variantId ? `${variantId} · circuits/${variantId}.yaml meta` : 'no active variant',
+      ),
+    ),
+    el(
+      'div',
+      { class: 'home-config-fields' },
+      field('Build medium', variantMedium),
+      field('Desk mode', variantDesk),
+      field('SMD assembly', variantSmd),
+      field('Breakout modules', breakoutsInput),
+    ),
+  );
+  body.append(projectSection, variantSection);
+  card.append(cardHead, body);
+  return card;
 }
 
 function orderedStages(rows: StageRow[]): StageRow[] {
@@ -169,6 +359,9 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
   };
   const locks = project.locks ?? ctx.project?.locks ?? [];
   const docs = project.docs ?? ctx.project?.docs ?? [];
+  const deskSkipped =
+    overview.buildConfig?.effective.deskSkipped === true ||
+    overview.project.variants.find((variant) => variant.id === overview.variantId)?.deskLayoutMode === 'skip';
 
   // Seven-stage status table.
   const statusCard = el('section', { class: 'card', id: 'status' });
@@ -244,12 +437,16 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
     needsSection.appendChild(queue);
   }
 
+  const configCard = projectConfigCard(ctx, overview, () => void load(root, ctx));
+
   const rail = el('aside', { class: 'stack' });
   const card = el('div', { class: 'card pad stack-sm' });
   card.appendChild(sectionTitle('Project card'));
   const kv = el('div', { class: 'kv' });
   kv.append(
     kvRow('Active variant', variantLabel),
+    kvRow('Build / layout', deskSkipped ? 'PCB-only (desk skipped)' : 'Bredbord desk available'),
+    kvRow('Build medium', overview.buildConfig?.effective.buildMedium ?? overview.project.buildMedium ?? '—'),
     kvRow('Folder', project.dir ?? ctx.project?.dir ?? '—', { mono: true }),
     kvRow('Schematic adapter', adapters.schematic ?? '—'),
     kvRow('PCB adapter', adapters.pcb ?? '—'),
@@ -356,7 +553,7 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
     activity.appendChild(el('div', { class: 'card' }, list));
   }
 
-  root.replaceChildren(head(name, tagline, ctx), statusCard, cols, activity);
+  root.replaceChildren(head(name, tagline, ctx, deskSkipped), configCard, statusCard, cols, activity);
 }
 
 async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {

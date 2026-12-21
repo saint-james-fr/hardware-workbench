@@ -5,7 +5,16 @@
 import { boardSpec } from '../breadboard';
 import type { CircuitDoc, HoleRef } from '../circuit';
 import { Connectivity } from '../netlist';
-import { buttonPairs, PARTS, PICO_POWER, powerSideVolts, SEGMENT_NAMES, SEGMENT_PINS, type PartDef } from '../parts';
+import {
+  buttonPairs,
+  PARTS,
+  PICO_POWER,
+  pinCount,
+  powerSideVolts,
+  SEGMENT_NAMES,
+  SEGMENT_PINS,
+  type PartDef,
+} from '../parts';
 import { CHIP_MODELS } from '../sim/chips';
 import { NANO_POWER } from '../sim/nano';
 import { splitBars } from './text';
@@ -96,6 +105,80 @@ function insideJoins(def: PartDef, pins: readonly HoleRef[]): [number, number][]
 /** "+5V", "+3.3V", "GND". */
 export function supplyName(volts: number): string {
   return volts === 0 ? 'GND' : `+${Number(volts.toFixed(2))}V`;
+}
+
+const SUPPLY_VOLTAGE: Readonly<Record<string, number>> = {
+  GND: 0,
+  VBUS: 5,
+  '3V3': 3.3,
+  '3.3V': 3.3,
+  '5V': 5,
+  '9V': 9,
+  '12V': 12,
+};
+
+/** Voltage of a supply-like declared net name; isolated names stay labelled flags (not collapsed). */
+function declaredNetVoltage(name: string): number | null {
+  const clean = name.trim().toUpperCase().replace(/^\++/, '');
+  if (clean in SUPPLY_VOLTAGE) return SUPPLY_VOLTAGE[clean]!;
+  const lead = /^(?:\+)?(\d+(?:\.\d+)?)V(?:_|$)/.exec(clean);
+  if (lead) return Number(lead[1]);
+  return null;
+}
+
+/** Pin ids of a compiled part in `PartDoc.pins` order (YAML pin suffix → index). */
+export function pinIdsForPart(part: { def: string }): string[] {
+  const def = PARTS[part.def];
+  if (!def) return [];
+  switch (def.kind) {
+    case 'led':
+    case 'diode':
+      return ['a', 'k'];
+    case 'resistor':
+    case 'capacitor':
+      return ['1', '2'];
+    case 'jack':
+      return [...def.pinNames];
+    case 'transistor':
+    case 'pot':
+    case 'slide':
+      return ['1', '2', '3'];
+    default: {
+      const n = pinCount(def);
+      return Array.from({ length: n }, (_, i) => String(i + 1));
+    }
+  }
+}
+
+/**
+ * Schematic nets for an EDA/PCB-authoritative netlist (`meta.layout: netlist`): use the declared
+ * net names/pin membership directly, without needing a successful bredbord auto-place solve.
+ */
+export function buildDeclaredNets(
+  doc: CircuitDoc,
+  declaredNets: readonly { name: string; pins: readonly string[] }[],
+): SchNetlist {
+  const pinIds = new Map(doc.parts.map((part) => [part.id, pinIdsForPart(part)]));
+  const nets: SchNet[] = [];
+  const netOfKey = new Map<string, number>();
+  for (const declared of declaredNets) {
+    const pins: { part: string; pin: number }[] = [];
+    for (const pinRef of declared.pins) {
+      const dot = pinRef.indexOf('.');
+      if (dot <= 0) continue;
+      const part = pinRef.slice(0, dot);
+      const pinId = pinRef.slice(dot + 1);
+      const index = pinIds.get(part)?.indexOf(pinId) ?? -1;
+      if (index < 0) continue;
+      pins.push({ part, pin: index });
+    }
+    if (pins.length === 0) continue;
+    const id = nets.length;
+    const name = declared.name.trim() || `N${id + 1}`;
+    nets.push({ id, name, volts: declaredNetVoltage(name), noted: true, pins });
+    for (const pin of pins) netOfKey.set(`${pin.part}#${pin.pin}`, id);
+  }
+  return { nets, netOf: (part, pin) => netOfKey.get(`${part}#${pin}`) ?? -1 };
 }
 
 /** Words fit for a label: a note's first line, trimmed. */

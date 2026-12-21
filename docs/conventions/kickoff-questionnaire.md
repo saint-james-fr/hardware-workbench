@@ -126,10 +126,13 @@ What should the device be closest to?
 | **A (recommended)** | Breadboard / perfboard proof: DIP/SIP parts, modules, SMD parts on breakout adapters (e.g. SparkFun BOB) | Matches the desk/sim and YAML palette; no PCB order; label extras in BOM | Needs breakouts/sockets; more BOM lines and packing math |
 | B | PCB: SMD footprints directly (EDA adapter + fab) | Compact, production path; no breakout adapters | Needs schematic/PCB/fab flow; slower proof loop |
 | C | Both: breadboard/perfboard proof first, PCB at a later revision | Proves circuit before committing to a board | Two BOM/part-package strategies to keep in sync |
+| D | PCB-only project (one or mixed variants): set project `build_medium: pcb` / `desk: skip`, override `meta.build_medium`/`meta.layout: desk` for any breakout-proof variant | One-line project config; SMD direct on PCB; mixed repos still work | A breakouts variant must declare its override and module records |
 
 **Recommended: A** — matches the breadboard-proof default; set `build_medium` in `hwb.yaml` once answered.
 
-**Other:** D — describe another assembly strategy.
+**Other:** E — describe another assembly strategy.
+
+**Always ask alongside Q7:** the agent must ask the PO (and record in `decisions/log.jsonl` + `hwb.yaml`/variant `meta`) for **build medium** (`breadboard|perfboard|pcb`), **desk mode / PCB-only** (`desk: auto|skip`; PCB derives skip; variant override for mixed repos), and **SMD assembly strategy** (`direct|breakout|mixed`, breakout module ids + `modules/<id>.yaml`, BOM extras). Do not leave these implicit: without them the workspace cannot tell whether Bredbord/Bench/LVS apply.
 
 ## Answer expectations (consequence map)
 
@@ -158,9 +161,10 @@ Default set: `1B 2B 3B 4A 5A 6A 7A`.
 | 6A | Mode B verification: waiver of physical bench measurements; human datasheet-analysis locks required. |
 | 6B | Full bench mode: bench checklist + measurements + first power-up gates. |
 | 6C | Desk/LVS only: no human lock/bench gate (discourage unless PO explicitly accepts risk). |
-| 7A | Set `hwb.yaml` `build_medium: breadboard` (or `perfboard` for solderable stripboard); expect labeled BOM extras (`kind: breakout\|module\|socket\|board\|...`) and `modules/<id>.yaml` pad maps. |
-| 7B | Set `build_medium: pcb`; use SMD footprints directly, no breakout rows (`BOM_BREAKOUT_ON_PCB` warning if present). |
-| 7C | Start with `build_medium: breadboard`/`perfboard` for proof, record a later decision when switching to `pcb` (likely a new variant/BOM revision). |
+| 7A | Set `hwb.yaml` `build_medium: breadboard` (or `perfboard` for solderable stripboard); expect labeled BOM extras (`kind: breakout\|module\|socket\|board\|...`), `meta.assembly` and `modules/<id>.yaml` pad maps. |
+| 7B | Set `build_medium: pcb`; SMD footprints direct, no breakout rows unless `meta.assembly.smd: mixed\|breakout` is declared (`BOM_BREAKOUT_ON_PCB` warning otherwise); desk derives skip. |
+| 7C | Start with `build_medium: breadboard`/`perfboard` for proof, record a later decision when switching to `pcb` (likely a new variant/BOM revision); use variant `meta.build_medium` overrides in a mixed repo. |
+| 7D | Project defaults `build_medium: pcb` / `desk: skip`; mixed repos override `meta.build_medium: perfboard` + `meta.layout: desk` on the proof variant; record breakout modules per variant. |
 
 ## Harness support notes
 

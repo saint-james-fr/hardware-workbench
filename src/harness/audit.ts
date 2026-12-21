@@ -14,9 +14,8 @@ import {
 } from './bom';
 import { isBomExtraKind } from './bom-extras';
 import { analyzeModelGaps } from './model-gaps';
-import { isDeskSkipped } from '../engine/compile/intent/desk-policy.js';
-import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext } from './project';
+import { readBuildConfigView } from './build-config';
 import { resolveInsideRoot, resolveProjectOutput } from './safe-path';
 
 export type AuditFinding = {
@@ -217,8 +216,9 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     findings.push(finding);
   };
   const modelGapAnalysis = analyzeModelGaps(root, netlistAbs === null ? {} : { netlist: netlistAbs });
+  const buildConfig = readBuildConfigView(root, variant);
   if (context.manifest !== null) {
-    const buildMedium = context.manifest.build_medium ?? null;
+    const buildMedium = buildConfig.effective.buildMedium;
     if (buildMedium === null) {
       add({
         severity: 'info',
@@ -232,22 +232,32 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
       add({
         severity: 'info',
         code: 'BUILD_MEDIUM',
-        ref: 'hwb.yaml',
+        ref: buildConfig.effective.buildMediumSource === 'variant' && circuit ? circuit : 'hwb.yaml',
         expected: 'Build medium declared for part-package and BOM extra rules',
-        actual: `build_medium: ${buildMedium}`,
+        actual: `build_medium: ${buildMedium} (source: ${buildConfig.effective.buildMediumSource})`,
         next_action: 'None — keep BOM extra kinds consistent with this build medium',
       });
     }
   }
 
-  if (circuitDoc !== null && isDeskSkipped(circuitDoc as NetlistDoc)) {
+  if (circuitDoc !== null && buildConfig.effective.deskSkipped) {
     add({
       severity: 'info',
       code: 'DESK_BREDBORD_SKIPPED',
       ref: circuit ?? 'circuits/',
       expected: 'PCB/EDA lane — bredbord desk and geometry LVS not required',
-      actual: 'meta.layout: netlist or meta.desk: skip',
+      actual: `desk skipped (source: ${buildConfig.effective.deskSource})`,
       next_action: 'Rely on schematic/PCB EDA verification and manifest exports for Scene 4/6',
+    });
+  }
+  if (buildConfig.effective.assembly.smd !== undefined || buildConfig.effective.assembly.breakouts?.length) {
+    add({
+      severity: 'info',
+      code: 'ASSEMBLY_STRATEGY',
+      ref: circuit ?? 'circuits/',
+      expected: 'Declared SMD assembly strategy',
+      actual: `smd=${buildConfig.effective.assembly.smd ?? 'unset'}${buildConfig.effective.assembly.breakouts?.length ? ` · breakouts=${buildConfig.effective.assembly.breakouts.join(', ')}` : ''} (source: ${buildConfig.effective.assemblySource})`,
+      next_action: 'None — keep parts modules and BOM extras in sync with the declared assembly strategy',
     });
   }
 

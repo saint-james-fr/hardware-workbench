@@ -17,6 +17,14 @@ import {
   type WorkspaceSettings,
 } from '../../shared/workspace-settings';
 import type { ScaffoldRequest } from '../../shared/workspace-types';
+import {
+  BUILD_MEDIUM_LABELS,
+  DESK_MODE_LABELS,
+  isBuildMedium,
+  isDeskMode,
+  type BuildMedium,
+  type DeskMode,
+} from '../../shared/build-config';
 import { buildKickoffPrompt, copyWithToast, el, errorBlock, icon, loadingBlock, pageHead } from '../ui';
 import { cardHead, choiceCards, closeFolderPicker, openFolderPicker } from '../settings-controls';
 
@@ -28,6 +36,8 @@ export type KickoffOptionValues = {
   pcb: ProjectAdapterId;
   edaGitPolicy: EdaGitPolicy;
   verificationMode?: VerificationMode;
+  buildMedium?: BuildMedium | null;
+  deskMode?: DeskMode | null;
 };
 
 /** Normalize workspace settings into the kickoff form's initial control values. */
@@ -38,6 +48,8 @@ export const kickoffOptionsFromSettings = (settings: unknown): KickoffOptionValu
     pcb: normalized.adapters.pcb,
     edaGitPolicy: normalized.edaGitPolicy,
     verificationMode: normalized.verificationMode,
+    buildMedium: normalized.buildMedium,
+    deskMode: normalized.deskMode,
   };
 };
 
@@ -55,6 +67,8 @@ export const buildScaffoldRequestPayload = (input: {
     adapters: { schematic: input.options.schematic, pcb: input.options.pcb },
     edaGitPolicy: input.options.edaGitPolicy,
     ...(input.options.verificationMode ? { verificationMode: input.options.verificationMode } : {}),
+    ...(input.options.buildMedium ? { buildMedium: input.options.buildMedium } : {}),
+    ...(input.options.deskMode ? { deskMode: input.options.deskMode } : {}),
   };
 };
 
@@ -196,6 +210,31 @@ function renderKickoff(
     name: 'edaGitPolicy',
     testId: 'kickoff-eda-git-policy',
   });
+  const buildMediumSelect = optionSelect<'unset' | BuildMedium>(
+    [
+      { value: 'unset', label: 'Unset — let the agent ask during kickoff' },
+      ...Object.entries(BUILD_MEDIUM_LABELS).map(([value, label]) => ({ value: value as BuildMedium, label })),
+    ],
+    initialOptions.buildMedium ?? 'unset',
+    {
+      id: 'kickoff-build-medium',
+      name: 'buildMedium',
+      testId: 'kickoff-build-medium',
+    },
+  );
+  const deskModeSelect = optionSelect<'unset' | DeskMode>(
+    [
+      { value: 'unset', label: 'Auto (derive from build medium)' },
+      { value: 'auto', label: DESK_MODE_LABELS.auto },
+      { value: 'skip', label: DESK_MODE_LABELS.skip },
+    ],
+    initialOptions.deskMode ?? 'unset',
+    {
+      id: 'kickoff-desk-mode',
+      name: 'deskMode',
+      testId: 'kickoff-desk-mode',
+    },
+  );
   const verificationHint = el('p', {
     class: 'settings-hint',
     id: 'kickoff-verification-mode-hint',
@@ -228,6 +267,16 @@ function renderKickoff(
     id: 'kickoff-eda-git-policy-hint',
     'data-testid': 'kickoff-eda-git-policy-hint',
   });
+  const buildMediumHint = el('p', {
+    class: 'settings-hint',
+    id: 'kickoff-build-medium-hint',
+    'data-testid': 'kickoff-build-medium-hint',
+  });
+  const deskModeHint = el('p', {
+    class: 'settings-hint',
+    id: 'kickoff-desk-mode-hint',
+    'data-testid': 'kickoff-desk-mode-hint',
+  });
   const previewOptions = el('span', {
     class: 'mono small',
     'data-testid': 'kickoff-preview-options',
@@ -241,6 +290,8 @@ function renderKickoff(
       },
       edaGitPolicy: gitSelect.value,
       verificationMode: verificationChoice.getValue(),
+      buildMedium: isBuildMedium(buildMediumSelect.value) ? buildMediumSelect.value : null,
+      deskMode: isDeskMode(deskModeSelect.value) ? deskModeSelect.value : null,
     });
 
   const updateOptionHints = (): void => {
@@ -248,18 +299,26 @@ function renderKickoff(
     schematicHint.textContent = adapterOption(options.schematic).hint;
     pcbHint.textContent = adapterOption(options.pcb).hint;
     gitHint.textContent = gitPolicyOption(options.edaGitPolicy).hint;
+    buildMediumHint.textContent =
+      'How the board is assembled. PCB derives desk-skip by default; breadboard/perfboard keep the bredbord desk and breakout adapters. The agent can also ask and record this during kickoff.';
+    deskModeHint.textContent =
+      'Whether the bredbord 3D desk and geometry LVS apply. Auto derives from the build medium (PCB = skipped); explicit values override.';
     verificationHint.textContent =
       'Controls which gates the new project requires. Recorded as the initial verification.mode decision in decisions/log.jsonl; override the workspace default here.';
     previewOptions.textContent = summarizeWorkspaceSettings({
       adapters: { schematic: options.schematic, pcb: options.pcb },
       edaGitPolicy: options.edaGitPolicy,
       ...(options.verificationMode ? { verificationMode: options.verificationMode } : {}),
+      ...(options.buildMedium ? { buildMedium: options.buildMedium } : {}),
+      ...(options.deskMode ? { deskMode: options.deskMode } : {}),
       defaultVariantName: defaultVariantName,
     });
   };
   schematicSelect.addEventListener('change', updateOptionHints);
   pcbSelect.addEventListener('change', updateOptionHints);
   gitSelect.addEventListener('change', updateOptionHints);
+  buildMediumSelect.addEventListener('change', updateOptionHints);
+  deskModeSelect.addEventListener('change', updateOptionHints);
 
   const formError = el('p', {
     id: errorId,
@@ -315,6 +374,8 @@ function renderKickoff(
         pcb: options.pcb,
         edaGitPolicy: options.edaGitPolicy,
         ...(options.verificationMode ? { verificationMode: options.verificationMode } : {}),
+        ...(options.buildMedium ? { buildMedium: options.buildMedium } : {}),
+        ...(options.deskMode ? { deskMode: options.deskMode } : {}),
         variantName: defaultVariantName,
       }),
       'Kickoff prompt copied',
@@ -371,6 +432,16 @@ function renderKickoff(
   gitField.appendChild(gitSelect);
   gitField.appendChild(gitHint);
 
+  const buildMediumField = el('div', { class: 'field' });
+  buildMediumField.appendChild(el('label', { for: 'kickoff-build-medium' }, 'Build medium'));
+  buildMediumField.appendChild(buildMediumSelect);
+  buildMediumField.appendChild(buildMediumHint);
+
+  const deskModeField = el('div', { class: 'field' });
+  deskModeField.appendChild(el('label', { for: 'kickoff-desk-mode' }, 'Bredbord desk'));
+  deskModeField.appendChild(deskModeSelect);
+  deskModeField.appendChild(deskModeHint);
+
   const verificationLabel = el(
     'span',
     { class: 'field-label', id: 'kickoff-verification-mode-label' },
@@ -380,6 +451,7 @@ function renderKickoff(
   verificationField.append(verificationLabel, verificationHint, verificationChoice.node);
 
   formBody.appendChild(el('div', { class: 'form-grid' }, schematicField, pcbField, gitField));
+  formBody.appendChild(el('div', { class: 'form-grid' }, buildMediumField, deskModeField));
   formBody.appendChild(verificationField);
 
   const settingsLine = el('p', { class: 'settings-hint' });

@@ -2,7 +2,7 @@
 // src/harness/project-registry.ts without importing Node modules into the bundle.
 
 import { apiUrls } from '../shared/urls';
-import type { BenchWorkspaceView } from '../shared/workspace-types';
+import type { AssemblyConfig, BenchWorkspaceView, BuildMedium, DeskMode } from '../shared/workspace-types';
 
 export type ProjectVariant = {
   id: string;
@@ -10,6 +10,11 @@ export type ProjectVariant = {
   path: string;
   kind: 'netlist';
   deskLayoutMode: 'desk' | 'skip' | 'auto' | 'partial';
+  buildMedium?: BuildMedium | null;
+  buildMediumSource?: 'variant' | 'project' | 'unset';
+  deskSource?: 'variant' | 'project' | 'build_medium' | 'default';
+  assembly?: AssemblyConfig;
+  assemblySource?: 'variant' | 'project' | 'unset';
   mirrorPath: string | null;
 };
 
@@ -61,6 +66,9 @@ export type ProjectSummary = {
   name: string;
   dir: string;
   mode: string | null;
+  buildMedium?: BuildMedium | null;
+  deskMode?: DeskMode | null;
+  assembly?: AssemblyConfig;
   adapters: { schematic: string | null; pcb: string | null };
   circuitsDir: string;
   variants: ProjectVariant[];

@@ -52,6 +52,7 @@ npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [-
 
 - Every variant current pointer (`bom/variants/<variant>/current.yaml`) must point to an existing revision file; `variant` fields must match their folder.
 - Every `bom/variants/*/versions/*.yaml` and any legacy `bom/versions/*.yaml` are validated for filename/id shape, `revision` match, variant match, non-empty `reason`, `items` list, unique refs, non-empty MPN, positive numeric qty, optional BOM item extras (`kind`, `needed_qty`, `order_qty`, `pack_size`, `used_by`/`for_ref`, `included_on`, `note`).
+- Breakout-extra rules use the **effective per-variant** build medium (`variant meta.build_medium` overrides project `build_medium`) and declared `meta.assembly.smd`. A `kind: breakout` row warns `BOM_BREAKOUT_ON_PCB` only when the variant is effectively `pcb` without a declared breakout/mixed assembly; declaring `meta.assembly: { smd: breakout|mixed, breakouts: [...] }` downgrades it to info. Mixed repos (Clocker) set `meta.build_medium: perfboard` on the perfboard variant so its BOB rows stay valid.
 - Current pointer with `revision: null` is a warning (`BOM_NOT_INITIALIZED`), not an error; fresh projects with no BOM files stay clean.
 
 ## Exports / imports / orders

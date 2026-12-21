@@ -536,6 +536,7 @@ export const apiUrls = {
   workspaceBomExport: (projectId: string): string => `${workspaceProjectBase(projectId)}/bom-export`,
   workspaceBomImport: (projectId: string): string => `${workspaceProjectBase(projectId)}/bom-import`,
   workspaceVariants: (projectId: string): string => `${workspaceProjectBase(projectId)}/variants`,
+  workspaceConfig: (projectId: string): string => `${workspaceProjectBase(projectId)}/config`,
   workspaceSchematicEmit: (projectId: string): string => `${workspaceProjectBase(projectId)}/schematic-emit`,
   workspaceOrderAttach: (projectId: string): string => `${workspaceProjectBase(projectId)}/order-attach`,
   workspaceSaveSpec: (projectId: string, path: string): string =>

@@ -20,6 +20,7 @@ import {
   deleteWorkspaceProject,
   createWorkspaceBomRevision,
   createWorkspaceVariant,
+  updateWorkspaceProjectConfig,
   exportWorkspaceBom,
   importWorkspaceBom,
   readBomWorkspace,
@@ -218,7 +219,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           const projectMatch =
-            /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|bom|bom-revision|bom-export|bom-import|variants|schematic-emit|order-attach|comments|doc-lock|decisions|content|pdf-info|reveal|open|notes|assets))?$/.exec(
+            /^\/api\/workspace\/projects\/([\w.-]+)(?:\/(overview|spec|bench|bom|bom-revision|bom-export|bom-import|variants|schematic-emit|order-attach|comments|doc-lock|decisions|config|content|pdf-info|reveal|open|notes|assets))?$/.exec(
               url.pathname,
             );
           if (!projectMatch) {
@@ -462,6 +463,20 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             const project = loadProject();
             if (!project) return;
             const result = createWorkspaceVariant(project.dir, body, writeOptions());
+            json(res, 200, result);
+            return;
+          }
+
+          if (action === 'config' && method === 'POST') {
+            if (!requireWorkspaceToken(req, res)) return;
+            const body = parseBody(await readBody(req));
+            if (body === null) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            const project = loadProject();
+            if (!project) return;
+            const result = updateWorkspaceProjectConfig(project.dir, body, writeOptions());
             json(res, 200, result);
             return;
           }

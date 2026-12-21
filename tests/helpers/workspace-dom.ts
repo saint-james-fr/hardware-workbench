@@ -16,6 +16,7 @@ import {
   readWorkspaceSettings,
   saveWorkspaceAsset,
   setDocLock,
+  updateWorkspaceProjectConfig,
   writeWorkspaceNotes,
   writeWorkspaceSettings,
 } from '../../src/harness/workspace-data';
@@ -138,8 +139,11 @@ export const installWorkspaceDom = (): DomTeardown => {
 
 const active: WorkspaceDomFixture[] = [];
 
-const seedFixtureProject = (name: string): { dir: string; root: string } => {
-  const dir = makeTempProject({ name });
+const seedFixtureProject = (
+  name: string,
+  options: { buildMedium?: 'breadboard' | 'perfboard' | 'pcb' } = {},
+): { dir: string; root: string } => {
+  const dir = makeTempProject({ name, ...(options.buildMedium ? { buildMedium: options.buildMedium } : {}) });
   const root = dirname(dir);
   mkdirSync(join(dir, 'circuits'), { recursive: true });
   writeFileSync(
@@ -218,9 +222,11 @@ const seedFixtureProject = (name: string): { dir: string; root: string } => {
 
 export const createWorkspaceDomFixture = (
   name = 'dom-project',
-  options: { page?: PageId; variantId?: string | null } = {},
+  options: { page?: PageId; variantId?: string | null; buildMedium?: 'breadboard' | 'perfboard' | 'pcb' } = {},
 ): WorkspaceDomFixture => {
-  const { dir, root } = seedFixtureProject(name);
+  const { dir, root } = seedFixtureProject(name, {
+    ...(options.buildMedium ? { buildMedium: options.buildMedium } : {}),
+  });
   const id = basename(dir);
   const summary = findProject([root], id, null);
   if (!summary) throw new Error(`Fixture project not found: ${id}`);
@@ -267,6 +273,7 @@ export const createWorkspaceDomFixture = (
         bomCurrentPath: `bom/variants/${String(input.id ?? 'variant')}/current.yaml`,
         bomVersionPath: `bom/variants/${String(input.id ?? 'variant')}/versions/2026-12-19-a.yaml`,
       }) as VariantCreateResult,
+    updateProjectConfig: async (_projectId, input) => updateWorkspaceProjectConfig(dir, input),
     exportBom: async (_projectId, input): Promise<BomExportResultView> => {
       calls.exportBom.push(input);
       const artifact = `bom/variants/prototype-v1/exports/${input.vendor}-2026-12-19-a-20261219T020000Z.csv`;

@@ -1000,6 +1000,7 @@ export type OverviewOptions = {
 const STAGE_STATE_DONE = 'done' as const;
 const STAGE_STATE_NEEDS = 'needs' as const;
 const STAGE_STATE_BLANK = 'blank' as const;
+const STAGE_STATE_SKIPPED = 'skipped' as const;
 
 const makeStage = (
   id: StageId,
@@ -1035,7 +1036,6 @@ export const readWorkspaceOverview = (
   const effectiveEda = resolveEffectiveEda(projectDir, { variant: variantId });
   const manifestScope = manifestScopeForVariant(edaManifest, variantId);
   const buildConfig = readBuildConfigView(projectDir, variantId);
-  const effectiveVariant = detail.variants.find((variant) => variant.id === variantId) ?? null;
   const deskSkipped = buildConfig.effective.deskSkipped;
   const schematic = readSchematicSummary(manifestScope, effectiveEda);
   const pcb = readPcbSummary(manifestScope, projectDir, effectiveEda);
@@ -1100,10 +1100,10 @@ export const readWorkspaceOverview = (
   const bredbordState: StageState = !bredbordHasAny
     ? STAGE_STATE_BLANK
     : deskSkipped
-      ? STAGE_STATE_BLANK
-    : detail.variants.length > 0 && lockAllGood
-      ? STAGE_STATE_DONE
-      : STAGE_STATE_NEEDS;
+      ? STAGE_STATE_SKIPPED
+      : detail.variants.length > 0 && lockAllGood
+        ? STAGE_STATE_DONE
+        : STAGE_STATE_NEEDS;
   const bredbordUpdated = maxIso([
     ...detail.docs
       .filter((doc) => ['circuits', 'locks', 'datasheets', 'reports', 'events'].includes(doc.group))
@@ -1231,12 +1231,7 @@ export const readWorkspaceOverview = (
     deskMode: detail.deskMode ?? null,
     assembly: detail.assembly ?? {},
     adapters: detail.adapters,
-    variants: detail.variants.map((variant) => ({
-      ...variant,
-      ...(variant.id === effectiveVariant?.id && effectiveVariant
-        ? {}
-        : {}),
-    })),
+    variants: detail.variants,
     bomRevision: detail.bomRevision,
     locks: detail.locks as ProjectLock[],
     needsYou: detail.needsYou,

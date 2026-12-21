@@ -33,6 +33,15 @@ import {
   normalizeWorkspaceSettings,
   type WorkspaceSettings,
 } from '../../shared/workspace-settings';
+import {
+  ASSEMBLY_SMD_MODES,
+  BUILD_MEDIA,
+  DESK_MODES,
+  isAssemblySmd,
+  isBuildMedium,
+  isDeskMode,
+  normalizeAssemblyConfig,
+} from '../../shared/build-config';
 import type { ProjectSummary } from '../project-registry';
 import type { ScaffoldRequest, ScaffoldResult } from '../../shared/workspace-types';
 import { WorkspaceDataError, atomicWriteFile, isNonEmptyString, isRecord, realpathOfExistingAncestor } from './common';
@@ -86,6 +95,9 @@ const applySettingsInput = (
     edaGitPolicy?: unknown;
     projectRoots?: unknown;
     verificationMode?: unknown;
+    buildMedium?: unknown;
+    deskMode?: unknown;
+    assembly?: unknown;
     defaultVariantName?: unknown;
     authorName?: unknown;
     gateStrictness?: unknown;
@@ -144,6 +156,52 @@ const applySettingsInput = (
       );
     }
     next.verificationMode = input.verificationMode;
+  }
+  if (input.buildMedium !== undefined) {
+    if (input.buildMedium === null) next.buildMedium = null;
+    else if (isBuildMedium(input.buildMedium)) next.buildMedium = input.buildMedium;
+    else {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_BUILD_MEDIUM',
+        `Invalid buildMedium ${JSON.stringify(input.buildMedium)} (allowed: ${BUILD_MEDIA.join(', ')})`,
+      );
+    }
+  }
+  if (input.deskMode !== undefined) {
+    if (input.deskMode === null) next.deskMode = null;
+    else if (isDeskMode(input.deskMode)) next.deskMode = input.deskMode;
+    else {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_DESK_MODE',
+        `Invalid deskMode ${JSON.stringify(input.deskMode)} (allowed: ${DESK_MODES.join(', ')})`,
+      );
+    }
+  }
+  if (input.assembly !== undefined) {
+    if (input.assembly === null) {
+      next.assembly = {};
+    } else if (!isRecord(input.assembly)) {
+      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', '`assembly` must be an object with optional smd/breakouts');
+    } else {
+      const rawAssembly = input.assembly;
+      if (rawAssembly.smd !== undefined && !isAssemblySmd(rawAssembly.smd)) {
+        throw new WorkspaceDataError(
+          400,
+          'INVALID_ASSEMBLY',
+          `Invalid assembly.smd ${JSON.stringify(rawAssembly.smd)} (allowed: ${ASSEMBLY_SMD_MODES.join(', ')})`,
+        );
+      }
+      if (
+        rawAssembly.breakouts !== undefined &&
+        (!Array.isArray(rawAssembly.breakouts) ||
+          !rawAssembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
+      ) {
+        throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
+      }
+      next.assembly = normalizeAssemblyConfig(rawAssembly);
+    }
   }
   if (input.defaultVariantName !== undefined) {
     if (typeof input.defaultVariantName !== 'string' || !isValidVariantName(input.defaultVariantName.trim())) {
@@ -250,6 +308,9 @@ export const writeWorkspaceSettings = (
     edaGitPolicy: input.edaGitPolicy,
     projectRoots: input.projectRoots,
     verificationMode: input.verificationMode,
+    buildMedium: input.buildMedium,
+    deskMode: input.deskMode,
+    assembly: input.assembly,
     defaultVariantName: input.defaultVariantName,
     authorName: input.authorName,
     gateStrictness: input.gateStrictness,
@@ -334,6 +395,9 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
     adapters: input.adapters,
     edaGitPolicy: input.edaGitPolicy,
     verificationMode: input.verificationMode,
+    buildMedium: input.buildMedium,
+    deskMode: input.deskMode,
+    assembly: input.assembly,
   });
   try {
     if (existsSync(target)) rmdirSync(target);
@@ -343,6 +407,9 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
       schematicAdapter: resolved.adapters.schematic,
       pcbAdapter: resolved.adapters.pcb,
       edaGitPolicy: resolved.edaGitPolicy,
+      ...(resolved.buildMedium ? { buildMedium: resolved.buildMedium } : {}),
+      ...(resolved.deskMode ? { deskMode: resolved.deskMode } : {}),
+      ...(Object.keys(resolved.assembly).length > 0 ? { assembly: resolved.assembly } : {}),
       variantName: resolved.defaultVariantName,
       verificationMode: resolved.verificationMode,
       ...(resolved.authorName ? { authorName: resolved.authorName } : {}),

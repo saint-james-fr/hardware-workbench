@@ -13,7 +13,9 @@ import {
 
 const teardownDom = installWorkspaceDom();
 const { page: benchPage } = await import('../src/workspace/pages/bench');
+const { page: bredbordPage } = await import('../src/workspace/pages/bredbord');
 const { page: bomPage } = await import('../src/workspace/pages/bom');
+const { page: homePage } = await import('../src/workspace/pages/home');
 const { page: pcbPage } = await import('../src/workspace/pages/pcb');
 const { page: rendersPage } = await import('../src/workspace/pages/renders');
 const { page: settingsPage } = await import('../src/workspace/pages/settings');
@@ -89,6 +91,47 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       expect(fixture.toasts.some((toast) => toast.message.includes('Logged step 1'))).toBe(true);
     } finally {
       benchPage.unmount?.();
+    }
+  });
+
+  it('shows checklist-only Bench, Bredbord empty state and PCB CTA for a PCB-only project', async () => {
+    const benchFixture = createWorkspaceDomFixture('dom-bench-pcb', { page: 'bench', buildMedium: 'pcb' });
+    await mount(benchFixture, benchPage);
+    try {
+      expect(benchFixture.rootEl.textContent).toContain('PCB-only variant');
+      expect(benchFixture.rootEl.querySelector('[data-testid="bench-desk-skipped-note"]')).toBeTruthy();
+      expect(benchFixture.rootEl.querySelector('iframe')).toBeNull();
+      const pass = Array.from(benchFixture.rootEl.querySelectorAll<HTMLButtonElement>('button')).find(
+        (button) => button.textContent?.trim() === 'Log pass',
+      );
+      expect(pass).toBeTruthy();
+    } finally {
+      benchPage.unmount?.();
+    }
+
+    const bredbordFixture = createWorkspaceDomFixture('dom-bredbord-pcb', {
+      page: 'bredbord',
+      buildMedium: 'pcb',
+    });
+    await mount(bredbordFixture, bredbordPage);
+    try {
+      expect(bredbordFixture.rootEl.querySelector('[data-testid="bredbord-desk-skipped"]')).toBeTruthy();
+      expect(bredbordFixture.rootEl.querySelector('iframe')).toBeNull();
+      expect(bredbordFixture.rootEl.textContent).toContain('Project configuration');
+    } finally {
+      bredbordPage.unmount?.();
+    }
+
+    const homeFixture = createWorkspaceDomFixture('dom-home-pcb', { page: 'home', buildMedium: 'pcb' });
+    await mount(homeFixture, homePage);
+    try {
+      expect(homeFixture.rootEl.querySelector('[data-testid="open-pcb"]')).toBeTruthy();
+      expect(homeFixture.rootEl.querySelector('[data-testid="open-bredbord"]')).toBeNull();
+      const bredbordRow = homeFixture.rootEl.querySelector<HTMLTableRowElement>('tr[data-stage="bredbord"]');
+      expect(bredbordRow?.textContent).toContain('Skipped');
+      expect(homeFixture.rootEl.querySelector('[data-testid="project-config"]')).toBeTruthy();
+    } finally {
+      homePage.unmount?.();
     }
   });
 

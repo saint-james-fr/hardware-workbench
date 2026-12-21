@@ -30,6 +30,7 @@ export {
   type WorkspaceWriteOptions,
   createWorkspaceBomRevision,
   createWorkspaceVariant,
+  updateWorkspaceProjectConfig,
   exportWorkspaceBom,
   importWorkspaceBom,
   attachWorkspaceOrder,

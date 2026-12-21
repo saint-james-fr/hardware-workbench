@@ -13,6 +13,7 @@ import { basename, join, resolve, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isValidVariantName } from '../shared/workspace-settings.js';
 import { readBuildMedium, validateBomItemExtras } from './bom-extras.js';
+import { resolveVariantBuildConfig, readProjectBuildDefaults } from './build-config.js';
 import type { Finding } from './project';
 
 export type BomItem = Record<string, unknown> & { ref: string };
@@ -687,7 +688,28 @@ export const formatBomDiff = (diff: BomDiff): string => {
 export const validateBomRevisions = (projectDir: string, options: { buildMedium?: string | null } = {}): Finding[] => {
   const findings: Finding[] = [];
   const root = resolve(projectDir);
-  const buildMedium = options.buildMedium !== undefined ? options.buildMedium : readBuildMedium(root);
+  const legacyBuildMedium = options.buildMedium !== undefined ? options.buildMedium : readBuildMedium(root);
+  const projectDefaults = readProjectBuildDefaults(root);
+  const effectiveByVariant = new Map<
+    string | null,
+    { buildMedium: string | null; assembly: ReturnType<typeof resolveVariantBuildConfig>['assembly'] }
+  >();
+  const effectiveFor = (variant: string | null) => {
+    if (options.buildMedium !== undefined) {
+      return { buildMedium: legacyBuildMedium, assembly: null };
+    }
+    const cached = effectiveByVariant.get(variant);
+    if (cached) return cached;
+    const effective = variant
+      ? resolveVariantBuildConfig(root, variant)
+      : {
+          buildMedium: projectDefaults.buildMedium,
+          assembly: projectDefaults.assembly,
+        };
+    const value = { buildMedium: effective.buildMedium, assembly: effective.assembly };
+    effectiveByVariant.set(variant, value);
+    return value;
+  };
   const targets: Array<{ abs: string; rel: string; variant: string | null; expectedId: string }> = [];
   const legacyDir = join(root, 'bom/versions');
   if (existsSync(legacyDir)) {
@@ -735,6 +757,7 @@ export const validateBomRevisions = (projectDir: string, options: { buildMedium?
   }
   for (const target of targets) {
     const { rel: ref, expectedId, abs, variant } = target;
+    const effective = effectiveFor(variant);
     if (!isValidBomRevisionId(expectedId)) {
       findings.push({
         code: 'BOM_REVISION_ID',
@@ -858,7 +881,11 @@ export const validateBomRevisions = (projectDir: string, options: { buildMedium?
           actual: String(item.qty),
         });
       }
-      validateBomItemExtras(item, itemRef, findings, { buildMedium });
+      validateBomItemExtras(item, itemRef, findings, {
+        buildMedium: effective.buildMedium,
+        assembly: effective.assembly,
+        variant,
+      });
     });
   }
   return findings;

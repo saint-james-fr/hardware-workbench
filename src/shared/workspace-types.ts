@@ -7,18 +7,13 @@ import type {
   WorkspaceSettingsResponse,
   WorkspaceToolStatus,
 } from './workspace-settings';
-import type {
-  AssemblyConfig,
-  BuildConfigView,
-  BuildMedium,
-  DeskMode,
-} from './build-config';
+import type { AssemblyConfig, BuildConfigView, BuildMedium, DeskMode } from './build-config';
 
 export * from './workspace-settings';
 export * from './build-config';
 
 export type StageId = 'kickoff' | 'spec' | 'bom' | 'eda' | 'bredbord' | 'pcb' | 'release';
-export type StageState = 'done' | 'needs' | 'blank';
+export type StageState = 'done' | 'needs' | 'blank' | 'skipped';
 export type ActorName = 'human' | 'agent' | 'tool' | 'compiler' | 'system';
 export type DocActor = 'human' | 'agent';
 

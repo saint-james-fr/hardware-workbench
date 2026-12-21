@@ -88,6 +88,10 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     return;
   }
   const project: string = projectId;
+  const variantMeta = variantId
+    ? ctx.project?.variants.find((entry) => entry.id === variantId)
+    : ctx.project?.variants[0];
+  const deskSkipped = variantMeta?.deskLayoutMode === 'skip';
 
   const state: {
     view: BenchWorkspaceView | null;
@@ -170,9 +174,22 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   const lvsControl = createDeskLvsControl();
   deskControls.append(fsButton, lvsControl.button, openLink);
   deskPane.append(frame, deskStatus, deskControls);
-  layout.append(guide, deskPane);
+  if (deskSkipped) {
+    layout.style.gridTemplateColumns = 'minmax(0, 1fr)';
+    layout.append(guide);
+    wrapper.append(
+      el(
+        'p',
+        'meta-line',
+        'PCB-only variant — live 3D desk is skipped. Bench is checklist-only: log physical measurements and results; use Schematic/PCB for the netlist.',
+      ),
+    );
+  } else {
+    layout.append(guide, deskPane);
+  }
   wrapper.append(layout);
   root.replaceChildren(wrapper);
+  if (deskSkipped) wrapper.firstElementChild?.setAttribute('data-testid', 'bench-desk-skipped');
 
   const controlsLayout = trackDeskControls(frame, deskControls);
 
@@ -193,6 +210,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   }
 
   function sendDesk(msg: WorkspaceToDeskMessage): void {
+    if (deskSkipped) return;
     const win = frame.contentWindow;
     if (!win) return;
     try {
@@ -203,6 +221,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   }
 
   function startRetry(): void {
+    if (deskSkipped) return;
     clearRetry();
     retryCount = 0;
     retryTimer = setInterval(() => {
@@ -654,7 +673,9 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const explain = el(
       'p',
       'bench-empty-text',
-      'Agent-created debug scenarios live in reports/debug-scenarios/*.yaml (see docs/conventions/workspace-files.md). Add a scenario file, then refresh — the live desk stays available for free exploration and selection context.',
+      deskSkipped
+        ? 'Agent-created debug scenarios live in reports/debug-scenarios/*.yaml (see docs/conventions/workspace-files.md). Add a scenario file, then refresh — this PCB-only variant logs a checklist without the live 3D desk.'
+        : 'Agent-created debug scenarios live in reports/debug-scenarios/*.yaml (see docs/conventions/workspace-files.md). Add a scenario file, then refresh — the live desk stays available for free exploration and selection context.',
     );
     empty.append(explain);
     const code = el('code', 'bench-path', 'reports/debug-scenarios/<id>.yaml');
@@ -771,7 +792,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         setDeskStatus('Showing multimeter on desk');
       });
       meterBtn.setAttribute('aria-label', 'Show the desk multimeter in the 3D view');
-      head.append(meterBtn);
+      if (!deskSkipped) head.append(meterBtn);
     }
     setup.append(head);
 
@@ -892,6 +913,16 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       return;
     }
 
+    if (deskSkipped && !guide.querySelector('[data-testid="bench-desk-skipped-note"]')) {
+      const note = el(
+        'p',
+        'bench-visual-note',
+        'Checklist-only mode: the bredbord 3D desk is skipped for this PCB-only variant.',
+      );
+      note.setAttribute('data-testid', 'bench-desk-skipped-note');
+      guide.append(note);
+    }
+
     const scenario = currentScenario();
     if (!scenario) {
       renderEmptyGuide();
@@ -983,7 +1014,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
             },
             `Show step ${String(step.step)} on the desk and frame it`,
           );
-          tools.append(showBtn);
+          if (!deskSkipped) tools.append(showBtn);
           body.append(tools);
 
           const setup = buildProbeSetup(step);
@@ -1017,23 +1048,25 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     guide.append(procedure);
 
     // Desk selection disclosure (closed by default; updates in place on selection changes).
-    const selectionDetails = el('details', 'bench-disclosure');
-    selectionDetails.dataset.benchSelectionDetails = '';
-    const selectionSummary = el('summary', 'bench-disclosure-summary');
-    selectionSummary.append(
-      el('span', 'bench-disclosure-title', 'Desk selection'),
-      el('span', 'bench-disclosure-meta', selectionSummaryText(state.selection)),
-    );
-    selectionSummary.querySelector<HTMLElement>('.bench-disclosure-meta')!.dataset.benchSelectionSummary = '';
-    const selectionBody = el('div', 'bench-disclosure-body');
-    const selectionTools = el('div', 'bench-selection-tools');
-    selectionTools.append(textButton('Copy selection for agent', 'bench-text-btn', () => void copySelection()));
-    const selectionHost = el('div', 'bench-selection');
-    selectionHost.dataset.benchSelection = '';
-    renderSelectionContent(selectionHost);
-    selectionBody.append(selectionTools, selectionHost);
-    selectionDetails.append(selectionSummary, selectionBody);
-    guide.append(selectionDetails);
+    if (!deskSkipped) {
+      const selectionDetails = el('details', 'bench-disclosure');
+      selectionDetails.dataset.benchSelectionDetails = '';
+      const selectionSummary = el('summary', 'bench-disclosure-summary');
+      selectionSummary.append(
+        el('span', 'bench-disclosure-title', 'Desk selection'),
+        el('span', 'bench-disclosure-meta', selectionSummaryText(state.selection)),
+      );
+      selectionSummary.querySelector<HTMLElement>('.bench-disclosure-meta')!.dataset.benchSelectionSummary = '';
+      const selectionBody = el('div', 'bench-disclosure-body');
+      const selectionTools = el('div', 'bench-selection-tools');
+      selectionTools.append(textButton('Copy selection for agent', 'bench-text-btn', () => void copySelection()));
+      const selectionHost = el('div', 'bench-selection');
+      selectionHost.dataset.benchSelection = '';
+      renderSelectionContent(selectionHost);
+      selectionBody.append(selectionTools, selectionHost);
+      selectionDetails.append(selectionSummary, selectionBody);
+      guide.append(selectionDetails);
+    }
 
     // Recent events disclosure.
     const events = filterScenarioEvents(state.view?.events ?? [], scenario);
@@ -1225,8 +1258,10 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   window.addEventListener('message', onMessage);
   frame.addEventListener('load', onFrameLoad);
   frame.addEventListener('error', onFrameError);
-  frame.src = buildDeskUrl(project, variantId, 'bench');
-  startRetry();
+  if (!deskSkipped) {
+    frame.src = buildDeskUrl(project, variantId, 'bench');
+    startRetry();
+  }
   renderGuide();
   void reload({ focusTarget: 'none' });
 

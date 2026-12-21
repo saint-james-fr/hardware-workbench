@@ -103,7 +103,9 @@ advisory: datasheet stack-up proofs, DRC and human fit checks remain authoritati
 - **Human validation for physical fit:** renders are not mechanical validation; panel cutouts,
   tolerance, actuator heights, connector clearance and knob fit require datasheet/human checks.
 - **Headless-safe default:** use `device: cpu` on macOS/CI until GPU headless is verified; Metal
-  Cycles can crash in some headless Blender builds (e.g. 5.3.1 on Apple Silicon) — CPU is reliable.
+  Cycles can crash in some headless Blender builds (e.g. 5.3.1 on Apple Silicon, crash in
+  `MTLBinaryArchive`/`MetalKernelPipeline::compile`) — CPU is reliable. If GPU is required, set
+  `CYCLES_METAL_DISABLE_BINARY_ARCHIVES=1` before rendering.
 - **No huge unmanaged binaries in git by default:** prefer scripts + hash-synced outputs; commit
   scene assets only when the project's git policy allows it (see `eda-storage.md` for analogous
   hashed-export rules).

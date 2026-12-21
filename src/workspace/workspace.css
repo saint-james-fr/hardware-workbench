@@ -1435,6 +1435,72 @@ table.data tr.bad-row td {
   white-space: nowrap;
 }
 
+/* Project settings (Home top card) */
+.home-config {
+  scroll-margin-top: 20px;
+}
+.home-config-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+.home-config-title {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.home-config-title h2 {
+  font-size: 14px;
+  font-weight: var(--fw-semibold);
+}
+.home-config-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.home-config-effective {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bar);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+}
+.home-config-body {
+  display: grid;
+  gap: 16px;
+}
+.home-config-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.home-config-section + .home-config-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.home-config-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.home-config-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.home-config-fields .field {
+  min-width: 0;
+}
+.home-config-fields input,
+.home-config-fields select {
+  min-height: 34px;
+  padding: 8px 10px;
+}
+
 /* --------------------------------------------------------------------------
    Spec & decisions
    -------------------------------------------------------------------------- */
@@ -2012,6 +2078,9 @@ table.data tr.bad-row td {
   .cols-3 {
     grid-template-columns: 1fr;
   }
+  .home-config-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .pcl-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2122,6 +2191,12 @@ table.data tr.bad-row td {
   .pcl-grid,
   .form-grid {
     grid-template-columns: 1fr;
+  }
+  .home-config-fields {
+    grid-template-columns: 1fr;
+  }
+  .home-config-actions {
+    justify-content: flex-start;
   }
   .pcl-head,
   .pcl-foot {

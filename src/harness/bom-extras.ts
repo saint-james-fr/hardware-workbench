@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { Finding } from './project';
+import type { AssemblyConfig } from '../shared/build-config.js';
 
 export const PROJECT_BUILD_MEDIA = ['breadboard', 'perfboard', 'pcb'] as const;
 export type ProjectBuildMedium = (typeof PROJECT_BUILD_MEDIA)[number];
@@ -36,6 +37,10 @@ export const readBuildMedium = (projectDir: string): ProjectBuildMedium | null =
 export type BomItemExtraContext = {
   /** Project build medium (breadboard/perfboard/pcb), when known. */
   buildMedium?: string | null;
+  /** Effective variant assembly strategy, when known. */
+  assembly?: AssemblyConfig | null;
+  /** Variant id for actionable messages. */
+  variant?: string | null;
 };
 
 /**
@@ -161,14 +166,19 @@ export const validateBomItemExtras = (
   }
 
   if (context.buildMedium === 'pcb' && isBomExtraKind(item.kind) && item.kind === 'breakout') {
+    const declaredBreakout = context.assembly?.smd === 'breakout' || context.assembly?.smd === 'mixed';
     push({
       code: 'BOM_BREAKOUT_ON_PCB',
-      severity: 'warning',
+      severity: declaredBreakout ? 'info' : 'warning',
       ref: itemRef,
-      message: 'BOM item is a breakout adapter but project build_medium is pcb',
-      expected: 'Use the SMD part footprint directly for PCB builds, or set build_medium to breadboard/perfboard',
+      message: declaredBreakout
+        ? `BOM item is a breakout adapter on a pcb variant (declared assembly.smd: ${context.assembly?.smd})`
+        : `BOM item is a breakout adapter but the effective build_medium${context.variant ? ` for ${context.variant}` : ''} is pcb`,
+      expected:
+        'Use the SMD part footprint directly for PCB builds, declare meta.assembly.smd (breakout/mixed), or override meta.build_medium',
       actual: `kind: ${item.kind}`,
-      next_action: 'Remove the breakout line (and use the chip footprint) or correct build_medium in hwb.yaml',
+      next_action:
+        'Remove the breakout line, declare the variant assembly strategy (meta.assembly.smd + breakouts), or correct build_medium',
     });
   }
 };

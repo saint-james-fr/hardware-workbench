@@ -1123,12 +1123,16 @@ describe('workspace settings + kickoff options', () => {
       pcb: 'skidl',
       edaGitPolicy: 'manifest_only',
       verificationMode: 'desk-analysis',
+      buildMedium: null,
+      deskMode: null,
     });
     expect(kickoffOptionsFromSettings(null)).toEqual({
       schematic: 'easyeda-mcp',
       pcb: 'easyeda-mcp',
       edaGitPolicy: 'ignore',
       verificationMode: 'full-bench',
+      buildMedium: null,
+      deskMode: null,
     });
     expect(
       buildScaffoldRequestPayload({
@@ -1174,6 +1178,28 @@ describe('workspace settings + kickoff options', () => {
       adapters: { schematic: 'kicad', pcb: 'skidl' },
       edaGitPolicy: 'track',
     });
+    expect(
+      buildScaffoldRequestPayload({
+        dir: '/tmp/pcb',
+        options: {
+          schematic: 'easyeda-mcp',
+          pcb: 'easyeda-mcp',
+          edaGitPolicy: 'ignore',
+          buildMedium: 'pcb',
+          deskMode: 'skip',
+        },
+      }),
+    ).toMatchObject({ buildMedium: 'pcb', deskMode: 'skip' });
+    expect(
+      settingsPayloadFromValues({
+        schematic: 'easyeda-mcp',
+        pcb: 'easyeda-mcp',
+        edaGitPolicy: 'ignore',
+        buildMedium: 'pcb',
+        deskMode: 'skip',
+        assembly: { smd: 'direct' },
+      }),
+    ).toMatchObject({ buildMedium: 'pcb', deskMode: 'skip', assembly: { smd: 'direct' } });
     expect(
       settingsPayloadFromValues({
         schematic: 'kicad',

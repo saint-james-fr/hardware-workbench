@@ -248,6 +248,7 @@ export function statusChip(text: string, tone = '', small = false): HTMLElement 
 export function stateChip(state: StageState, small = false): HTMLElement {
   if (state === 'done') return statusChip('Done', 'ok', small);
   if (state === 'needs') return statusChip('Needs you', 'warn', small);
+  if (state === 'skipped') return statusChip('Skipped', '', small);
   return statusChip('Not started', '', small);
 }
 
@@ -450,6 +451,8 @@ export function buildKickoffPrompt(
     pcb?: string;
     edaGitPolicy?: string;
     verificationMode?: string;
+    buildMedium?: string;
+    deskMode?: string;
     variantName?: string;
   } | null,
 ): string {
@@ -460,12 +463,19 @@ export function buildKickoffPrompt(
     `1. Confirm the folder is new or empty, then scaffold it (workspace Create project or \`hwb project new ${folder} --full\`).`,
     '2. Read hwb.yaml and docs/conventions/workspace-files.md.',
     '3. Interview me on goals, I/O, power, enclosure, constraints and open questions.',
-    '4. Write the outcomes to spec/*.md, decisions/log.jsonl, events/session.jsonl and spec/open-questions.md.',
+    '4. Also ask the build configuration questions (docs/conventions/kickoff-questionnaire.md): build medium (breadboard/perfboard/PCB), bredbord desk / PCB-only (skip desk for SMD), and SMD assembly strategy (direct footprints vs breakout adapters such as SparkFun BOB; record breakouts + modules/<id>.yaml when breakout). Record answers as decisions and update hwb.yaml (build_medium/desk/assembly) and variant meta overrides.',
+    '5. Write the outcomes to spec/*.md, decisions/log.jsonl, events/session.jsonl and spec/open-questions.md.',
     'Physical-fact locks stay human-only; do not mark them locked yourself.',
   ];
   if (
     options &&
-    (options.schematic || options.pcb || options.edaGitPolicy || options.verificationMode || options.variantName)
+    (options.schematic ||
+      options.pcb ||
+      options.edaGitPolicy ||
+      options.verificationMode ||
+      options.buildMedium ||
+      options.deskMode ||
+      options.variantName)
   ) {
     const bits = [
       `schematic adapter=${options.schematic ?? 'easyeda-mcp'}`,
@@ -473,6 +483,8 @@ export function buildKickoffPrompt(
       `EDA git policy=${options.edaGitPolicy ?? 'ignore'}`,
     ];
     if (options.verificationMode) bits.push(`verification mode=${options.verificationMode}`);
+    if (options.buildMedium) bits.push(`build medium=${options.buildMedium}`);
+    if (options.deskMode) bits.push(`desk mode=${options.deskMode}`);
     if (options.variantName) bits.push(`variant=${options.variantName}`);
     lines.splice(2, 0, `Project defaults: ${bits.join(', ')}.`);
   }

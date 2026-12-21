@@ -14,6 +14,14 @@ import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext, type HwbContext } from './project.js';
 import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds, migrateLegacyBom } from './bom.js';
+import { projectDefaultsFromManifest, variantOverridesFromDoc } from './build-config.js';
+import {
+  resolveEffectiveBuildConfig,
+  type AssemblyConfig,
+  type BuildConfigSource,
+  type BuildMedium,
+  type DeskMode,
+} from '../shared/build-config.js';
 
 export type ProjectVariant = {
   id: string;
@@ -23,6 +31,14 @@ export type ProjectVariant = {
   kind: 'netlist';
   /** Bredbord desk expectation for this variant (`skip` = PCB/EDA-authoritative netlist). */
   deskLayoutMode: 'desk' | 'skip' | 'auto' | 'partial';
+  /** Effective build medium (variant override or project default). */
+  buildMedium: BuildMedium | null;
+  buildMediumSource: 'variant' | 'project' | 'unset';
+  /** Effective desk mode source. */
+  deskSource: BuildConfigSource;
+  /** Effective SMD assembly strategy. */
+  assembly: AssemblyConfig;
+  assemblySource: 'variant' | 'project' | 'unset';
   /** Matching mirror in the visualizer repo, when present. */
   mirrorPath: string | null;
 };
@@ -78,6 +94,9 @@ export type ProjectSummary = {
   name: string;
   dir: string;
   mode: string | null;
+  buildMedium: BuildMedium | null;
+  deskMode: DeskMode | null;
+  assembly: AssemblyConfig;
   adapters: { schematic: string | null; pcb: string | null };
   circuitsDir: string;
   variants: ProjectVariant[];
@@ -171,9 +190,11 @@ const scanVariants = (
   projectId: string,
   repoRoot: string | null,
   circuitsDir: string,
+  manifest: Record<string, unknown> | null,
 ): ProjectVariant[] => {
   const base = path.join(dir, circuitsDir);
   if (!existsSync(base)) return [];
+  const projectDefaults = projectDefaultsFromManifest(manifest);
   const out: ProjectVariant[] = [];
   const walk = (cur: string, rel: string): void => {
     let entries: Dirent[];
@@ -199,8 +220,22 @@ const scanVariants = (
       const mirrorPath =
         mirrorCandidate && repoRoot && existsSync(path.join(repoRoot, mirrorCandidate)) ? mirrorCandidate : null;
       const doc = raw as NetlistDoc | null;
-      const layoutMode = doc !== null && typeof doc === 'object' ? deskLayoutMode(doc) : ('auto' as const);
-      out.push({ id, name, path: pathInProject, kind: 'netlist', deskLayoutMode: layoutMode, mirrorPath });
+      const effective = resolveEffectiveBuildConfig(projectDefaults, variantOverridesFromDoc(raw));
+      const rawMode = doc !== null && typeof doc === 'object' ? deskLayoutMode(doc) : ('auto' as const);
+      const layoutMode = effective.deskSkipped ? ('skip' as const) : rawMode === 'skip' ? ('auto' as const) : rawMode;
+      out.push({
+        id,
+        name,
+        path: pathInProject,
+        kind: 'netlist',
+        deskLayoutMode: layoutMode,
+        buildMedium: effective.buildMedium,
+        buildMediumSource: effective.buildMediumSource,
+        deskSource: effective.deskSource,
+        assembly: effective.assembly,
+        assemblySource: effective.assemblySource,
+        mirrorPath,
+      });
     }
   };
   walk(base, '');
@@ -506,7 +541,7 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
     typeof visualizer?.circuits_dir === 'string' && visualizer.circuits_dir.trim()
       ? visualizer.circuits_dir.trim()
       : 'circuits';
-  const variants = scanVariants(dir, id, repoRoot, circuitsDir);
+  const variants = scanVariants(dir, id, repoRoot, circuitsDir, manifest);
   const locks = readProjectLocks(dir);
   try {
     migrateLegacyBom(dir);
@@ -536,6 +571,9 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
     name: id,
     dir,
     mode: typeof manifest.mode === 'string' ? manifest.mode : null,
+    buildMedium: projectDefaultsFromManifest(manifest).buildMedium ?? null,
+    deskMode: projectDefaultsFromManifest(manifest).deskMode ?? null,
+    assembly: projectDefaultsFromManifest(manifest).assembly ?? {},
     adapters: {
       schematic: typeof adaptersRaw?.schematic === 'string' ? adaptersRaw.schematic : null,
       pcb: typeof adaptersRaw?.pcb === 'string' ? adaptersRaw.pcb : null,

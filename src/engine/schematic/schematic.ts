@@ -8,7 +8,7 @@ import type { CircuitDoc } from '../circuit';
 import { PARTS } from '../parts';
 import { unitOf } from '../rails';
 import { Pen, placePoint, placePrim, primBox, roundRect, type Box, type Place, type Prim, type TextPrim } from './draw';
-import { buildNets, deskPoint, type SchNet } from './nets';
+import { buildDeclaredNets, buildNets, deskPoint, type SchNet } from './nets';
 import { Router, type PinEnd, type Polyline } from './route';
 import { DX, DY, G, partSymbol, SIZE, supplySymbol, type Dir, type Sym } from './symbols';
 import { roomFor } from './text';
@@ -72,8 +72,9 @@ interface Item {
 const snap = (v: number): number => Math.round(v / G) * G;
 
 export function drawSchematic(doc: CircuitDoc, opts: SchematicOptions): Schematic {
-  const { nets, netOf } = buildNets(doc, opts.refOf);
-  const items = makeItems(doc, nets, netOf, opts.refOf);
+  const declared = doc.compileMeta?.deskSkipped ? doc.compileMeta.declaredNets : null;
+  const { nets, netOf } = declared ? buildDeclaredNets(doc, declared) : buildNets(doc, opts.refOf);
+  const items = makeItems(doc, nets, netOf, opts.refOf, Boolean(declared));
   let pages = placeItems(items, nets);
   // Laid out once to see which pins end up alone on their sheet (they'll carry a flag with their
   // net's name), then again with room kept for those flags.
@@ -119,22 +120,34 @@ function makeItems(
   nets: SchNet[],
   netOf: (part: string, pin: number) => number,
   refOf: (id: string) => string,
+  netlistLayout = false,
 ): Item[] {
   const items: Item[] = [];
+  let netlistIndex = 0;
   for (const part of doc.parts) {
     const sym = partSymbol(part);
     const def = PARTS[part.def];
     if (!sym || !def) continue;
-    const points = part.pins.map((r) => deskPoint(doc, r));
-    const known = points.filter((p): p is { x: number; z: number } => !!p);
-    if (!known.length) continue;
-    const desk = {
-      x: known.reduce((a, p) => a + p.x, 0) / known.length,
-      z: known.reduce((a, p) => a + p.z, 0) / known.length,
-    };
-    const unit = unitOf(doc, part.pins[0].board);
-    const board = doc.boards.find((b) => b.id === unit);
-    const local = board ? desk.z - board.z : 0;
+    let points: ({ x: number; z: number } | null)[] = [];
+    let desk: { x: number; z: number };
+    let unit: string;
+    let local: number;
+    if (netlistLayout) {
+      desk = { x: netlistIndex++ * 25, z: 0 };
+      unit = 'netlist';
+      local = 0;
+    } else {
+      points = part.pins.map((r) => deskPoint(doc, r));
+      const known = points.filter((p): p is { x: number; z: number } => !!p);
+      if (!known.length) continue;
+      desk = {
+        x: known.reduce((a, p) => a + p.x, 0) / known.length,
+        z: known.reduce((a, p) => a + p.z, 0) / known.length,
+      };
+      unit = unitOf(doc, part.pins[0].board);
+      const board = doc.boards.find((b) => b.id === unit);
+      local = board ? desk.z - board.z : 0;
+    }
     const item: Item = {
       id: part.id,
       sym,
@@ -143,7 +156,7 @@ function makeItems(
       nets: sym.pins.map((p) => netOf(part.id, p.pins[0])),
       desk,
       group: unit,
-      band: local < -3 ? 0 : local > 3 ? 2 : 1,
+      band: netlistLayout ? 1 : local < -3 ? 0 : local > 3 ? 2 : 1,
       foot: { x: 0, y: 0, w: 0, h: 0 },
       flags: new Map(),
       x: 0,

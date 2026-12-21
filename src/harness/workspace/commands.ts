@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parseDocument } from 'yaml';
 import { createBomRevision, exportBom, importBom } from '../bom';
 import { createProjectVariant } from '../variants';
 import { attachOrder } from '../orders';
@@ -15,6 +16,7 @@ import { schematicPdf } from '../../engine/schematic/pdf';
 import { partRef, supplyRef } from '../../shared/refs';
 import { isContainedPath } from '../datasheet';
 import { resolveProjectPath, type ProjectSummary } from '../project-registry';
+import { readBuildConfigView } from '../build-config';
 import type {
   BomExportResultView,
   BomImportUploadResult,
@@ -53,6 +55,15 @@ import {
   workspaceContentUrl,
   writeDocLocks,
 } from './common';
+import {
+  ASSEMBLY_SMD_MODES,
+  BUILD_MEDIA,
+  DESK_MODES,
+  isAssemblySmd,
+  isBuildMedium,
+  isDeskMode,
+  normalizeAssemblyConfig,
+} from '../../shared/build-config';
 import { extractMarkdownTitle } from './read-model';
 
 export type WorkspaceWriteOptions = {
@@ -179,7 +190,15 @@ export const createWorkspaceBomRevision = (
 /** Create a new circuit variant (with its own BOM namespace) from the workspace UI (tool-logged). */
 export const createWorkspaceVariant = (
   projectDir: string,
-  input: { id?: unknown; name?: unknown; from?: unknown; copyLayout?: unknown },
+  input: {
+    id?: unknown;
+    name?: unknown;
+    from?: unknown;
+    copyLayout?: unknown;
+    buildMedium?: unknown;
+    deskMode?: unknown;
+    assembly?: unknown;
+  },
   options: WorkspaceWriteOptions = {},
 ): VariantCreateResult => {
   if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
@@ -187,6 +206,52 @@ export const createWorkspaceVariant = (
   if (!id) throw new WorkspaceDataError(400, 'INVALID_VARIANT_ID', '`id` is required');
   const name = typeof input.name === 'string' && input.name.trim() ? input.name.trim() : undefined;
   const from = typeof input.from === 'string' && input.from.trim() ? input.from.trim() : undefined;
+  const buildMedium =
+    input.buildMedium === null || input.buildMedium === undefined
+      ? input.buildMedium
+      : isBuildMedium(input.buildMedium)
+        ? input.buildMedium
+        : (() => {
+            throw new WorkspaceDataError(
+              400,
+              'INVALID_BUILD_MEDIUM',
+              `Invalid buildMedium ${JSON.stringify(input.buildMedium)} (allowed: ${BUILD_MEDIA.join(', ')})`,
+            );
+          })();
+  const deskMode =
+    input.deskMode === null || input.deskMode === undefined
+      ? input.deskMode
+      : isDeskMode(input.deskMode)
+        ? input.deskMode
+        : (() => {
+            throw new WorkspaceDataError(
+              400,
+              'INVALID_DESK_MODE',
+              `Invalid deskMode ${JSON.stringify(input.deskMode)} (allowed: ${DESK_MODES.join(', ')})`,
+            );
+          })();
+  let assembly: ReturnType<typeof normalizeAssemblyConfig> | null | undefined;
+  if (input.assembly === null) assembly = null;
+  else if (input.assembly !== undefined) {
+    if (!isRecord(input.assembly)) {
+      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', '`assembly` must be an object');
+    }
+    if (input.assembly.smd !== undefined && !isAssemblySmd(input.assembly.smd)) {
+      throw new WorkspaceDataError(
+        400,
+        'INVALID_ASSEMBLY',
+        `Invalid assembly.smd ${JSON.stringify(input.assembly.smd)} (allowed: ${ASSEMBLY_SMD_MODES.join(', ')})`,
+      );
+    }
+    if (
+      input.assembly.breakouts !== undefined &&
+      (!Array.isArray(input.assembly.breakouts) ||
+        !input.assembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
+    ) {
+      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
+    }
+    assembly = normalizeAssemblyConfig(input.assembly);
+  }
   let result;
   try {
     result = createProjectVariant(projectDir, {
@@ -194,6 +259,9 @@ export const createWorkspaceVariant = (
       ...(name ? { name } : {}),
       ...(from ? { from } : {}),
       copyLayout: input.copyLayout === true,
+      ...(buildMedium !== undefined ? { buildMedium } : {}),
+      ...(deskMode !== undefined ? { deskMode } : {}),
+      ...(assembly !== undefined ? { assembly } : {}),
     });
   } catch (error) {
     throw new WorkspaceDataError(400, 'VARIANT_CREATE_FAILED', error instanceof Error ? error.message : String(error));
@@ -220,6 +288,193 @@ export const createWorkspaceVariant = (
     exit: 0,
   });
   return result;
+};
+
+const setDocValue = (doc: ReturnType<typeof parseDocument>, key: string, value: unknown): void => {
+  if (value === undefined) return;
+  if (value === null) doc.delete(key);
+  else doc.set(key, value);
+};
+
+const setNested = (doc: ReturnType<typeof parseDocument>, parent: string, key: string, value: unknown): void => {
+  if (value === undefined) return;
+  if (value === null) {
+    try {
+      doc.deleteIn([parent, key]);
+    } catch {
+      /* key/path absent */
+    }
+  } else {
+    doc.setIn([parent, key], value);
+  }
+  const existing = doc.get(parent);
+  if (
+    existing &&
+    typeof existing === 'object' &&
+    'items' in existing &&
+    Array.isArray((existing as { items: unknown[] }).items) &&
+    (existing as { items: unknown[] }).items.length === 0
+  ) {
+    doc.delete(parent);
+  }
+};
+
+/** Update project/variant build configuration (hwb.yaml + circuits/<id>.yaml) from the workspace. */
+export const updateWorkspaceProjectConfig = (
+  projectDir: string,
+  input: unknown,
+  options: WorkspaceWriteOptions = {},
+): { project: Record<string, unknown>; variant: string | null; changed: string[] } => {
+  if (!isRecord(input)) throw new WorkspaceDataError(400, 'INVALID_BODY', 'Request body must be an object');
+  const projectInput = isRecord(input.project) ? input.project : null;
+  const variantInput = isRecord(input.variant) ? input.variant : null;
+  const changed: string[] = [];
+  const artifacts: Array<{ path: string; sha256: string }> = [];
+  let touchedVariant: string | null = null;
+
+  if (projectInput) {
+    const manifestPath = path.join(projectDir, 'hwb.yaml');
+    const doc = parseDocument(readFileSync(manifestPath, 'utf8'));
+    if (projectInput.buildMedium !== undefined) {
+      if (projectInput.buildMedium !== null && !isBuildMedium(projectInput.buildMedium)) {
+        throw new WorkspaceDataError(400, 'INVALID_BUILD_MEDIUM', 'buildMedium must be breadboard | perfboard | pcb');
+      }
+      setDocValue(doc, 'build_medium', projectInput.buildMedium);
+      changed.push('project.build_medium');
+    }
+    if (projectInput.deskMode !== undefined) {
+      if (projectInput.deskMode !== null && !isDeskMode(projectInput.deskMode)) {
+        throw new WorkspaceDataError(400, 'INVALID_DESK_MODE', 'deskMode must be auto | skip');
+      }
+      setDocValue(doc, 'desk', projectInput.deskMode);
+      changed.push('project.desk');
+    }
+    if (projectInput.assembly !== undefined) {
+      if (projectInput.assembly === null) {
+        setDocValue(doc, 'assembly', null);
+      } else {
+        if (!isRecord(projectInput.assembly)) {
+          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly must be an object');
+        }
+        if (projectInput.assembly.smd !== undefined && !isAssemblySmd(projectInput.assembly.smd)) {
+          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.smd must be direct | breakout | mixed');
+        }
+        if (
+          projectInput.assembly.breakouts !== undefined &&
+          (!Array.isArray(projectInput.assembly.breakouts) ||
+            !projectInput.assembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
+        ) {
+          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
+        }
+        const normalized = normalizeAssemblyConfig(projectInput.assembly);
+        setDocValue(doc, 'assembly', Object.keys(normalized).length > 0 ? normalized : null);
+      }
+      changed.push('project.assembly');
+    }
+    if (changed.some((item) => item.startsWith('project.'))) {
+      atomicWriteFile(manifestPath, doc.toString());
+      artifacts.push({ path: 'hwb.yaml', sha256: sha256BufferHex(readFileSync(manifestPath)) });
+    }
+  }
+
+  if (variantInput) {
+    const id = typeof variantInput.id === 'string' ? variantInput.id.trim() : '';
+    if (!id) throw new WorkspaceDataError(400, 'INVALID_VARIANT_ID', '`variant.id` is required');
+    if (!/^[\w.-]+$/.test(id)) throw new WorkspaceDataError(400, 'INVALID_VARIANT_ID', 'Invalid variant id');
+    let circuitPath: string | null = null;
+    for (const ext of ['yaml', 'yml']) {
+      const candidate = path.join(projectDir, 'circuits', `${id}.${ext}`);
+      if (existsSync(candidate)) {
+        circuitPath = candidate;
+        break;
+      }
+    }
+    if (!circuitPath) throw new WorkspaceDataError(404, 'VARIANT_NOT_FOUND', `No circuit variant ${id}`);
+    const doc = parseDocument(readFileSync(circuitPath, 'utf8'));
+    if (variantInput.buildMedium !== undefined) {
+      if (variantInput.buildMedium !== null && !isBuildMedium(variantInput.buildMedium)) {
+        throw new WorkspaceDataError(400, 'INVALID_BUILD_MEDIUM', 'buildMedium must be breadboard | perfboard | pcb');
+      }
+      setNested(doc, 'meta', 'build_medium', variantInput.buildMedium);
+      changed.push(`variant.${id}.build_medium`);
+    }
+    if (variantInput.deskMode !== undefined) {
+      if (variantInput.deskMode !== null && !isDeskMode(variantInput.deskMode)) {
+        throw new WorkspaceDataError(400, 'INVALID_DESK_MODE', 'deskMode must be auto | skip');
+      }
+      if (variantInput.deskMode === null) {
+        setNested(doc, 'meta', 'layout', null);
+        setNested(doc, 'meta', 'desk', null);
+      } else if (variantInput.deskMode === 'skip') {
+        setNested(doc, 'meta', 'layout', 'netlist');
+        const meta = doc.get('meta');
+        if (meta && typeof meta === 'object' && 'get' in meta) {
+          const desk = (meta as { get: (k: string) => unknown }).get('desk');
+          if (typeof desk === 'string') setNested(doc, 'meta', 'desk', null);
+        }
+      } else {
+        const meta = doc.get('meta');
+        const layout =
+          meta && typeof meta === 'object' && 'get' in meta
+            ? (meta as { get: (key: string) => unknown }).get('layout')
+            : undefined;
+        if (layout === 'desk') {
+          // Keep the desk-pinned layout marker; only clear a desk skip alias.
+          const deskNode =
+            meta && typeof meta === 'object' && 'get' in meta
+              ? (meta as { get: (key: string) => unknown }).get('desk')
+              : undefined;
+          if (typeof deskNode === 'string') setNested(doc, 'meta', 'desk', null);
+        } else {
+          setNested(doc, 'meta', 'layout', null);
+          setNested(doc, 'meta', 'desk', 'auto');
+        }
+      }
+      changed.push(`variant.${id}.desk`);
+    }
+    if (variantInput.assembly !== undefined) {
+      if (variantInput.assembly === null) {
+        setNested(doc, 'meta', 'assembly', null);
+      } else {
+        if (!isRecord(variantInput.assembly)) {
+          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly must be an object');
+        }
+        if (variantInput.assembly.smd !== undefined && !isAssemblySmd(variantInput.assembly.smd)) {
+          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.smd must be direct | breakout | mixed');
+        }
+        if (
+          variantInput.assembly.breakouts !== undefined &&
+          (!Array.isArray(variantInput.assembly.breakouts) ||
+            !variantInput.assembly.breakouts.every((entry) => typeof entry === 'string' && entry.trim()))
+        ) {
+          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
+        }
+        const normalized = normalizeAssemblyConfig(variantInput.assembly);
+        setNested(doc, 'meta', 'assembly', Object.keys(normalized).length > 0 ? normalized : null);
+      }
+      changed.push(`variant.${id}.assembly`);
+    }
+    atomicWriteFile(circuitPath, doc.toString());
+    const rel = path.relative(projectDir, circuitPath).split(path.sep).join('/');
+    artifacts.push({ path: rel, sha256: sha256BufferHex(readFileSync(circuitPath)) });
+    touchedVariant = id;
+  }
+
+  if (artifacts.length > 0) {
+    appendToolEvent(projectDir, {
+      tool: 'workspace project config',
+      by: 'human',
+      ...(actorName(options) ? { actor: actorName(options)! } : {}),
+      inputs: { ...(projectInput ?? {}), ...(variantInput ? { variant: variantInput } : {}), source: 'workspace-ui' },
+      outputs: { artifacts, changed },
+      exit: 0,
+    });
+  }
+  const manifest = parseDocument(readFileSync(path.join(projectDir, 'hwb.yaml'), 'utf8')).toJS() as Record<
+    string,
+    unknown
+  >;
+  return { project: manifest, variant: touchedVariant, changed };
 };
 
 /** Export a BOM revision to an immutable vendor CSV from the workspace UI (tool-logged). */
@@ -800,7 +1055,12 @@ export const emitWorkspaceSchematic = (
   const yamlText = readFileSync(sourceAbs, 'utf8');
   let doc: ReturnType<typeof compileFromYaml>['doc'];
   try {
-    doc = compileFromYaml(yamlText).doc;
+    const buildConfig = readBuildConfigView(project.dir, variant.id);
+    doc = compileFromYaml(yamlText, {
+      buildMedium: buildConfig.project.buildMedium,
+      deskMode: buildConfig.project.deskMode,
+      assembly: buildConfig.project.assembly,
+    }).doc;
   } catch (error) {
     throw new WorkspaceDataError(
       400,

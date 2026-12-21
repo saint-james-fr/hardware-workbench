@@ -1,6 +1,15 @@
 // Workspace-level defaults used when scaffolding new hardware projects.
 // Pure data + helpers shared by the dev API (Node) and the workspace SPA (browser).
 
+import {
+  isBuildMedium,
+  isDeskMode,
+  normalizeAssemblyConfig,
+  type AssemblyConfig,
+  type BuildMedium,
+  type DeskMode,
+} from './build-config';
+
 export const PROJECT_ADAPTERS = ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const;
 export type ProjectAdapterId = (typeof PROJECT_ADAPTERS)[number];
 
@@ -34,6 +43,12 @@ export type WorkspaceSettings = {
   projectRoots: string[];
   /** Default verification mode recorded as `verification.mode` on new projects. */
   verificationMode: VerificationMode;
+  /** Default project build medium (`null` = unset; agent/PO may set it during kickoff). */
+  buildMedium: BuildMedium | null;
+  /** Default project desk mode (`null` = derive from build medium / auto). */
+  deskMode: DeskMode | null;
+  /** Default project SMD assembly strategy. */
+  assembly: AssemblyConfig;
   /** Default id for the first circuit variant scaffolded in a new project. */
   defaultVariantName: string;
   /** Human author name attached as `actor` to human workspace events; empty = generic `human`. */
@@ -72,6 +87,9 @@ export const DEFAULT_WORKSPACE_SETTINGS: Readonly<WorkspaceSettings> = {
   edaGitPolicy: 'ignore',
   projectRoots: [],
   verificationMode: 'full-bench',
+  buildMedium: null,
+  deskMode: null,
+  assembly: {},
   defaultVariantName: DEFAULT_VARIANT_NAME,
   authorName: '',
   gateStrictness: 'standard',
@@ -345,6 +363,9 @@ export const cloneWorkspaceSettings = (settings: WorkspaceSettings): WorkspaceSe
   edaGitPolicy: settings.edaGitPolicy,
   projectRoots: [...(settings.projectRoots ?? [])],
   verificationMode: settings.verificationMode,
+  buildMedium: settings.buildMedium ?? null,
+  deskMode: settings.deskMode ?? null,
+  assembly: normalizeAssemblyConfig(settings.assembly),
   defaultVariantName: settings.defaultVariantName,
   authorName: settings.authorName,
   gateStrictness: settings.gateStrictness,
@@ -371,6 +392,9 @@ export const normalizeWorkspaceSettings = (value: unknown): WorkspaceSettings =>
   if (isEdaGitPolicy(value.edaGitPolicy)) settings.edaGitPolicy = value.edaGitPolicy;
   settings.projectRoots = normalizeProjectRoots(value.projectRoots);
   if (isVerificationMode(value.verificationMode)) settings.verificationMode = value.verificationMode;
+  if (isBuildMedium(value.buildMedium)) settings.buildMedium = value.buildMedium;
+  if (isDeskMode(value.deskMode)) settings.deskMode = value.deskMode;
+  settings.assembly = normalizeAssemblyConfig(value.assembly);
   if (isValidVariantName(value.defaultVariantName)) settings.defaultVariantName = value.defaultVariantName;
   if (typeof value.authorName === 'string' && value.authorName.trim().length <= 80) {
     settings.authorName = value.authorName.trim();
@@ -398,7 +422,12 @@ export const toolOption = (key: ToolKey): ToolOption =>
 
 export const summarizeWorkspaceSettings = (
   settings: Pick<WorkspaceSettings, 'adapters' | 'edaGitPolicy'> &
-    Partial<Pick<WorkspaceSettings, 'verificationMode' | 'defaultVariantName' | 'authorName' | 'gateStrictness'>>,
+    Partial<
+      Pick<
+        WorkspaceSettings,
+        'verificationMode' | 'buildMedium' | 'deskMode' | 'defaultVariantName' | 'authorName' | 'gateStrictness'
+      >
+    >,
 ): string => {
   const parts = [
     `schematic ${settings.adapters.schematic}`,
@@ -406,6 +435,8 @@ export const summarizeWorkspaceSettings = (
     `EDA git ${settings.edaGitPolicy}`,
   ];
   if (settings.verificationMode) parts.push(`verification ${settings.verificationMode}`);
+  if (settings.buildMedium) parts.push(`build ${settings.buildMedium}`);
+  if (settings.deskMode) parts.push(`desk ${settings.deskMode}`);
   if (settings.defaultVariantName) parts.push(`variant ${settings.defaultVariantName}`);
   if (settings.gateStrictness) parts.push(`gates ${settings.gateStrictness}`);
   if (settings.authorName) parts.push(`author ${settings.authorName}`);

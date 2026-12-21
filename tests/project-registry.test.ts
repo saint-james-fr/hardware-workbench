@@ -50,6 +50,11 @@ describe('project registry', () => {
         path: 'circuits/prototype-v1.yaml',
         kind: 'netlist',
         deskLayoutMode: 'auto',
+        buildMedium: null,
+        buildMediumSource: 'unset',
+        deskSource: 'default',
+        assembly: {},
+        assemblySource: 'unset',
         mirrorPath: null,
       },
     ]);

@@ -25,9 +25,13 @@ export type NetlistDoc = {
   meta?: {
     project?: string;
     board?: string;
-    desk?: 'skip' | { skip?: boolean; boards?: { id: string; type: string; x: number; z: number }[] };
+    desk?: 'auto' | 'skip' | { skip?: boolean; boards?: { id: string; type: string; x: number; z: number }[] };
     /** `desk`: human desk layout (reconcile on load). `netlist`: PCB/EDA-authoritative — skip bredbord desk + geometry LVS. */
     layout?: string;
+    /** Optional per-variant build medium override (breadboard | perfboard | pcb). */
+    build_medium?: string;
+    /** Optional per-variant SMD assembly strategy (`smd`, `breakouts`). */
+    assembly?: { smd?: string; breakouts?: string[] };
   };
   board?: { splitRails?: boolean; kind?: string };
   parts?: Record<string, PartSpec>;
@@ -43,7 +47,7 @@ export type PlacementValue = PlacementAt | { board: string; at: PlacementAt };
 
 export const deskBoardsOf = (doc: NetlistDoc): { id: string; type: string; x: number; z: number }[] | undefined => {
   const desk = doc.meta?.desk;
-  if (desk === undefined || desk === 'skip') return undefined;
+  if (desk === undefined || typeof desk === 'string') return undefined;
   return desk.boards;
 };
 

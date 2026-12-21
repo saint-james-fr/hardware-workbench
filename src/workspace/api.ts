@@ -51,6 +51,7 @@ import type {
   WorkspaceBenchEventInput,
   OrderAttachUploadRequest,
   OrderAttachUploadResult,
+  ProjectConfigUpdateRequest,
   WorkspaceOverview,
   ProjectNotes,
   NotesEditRequest,
@@ -77,6 +78,7 @@ export const workspaceUrls = {
   bomExport: apiUrls.workspaceBomExport,
   bomImport: apiUrls.workspaceBomImport,
   variants: apiUrls.workspaceVariants,
+  config: apiUrls.workspaceConfig,
   schematicEmit: apiUrls.workspaceSchematicEmit,
   orderAttach: apiUrls.workspaceOrderAttach,
   saveSpec: apiUrls.workspaceSaveSpec,
@@ -291,6 +293,17 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
         workspaceUrls.variants(projectId),
         mutation('POST', input),
         'Could not create variant',
+      );
+    },
+
+    async updateProjectConfig(
+      projectId: string,
+      input: ProjectConfigUpdateRequest,
+    ): Promise<{ project: Record<string, unknown>; variant: string | null; changed: string[] }> {
+      return requestJson<{ project: Record<string, unknown>; variant: string | null; changed: string[] }>(
+        workspaceUrls.config(projectId),
+        mutation('POST', input),
+        'Could not update project configuration',
       );
     },
 

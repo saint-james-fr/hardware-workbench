@@ -1,17 +1,23 @@
 import { parse as parseYaml } from 'yaml';
 import { emitCircuitDoc } from './emit/circuit-doc.js';
+import { emitNetlistCircuitDoc } from './emit/netlist-doc.js';
 import { loadNetlist } from './intent/load.js';
 import { isDeskSkipped } from './intent/desk-policy.js';
 import { boardOptionsFromDoc, docToNetlist, isNetlistOnly, type NetlistDoc } from './intent/parse-doc.js';
 import { lintDeclaredNetlist } from './lvs/netlist-lint.js';
 import { runLvs } from './lvs/lvs.js';
 import type { Extraction } from './lvs/extract.js';
+import type { ProjectBuildDefaults } from '../../shared/build-config.js';
 
-export const compileFromYaml = (text: string) => {
+export const compileFromYaml = (text: string, project: ProjectBuildDefaults = {}) => {
   const doc = parseYaml(text) as NetlistDoc;
   if (doc === null || typeof doc !== 'object') throw new Error('YAML invalide');
-  const circuit = loadNetlist(text);
   const boardOpts = boardOptionsFromDoc(doc);
+  if (isDeskSkipped(doc, project)) {
+    const emitted = emitNetlistCircuitDoc(doc);
+    return { ...emitted, boardOpts };
+  }
+  const circuit = loadNetlist(text);
   const emitted = emitCircuitDoc(circuit, doc);
   return { ...emitted, boardOpts };
 };
@@ -23,10 +29,10 @@ const emptyExtraction = (): Extraction => ({
   unplaced: [],
 });
 
-export const lvsFromYaml = (text: string) => {
+export const lvsFromYaml = (text: string, project: ProjectBuildDefaults = {}) => {
   const doc = parseYaml(text) as NetlistDoc;
   if (doc === null || typeof doc !== 'object') throw new Error('YAML invalide');
-  if (isDeskSkipped(doc)) {
+  if (isDeskSkipped(doc, project)) {
     const lint = lintDeclaredNetlist(docToNetlist(doc));
     const skippedNote = {
       severity: 'warning' as const,

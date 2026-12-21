@@ -13,6 +13,30 @@ Create a record when a project uses a breakout/module that changes pin landing o
 (e.g. SOIC→DIP adapter, SOT-23→DIP, castellated module, SIP DC-DC converter). Straight DIP parts
 that plug directly into the board do not need a module record.
 
+Declare the strategy on the variant (or project default) and link mounted refs:
+
+```yaml
+# hwb.yaml project default or circuits/<variant>.yaml meta.assembly
+meta:
+  build_medium: perfboard      # override the project pcb default for a mixed repo
+  assembly:
+    smd: breakout              # direct | breakout | mixed
+    breakouts: [bob-13655]     # modules/<id>.yaml records used by this variant
+parts:
+  U3:
+    type: tlp-optocoupler
+    part: TLP2355
+    module: bob-13655          # ref is mounted on that carrier; netlist pins are carrier legs
+```
+
+`meta.assembly` / `meta.build_medium` are validated per variant (`VARIANT_ASSEMBLY_*`,
+`VARIANT_BUILD_MEDIUM_INVALID`, `ASSEMBLY_BREAKOUT_MISSING`, `CIRCUIT_MODULE_INVALID`,
+`CIRCUIT_MODULE_MISSING`). PCB-only variants use direct SMD footprints in
+`spec/footprint-assignments.yaml` without breakout rows; breadboard/perfboard variants may carry
+SMD parts on adapters with `kind: breakout` BOM rows + module records. The chip pinout
+(`locks/`/datasheets), module pad→leg map, and netlist remain three separate layers; structured
+chip-pin→pad landing maps are a later enhancement (currently notes/evidence).
+
 ## Shape
 
 ```yaml

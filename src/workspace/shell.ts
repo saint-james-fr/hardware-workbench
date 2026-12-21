@@ -320,18 +320,27 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
       const nav = el('nav', { class: 'snav', 'aria-label': 'Project pages' });
       nav.appendChild(el('div', { class: 'snav-label' }, 'Project'));
-      const items: Array<{ page: PageId; label: string; icon: string; stage?: StageId }> = [
-        { page: 'home', label: 'Home', icon: 'home' },
-        { page: 'spec', label: 'Spec & decisions', icon: 'spec', stage: 'spec' },
-        { page: 'bom', label: 'BOM & orders', icon: 'bom', stage: 'bom' },
-        { page: 'schematic', label: 'Schematic / EDA', icon: 'eda', stage: 'eda' },
-        { page: 'bredbord', label: 'Bredbord', icon: 'bredbord', stage: 'bredbord' },
-        { page: 'bench', label: 'Bench', icon: 'bench', stage: 'bredbord' },
-        { page: 'pcb', label: 'PCB & fab', icon: 'pcb', stage: 'pcb' },
-        { page: 'renders', label: 'Renders', icon: 'render' },
-        { page: 'history', label: 'History', icon: 'history' },
-        { page: 'artifacts', label: 'Artifacts', icon: 'artifacts' },
-      ];
+      const activeVariantId = state.resolvedVariant ?? state.route.variant;
+      const activeVariant =
+        (state.project?.variants ?? []).find((variant) => variant.id === activeVariantId) ??
+        state.project?.variants[0] ??
+        null;
+      const deskSkipped =
+        state.overview?.buildConfig?.effective.deskSkipped === true || activeVariant?.deskLayoutMode === 'skip';
+      const items: Array<{ page: PageId; label: string; icon: string; stage?: StageId }> = (
+        [
+          { page: 'home', label: 'Home', icon: 'home' },
+          { page: 'spec', label: 'Spec & decisions', icon: 'spec', stage: 'spec' },
+          { page: 'bom', label: 'BOM & orders', icon: 'bom', stage: 'bom' },
+          { page: 'schematic', label: 'Schematic / EDA', icon: 'eda', stage: 'eda' },
+          { page: 'bredbord', label: 'Bredbord', icon: 'bredbord', stage: 'bredbord' },
+          { page: 'bench', label: 'Bench', icon: 'bench', stage: 'bredbord' },
+          { page: 'pcb', label: 'PCB & fab', icon: 'pcb', stage: 'pcb' },
+          { page: 'renders', label: 'Renders', icon: 'render' },
+          { page: 'history', label: 'History', icon: 'history' },
+          { page: 'artifacts', label: 'Artifacts', icon: 'artifacts' },
+        ] as Array<{ page: PageId; label: string; icon: string; stage?: StageId }>
+      ).filter((item) => !(deskSkipped && item.page === 'bredbord'));
       for (const item of items) {
         const active = state.route.page === item.page;
         const link = el('a', {
@@ -467,6 +476,39 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       if (fromSelect.value === '') copyLayoutInput.checked = false;
     });
 
+    const buildMediumField = el('div', { class: 'field' });
+    buildMediumField.appendChild(el('label', { for: 'variant-new-build-medium' }, 'Build medium'));
+    const buildMediumSelect = el('select', {
+      id: 'variant-new-build-medium',
+      'data-testid': 'variant-new-build-medium',
+    }) as HTMLSelectElement;
+    for (const [value, label] of [
+      ['', 'Inherit project default'],
+      ['breadboard', 'Breadboard'],
+      ['perfboard', 'Perfboard'],
+      ['pcb', 'PCB'],
+    ] as const) {
+      buildMediumSelect.appendChild(el('option', { value }, label));
+    }
+    buildMediumField.appendChild(buildMediumSelect);
+    form.appendChild(buildMediumField);
+
+    const deskModeField = el('div', { class: 'field' });
+    deskModeField.appendChild(el('label', { for: 'variant-new-desk-mode' }, 'Bredbord desk'));
+    const deskModeSelect = el('select', {
+      id: 'variant-new-desk-mode',
+      'data-testid': 'variant-new-desk-mode',
+    }) as HTMLSelectElement;
+    for (const [value, label] of [
+      ['', 'Inherit project default'],
+      ['auto', 'Desk on (auto)'],
+      ['skip', 'PCB-only (desk skipped)'],
+    ] as const) {
+      deskModeSelect.appendChild(el('option', { value }, label));
+    }
+    deskModeField.appendChild(deskModeSelect);
+    form.appendChild(deskModeField);
+
     const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
     form.appendChild(errorEl);
     const submitBtn = el(
@@ -506,6 +548,10 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           id,
           ...(nameInput.value.trim() ? { name: nameInput.value.trim() } : {}),
           ...(from ? { from, copyLayout: copyLayoutInput.checked } : {}),
+          ...(buildMediumSelect.value
+            ? { buildMedium: buildMediumSelect.value as 'breadboard' | 'perfboard' | 'pcb' }
+            : {}),
+          ...(deskModeSelect.value ? { deskMode: deskModeSelect.value as 'auto' | 'skip' } : {}),
         })
         .then(async (result) => {
           close();

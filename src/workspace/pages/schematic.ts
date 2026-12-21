@@ -4,6 +4,7 @@
 
 import '../schematic.css';
 import type { ArtifactEntry, SchematicSummary, WorkspaceOverview } from '../../shared/workspace-types';
+import type { ProjectBuildDefaults } from '../../shared/build-config';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { resolveEdaProjectTarget } from '../eda-target';
 import { edaOpenButton } from '../eda-open';
@@ -40,8 +41,8 @@ const safeVariantId = (id: string): string => id.replace(/[^A-Za-z0-9._-]+/g, '-
 
 const emittedPathFor = (variantId: string): string => `reports/schematic/${safeVariantId(variantId)}-schematic.pdf`;
 
-function drawFromYaml(yamlText: string, title: string): Schematic {
-  const doc = compileFromYaml(yamlText).doc;
+function drawFromYaml(yamlText: string, title: string, projectDefaults: ProjectBuildDefaults = {}): Schematic {
+  const doc = compileFromYaml(yamlText, projectDefaults).doc;
   const partIds = new Set(doc.parts.map((part) => part.id));
   const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return drawSchematic(doc, {
@@ -759,7 +760,10 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
     try {
       const yamlText = await ctx.api.fetchText(projectId, circuitPath);
       if (!alive || seq !== mountSeq) return;
-      schematic = drawFromYaml(yamlText, title);
+      schematic = drawFromYaml(yamlText, title, {
+        buildMedium: overview.project.buildMedium ?? null,
+        deskMode: overview.project.deskMode ?? null,
+      });
       viewerInstance.setSchematic(schematic);
       if (pdfBtn) pdfBtn.disabled = false;
       const counts = {

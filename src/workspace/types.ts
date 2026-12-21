@@ -14,6 +14,7 @@ import type {
   BomWorkspaceView,
   VariantCreateRequest,
   VariantCreateResult,
+  ProjectConfigUpdateRequest,
   CommentRequest,
   DocComment,
   DecisionEntry,
@@ -51,6 +52,10 @@ export type WorkspaceApi = {
   bom(projectId: string, revision?: string | null, variant?: string | null): Promise<BomWorkspaceView>;
   newBomRevision(projectId: string, input: BomRevisionCreateRequest): Promise<BomRevisionCreateResult>;
   createVariant(projectId: string, input: VariantCreateRequest): Promise<VariantCreateResult>;
+  updateProjectConfig(
+    projectId: string,
+    input: ProjectConfigUpdateRequest,
+  ): Promise<{ project: Record<string, unknown>; variant: string | null; changed: string[] }>;
   exportBom(projectId: string, input: BomExportRequest): Promise<BomExportResultView>;
   importBom(projectId: string, input: BomImportUploadRequest): Promise<BomImportUploadResult>;
   emitSchematic(projectId: string, input: SchematicEmitRequest): Promise<SchematicEmitResult>;

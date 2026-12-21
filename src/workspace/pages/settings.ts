@@ -27,6 +27,17 @@ import {
 } from '../../shared/workspace-settings';
 import { el, errorBlock, icon, loadingBlock, pageHead, statusChip } from '../ui';
 import { cardHead, choiceCards, closeFolderPicker, openFolderPicker } from '../settings-controls';
+import {
+  ASSEMBLY_SMD_LABELS,
+  BUILD_MEDIUM_LABELS,
+  DESK_MODE_LABELS,
+  isAssemblySmd,
+  isBuildMedium,
+  isDeskMode,
+  type AssemblySmd,
+  type BuildMedium,
+  type DeskMode,
+} from '../../shared/build-config';
 
 let alive = false;
 let mountSeq = 0;
@@ -58,6 +69,9 @@ export const settingsPayloadFromValues = (input: {
   edaGitPolicy?: unknown;
   projectRoots?: unknown;
   verificationMode?: unknown;
+  buildMedium?: unknown;
+  deskMode?: unknown;
+  assembly?: unknown;
   defaultVariantName?: unknown;
   authorName?: unknown;
   gateStrictness?: unknown;
@@ -70,6 +84,9 @@ export const settingsPayloadFromValues = (input: {
     edaGitPolicy: input.edaGitPolicy,
     projectRoots: projectRootLinesFromText(input.projectRoots),
     verificationMode: input.verificationMode,
+    buildMedium: input.buildMedium,
+    deskMode: input.deskMode,
+    assembly: input.assembly,
     defaultVariantName: optionalTrim(input.defaultVariantName),
     authorName: input.authorName,
     gateStrictness: input.gateStrictness,
@@ -239,6 +256,46 @@ function renderSettings(
     name: 'edaGitPolicy',
     testId: 'settings-eda-git-policy',
   });
+  const buildMediumSelect = optionSelect<'unset' | BuildMedium>(
+    [
+      { value: 'unset', label: 'Unset — ask / per project (default)' },
+      ...Object.entries(BUILD_MEDIUM_LABELS).map(([value, label]) => ({ value: value as BuildMedium, label })),
+    ],
+    initial.buildMedium ?? 'unset',
+    {
+      id: 'settings-build-medium',
+      name: 'buildMedium',
+      testId: 'settings-build-medium',
+    },
+  );
+  const deskModeSelect = optionSelect<'unset' | DeskMode>(
+    [
+      { value: 'unset', label: 'Auto (derive from build medium)' },
+      { value: 'auto', label: DESK_MODE_LABELS.auto },
+      { value: 'skip', label: DESK_MODE_LABELS.skip },
+    ],
+    initial.deskMode ?? 'unset',
+    {
+      id: 'settings-desk-mode',
+      name: 'deskMode',
+      testId: 'settings-desk-mode',
+    },
+  );
+  const assemblySmdSelect = optionSelect<'unset' | AssemblySmd>(
+    [
+      { value: 'unset', label: 'Unset — ask / per variant' },
+      ...Object.entries(ASSEMBLY_SMD_LABELS).map(([value, label]) => ({
+        value: value as AssemblySmd,
+        label,
+      })),
+    ],
+    initial.assembly?.smd ?? 'unset',
+    {
+      id: 'settings-assembly-smd',
+      name: 'assemblySmd',
+      testId: 'settings-assembly-smd',
+    },
+  );
   const verificationHint = el('p', {
     class: 'settings-hint',
     id: 'settings-verification-mode-hint',
@@ -348,6 +405,21 @@ function renderSettings(
     id: 'settings-eda-git-policy-hint',
     'data-testid': 'settings-eda-git-policy-hint',
   });
+  const buildMediumHint = el('p', {
+    class: 'settings-hint',
+    id: 'settings-build-medium-hint',
+    'data-testid': 'settings-build-medium-hint',
+  });
+  const deskModeHint = el('p', {
+    class: 'settings-hint',
+    id: 'settings-desk-mode-hint',
+    'data-testid': 'settings-desk-mode-hint',
+  });
+  const assemblySmdHint = el('p', {
+    class: 'settings-hint',
+    id: 'settings-assembly-smd-hint',
+    'data-testid': 'settings-assembly-smd-hint',
+  });
 
   const statusNote = el('p', {
     class: 'settings-status',
@@ -370,6 +442,16 @@ function renderSettings(
       edaGitPolicy: gitSelect.value,
       projectRoots: roots,
       verificationMode: verificationChoice.getValue(),
+      buildMedium: isBuildMedium(buildMediumSelect.value) ? buildMediumSelect.value : null,
+      deskMode: isDeskMode(deskModeSelect.value) ? deskModeSelect.value : null,
+      assembly: isAssemblySmd(assemblySmdSelect.value)
+        ? {
+            smd: assemblySmdSelect.value,
+            ...(initial.assembly?.breakouts?.length ? { breakouts: initial.assembly.breakouts } : {}),
+          }
+        : initial.assembly?.breakouts?.length
+          ? { breakouts: initial.assembly.breakouts }
+          : {},
       defaultVariantName: variantInput.value,
       authorName: authorInput.value,
       gateStrictness: strictnessChoice.getValue(),
@@ -471,6 +553,12 @@ function renderSettings(
     gitHint.textContent = gitPolicyOption(payload.edaGitPolicy).hint;
     verificationHint.textContent =
       'Controls which gates a new project requires. Recorded as the initial verification.mode decision in decisions/log.jsonl.';
+    buildMediumHint.textContent =
+      'Default build_medium written to new project hwb.yaml (PCB derives desk-skip unless overridden). Unset lets the kickoff agent ask.';
+    deskModeHint.textContent =
+      'Default desk mode for new projects: auto derives from build medium (PCB = skipped); skip declares PCB-only even when medium is unset.';
+    assemblySmdHint.textContent =
+      'Default meta.assembly.smd strategy for new variants: direct SMD footprints on PCB, SMD on breakout adapters, or mixed.';
     strictnessHint.textContent = gateStrictnessOption(payload.gateStrictness).hint;
   };
 
@@ -577,6 +665,12 @@ function renderSettings(
     updateHints();
     queueSave();
   });
+  for (const select of [buildMediumSelect, deskModeSelect, assemblySmdSelect]) {
+    select.addEventListener('change', () => {
+      updateHints();
+      queueSave();
+    });
+  }
   variantInput.addEventListener('input', () => queueSave());
   authorInput.addEventListener('input', () => queueSave());
   maxVersionsInput.addEventListener('input', () => queueSave());
@@ -599,6 +693,9 @@ function renderSettings(
     schematicSelect.value = defaults.adapters.schematic;
     pcbSelect.value = defaults.adapters.pcb;
     gitSelect.value = defaults.edaGitPolicy;
+    buildMediumSelect.value = defaults.buildMedium ?? 'unset';
+    deskModeSelect.value = defaults.deskMode ?? 'unset';
+    assemblySmdSelect.value = defaults.assembly?.smd ?? 'unset';
     roots = [...defaults.projectRoots];
     renderRoots();
     verificationChoice.setValue(defaults.verificationMode);
@@ -669,6 +766,10 @@ function renderSettings(
   const gitField = field('EDA git policy', gitSelect, gitHint, 'field full');
   defaultsBody.appendChild(el('div', { class: 'form-grid' }, schematicField, pcbField));
   defaultsBody.appendChild(gitField);
+  const buildMediumField = field('Default build medium', buildMediumSelect, buildMediumHint);
+  const deskModeField = field('Default bredbord desk', deskModeSelect, deskModeHint);
+  const assemblySmdField = field('Default SMD assembly', assemblySmdSelect, assemblySmdHint);
+  defaultsBody.appendChild(el('div', { class: 'form-grid' }, buildMediumField, deskModeField, assemblySmdField));
 
   const verificationField = el('div', { class: 'field full settings-choice-field' });
   verificationField.append(verificationLabel, verificationHint, verificationChoice.node);

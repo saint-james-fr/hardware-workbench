@@ -1088,6 +1088,83 @@ describe('workspaceApi settings + scaffold options', () => {
     expect(body.decision.actor).toBe('Maxence');
     expect(validateProject(project).findings.some((finding) => finding.severity === 'error')).toBe(false);
   });
+
+  it('persists build defaults, scaffolds them, and updates project/variant config through the config endpoint', async () => {
+    const { root, middleware } = setupProject();
+    const save = await invoke(middleware, {
+      method: 'PUT',
+      url: '/api/workspace/settings',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({
+        buildMedium: 'pcb',
+        deskMode: 'skip',
+        assembly: { smd: 'direct' },
+      }),
+    });
+    expect(save.status).toBe(200);
+    expect(
+      parse<{ settings: { buildMedium: string; deskMode: string; assembly: unknown } }>(save.body).settings,
+    ).toMatchObject({
+      buildMedium: 'pcb',
+      deskMode: 'skip',
+      assembly: { smd: 'direct' },
+    });
+
+    const scaffold = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/scaffold',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({ dir: join(root, 'pcb-default') }),
+    });
+    expect(scaffold.status).toBe(200);
+    const manifest = readFileSync(join(root, 'pcb-default', 'hwb.yaml'), 'utf8');
+    expect(manifest).toContain('build_medium: pcb');
+    expect(manifest).toContain('desk: skip');
+    expect(manifest).toContain('smd: direct');
+
+    const before = await invoke(middleware, { method: 'GET', url: '/api/workspace/projects/pcb-default/overview' });
+    expect(before.status).toBe(200);
+    expect(
+      parse<{ buildConfig: { effective: { deskSkipped: boolean; buildMedium: string } } }>(before.body).buildConfig
+        .effective,
+    ).toMatchObject({ deskSkipped: true, buildMedium: 'pcb' });
+
+    const noToken = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/pcb-default/config',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ variant: { id: 'prototype-v1', deskMode: 'auto' } }),
+    });
+    expect(noToken.status).toBe(403);
+
+    const updated = await invoke(middleware, {
+      method: 'POST',
+      url: '/api/workspace/projects/pcb-default/config',
+      headers: jsonHeaders(TOKEN),
+      body: JSON.stringify({
+        project: { deskMode: 'auto' },
+        variant: {
+          id: 'prototype-v1',
+          buildMedium: 'perfboard',
+          assembly: { smd: 'breakout', breakouts: ['bob-13655'] },
+        },
+      }),
+    });
+    expect(updated.status).toBe(200);
+    expect(parse<{ changed: string[] }>(updated.body).changed).toEqual(
+      expect.arrayContaining(['project.desk', 'variant.prototype-v1.build_medium', 'variant.prototype-v1.assembly']),
+    );
+    const after = await invoke(middleware, { method: 'GET', url: '/api/workspace/projects/pcb-default/overview' });
+    expect(
+      parse<{ buildConfig: { effective: { deskSkipped: boolean; buildMedium: string; assembly: unknown } } }>(
+        after.body,
+      ).buildConfig.effective,
+    ).toMatchObject({
+      deskSkipped: false,
+      buildMedium: 'perfboard',
+      assembly: { smd: 'breakout', breakouts: ['bob-13655'] },
+    });
+  });
 });
 
 const PNG_DATA_URL =

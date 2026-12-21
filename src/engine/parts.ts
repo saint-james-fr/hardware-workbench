@@ -1050,6 +1050,33 @@ export const PART_LIST: readonly PartDef[] = [
 
 export const PARTS: Readonly<Record<string, PartDef>> = Object.fromEntries(PART_LIST.map((p) => [p.id, p]));
 
+/**
+ * Register a generic DIP definition for schematic-only MPNs (e.g. SMD parts in a PCB-only
+ * netlist whose package is not in the bredbord desk catalog). The desk palette is untouched;
+ * the definition only makes the netlist drawable as a schematic.
+ */
+export function ensureGenericDip(id: string, pins: number): string {
+  const safePins = Math.max(2, Math.round(pins));
+  const key = id.trim() || `DIP-${safePins}`;
+  const existing = PARTS[key];
+  if (existing?.kind === 'dip' && existing.pins === safePins) return key;
+  if (existing !== undefined) return key;
+  const pinNames = Array.from({ length: safePins }, (_, i) => String(i + 1));
+  const def: DipDef = {
+    kind: 'dip',
+    id: key,
+    title: key,
+    subtitle: 'Generic package (from netlist)',
+    label: key,
+    pins: safePins,
+    wide: safePins > 14,
+    pinNames,
+    family: 'logic',
+  };
+  (PARTS as Record<string, PartDef>)[key] = def;
+  return key;
+}
+
 export const RESISTOR_VALUES: readonly number[] = [220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000, 1000000];
 export const CERAMIC_VALUES: readonly number[] = [100e-12, 1e-9, 10e-9, 100e-9, 1e-6];
 export const ELECTROLYTIC_VALUES: readonly number[] = [

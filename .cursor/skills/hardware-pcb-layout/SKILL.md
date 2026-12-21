@@ -53,6 +53,20 @@ Adapter-specific PCB sources; same manifest + `pcb/versions/` export hashing pat
 [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md); import netlists with
 `hwb adapter kicad-import`, run `kicad-cli` DRC/exports, then hash with `hwb pcb export-sync`.
 
+**Headless `pcbnew` Python scripts (KiCad 10 bundle pitfalls):**
+
+- End scripts that modified a loaded board (`board.Remove(...)` etc.) with a flushed
+  `os._exit(0)` instead of normal interpreter teardown: KiCad's bundled SWIG
+  bindings (swig#3600, SWIG 4.1.1–4.5.1) unbalance the SWIG capsule refcount on
+  `Remove()` and crash in `Py_FinalizeEx` GC (`SIGSEGV`, exit 139) **after**
+  `SaveBoard()` already succeeded.
+- Never call `zone.GetFilledPolysList(layer)` unless
+  `zone.HasFilledPolysForLayer(layer)` is true; otherwise KiCad throws
+  `std::out_of_range` across SWIG, which aborts the process (`SIGABRT`).
+- For Blender/Cycles on Apple Silicon: keep `cycles.device='CPU'` (headless-safe
+  default) or set `CYCLES_METAL_DISABLE_BINARY_ARCHIVES=1` before rendering to
+  avoid the Metal binary-archive compiler crash.
+
 ## Faceplate / panel stack-up & alignment gate (mandatory)
 
 Before routing/ordering any design with a faceplate, panel or enclosure front:

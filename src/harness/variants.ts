@@ -2,6 +2,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isValidVariantName } from '../shared/workspace-settings.js';
+import {
+  isAssemblySmd,
+  isBuildMedium,
+  isDeskMode,
+  normalizeAssemblyConfig,
+  type AssemblyConfig,
+  type BuildMedium,
+  type DeskMode,
+} from '../shared/build-config.js';
 import { bomVariantCurrentRel } from './bom.js';
 
 export type CreateVariantOptions = {
@@ -11,6 +20,12 @@ export type CreateVariantOptions = {
   from?: string;
   /** Copy desk layout (placement/wires) and other layout fields from --from. */
   copyLayout?: boolean;
+  /** Variant build medium override; `null`/undefined keeps project inheritance. */
+  buildMedium?: BuildMedium | null;
+  /** Variant desk mode override; `null`/undefined keeps project inheritance. */
+  deskMode?: DeskMode | null;
+  /** Variant SMD assembly strategy; `null` clears, undefined leaves unchanged. */
+  assembly?: AssemblyConfig | null;
 };
 
 export type CreateVariantResult = {
@@ -61,6 +76,28 @@ export const createProjectVariant = (projectDir: string, options: CreateVariantO
     );
   }
   const projectName = readProjectName(root);
+  if (options.buildMedium != null && !isBuildMedium(options.buildMedium)) {
+    throw new Error(`buildMedium must be breadboard | perfboard | pcb (got: ${String(options.buildMedium)})`);
+  }
+  if (options.deskMode != null && !isDeskMode(options.deskMode)) {
+    throw new Error(`deskMode must be auto | skip (got: ${String(options.deskMode)})`);
+  }
+  if (options.assembly != null) {
+    const normalizedAssembly = normalizeAssemblyConfig(options.assembly);
+    if (options.assembly.smd !== undefined && !isAssemblySmd(options.assembly.smd)) {
+      throw new Error(`assembly.smd must be direct | breakout | mixed (got: ${String(options.assembly.smd)})`);
+    }
+    if (
+      options.assembly.breakouts !== undefined &&
+      (!Array.isArray(options.assembly.breakouts) ||
+        !options.assembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
+    ) {
+      throw new Error('assembly.breakouts must be a list of module ids');
+    }
+    if (Object.keys(normalizedAssembly).length !== Object.keys(options.assembly).length) {
+      throw new Error('assembly must use valid smd/breakouts values');
+    }
+  }
   const requestedName = typeof options.name === 'string' && options.name.trim() ? options.name.trim() : null;
   if (requestedName !== null && (requestedName.length > 120 || /[\r\n\0]/.test(requestedName))) {
     throw new Error('Variant name must be a single line of at most 120 characters');
@@ -98,6 +135,8 @@ export const createProjectVariant = (projectDir: string, options: CreateVariantO
       if (!options.copyLayout && key === 'meta' && isRecord(value)) {
         const meta = { ...value };
         delete meta.layout;
+        delete meta.build_medium;
+        delete meta.assembly;
         if (Object.keys(meta).length > 0) document.meta = meta;
         continue;
       }
@@ -111,6 +150,33 @@ export const createProjectVariant = (projectDir: string, options: CreateVariantO
       unconnected: [],
     };
   }
+
+  // Explicit variant overrides live in meta: layout/desk + build_medium + assembly.
+  const ensureMeta = (): Record<string, unknown> => {
+    if (!isRecord(document.meta)) document.meta = {};
+    return document.meta as Record<string, unknown>;
+  };
+  if (options.buildMedium != null) {
+    ensureMeta().build_medium = options.buildMedium;
+  }
+  if (options.deskMode === 'skip') {
+    const meta = ensureMeta();
+    meta.layout = 'netlist';
+    if (typeof meta.desk === 'string') delete meta.desk;
+  } else if (options.deskMode === 'auto') {
+    const meta = ensureMeta();
+    delete meta.layout;
+    meta.desk = 'auto';
+  }
+  if (options.assembly === null) {
+    const meta = ensureMeta();
+    delete meta.assembly;
+  } else if (options.assembly != null) {
+    const normalized = normalizeAssemblyConfig(options.assembly);
+    if (Object.keys(normalized).length > 0) ensureMeta().assembly = normalized;
+    else delete ensureMeta().assembly;
+  }
+  if (isRecord(document.meta) && Object.keys(document.meta).length === 0) delete document.meta;
 
   mkdirSync(join(root, 'circuits'), { recursive: true });
   writeFileSync(
