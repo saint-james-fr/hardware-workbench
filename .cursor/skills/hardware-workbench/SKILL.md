@@ -108,4 +108,4 @@ Any faceplate/panel/enclosure front design requires a **datasheet-backed stack-u
 
 ## Skills in this set
 
-`hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` (HEA reference audit/calculators), `hardware-pcb-layout`, `hardware-product-visualization` (headless Blender/Cycles product renders), and `bredbord-visualization` (desk compile/LVS). Work tracking is file-based: use the project's `docs/plans/` / roadmap and project files; no GitHub Issues tracker is configured.
+`hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` (HEA reference audit/calculators), `hardware-pcb-layout`, `hardware-product-visualization` (headless Blender/Cycles product renders), `hardware-artifact-export` (clean order-package export via HWB CLI/MCP + EDA CLI + checksums), and `bredbord-visualization` (desk compile/LVS). Work tracking is file-based: use the project's `docs/plans/` / roadmap and project files; no GitHub Issues tracker is configured.

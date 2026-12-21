@@ -40,6 +40,7 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | `hardware-workbench` | scenes, gates, observability |
 | `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` + `hardware-pcb-layout` | Scenes 2–6; HEA is the reference for schematic/PCB audits |
 | `hardware-product-visualization` | When rendering/exploded/product UX review is requested |
+| `hardware-artifact-export` | When the user asks to export project artifacts / build the clean order package (JLCPCB + DigiKey + firmware/docs + checksums) |
 | `bredbord-visualization` | When editing `circuits/*.yaml` + LVS |
 
 Work tracking is file-based for both this repo and its hardware projects: the roadmap + `docs/plans/` hold the plan and state. GitHub Issues and triage labels are not used; do not add issue-tracker scaffolding unless the PO re-enables it.
@@ -58,6 +59,7 @@ Project skill files live under `.cursor/skills/`:
 - `hardware-datasheet` — primary PDF fetch, sha256 sidecar, pin table, draft lock evidence
 - `hardware-pin-bridge` — three-layer grounding: chip pinout ≠ breakout map ≠ netlist
 - `hardware-bom-order` — BOM revisions, exports, orders, reference benchmark before parts
+- `hardware-artifact-export` — clean order/artifact bundle export (Gerbers/DRC, JLC SMT BOM + corrected CPL, DigiKey/external CSVs, firmware/docs/renders/source, README, SHA-256 checksums) using HWB CLI/MCP + EDA CLI; JLCPCB live-stock gate
 - `hardware-eda-sync` — EasyEDA Pro folder `.eprj3` CLI/API workflow + KiCad/SKiDL alternates
 - `hardware-engineering-assistant` — HEA reference audit skills/templates/calculators, `reports/hea/` reports, iteration loop
 - `hardware-pcb-layout` — PCB layout/fab workflow, BOM revision linkage, HEA DFM gate

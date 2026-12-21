@@ -47,6 +47,7 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
 - **When an item is done:** update the plan/roadmap snapshot and relevant docs; run `npm run typecheck`
   and `npm test` (plus `npm run build` / `npm run lvs` when relevant); keep `npm run format:check` green.
 - **Product visualization (optional):** headless free Blender + Cycles path via `visualization` in `hwb.yaml` (`hwb visualization status/sync`, `docs/conventions/visualization.md`, skill `hardware-product-visualization`); EDA adapters stay separate; renders are advisory and never replace DRC/datasheet/human fit checks.
+- **Artifact/order-package export:** use the `hardware-artifact-export` skill (`.cursor/skills/hardware-artifact-export/SKILL.md`) — drive `hwb` CLI/MCP gates/exports + EDA CLI, verify JLCPCB live stock, build the clean `~/Downloads/<name>/` order bundle with README + SHA-256 checksums. Do not rely on ad-hoc project export scripts.
 - **HEA is the reference (schematic + PCB review):** load vendored skills under `docs/workbench/hea/skills/`,
   follow methodology/templates, run the audit via `hwb hea ...` / MCP `hwb_hea_status|hwb_hea_calc`,
   save reports under `reports/hea/`, fix or explicitly waive findings and rerun until clean/PO-waived.
