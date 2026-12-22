@@ -167,8 +167,12 @@ describe('bench image attachments', () => {
 describe('workspace notes + attachment wiring', () => {
   it('wires the persistent notes panel, image paste and attachments into the workspace shell/pages', () => {
     const shell = src('src/workspace/shell.ts');
-    expect(shell).toContain("import { NotesPanel } from './notes-panel'");
-    expect(shell).toContain('new NotesPanel(');
+    // Notes + Tiptap stay out of the main workspace bundle and load on first use.
+    expect(shell).toContain("import('./notes-panel')");
+    expect(shell).not.toContain("import { NotesPanel } from './notes-panel'");
+    expect(shell).not.toContain("from './markdown-editor'");
+    expect(shell).toContain('new Panel(');
+    expect(shell).toContain('panel.setProject(state.route.project)');
     expect(shell).toContain('notesPanel.setProject(projectId)');
     expect(shell).toContain("'data-testid': 'notes-toggle'");
     expect(shell).toContain('ws-notes-open');

@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { stringify as stringifyYaml } from 'yaml';
+import { readCachedYamlObject } from './file-cache.ts';
 
 import { schematicEmitReport } from './schematic.ts';
 import type { HeaAuditSummary } from './hea.ts';
@@ -75,15 +76,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
-const readYamlObject = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
+const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 
 const ensureProjectRoot = (projectDir: string): string => {
   const root = resolve(projectDir);

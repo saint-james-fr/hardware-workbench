@@ -2944,7 +2944,7 @@ export const buildContext = (projectDir: string): HwbContext => {
         })
     : [];
 
-  const normalizedDatasheets = listNormalizedDatasheets(root).map((loaded) => ({
+  const normalizedDatasheets = listNormalizedDatasheets(root, { verifyQuotes: false }).map((loaded) => ({
     mpn: loaded.mpn,
     path: loaded.path,
     identity: loaded.document?.identity ?? null,

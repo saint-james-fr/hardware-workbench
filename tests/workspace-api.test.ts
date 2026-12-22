@@ -254,6 +254,24 @@ describe('workspaceApi read endpoints', () => {
     expect(parse<{ code: string }>(missing.body).code).toBe('BOM_REVISION_NOT_FOUND');
   });
 
+  it('serves project content with ETag revalidation (304 avoids re-sending the file)', async () => {
+    const { middleware } = setupProject();
+    const url = '/api/workspace/projects/ws-api/content?path=spec%2Fgoals.md';
+    const first = await invoke(middleware, { method: 'GET', url });
+    expect(first.status).toBe(200);
+    expect(first.body).toContain('original');
+    expect(first.headers.etag).toMatch(/^".+"$/);
+    expect(first.headers['cache-control']).toContain('no-cache');
+    const revalidated = await invoke(middleware, {
+      method: 'GET',
+      url,
+      headers: { 'if-none-match': first.headers.etag! },
+    });
+    expect(revalidated.status).toBe(304);
+    expect(revalidated.body).toBe('');
+    expect(revalidated.headers.etag).toBe(first.headers.etag);
+  });
+
   it('exports/imports BOM and attaches orders through token-protected action endpoints', async () => {
     const { project, middleware } = setupProject();
     mkdirSync(join(project, 'bom/versions'), { recursive: true });

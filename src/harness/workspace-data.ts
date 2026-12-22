@@ -5,6 +5,7 @@ export {
   WORKSPACE_NOTES_PATH,
   WorkspaceDataError,
   workspaceContentUrl,
+  statWorkspaceContent,
   readWorkspaceContent,
   readDocLocks,
 } from './workspace/common';

@@ -41,6 +41,18 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-22 workspace page-load performance pass landed:** isolated worktree profiling
+> against real projects (clocker ~494 MB / 7,248 files, dub-multi-fx ~379 MB / 1,083 files,
+> step-sequencer) took cold clocker workspace pages from **13–18 s** to **~150–200 ms** ready
+> (SPA nav 41–108 ms) without changing project data. Root causes fixed: UI endpoints ran
+> `buildContext`/`validateProject` (normalized-datasheet `pdftotext` spawns) on every read, shell and
+> page fetched `overview` twice, discovery re-scanned all roots per call, YAML re-parsed per overview,
+> settings re-spawned tool probes, and Tiptap/ProseMirror rode the main bundle. Added light UI
+> project detail, stat-keyed caches (project summaries, text/YAML/JSONL, hashes, PDF page text,
+> tool detection + warm), shared shell/page overview request, ETag `304` content revalidation, and
+> lazy notes/editor chunks (workspace main JS 560 KB → 48 KB / 16 KB gzip). Details + measurements:
+> [2026-12-22-workspace-page-load-performance.md](./2026-12-22-workspace-page-load-performance.md).
+>
 > **Latest — 2026-12-21 datasheet normalized-export tooling + verification/consumers added:** cherry-picked
 > from the Datasheet Intelligence brainstorm as **tools/instructions only, no in-app model/OCR/DB service**:
 > `hwb_datasheet_normalize` (`hwb datasheet normalize <MPN> --file <draft.json> [--dry-run]`) validates an

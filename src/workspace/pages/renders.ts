@@ -10,6 +10,7 @@ import {
   errorBlock,
   formatBytes,
   formatTimestamp,
+  loadPageOverview,
   loadingBlock,
   pageHead,
   quoteCliArg,
@@ -708,7 +709,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
     loadingBlock('Loading renders…'),
   );
   try {
-    const overview = await ctx.api.overview(projectId, ctx.variantId);
+    const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     const gallery: RenderGalleryView = overview.renders ?? {
       configured: false,

@@ -31,7 +31,7 @@ import {
   type PaletteCommand,
   type PaletteController,
 } from './ui';
-import { NotesPanel } from './notes-panel';
+import type { NotesPanel } from './notes-panel';
 
 // Static dynamic-import map so Vite bundles every page module.
 const pageLoaders: Record<PageId, () => Promise<{ page: WorkspacePageModule }>> = {
@@ -144,6 +144,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   let firstRouteApplied = false;
   let paletteController: PaletteController | null = null;
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
+  let overviewRequest: { key: string; promise: Promise<WorkspaceOverview> } | null = null;
 
   // Derived from state.
   const projectName = (): string => state.project?.name ?? state.overview?.project.name ?? state.route.project ?? '';
@@ -193,11 +194,38 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     );
   };
 
-  const notesPanel = new NotesPanel(notesHost, api, toast, (open) => {
-    shellEl.classList.toggle('ws-notes-open', open);
-    const button = topbar.querySelector<HTMLButtonElement>('[data-testid="notes-toggle"]');
-    if (button) button.setAttribute('aria-pressed', String(open));
-  });
+  // Notes (and the Tiptap markdown editor it carries) load on first use so every page boot stays light.
+  let notesPanel: NotesPanel | null = null;
+  let notesPanelLoading: Promise<NotesPanel> | null = null;
+  let notesOpen = false;
+  function ensureNotesPanel(): Promise<NotesPanel> {
+    if (notesPanel) return Promise.resolve(notesPanel);
+    if (!notesPanelLoading) {
+      notesPanelLoading = import('./notes-panel').then(({ NotesPanel: Panel }) => {
+        const panel = new Panel(notesHost, api, toast, (open) => {
+          notesOpen = open;
+          shellEl.classList.toggle('ws-notes-open', open);
+          const button = topbar.querySelector<HTMLButtonElement>('[data-testid="notes-toggle"]');
+          if (button) button.setAttribute('aria-pressed', String(open));
+        });
+        panel.setProject(state.route.project);
+        notesPanel = panel;
+        return panel;
+      });
+    }
+    return notesPanelLoading;
+  }
+  function toggleNotes(): void {
+    if (!state.route.project) {
+      toast('Open a hardware project first to use project notes', 'info');
+      return;
+    }
+    if (notesPanel) {
+      notesPanel.toggle();
+      return;
+    }
+    void ensureNotesPanel().then((panel) => panel.toggle());
+  }
 
   // ---- Clipboard (throws on failure; callers toast via copyWithToast/ctx.copy) ----
   async function copy(text: string): Promise<void> {
@@ -264,7 +292,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     pageRoot.classList.toggle('ws-main--desk', desk);
     pageRoot.classList.toggle('page-root--desk', desk);
     pageRoot.classList.toggle('content--desk', desk);
-    notesPanel.setProject(projectId);
+    if (notesPanel) notesPanel.setProject(projectId);
     const pageTitle = PAGE_LABELS[state.route.page];
     const name = projectName();
     document.title =
@@ -669,7 +697,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         {
           type: 'button',
           class: 'notes-toggle',
-          'aria-pressed': String(notesPanel.isOpen),
+          'aria-pressed': String(notesOpen),
           'aria-controls': 'ws-notes-panel',
           'data-testid': 'notes-toggle',
           title: 'Project notes (N)',
@@ -678,7 +706,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         el('span', {}, 'Notes'),
         el('span', { class: 'kbd', 'aria-hidden': 'true' }, 'N'),
       ) as HTMLButtonElement;
-      notesBtn.addEventListener('click', () => notesPanel.toggle());
+      notesBtn.addEventListener('click', () => toggleNotes());
       actions.appendChild(notesBtn);
     }
     if (state.route.page !== 'projects') {
@@ -751,7 +779,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         label: 'Project notes',
         sub: 'notes/notes.md · side panel',
         group: 'Project',
-        run: () => notesPanel.toggle(),
+        run: () => toggleNotes(),
       });
       commands.push({
         id: 'copy-resume',
@@ -831,12 +859,36 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     }
   }
 
+  /** One shared overview request per project+variant: shell chrome and the active page reuse it. */
+  function fetchOverview(
+    projectId: string,
+    variant: string | null,
+    fresh: boolean,
+    seq: number,
+  ): Promise<WorkspaceOverview> {
+    const key = `${projectId}\0${variant ?? ''}`;
+    if (!fresh && overviewRequest !== null && overviewRequest.key === key) return overviewRequest.promise;
+    let promise: Promise<WorkspaceOverview>;
+    promise = api.overview(projectId, variant).then(
+      (overview) => {
+        if (seq === navSeq && state.route.project === projectId) {
+          state.overview = overview;
+          updateChrome();
+        }
+        return overview;
+      },
+      (error: unknown) => {
+        if (overviewRequest !== null && overviewRequest.promise === promise) overviewRequest = null;
+        throw error;
+      },
+    );
+    overviewRequest = { key, promise };
+    return promise;
+  }
+
   async function loadOverviewForShell(seq: number, projectId: string): Promise<void> {
     try {
-      const overview = await api.overview(projectId, state.resolvedVariant ?? state.route.variant);
-      if (seq !== navSeq || state.route.project !== projectId) return;
-      state.overview = overview;
-      updateChrome();
+      await fetchOverview(projectId, state.resolvedVariant ?? state.route.variant, false, seq);
     } catch (error) {
       console.warn('Workspace shell: could not load overview metadata', error);
     }
@@ -886,12 +938,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           }),
       );
       tasks.push(
-        api
-          .overview(projectId, state.resolvedVariant ?? state.route.variant)
-          .then((overview) => {
-            if (seq !== navSeq) return;
-            state.overview = overview;
-          })
+        fetchOverview(projectId, state.resolvedVariant ?? state.route.variant, true, seq)
+          .then(() => undefined)
           .catch((error: unknown) => {
             errors.push(errorMessage(error));
           }),
@@ -959,7 +1007,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     }
   }
 
-  function createPageContext(route: WorkspaceRoute): WorkspacePageContext {
+  function createPageContext(route: WorkspaceRoute, seq: number): WorkspacePageContext {
     const projectId = route.project;
     const variantId = state.resolvedVariant ?? route.variant;
     return {
@@ -973,6 +1021,12 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         return state.projects;
       },
       api,
+      ...(projectId
+        ? {
+            loadOverview: (fresh = false) =>
+              fetchOverview(projectId, state.resolvedVariant ?? route.variant, fresh, seq),
+          }
+        : {}),
       navigate: (page, options) => navigate(page, options),
       setVariant: (variant) => setVariant(variant),
       refreshShell: () => refreshShell(),
@@ -1022,7 +1076,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     if (seq !== navSeq) return;
     const pageModule = loaded.page;
     currentPage = pageModule;
-    const ctx = createPageContext(route);
+    const ctx = createPageContext(route, seq);
     try {
       await pageModule.mount(pageRoot, ctx);
     } catch (error) {
@@ -1071,17 +1125,20 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     closePalette();
     unmountCurrentPage();
     state.route = normalized;
+    overviewRequest = null;
 
     if (!normalized.project) {
       state.project = null;
       state.overview = null;
       state.resolvedVariant = null;
       state.projectError = null;
+      overviewRequest = null;
     } else if (state.project && state.project.id !== normalized.project) {
       state.project = null;
       state.overview = null;
       state.resolvedVariant = normalized.variant;
       state.projectError = null;
+      overviewRequest = null;
     } else if (!state.project) {
       state.resolvedVariant = normalized.variant;
     }
@@ -1091,7 +1148,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     if (options.focus !== false && !hashPart && mode !== 'none') {
       window.scrollTo({ top: 0 });
     }
-    void loadProjectsForShell(seq);
+    if (!state.projectsLoaded || !normalized.project) void loadProjectsForShell(seq);
 
     if (normalized.project) {
       const projectId = normalized.project;
@@ -1169,7 +1226,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       const tag = target?.tagName?.toLowerCase() ?? '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
       event.preventDefault();
-      notesPanel.toggle();
+      toggleNotes();
     }
   };
 

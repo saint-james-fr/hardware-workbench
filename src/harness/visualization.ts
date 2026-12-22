@@ -1,10 +1,27 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { stringify as stringifyYaml } from 'yaml';
 import { sha256Artifact } from './tool-log.ts';
+import { readCachedYamlObject } from './file-cache.ts';
 import { apiUrls } from '../shared/urls';
 import type { RenderEntry, RenderGalleryView, RenderMediaKind } from '../shared/workspace-types';
+
+const fileHashCache = new Map<string, { stamp: string; hash: string }>();
+const cachedSha256Artifact = (file: string): string => {
+  let stamp = 'missing';
+  try {
+    const stat = statSync(file, { bigint: true });
+    stamp = `${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch {
+    return sha256Artifact(file);
+  }
+  const cached = fileHashCache.get(file);
+  if (cached !== undefined && cached.stamp === stamp) return cached.hash;
+  const hash = sha256Artifact(file);
+  fileHashCache.set(file, { stamp, hash });
+  return hash;
+};
 
 export const VISUALIZATION_ADAPTER_IDS = ['none', 'blender'] as const;
 export type VisualizationAdapterId = (typeof VISUALIZATION_ADAPTER_IDS)[number];
@@ -90,15 +107,7 @@ export type VisualizationIssue = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
-const readYamlObject = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
+const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 
 const parseVisualizationFields = (
   raw: Record<string, unknown>,
@@ -459,7 +468,7 @@ export const readRenderGallery = (
       }
       let hashOk = false;
       try {
-        hashOk = sha256Artifact(join(root, rel)) === row.sha256;
+        hashOk = cachedSha256Artifact(join(root, rel)) === row.sha256;
       } catch {
         hashOk = false;
       }
@@ -655,7 +664,7 @@ export const visualizationStatus = (
       });
       continue;
     }
-    if (sha256Artifact(abs) !== row.sha256) {
+    if (cachedSha256Artifact(abs) !== row.sha256) {
       hashMismatches.push(row.path);
       findings.push({
         code: 'VISUALIZATION_EXPORT_HASH_MISMATCH',
@@ -794,7 +803,7 @@ export const syncVisualizationExports = (
       mkdirSync(join(absDest, '..'), { recursive: true });
       copyFileSync(src, absDest);
     }
-    const sha256 = sha256Artifact(dryRun ? src : absDest);
+    const sha256 = cachedSha256Artifact(dryRun ? src : absDest);
     copied.push({ kind: file.kind.trim() || 'render', path: relDest, sha256 });
   }
   const manifestAbs = join(root, visualizationManifestRel(config));
@@ -923,7 +932,7 @@ export const validateVisualizationProject = (
           message: `Render export listed in ${ref} is missing: ${row.path}`,
           next_action: 'Re-sync the rendered files with hwb visualization sync',
         });
-      } else if (sha256Artifact(abs) !== row.sha256) {
+      } else if (cachedSha256Artifact(abs) !== row.sha256) {
         findings.push({
           code: 'VISUALIZATION_EXPORT_HASH_MISMATCH',
           severity: 'error',

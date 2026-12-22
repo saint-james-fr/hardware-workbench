@@ -13,6 +13,7 @@ import {
   fileTypeLabel,
   formatBytes,
   formatTimestamp,
+  loadPageOverview,
   loadingBlock,
   opensInNewTab,
   pageHead,
@@ -239,7 +240,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   alive = true;
   root.replaceChildren(head(ctx, ctx.project?.dir ?? '', []), loadingBlock('Loading artifacts…'));
   try {
-    const overview = await ctx.api.overview(projectId, ctx.variantId);
+    const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     renderArtifacts(root, ctx, {
       dir: overview.project.dir ?? ctx.project?.dir ?? '',

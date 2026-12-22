@@ -14,8 +14,8 @@ import {
   type Dirent,
 } from 'node:fs';
 import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { isContainedPath } from '../datasheet';
+import { readCachedJsonl, readCachedText, readCachedYamlObject } from '../file-cache';
 import { normalizeProjectPath } from '../../shared/project-links';
 import { projectContentType } from '../project-registry';
 import { apiUrls } from '../../shared/urls';
@@ -60,8 +60,17 @@ export const workspaceContentType = (rel: string): string => {
   return projectContentType(rel);
 };
 
-/** Read a contained project file for the workspace artifact viewer (public read). */
-export const readWorkspaceContent = (projectDir: string, rel: string): { data: Buffer; contentType: string } => {
+export type WorkspaceContentMeta = {
+  realPath: string;
+  contentType: string;
+  size: number;
+  mtimeMs: number;
+  etag: string;
+  lastModified: string;
+};
+
+/** Validate a project-relative artifact path and return stat metadata (no file body read). */
+export const statWorkspaceContent = (projectDir: string, rel: string): WorkspaceContentMeta => {
   const normalized = rel.replaceAll('\\', '/').replace(/^\/+/, '');
   if (!normalized || normalized.includes('\0')) {
     throw new WorkspaceDataError(400, 'INVALID_PATH', 'Invalid path');
@@ -95,7 +104,27 @@ export const readWorkspaceContent = (projectDir: string, rel: string): { data: B
   if (stat.isDirectory()) {
     throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path is a directory');
   }
-  return { data: readFileSync(real), contentType: workspaceContentType(normalized) };
+  let info: { size: bigint; mtimeNs: bigint; mtimeMs: bigint };
+  try {
+    info = statSync(real, { bigint: true });
+  } catch {
+    throw new WorkspaceDataError(404, 'FILE_NOT_FOUND', `Not found: ${normalized}`);
+  }
+  const mtimeMs = Number(info.mtimeMs);
+  return {
+    realPath: real,
+    contentType: workspaceContentType(normalized),
+    size: Number(info.size),
+    mtimeMs,
+    etag: `"${info.size.toString(16)}-${info.mtimeNs.toString(16)}"`,
+    lastModified: new Date(mtimeMs).toUTCString(),
+  };
+};
+
+/** Read a contained project file for the workspace artifact viewer (public read). */
+export const readWorkspaceContent = (projectDir: string, rel: string): { data: Buffer; contentType: string } => {
+  const meta = statWorkspaceContent(projectDir, rel);
+  return { data: readFileSync(meta.realPath), contentType: meta.contentType };
 };
 
 export class WorkspaceDataError extends Error {
@@ -117,40 +146,12 @@ export const isNonEmptyString = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
 export const readText = (file: string): string | null => {
-  try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
+  return readCachedText(file);
 };
 
-export const readYamlObject = (file: string): Record<string, unknown> | null => {
-  const text = readText(file);
-  if (text === null) return null;
-  try {
-    const parsed: unknown = parseYaml(text);
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
+export const readYamlObject = (file: string): Record<string, unknown> | null => readCachedYamlObject(file);
 
-export const readJsonlRecords = (file: string): Record<string, unknown>[] => {
-  const text = readText(file);
-  if (text === null) return [];
-  const out: Record<string, unknown>[] = [];
-  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (isRecord(parsed)) out.push(parsed);
-    } catch {
-      /* validation reports malformed lines; workspace read stays best-effort */
-    }
-  }
-  return out;
-};
+export const readJsonlRecords = (file: string): Record<string, unknown>[] => readCachedJsonl(file);
 
 export const statFile = (file: string): { bytes: number; updatedAt: string | null } => {
   try {

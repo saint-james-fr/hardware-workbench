@@ -19,6 +19,7 @@ import {
   formatBytes,
   formatTimestamp,
   kvRow,
+  loadPageOverview,
   loadingBlock,
   manifestRows,
   pageHead,
@@ -606,7 +607,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   alive = true;
   root.replaceChildren(head(ctx, null, null), loadingBlock('Loading…'));
   try {
-    const overview = await ctx.api.overview(projectId, ctx.variantId);
+    const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     renderPcb(root, ctx, overview);
   } catch (error) {

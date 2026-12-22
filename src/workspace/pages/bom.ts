@@ -30,6 +30,7 @@ import {
   fileTypeLabel,
   formatTimestamp,
   icon,
+  loadPageOverview,
   loadingBlock,
   metaCell,
   pageHead,
@@ -1491,12 +1492,13 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const token = ++mountSeq;
   alive = true;
   const variant = ctx.variantId ?? null;
+  const overviewFor = (fresh = false) => loadPageOverview(ctx, projectId, variant, fresh);
   root.replaceChildren(simpleHead(variant), loadingBlock('Loading BOM data…'));
 
   let overview: WorkspaceOverview;
   let view: BomWorkspaceView;
   try {
-    [overview, view] = await Promise.all([ctx.api.overview(projectId, variant), ctx.api.bom(projectId, null, variant)]);
+    [overview, view] = await Promise.all([overviewFor(), ctx.api.bom(projectId, null, variant)]);
   } catch (error) {
     if (!alive || token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
@@ -1563,7 +1565,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
             onDone: async (result) => {
               if (!alive || token !== mountSeq) return;
               const [nextOverview, nextView] = await Promise.all([
-                ctx.api.overview(projectId, variant),
+                overviewFor(true),
                 ctx.api.bom(projectId, result.revision, variant),
               ]);
               if (!alive || token !== mountSeq) return;
@@ -1596,7 +1598,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
               state.busyAction = null;
               try {
                 const [nextOverview, nextView] = await Promise.all([
-                  ctx.api.overview(projectId, variant),
+                  overviewFor(true),
                   ctx.api.bom(projectId, state.view.selected?.revision ?? null, variant),
                 ]);
                 if (!alive || token !== mountSeq) return;
@@ -1643,7 +1645,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
                 state.busyAction = null;
                 state.activeTab = 'bom';
                 const [nextOverview, nextView] = await Promise.all([
-                  ctx.api.overview(projectId, variant),
+                  overviewFor(true),
                   ctx.api.bom(projectId, null, variant),
                 ]);
                 if (!alive || token !== mountSeq) return;
@@ -1682,7 +1684,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
               state.activeTab = 'exports';
               try {
                 const [nextOverview, nextView] = await Promise.all([
-                  ctx.api.overview(projectId, variant),
+                  overviewFor(true),
                   ctx.api.bom(projectId, submitted.bomRevision, variant),
                 ]);
                 if (!alive || token !== mountSeq) return;

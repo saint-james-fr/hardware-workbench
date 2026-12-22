@@ -29,6 +29,7 @@ import {
   errorBlock,
   formatTimestamp,
   kvRow,
+  loadPageOverview,
   loadingBlock,
   needsTarget,
   pageHead,
@@ -573,7 +574,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const title = ctx.project?.name ?? projectId;
   root.replaceChildren(head(title, projectTagline(ctx.project), ctx), loadingBlock('Loading project overview…'));
   try {
-    const overview = await ctx.api.overview(projectId, ctx.variantId);
+    const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     renderOverview(root, ctx, overview);
   } catch (error) {

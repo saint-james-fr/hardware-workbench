@@ -24,6 +24,7 @@ import {
   findArtifactByPath,
   formatTimestamp,
   kvRow,
+  loadPageOverview,
   loadingBlock,
   manifestRows,
   pageHead,
@@ -709,7 +710,7 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
         'ok',
       );
       void ctx.refreshShell();
-      const fresh = await ctx.api.overview(projectId, ctx.variantId);
+      const fresh = await loadPageOverview(ctx, projectId, ctx.variantId, true);
       if (!alive || seq !== mountSeq) return;
       await renderPage(root, ctx, fresh);
     } catch (error) {
@@ -809,7 +810,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   viewer = null;
   root.replaceChildren(head(ctx, null, null), loadingBlock('Loading schematic…'));
   try {
-    const overview = await ctx.api.overview(projectId, ctx.variantId);
+    const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     await renderPage(root, ctx, overview);
   } catch (error) {

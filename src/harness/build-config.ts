@@ -1,8 +1,8 @@
 // Node-side readers for project/variant build configuration (build medium, desk mode, assembly).
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { readCachedYamlObject } from './file-cache.js';
 import {
   isBuildMedium,
   isDeskMode,
@@ -20,15 +20,7 @@ import {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const readYaml = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
+const readYaml = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 
 export const projectDefaultsFromManifest = (manifest: Record<string, unknown> | null): ProjectBuildDefaults => {
   if (!manifest) return {};

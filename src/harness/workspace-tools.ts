@@ -319,12 +319,19 @@ const probeVersion = (
 };
 
 /** Detect availability + version for each configured tool. */
+const DETECT_CACHE_TTL_MS = 20_000;
+const detectCache = new Map<string, { at: number; value: WorkspaceToolStatus[] }>();
+
 export const detectWorkspaceTools = (
   tools: WorkspaceTools,
   options: { home?: string; envPath?: string; searchRoots?: string[] } = {},
 ): WorkspaceToolStatus[] => {
   const home = options.home ?? homedir();
-  return TOOL_KEYS.map((key) => {
+  const cacheKey = JSON.stringify([tools, home, options.envPath ?? null, options.searchRoots ?? null]);
+  const now = Date.now();
+  const cached = detectCache.get(cacheKey);
+  if (cached !== undefined && now - cached.at < DETECT_CACHE_TTL_MS) return cached.value;
+  const statuses = TOOL_KEYS.map((key) => {
     const configured = (tools[key] ?? '').trim();
     const resolved = resolveToolBinary(key, tools, options);
 
@@ -401,6 +408,12 @@ export const detectWorkspaceTools = (
       detail: probe.detail,
     };
   });
+  if (detectCache.size >= 64) {
+    const oldest = detectCache.keys().next();
+    if (!oldest.done) detectCache.delete(oldest.value);
+  }
+  detectCache.set(cacheKey, { at: now, value: statuses });
+  return statuses;
 };
 
 /** Effective pdftotext binary for document extraction (empty setting → PATH lookup → 'pdftotext'). */

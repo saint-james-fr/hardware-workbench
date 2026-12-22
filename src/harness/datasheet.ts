@@ -304,6 +304,18 @@ export type PdfPageTextResult =
   | { ok: true; text: string }
   | { ok: false; code: 'PDF_MISSING' | 'PDFTOTEXT_UNAVAILABLE' | 'PDFTOTEXT_FAILED'; message: string };
 
+const PDF_PAGE_TEXT_CACHE_LIMIT = 256;
+const pdfPageTextCache = new Map<string, { stamp: string; binary: string; result: PdfPageTextResult }>();
+
+const pdfFileStamp = (file: string): string => {
+  try {
+    const stat = statSync(file, { bigint: true });
+    return `${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch {
+    return 'missing';
+  }
+};
+
 /** Extract one PDF page as layout text with `pdftotext -layout -f page -l page`. */
 export const readPdfPageText = (
   pdfPath: string,
@@ -317,30 +329,44 @@ export const readPdfPageText = (
     return { ok: false, code: 'PDF_MISSING', message: `Datasheet PDF not found on disk: ${pdfPath}` };
   }
   const binary = resolvePdfToTextBinary(options.pdftotext);
+  const stamp = pdfFileStamp(pdfPath);
+  const cacheKey = `${pdfPath}\0${page}\0${options.pdftotext ?? ''}`;
+  const cached = pdfPageTextCache.get(cacheKey);
+  if (cached !== undefined && cached.stamp === stamp && cached.binary === binary) {
+    return cached.result;
+  }
+  let result: PdfPageTextResult;
   try {
     const text = execFileSync(binary, ['-layout', '-f', String(page), '-l', String(page), pdfPath, '-'], {
       encoding: 'utf8',
       maxBuffer: 32 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    return { ok: true, text };
+    result = { ok: true, text };
   } catch (error) {
     const err = error as NodeJS.ErrnoException & { stderr?: string | Buffer };
     if (err.code === 'ENOENT') {
-      return {
+      result = {
         ok: false,
         code: 'PDFTOTEXT_UNAVAILABLE',
         message:
           'pdftotext is not installed or not on PATH (install poppler-utils, or set it in Workspace settings → Local toolchain)',
       };
+    } else {
+      const stderr = err.stderr === undefined ? '' : String(err.stderr).trim();
+      result = {
+        ok: false,
+        code: 'PDFTOTEXT_FAILED',
+        message: `pdftotext failed for page ${page}: ${stderr || err.message}`,
+      };
     }
-    const stderr = err.stderr === undefined ? '' : String(err.stderr).trim();
-    return {
-      ok: false,
-      code: 'PDFTOTEXT_FAILED',
-      message: `pdftotext failed for page ${page}: ${stderr || err.message}`,
-    };
   }
+  if (pdfPageTextCache.size >= PDF_PAGE_TEXT_CACHE_LIMIT) {
+    const oldest = pdfPageTextCache.keys().next();
+    if (!oldest.done) pdfPageTextCache.delete(oldest.value);
+  }
+  pdfPageTextCache.set(cacheKey, { stamp, binary, result });
+  return result;
 };
 
 /** Alias for callers that name the helper by its action. */

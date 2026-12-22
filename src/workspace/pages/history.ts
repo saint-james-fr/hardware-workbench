@@ -11,6 +11,7 @@ import {
   errorBlock,
   formatBytes,
   formatTimestamp,
+  loadPageOverview,
   loadingBlock,
   opensInNewTab,
   pageHead,
@@ -248,7 +249,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   alive = true;
   root.replaceChildren(head(ctx, null), loadingBlock('Loading history…'));
   try {
-    const overview = await ctx.api.overview(projectId, ctx.variantId);
+    const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
     if (!alive || token !== mountSeq) return;
     renderHistory(root, ctx, overview);
   } catch (error) {

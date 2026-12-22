@@ -1,6 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { readCachedYamlObject } from './file-cache.js';
 
 export const EDA_ADAPTER_IDS = ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const;
 export const EDA_GIT_POLICIES = ['track', 'ignore', 'manifest_only'] as const;
@@ -28,15 +27,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
-const readYamlObject = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
+const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 
 export const VARIANT_ID_PATTERN = /^[A-Za-z0-9][\w.-]*$/;
 

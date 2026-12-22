@@ -62,6 +62,18 @@ describe('project registry', () => {
     expect(findProject([root], '../escape', null)).toBeNull();
   });
 
+  it('refreshes cached project summaries when circuit files change on disk', () => {
+    const dir = tempProject();
+    mkdirSync(join(dir, 'circuits'), { recursive: true });
+    const root = join(dir, '..');
+    writeFileSync(join(dir, 'circuits/first.yaml'), 'name: First\nparts: {}\nnets: {}\n', 'utf8');
+    expect(discoverProjects([root], null)[0]!.variants.map((v) => v.id)).toEqual(['first']);
+    writeFileSync(join(dir, 'circuits/second.yaml'), 'name: Second\nparts: {}\nnets: {}\n', 'utf8');
+    expect(discoverProjects([root], null)[0]!.variants.map((v) => v.id)).toEqual(['first', 'second']);
+    rmSync(join(dir, 'circuits/second.yaml'));
+    expect(discoverProjects([root], null)[0]!.variants.map((v) => v.id)).toEqual(['first']);
+  });
+
   it('lists docs groups and serves project files safely', () => {
     const dir = tempProject();
     writeFileSync(join(dir, 'spec/goals.md'), '# Goals\nWarm repeats\n', 'utf8');
@@ -251,6 +263,25 @@ describe('project registry', () => {
       'spec/power.md',
       'spec/signal-chain.md',
     ]);
+  });
+
+  it('returns a lightweight workspace context with open questions and decisions only', () => {
+    const dir = tempProject();
+    writeFileSync(
+      join(dir, 'events/session.jsonl'),
+      `${JSON.stringify({ ts: '2026-12-19T01:00:00Z', kind: 'open_question', body: 'Pick an enclosure?', needs_you: true })}\n`,
+      'utf8',
+    );
+    writeFileSync(
+      join(dir, 'decisions/log.jsonl'),
+      `${JSON.stringify({ ts: '2026-12-19T01:05:00Z', kind: 'decision', by: 'agent', topic: 'arch', decision: 'A' })}\n`,
+      'utf8',
+    );
+    const summary = discoverProjects([join(dir, '..')], null)[0]!;
+    const light = projectDetail(summary, { light: true });
+    expect(light.context?.openQuestions).toHaveLength(1);
+    expect(light.context?.decisions).toHaveLength(1);
+    expect(light.docs.some((doc) => doc.path === 'spec/goals.md')).toBe(true);
   });
 
   it('readProjectDocs includes all convention directories without throwing', () => {

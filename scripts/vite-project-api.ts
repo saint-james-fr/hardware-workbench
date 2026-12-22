@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
 import { isAppSurfacePath } from '../src/shared/urls.js';
@@ -9,6 +10,7 @@ import {
   projectContentType,
   projectDetail,
   readProjectFile,
+  resolveProjectPath,
   setProjectLock,
 } from '../src/harness/project-registry.js';
 import { readBenchWorkspace, readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/workspace-data.js';
@@ -46,6 +48,15 @@ const tokenMatches = (expected: string, actual: string | string[] | undefined): 
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(candidate, 'utf8');
   return a.length === b.length && timingSafeEqual(a, b);
+};
+
+const etagMatches = (header: string | string[] | undefined, etag: string): boolean => {
+  const raw = Array.isArray(header) ? header.join(',') : header;
+  if (typeof raw !== 'string' || raw.trim().length === 0) return false;
+  return raw.split(',').some((part) => {
+    const value = part.trim();
+    return value === '*' || value === etag || value === `W/${etag}`;
+  });
 };
 
 /** Dev-only API for linked hardware projects (docs, variants, human locks, bench events). */
@@ -102,7 +113,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
           const authorName = readWorkspaceSettings(root).authorName;
 
           if (action === null && req.method === 'GET') {
-            json(res, 200, projectDetail(project));
+            json(res, 200, projectDetail(project, { light: true }));
             return;
           }
 
@@ -112,9 +123,23 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
               json(res, 400, { error: 'Missing path query' });
               return;
             }
+            const abs = resolveProjectPath(project.dir, rel, 'read');
+            const info = statSync(abs, { bigint: true });
+            const etag = `"${info.size.toString(16)}-${info.mtimeNs.toString(16)}"`;
+            const lastModified = new Date(Number(info.mtimeMs)).toUTCString();
+            res.setHeader('Cache-Control', 'private, no-cache');
+            res.setHeader('ETag', etag);
+            res.setHeader('Last-Modified', lastModified);
+            if (etagMatches(req.headers['if-none-match'], etag)) {
+              res.statusCode = 304;
+              res.end();
+              return;
+            }
             const data = readProjectFile(project.dir, rel);
             res.statusCode = 200;
             res.setHeader('Content-Type', projectContentType(rel));
+            res.setHeader('Content-Length', String(data.byteLength));
+            res.setHeader('X-Content-Type-Options', 'nosniff');
             res.end(data);
             return;
           }

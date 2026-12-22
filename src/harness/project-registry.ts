@@ -6,8 +6,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { stringify as stringifyYaml } from 'yaml';
 import { isContainedPath, parseStrictIsoTimestamp } from './datasheet.js';
+import { readCachedJsonl, readCachedYamlObject } from './file-cache.js';
 import { appendJsonlRecord } from './jsonl.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
@@ -131,40 +132,49 @@ const READABLE_PREFIXES = [...Object.keys(DOC_GROUPS), 'assets'];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const readText = (file: string): string | null => {
+const readYamlObject = (file: string): Record<string, unknown> | null => readCachedYamlObject(file);
+
+const readJsonl = (file: string): Record<string, unknown>[] => readCachedJsonl(file);
+
+/** Cheap stat stamp used to validate cached project summaries without re-reading files. */
+const fileStamp = (file: string): string => {
   try {
-    return readFileSync(file, 'utf8');
+    const stat = statSync(file, { bigint: true });
+    return `${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
   } catch {
-    return null;
+    return '-';
   }
 };
 
-const readYamlObject = (file: string): Record<string, unknown> | null => {
-  const text = readText(file);
-  if (text === null) return null;
+const appendDirStamps = (dir: string, rel: string, out: string[]): void => {
+  let entries: Dirent[];
   try {
-    const parsed: unknown = parseYaml(text);
-    return isRecord(parsed) ? parsed : null;
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
-    return null;
+    out.push(`${rel}:-`);
+    return;
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    const abs = path.join(dir, entry.name);
+    const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) appendDirStamps(abs, childRel, out);
+    else out.push(`${childRel}=${fileStamp(abs)}`);
   }
 };
 
-const readJsonl = (file: string): Record<string, unknown>[] => {
-  const text = readText(file);
-  if (text === null) return [];
-  const out: Record<string, unknown>[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (isRecord(parsed)) out.push(parsed);
-    } catch {
-      /* tolerate malformed lines in the UI */
-    }
+const summaryCache = new Map<string, { signature: string; summary: ProjectSummary }>();
+const fileHashCache = new Map<string, { stamp: string; hash: string }>();
+
+/** Signature of every input `projectFromDir` reads (cheap stats, no file bodies). */
+const projectSignature = (dir: string): string => {
+  const parts: string[] = [`hwb.yaml=${fileStamp(path.join(dir, 'hwb.yaml'))}`];
+  for (const group of ['circuits', 'locks', 'bom', 'datasheets', 'orders']) {
+    appendDirStamps(path.join(dir, group), group, parts);
   }
-  return out;
+  parts.push(`events/session.jsonl=${fileStamp(path.join(dir, 'events/session.jsonl'))}`);
+  return parts.join('\n');
 };
 
 /** Project roots from env (`HWB_PROJECT_ROOTS`, path-delimiter separated), else `~/hardware-projects`. */
@@ -243,9 +253,14 @@ const scanVariants = (
 };
 
 const sha256File = (file: string): string => {
+  const stamp = fileStamp(file);
+  const cached = fileHashCache.get(file);
+  if (cached !== undefined && cached.stamp === stamp) return cached.hash;
   const hash = createHash('sha256');
   hash.update(readFileSync(file));
-  return hash.digest('hex');
+  const digest = hash.digest('hex');
+  fileHashCache.set(file, { stamp, hash: digest });
+  return digest;
 };
 
 const normalizeHash = (value: string): string => value.trim().toLowerCase();
@@ -586,6 +601,22 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
   };
 };
 
+/** Cached `projectFromDir` — re-reads only when a relevant project input stat changed. */
+const summaryForDir = (dir: string, repoRoot: string | null): ProjectSummary | null => {
+  const key = `${repoRoot ?? ''}\0${dir}`;
+  const signature = projectSignature(dir);
+  const cached = summaryCache.get(key);
+  if (cached !== undefined && cached.signature === signature) return cached.summary;
+  const summary = projectFromDir(dir, repoRoot);
+  if (summary === null) {
+    summaryCache.delete(key);
+    return null;
+  }
+  // `projectFromDir` may migrate legacy BOM files, so re-stamp after it ran.
+  summaryCache.set(key, { signature: projectSignature(dir), summary });
+  return summary;
+};
+
 /** Discover projects under the given roots (a root may itself be a project or hold subprojects). */
 export const discoverProjects = (roots: string[], repoRoot: string | null = null): ProjectSummary[] => {
   const dirs: string[] = [];
@@ -607,7 +638,7 @@ export const discoverProjects = (roots: string[], repoRoot: string | null = null
     }
   }
   const projects = dirs.flatMap((dir) => {
-    const p = projectFromDir(dir, repoRoot);
+    const p = summaryForDir(dir, repoRoot);
     return p ? [p] : [];
   });
   return projects.sort((a, b) => a.id.localeCompare(b.id));
@@ -618,12 +649,26 @@ export const findProject = (roots: string[], id: string, repoRoot: string | null
   return discoverProjects(roots, repoRoot).find((p) => p.id === id) ?? null;
 };
 
-export const projectDetail = (summary: ProjectSummary): ProjectDetail => {
+export type ProjectDetailOptions = {
+  /** Workspace/UI reads only need docs + open questions/decisions; skip full validation. */
+  light?: boolean;
+};
+
+const readWorkspaceUiContext = (projectDir: string): HwbContext => {
+  const session = readJsonl(path.join(projectDir, 'events/session.jsonl'));
+  const openQuestions = session.filter(
+    (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
+  );
+  const decisions = readJsonl(path.join(projectDir, 'decisions/log.jsonl'));
+  return { openQuestions, decisions } as unknown as HwbContext;
+};
+
+export const projectDetail = (summary: ProjectSummary, options: ProjectDetailOptions = {}): ProjectDetail => {
   const docs = readProjectDocs(summary.dir);
   return {
     ...summary,
     docs,
-    context: buildContext(summary.dir),
+    context: options.light === true ? readWorkspaceUiContext(summary.dir) : buildContext(summary.dir),
     edaManifest: readYamlObject(path.join(summary.dir, 'eda/manifest.yaml')),
   };
 };

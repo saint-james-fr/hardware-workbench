@@ -17,7 +17,6 @@ import { derivePcbDrc, pcbEmitReport } from '../pcb.ts';
 import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig } from '../eda-config.ts';
 import { readBuildConfigView } from '../build-config.ts';
 import { readRenderGallery } from '../visualization.ts';
-import { buildContext } from '../project';
 import {
   projectDetail,
   readProjectFile,
@@ -591,7 +590,7 @@ export const readBomWorkspace = (
   project: ProjectSummary,
   options: { revision?: string | null; variant?: string | null } = {},
 ): BomWorkspaceView => {
-  const detail = projectDetail(project);
+  const detail = projectDetail(project, { light: true });
   const projectDir = detail.dir;
   const projectId = detail.id;
   const docs = detail.docs;
@@ -1026,7 +1025,7 @@ export const readWorkspaceOverview = (
 ): WorkspaceOverview => {
   // Variant mirror paths are already resolved by findProject()/projectDetail() against repoRoot.
   void repoRoot;
-  const detail = projectDetail(project);
+  const detail = projectDetail(project, { light: true });
   const projectDir = project.dir;
   const variantId = options.variantId ?? detail.variants[0]?.id ?? null;
   const docLocks = readDocLocks(projectDir);
@@ -1272,13 +1271,15 @@ export const readSpecWorkspace = (project: ProjectSummary): SpecWorkspaceView =>
   const projectDir = project.dir;
   const docLocks = readDocLocks(projectDir);
   const decisions = readJsonlRecords(path.join(projectDir, 'decisions/log.jsonl')) as DecisionEntry[];
-  const context = buildContext(projectDir);
+  const openQuestions = readJsonlRecords(path.join(projectDir, 'events/session.jsonl')).filter(
+    (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
+  );
   return {
     docs: readSpecDocs(projectDir),
     decisions,
     comments: parseComments(projectDir),
     docLocks,
-    openQuestions: context.openQuestions,
+    openQuestions,
   };
 };
 

@@ -112,6 +112,23 @@ Server-side aggregation and safe writes live in `src/harness/workspace/` behind 
 is `scripts/vite-workspace-api.ts` (`/api/workspace/*`, token meta `hwb-workspace-token` injected
 into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspace-Token`.
 
+### Loading & caches (performance)
+
+- Workspace/desk reads use `projectDetail(summary, { light: true })` (docs + open questions +
+  decisions + manifest) and never run full `validateProject()`/`pdftotext` quote checks. Full
+  context stays on `hwb context`/`hwb validate`/CLI.
+- The shell owns one shared `overview` request per route (`ctx.loadOverview(fresh?)`); pages reuse
+  it instead of issuing a second fetch. `/api/projects` is only re-fetched when the project list is
+  needed again (workspace routes / explicit shell refresh).
+- Project discovery (stat-keyed summaries), file text/YAML/JSONL parses (`file-cache.ts`), render
+  and PDF hashes, `pdftotext` page text, and local toolchain detection are cached with stat/TTL
+  validation so external file edits still appear immediately. Tool detection + project discovery
+  also warm in the background at server start.
+- Project content routes send `ETag`/`Last-Modified` and answer `If-None-Match` with `304` before
+  reading the file body.
+- `notes-panel` (with the Tiptap markdown editor) is dynamically imported on first notes use, and
+  the spec page's editor is a separate chunk, keeping the workspace main bundle small.
+
 ## Bredbord vs Bench
 
 - **Bredbord** (`page=bredbord`) is the desk only: same-origin iframe

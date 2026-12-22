@@ -1,11 +1,21 @@
 // Shared DOM, accessibility, formatting, prompt and overlay helpers for the workspace pages.
 // No framework: everything builds plain DOM nodes; untrusted text always goes through textContent.
 
-import type { ArtifactEntry, StageId, StageState } from '../shared/workspace-types';
+import type { ArtifactEntry, StageId, StageState, WorkspaceOverview } from '../shared/workspace-types';
 import type { PageId, WorkspacePageContext } from './types';
 import { buildWorkspaceHref, isPageId, parseWorkspaceRoute, stagePage, workspaceRouteHref } from './router';
 import { apiUrls } from '../shared/urls';
 import { firstString } from './view-utils';
+
+/** Page overview load: shares the shell's in-flight request when available (tests fall back to the API). */
+export function loadPageOverview(
+  ctx: WorkspacePageContext,
+  projectId: string,
+  variant: string | null,
+  fresh = false,
+): Promise<WorkspaceOverview> {
+  return ctx.loadOverview ? ctx.loadOverview(fresh) : ctx.api.overview(projectId, variant);
+}
 export { buildSpecHandoffPrompt, findArtifactByPath, formatTimestamp, openQuestionInfo } from './view-utils';
 export type { OpenQuestionInfo } from './view-utils';
 

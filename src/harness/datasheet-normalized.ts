@@ -109,6 +109,8 @@ export type NormalizedDocumentContext = {
   sidecarError?: string;
   pdfAbs: string | null;
   pageReader?: NormalizedPageReader;
+  /** Set false for metadata-only UI/context reads that must not spawn `pdftotext`. */
+  verifyQuotes?: boolean;
 };
 
 const EMPTY_COUNTS: NormalizedDatasheetCounts = {
@@ -826,7 +828,7 @@ export const validateNormalizedDatasheetDocument = (
         : null;
   const pageCache = new Map<number, NormalizedPageTextResult>();
   const unavailableReasons = new Map<string, number>();
-  for (const target of quoteTargets) {
+  for (const target of ctx.verifyQuotes === false ? [] : quoteTargets) {
     if (target.source.quote.trim().length < 6) {
       findings.push({
         code: 'DATASHEET_NORMALIZED_QUOTE_WEAK',
@@ -1090,10 +1092,16 @@ export type LoadedNormalizedDatasheet = NormalizedDatasheetCheckResult & {
   document: NormalizedDatasheet | null;
 };
 
+export type NormalizedDatasheetLoadOptions = {
+  pageReader?: NormalizedPageReader;
+  /** Set false for metadata-only reads that must not spawn `pdftotext` for quote checks. */
+  verifyQuotes?: boolean;
+};
+
 export const loadNormalizedDatasheet = (
   projectDir: string,
   mpn: string,
-  options: { pageReader?: NormalizedPageReader } = {},
+  options: NormalizedDatasheetLoadOptions = {},
 ): LoadedNormalizedDatasheet => {
   const root = resolve(projectDir);
   const rel = `${NORMALIZED_DATASHEET_DIR}/${mpn}.json`;
@@ -1130,6 +1138,7 @@ export const loadNormalizedDatasheet = (
     ...(loaded.ok ? {} : { sidecarError: loaded.message }),
     pdfAbs: loaded.ok ? loaded.pdfAbs : null,
     ...(options.pageReader !== undefined ? { pageReader: options.pageReader } : {}),
+    ...(options.verifyQuotes !== undefined ? { verifyQuotes: options.verifyQuotes } : {}),
   };
   const { findings, document } = validateNormalizedDatasheetDocument(parsed, ctx);
   return {
@@ -1145,7 +1154,7 @@ export const loadNormalizedDatasheet = (
 export const validateNormalizedDatasheetFile = (
   projectDir: string,
   mpn: string,
-  options: { pageReader?: NormalizedPageReader } = {},
+  options: NormalizedDatasheetLoadOptions = {},
 ): NormalizedDatasheetCheckResult => {
   const loaded = loadNormalizedDatasheet(projectDir, mpn, options);
   return {
@@ -1159,7 +1168,7 @@ export const validateNormalizedDatasheetFile = (
 
 export const listNormalizedDatasheets = (
   projectDir: string,
-  options: { pageReader?: NormalizedPageReader } = {},
+  options: NormalizedDatasheetLoadOptions = {},
 ): LoadedNormalizedDatasheet[] => {
   const root = resolve(projectDir);
   const dir = join(root, NORMALIZED_DATASHEET_DIR);
@@ -1173,7 +1182,7 @@ export const listNormalizedDatasheets = (
 export const checkNormalizedDatasheets = (
   projectDir: string,
   mpn?: string,
-  options: { pageReader?: NormalizedPageReader } = {},
+  options: NormalizedDatasheetLoadOptions = {},
 ): { results: NormalizedDatasheetCheckResult[] } => {
   const root = resolve(projectDir);
   if (mpn !== undefined) {

@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
-import { findProject } from '../src/harness/project-registry.js';
+import { discoverProjects, findProject } from '../src/harness/project-registry.js';
 import {
   WorkspaceDataError,
   addDocComment,
@@ -13,6 +13,7 @@ import {
   editSpecDoc,
   readBenchWorkspace,
   readSpecWorkspace,
+  statWorkspaceContent,
   readWorkspaceContent,
   readWorkspaceOverview,
   attachWorkspaceOrder,
@@ -98,6 +99,15 @@ const tokenMatches = (expected: string, actual: string | string[] | undefined): 
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
+const etagMatches = (header: string | string[] | undefined, etag: string): boolean => {
+  const raw = Array.isArray(header) ? header.join(',') : header;
+  if (typeof raw !== 'string' || raw.trim().length === 0) return false;
+  return raw.split(',').some((part) => {
+    const value = part.trim();
+    return value === '*' || value === etag || value === `W/${etag}`;
+  });
+};
+
 /** Dev-only workspace API (`/api/workspace/*`): reads + token-protected human-channel writes. */
 export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): Plugin => {
   const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
@@ -136,6 +146,22 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
       return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
     },
     configureServer(server) {
+      // Warm local toolchain detection off the request path so the first Settings/New project
+      // visit does not wait for process probes/spawns.
+      if (!process.env.VITEST) {
+        const warm = setTimeout(() => {
+          try {
+            const settings = readWorkspaceSettings(root, settingsOptions);
+            const effectiveRoots = workspaceProjectRoots(root, settingsOptions);
+            detectWorkspaceTools(settings.tools, { searchRoots: effectiveRoots });
+            // Warm project discovery + caches off the request path as well.
+            discoverProjects(effectiveRoots, root);
+          } catch {
+            /* detection stays best-effort */
+          }
+        }, 0);
+        warm.unref?.();
+      }
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url ?? '';
         const url = new URL(rawUrl, 'http://local');
@@ -361,11 +387,21 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               json(res, 400, { error: 'Missing path query' });
               return;
             }
-            const file = readWorkspaceContent(project.dir, rel);
+            const meta = statWorkspaceContent(project.dir, rel);
+            res.setHeader('Cache-Control', 'private, no-cache');
+            res.setHeader('ETag', meta.etag);
+            res.setHeader('Last-Modified', meta.lastModified);
+            if (etagMatches(req.headers['if-none-match'], meta.etag)) {
+              res.statusCode = 304;
+              res.end();
+              return;
+            }
+            const data = readFileSync(meta.realPath);
             res.statusCode = 200;
-            res.setHeader('Content-Type', file.contentType);
+            res.setHeader('Content-Type', meta.contentType);
+            res.setHeader('Content-Length', String(data.byteLength));
             res.setHeader('X-Content-Type-Options', 'nosniff');
-            res.end(file.data);
+            res.end(data);
             return;
           }
 

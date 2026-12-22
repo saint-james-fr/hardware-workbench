@@ -94,6 +94,11 @@ export type WorkspacePageContext = {
   project: ProjectDetail | null;
   projects: ProjectSummary[];
   api: WorkspaceApi;
+  /**
+   * Shared project overview for this route: the shell and the page reuse the same request,
+   * and `fresh` bypasses the shared promise after a mutation.
+   */
+  loadOverview?(fresh?: boolean): Promise<WorkspaceOverview>;
   navigate(page: PageId, options?: { project?: string | null; variant?: string | null }): void;
   setVariant(variantId: string | null): void;
   refreshShell(): Promise<void>;
