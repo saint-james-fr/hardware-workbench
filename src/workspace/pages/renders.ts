@@ -52,7 +52,7 @@ export function buildSyncCommand(projectDir: string | null | undefined, variantI
 function renderMetaLine(entry: RenderEntry): string {
   const parts: string[] = [];
   if (entry.variant) parts.push(entry.variant);
-  else parts.push('project');
+  else parts.push('project-wide');
   if (entry.revision) parts.push(`rev ${entry.revision}`);
   if (entry.updatedAt) parts.push(`updated ${formatTimestamp(entry.updatedAt)}`);
   if (entry.bytes !== null) parts.push(formatBytes(entry.bytes));

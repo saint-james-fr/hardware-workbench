@@ -63,7 +63,10 @@ from the desk's Three.js visualization.
 ## 3. Build deterministic scene script
 
 - One Python script per project under `visualization/scripts/`; supports modes (`hero`,
-  `exploded`, `top`, `detail`, previews) and saves `.blend` + PNGs to `visualization/renders/`.
+  `exploded`, `top`, `detail`, previews) and saves `.blend` + PNGs to a variant-scoped working
+  folder (`visualization/renders/<variant>/` or the variant's `meta.visualization.output_dir`) so
+  the Renders gallery links unsynced drafts to that variant; shared `visualization/renders/*.png`
+  drafts are project-wide and appear only under **All variants**.
 - Use a `FaceplateRig` parent empty for exploded views; place faceplate at exact stack height
   (PCB thickness + standoff + faceplate thickness); use flat shading for flat board meshes; AgX
   Medium High Contrast; studio floor + 4 softboxes at metre-scale energies (1–4 W); DOF f/8–10.
@@ -91,8 +94,13 @@ hwb visualization sync --project <dir> --variant <id> --revision <id> \
   --file /abs/path/visualization/renders/hero.png:hero
 ```
 
-- Sync copies files into `visualization/versions/<variant>/<revision>/` and appends hashed rows to
-  `visualization/manifest.yaml`; auto-logs `tool.run`.
+- `--variant <id>` must match an existing `circuits/<id>.yaml`; sync writes
+  `visualization/versions/<variant>/<revision>/` and `manifest.yaml` → `variants.<id>` and
+  auto-logs `tool.run`. Omit `--variant` only for project-wide renders.
+- Revisions are immutable: re-syncing identical content is an idempotent no-op, while changed
+  content/extra files/duplicate `destName`/`kind` under an existing revision is rejected — bump
+  `--revision`. Fix `VISUALIZATION_RENDER_VARIANT_MISMATCH`/`VISUALIZATION_MANIFEST_UNKNOWN_VARIANT`
+  warnings from `hwb validate` before handoff.
 - Commit only project-approved outputs per the project's git policy; keep scripts/README/scene as
   source. Run `hwb validate` after syncing; resolve hash mismatches/missing files before handoff.
 - Project docs: `visualization/README.md` (how to reproduce, asset provenance, caveats) and link

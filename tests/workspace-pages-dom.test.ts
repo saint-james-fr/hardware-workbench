@@ -195,11 +195,14 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       writeFileSync(join(dir, 'hwb.yaml'), `${hwb.replace(/\n?$/, '\n')}visualization:\n  adapter: blender\n`, 'utf8');
       mkdirSync(join(dir, 'visualization/versions/prototype-v1/viz-1'), { recursive: true });
       mkdirSync(join(dir, 'visualization/versions/pcb-v1/viz-2'), { recursive: true });
-      mkdirSync(join(dir, 'visualization/renders'), { recursive: true });
+      mkdirSync(join(dir, 'circuits'), { recursive: true });
+      mkdirSync(join(dir, 'visualization/renders/prototype-v1'), { recursive: true });
+      writeFileSync(join(dir, 'circuits/pcb-v1.yaml'), 'name: PCB v1\nparts: {}\nnets: {}\n');
       writeFileSync(join(dir, 'visualization/versions/prototype-v1/viz-1/hero.png'), 'hero-bytes');
       writeFileSync(join(dir, 'visualization/versions/prototype-v1/viz-1/top.png'), 'top-bytes');
       writeFileSync(join(dir, 'visualization/versions/pcb-v1/viz-2/hero.png'), 'pcb-hero');
-      writeFileSync(join(dir, 'visualization/renders/draft.png'), 'draft-bytes');
+      writeFileSync(join(dir, 'visualization/renders/prototype-v1/draft.png'), 'draft-bytes');
+      writeFileSync(join(dir, 'visualization/renders/project-draft.png'), 'project-draft-bytes');
       writeFileSync(
         join(dir, 'visualization/manifest.yaml'),
         [
@@ -225,7 +228,8 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       expect(fixture.rootEl.querySelector('[data-testid="renders-summary"]')?.textContent).toContain('blender');
       const cards = Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card'));
       expect(cards).toHaveLength(3);
-      expect(cards.map((card) => card.dataset.renderPath)).toContain('visualization/renders/draft.png');
+      expect(cards.map((card) => card.dataset.renderPath)).toContain('visualization/renders/prototype-v1/draft.png');
+      expect(cards.map((card) => card.dataset.renderPath)).not.toContain('visualization/renders/project-draft.png');
       expect(cards.some((card) => card.dataset.renderStatus === 'draft')).toBe(true);
       expect(cards.some((card) => card.dataset.renderStatus === 'hash-mismatch')).toBe(true);
       expect(fixture.rootEl.querySelector('[data-testid="renders-warnings"]')?.textContent).toContain('hash mismatch');
@@ -252,12 +256,15 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       await flushDom();
       fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="renders-scope-all"]')!.click();
       await flushDom();
-      expect(fixture.rootEl.querySelectorAll('.render-card')).toHaveLength(4);
+      expect(fixture.rootEl.querySelectorAll('.render-card')).toHaveLength(5);
       expect(
         Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card')).map(
           (card) => card.dataset.renderVariant,
         ),
       ).toContain('pcb-v1');
+      expect(
+        Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card')).map((card) => card.dataset.renderPath),
+      ).toContain('visualization/renders/project-draft.png');
 
       fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="render-copy-path"]')!.click();
       await flushDom();

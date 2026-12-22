@@ -89,15 +89,20 @@ export const visualizationOperations = [
             ...(primary ? { sha256: primary.sha256 } : {}),
             artifacts: result.files.map((file) => ({ path: file.path, sha256: file.sha256 })),
             version_dir: result.versionDir,
+            variant: result.variant,
+            unchanged: result.unchanged,
           },
           exit: 0,
           note: `manifest ${result.manifestPath}`,
         });
       }
       const lines = [
-        dryRun === true
-          ? `Dry-run: would copy ${result.files.length} render(s) into ${result.versionDir}`
-          : `Synced ${result.files.length} render(s) into ${result.versionDir}; manifest updated`,
+        result.unchanged
+          ? `${dryRun === true ? 'Dry-run: ' : ''}Revision ${result.revision} is already synced unchanged in ${result.versionDir}`
+          : dryRun === true
+            ? `Dry-run: would copy ${result.files.length} render(s) into ${result.versionDir}`
+            : `Synced ${result.files.length} render(s) into ${result.versionDir}; manifest updated`,
+        ...(result.variant ? [`  variant: ${result.variant}`] : []),
         ...result.files.map((row) => `  ${row.kind}: ${row.path} sha256=${row.sha256}`),
       ];
       return makeOutcome({

@@ -41,11 +41,16 @@ object/material slot, not only by material name (name suffixes change with impor
   and small point lights; use 12 mm knobs / Ø7.5 mm pot holes / Ø12.5 mm switch cutouts / Ø3.5 mm
   LED holes / Ø3.4 mm M3 corner clearance for assembly tolerance (verify real parts).
 - Render hero 3/4, exploded sandwich, top-down faceplate, and a detail; save `.blend` + scripts.
+- Save working previews under a variant-scoped folder (`visualization/renders/<variant>/` or the
+  variant's `meta.visualization.output_dir`) so unsynced drafts link to that variant in the
+  Renders gallery; shared `visualization/renders/` files are project-wide.
 - Use `hwb visualization sync` to hash outputs into `visualization/versions/<variant>/<revision>/`
-  and record them in `visualization/manifest.yaml`.
+  and record them in `visualization/manifest.yaml` → `variants.<variant>` (`--variant` must match
+  an existing circuit variant; revisions are immutable — use a new `--revision` for changes).
 - Review renders in the workspace **Renders** page (`/workspace/?page=renders`): synced manifest
   exports, hash mismatches/missing files and unsynced drafts under `visualization/renders/` appear
-  in one gallery with a lightbox.
+  in one gallery with a lightbox; **This variant** filters strictly to that variant while
+  project-wide renders/drafts appear under **All variants**.
 
 ## 4. Review loop
 

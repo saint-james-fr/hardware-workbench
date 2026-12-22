@@ -38,7 +38,7 @@ visualization/
   README.md                         # project-specific scene/render notes
   scripts/                          # headless Blender scripts (agent-authored)
   assets/                           # GLB/STEP/blend inputs & intermediate scenes
-  renders/                          # latest working previews/renders
+  renders/                          # latest working previews (optionally renders/<variant>/...)
   versions/<variant>/<revision>/    # immutable hashed outputs synced by harness
   manifest.yaml                     # adapter/revision/exports (ts, kind, path, sha256)
 ```
@@ -81,16 +81,40 @@ MCP tools: `hwb_visualization_status`, `hwb_visualization_sync`. `sync` (non-dry
 errors on hash mismatches (`VISUALIZATION_EXPORT_MISSING` / `VISUALIZATION_EXPORT_HASH_MISMATCH`),
 mirroring EDA export-manifest checks.
 
+## Variant association rules
+
+- **Generate/sync with the owning variant:** pass `--variant <id>` and it must match an existing
+  `circuits/<id>.yaml` (unknown ids, `library`, or path-like ids are rejected). Variant exports are
+  written only under `versions/<variant>/<revision>/` and `manifest.yaml` → `variants.<id>`. Omit
+  `--variant` only for deliberately project-wide renders (root scope, `versions/<revision>/`);
+  those are never shown under a variant scope.
+- **Immutable revisions:** a `<variant>/<revision>` directory (or manifest revision) is write-once.
+  Re-syncing identical files/kinds/sha256 is an idempotent no-op (`unchanged: true`); different
+  content, extra files/kinds, duplicate `destName`/`kind`, or a reused revision is rejected — use a
+  new `--revision` id. Unreadable existing manifests fail closed instead of being overwritten.
+- **Working previews (drafts):** drafts are linked to a variant when they live under a
+  variant-specific `meta.visualization.output_dir` override or a `<output_dir>/<variant>/...`
+  folder (e.g. `visualization/renders/prototype-v4-single/hero.png`). Shared previews directly in
+  `visualization/renders/` stay project-wide/unscoped and appear only under **All variants**.
+- **Read/validation association:** manifest scope (`variants.<id>`) is authoritative; legacy
+  root-scope exports under `versions/<variant>/<revision>/` are associated by path with a warning.
+  Path/scope mismatches warn (`VISUALIZATION_RENDER_VARIANT_MISMATCH`), manifest scopes with no
+  matching circuit variant warn (`VISUALIZATION_MANIFEST_UNKNOWN_VARIANT`), and `visualization
+  status --variant <missing>` warns (`VISUALIZATION_VARIANT_UNKNOWN`).
+
 ## Workspace render gallery (`/workspace/?page=renders`)
 
 The workspace **Renders** page is a read-only gallery over the same files (no new render truth, no
 writes): `overview.renders` scans `visualization/manifest.yaml` (root exports and `variants.<id>`
 scopes, including legacy `renders` maps), verifies sha256 against disk, lists unsynced working
 previews from `visualization.output_dir`, and surfaces missing files/hash mismatches as warnings.
-The page filters by active variant/kind/source/search and opens images/videos in a lightbox with
-copied path/sha256. Manifest, image and video files under `visualization/` are readable through the
-workspace content route and listed in Artifacts under the `visualization` group. Renders stay
-advisory: datasheet stack-up proofs, DRC and human fit checks remain authoritative.
+The page filters strictly by variant (**This variant** shows only entries associated with the
+active variant; project-wide entries require **All variants**) plus kind/source/search, and opens
+images/videos in a lightbox with copied path/sha256. Variant-association warnings are surfaced in
+the manifest warnings panel. Manifest, image and video files under `visualization/`
+are readable through the workspace content route and listed in Artifacts under the `visualization`
+group. Renders stay advisory: datasheet stack-up proofs, DRC and human fit checks remain
+authoritative.
 
 ## Rules
 

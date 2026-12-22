@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,6 +7,7 @@ import { makeTempProject, validateManifest, validateProject, type Finding } from
 import {
   detectBlender,
   formatVisualizationAdaptersMarkdown,
+  readRenderGallery,
   resolveEffectiveVisualization,
   syncVisualizationExports,
   validateVisualizationBlock,
@@ -30,6 +32,19 @@ const fakeBlender = (dir: string): string => {
   );
   chmodSync(path, 0o755);
   return path;
+};
+
+const addCircuitVariant = (project: string, id: string, meta?: Record<string, unknown>): void => {
+  mkdirSync(join(project, 'circuits'), { recursive: true });
+  writeFileSync(
+    join(project, `circuits/${id}.yaml`),
+    stringifyYaml({
+      name: id,
+      ...(meta ? { meta } : {}),
+      parts: {},
+      nets: {},
+    }),
+  );
 };
 
 describe('Blender/Cycles visualization adapter', () => {
@@ -81,6 +96,7 @@ describe('Blender/Cycles visualization adapter', () => {
 
   it('syncs hashed renders, writes the visualization manifest, and validates/match-check hashes', () => {
     const project = track(makeTempProject({ name: 'viz-sync', visualizationAdapter: 'blender' }));
+    addCircuitVariant(project, 'prototype-v4-single');
     const exe = fakeBlender(project);
     const hwbPath = join(project, 'hwb.yaml');
     const hwb = parseYaml(readFileSync(hwbPath, 'utf8')) as Record<string, unknown>;
@@ -95,12 +111,36 @@ describe('Blender/Cycles visualization adapter', () => {
       revision: 'viz-v1',
       files: [{ src: render, kind: 'hero' }],
     });
+    expect(res.variant).toBe('prototype-v4-single');
+    expect(res.unchanged).toBe(false);
     expect(res.files[0]?.path).toBe('visualization/versions/prototype-v4-single/viz-v1/hero.png');
     const manifest = parseYaml(readFileSync(join(project, 'visualization/manifest.yaml'), 'utf8')) as {
       variants: Record<string, { exports: Array<{ sha256: string; path: string }>; renders: Record<string, string> }>;
     };
     expect(manifest.variants['prototype-v4-single']?.renders.hero).toBe(res.files[0]?.path);
     expect(manifest.variants['prototype-v4-single']?.exports[0]?.sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    // Re-syncing identical content is idempotent and never appends duplicate manifest rows.
+    const again = syncVisualizationExports(project, {
+      variant: 'prototype-v4-single',
+      revision: 'viz-v1',
+      files: [{ src: render, kind: 'hero' }],
+    });
+    expect(again.unchanged).toBe(true);
+    const manifestAfter = parseYaml(readFileSync(join(project, 'visualization/manifest.yaml'), 'utf8')) as {
+      variants: Record<string, { exports: unknown[] }>;
+    };
+    expect(manifestAfter.variants['prototype-v4-single']?.exports).toHaveLength(1);
+
+    // Reusing an existing revision with different content is rejected (immutable revisions).
+    writeFileSync(render, 'different-png-bytes');
+    expect(() =>
+      syncVisualizationExports(project, {
+        variant: 'prototype-v4-single',
+        revision: 'viz-v1',
+        files: [{ src: render, kind: 'hero' }],
+      }),
+    ).toThrow(/immutable/);
 
     const status = visualizationStatus(project, { variant: 'prototype-v4-single', smoke: true });
     expect(status.status).toBe('ready');
@@ -114,6 +154,120 @@ describe('Blender/Cycles visualization adapter', () => {
       validation.findings.some((f) => f.code === 'VISUALIZATION_EXPORT_HASH_MISMATCH' && f.severity === 'error'),
     ).toBe(true);
     expect(visualizationStatus(project, { variant: 'prototype-v4-single' }).status).toBe('invalid');
+  });
+
+  it('enforces variant association, duplicate guards and manifest integrity when syncing', () => {
+    const project = track(makeTempProject({ name: 'viz-rules', visualizationAdapter: 'blender' }));
+    const render = join(project, 'visualization/renders/hero.png');
+    mkdirSync(join(render, '..'), { recursive: true });
+    writeFileSync(render, 'fake-png-bytes');
+
+    expect(() =>
+      syncVisualizationExports(project, {
+        variant: 'ghost',
+        revision: 'viz-1',
+        files: [{ src: render, kind: 'hero' }],
+      }),
+    ).toThrow(/Unknown visualization variant "ghost"/);
+    expect(() =>
+      syncVisualizationExports(project, {
+        variant: '../escape',
+        revision: 'viz-1',
+        files: [{ src: render, kind: 'hero' }],
+      }),
+    ).toThrow(/simple slug/);
+
+    addCircuitVariant(project, 'proto');
+    expect(() =>
+      syncVisualizationExports(project, {
+        variant: 'proto',
+        revision: 'viz-1',
+        files: [
+          { src: render, kind: 'hero' },
+          { src: render, kind: 'hero', destName: 'copy.png' },
+        ],
+      }),
+    ).toThrow(/Duplicate visualization kind/);
+    expect(() =>
+      syncVisualizationExports(project, {
+        variant: 'proto',
+        revision: 'viz-1',
+        files: [
+          { src: render, kind: 'hero', destName: 'same.png' },
+          { src: render, kind: 'top', destName: 'same.png' },
+        ],
+      }),
+    ).toThrow(/Duplicate visualization destName/);
+
+    // Omitting --variant keeps renders explicitly project-wide (root scope, no variant folder).
+    const rootScope = syncVisualizationExports(project, {
+      revision: 'viz-root',
+      files: [{ src: render, kind: 'hero' }],
+    });
+    expect(rootScope.variant).toBeNull();
+    expect(rootScope.versionDir).toBe('visualization/versions/viz-root');
+
+    // Unreadable manifests fail closed instead of being overwritten.
+    const manifestPath = join(project, 'visualization/manifest.yaml');
+    writeFileSync(manifestPath, 'variants: [broken\n');
+    expect(() =>
+      syncVisualizationExports(project, {
+        variant: 'proto',
+        revision: 'viz-2',
+        files: [{ src: render, kind: 'hero' }],
+      }),
+    ).toThrow(/unreadable YAML/);
+  });
+
+  it('associates renders/drafts with variants and flags variant mismatches in validation', () => {
+    const project = track(makeTempProject({ name: 'viz-assoc', visualizationAdapter: 'blender' }));
+    addCircuitVariant(project, 'proto-a');
+    addCircuitVariant(project, 'proto-b', { visualization: { output_dir: 'visualization/renders/proto-b-work' } });
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    mkdirSync(join(project, 'visualization/versions/proto-a/viz-1'), { recursive: true });
+    mkdirSync(join(project, 'visualization/renders/proto-b'), { recursive: true });
+    mkdirSync(join(project, 'visualization/renders/proto-b-work'), { recursive: true });
+    writeFileSync(join(project, 'visualization/versions/proto-a/viz-1/hero.png'), 'hero');
+    writeFileSync(join(project, 'visualization/versions/proto-a/viz-1/legacy.png'), 'legacy');
+    writeFileSync(join(project, 'visualization/versions/proto-a/viz-1/ghost.png'), 'ghost');
+    writeFileSync(join(project, 'visualization/renders/proto-b/thumb.png'), 'thumb');
+    writeFileSync(join(project, 'visualization/renders/proto-b-work/wip.png'), 'wip');
+    writeFileSync(join(project, 'visualization/renders/shared.png'), 'shared');
+    writeFileSync(
+      join(project, 'visualization/manifest.yaml'),
+      [
+        'adapter: blender',
+        'exports:',
+        `  - { ts: 2026-12-21T15:00:00.000Z, kind: legacy, path: visualization/versions/proto-a/viz-1/legacy.png, sha256: "${sha('legacy')}", revision: viz-1 }`,
+        'variants:',
+        '  proto-a:',
+        '    revision: viz-1',
+        '    exports:',
+        `      - { ts: 2026-12-21T15:01:00.000Z, kind: hero, path: visualization/versions/proto-a/viz-1/hero.png, sha256: "${sha('hero')}", revision: viz-1 }`,
+        '  ghost:',
+        '    revision: viz-1',
+        '    exports:',
+        `      - { ts: 2026-12-21T15:02:00.000Z, kind: ghost, path: visualization/versions/proto-a/viz-1/ghost.png, sha256: "${sha('ghost')}", revision: viz-1 }`,
+        '',
+      ].join('\n'),
+    );
+
+    const gallery = readRenderGallery(project, { variant: 'proto-a' });
+    const variantByPath = Object.fromEntries(gallery.entries.map((entry) => [entry.path, entry.variant]));
+    expect(variantByPath['visualization/versions/proto-a/viz-1/legacy.png']).toBe('proto-a');
+    expect(variantByPath['visualization/versions/proto-a/viz-1/hero.png']).toBe('proto-a');
+    expect(variantByPath['visualization/renders/proto-b/thumb.png']).toBe('proto-b');
+    expect(variantByPath['visualization/renders/proto-b-work/wip.png']).toBe('proto-b');
+    expect(variantByPath['visualization/renders/shared.png']).toBeNull();
+    expect(gallery.warnings.some((warning) => warning.includes('root scope lives under versions/proto-a'))).toBe(true);
+    expect(gallery.warnings.some((warning) => warning.includes('variants.ghost lives under versions/proto-a'))).toBe(
+      true,
+    );
+    expect(gallery.warnings.some((warning) => warning.includes('no matching circuit variant'))).toBe(true);
+
+    const codes = validateProject(project).findings.map((finding) => finding.code);
+    expect(codes).toContain('VISUALIZATION_MANIFEST_UNKNOWN_VARIANT');
+    expect(codes).toContain('VISUALIZATION_RENDER_VARIANT_MISMATCH');
   });
 
   it('rejects an invalid visualization adapter in hwb.yaml', () => {

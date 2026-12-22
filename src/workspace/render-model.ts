@@ -7,7 +7,7 @@ export type RenderVariantScope = 'variant' | 'all';
 export type RenderSourceFilter = 'all' | 'manifest' | 'drafts';
 
 export type RenderFilterOptions = {
-  /** Active workspace variant; project-wide entries (`variant === null`) stay visible. */
+  /** Active workspace variant; `variant` scope shows only entries associated with this variant. */
   variant?: string | null;
   scope?: RenderVariantScope;
   kind?: string | null;
@@ -40,14 +40,14 @@ export function sortRenderEntries(entries: readonly RenderEntry[]): RenderEntry[
     .sort((a, b) => entryTime(b) - entryTime(a) || a.kind.localeCompare(b.kind) || a.path.localeCompare(b.path));
 }
 
-/** Default variant scope: active variant when it has renders (or shared drafts), else all variants. */
+/** Default variant scope: active variant when it has variant-associated renders, else all variants. */
 export function defaultRenderScope(
   entries: readonly RenderEntry[],
   variant: string | null | undefined,
 ): RenderVariantScope {
   const active = typeof variant === 'string' ? variant.trim() : '';
   if (!active) return 'all';
-  return entries.some((entry) => entry.variant === null || entry.variant === active) ? 'variant' : 'all';
+  return entries.some((entry) => entry.variant === active) ? 'variant' : 'all';
 }
 
 /** Pure filter + sort for the Renders gallery toolbar. */
@@ -58,7 +58,7 @@ export function filterRenderEntries(entries: readonly RenderEntry[], options: Re
   const source = options.source ?? 'all';
   const terms = (options.query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = entries.filter((entry) => {
-    if (scope === 'variant' && variant && entry.variant !== null && entry.variant !== variant) return false;
+    if (scope === 'variant' && variant && entry.variant !== variant) return false;
     if (kind && kind !== 'all' && entry.kind !== kind) return false;
     if (source === 'manifest' && entry.unsynced) return false;
     if (source === 'drafts' && !entry.unsynced) return false;

@@ -5,6 +5,7 @@ import { stringify as stringifyYaml } from 'yaml';
 import { sha256Artifact } from './tool-log.ts';
 import { readCachedYamlObject } from './file-cache.ts';
 import { apiUrls } from '../shared/urls';
+import { isValidVariantName } from '../shared/workspace-settings.js';
 import type { RenderEntry, RenderGalleryView, RenderMediaKind } from '../shared/workspace-types';
 
 const fileHashCache = new Map<string, { stamp: string; hash: string }>();
@@ -108,6 +109,51 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
+
+/** List circuit variant ids present under `circuits/` (`<id>.yaml`/`<id>.yml`), excluding `library`. */
+export const listVisualizationVariants = (projectDir: string): string[] => {
+  let names: string[];
+  try {
+    names = readdirSync(join(resolve(projectDir), 'circuits'));
+  } catch {
+    return [];
+  }
+  const ids = new Set<string>();
+  for (const name of names) {
+    const match = /^(.+)\.ya?ml$/i.exec(name);
+    if (!match || match[1] === 'library') continue;
+    ids.add(match[1]!);
+  }
+  return [...ids].sort((a, b) => a.localeCompare(b));
+};
+
+const normalizeRelDir = (value: string, fallback: string): string => {
+  const trimmed = value.trim().replaceAll('\\', '/').replace(/\/+$/, '');
+  return trimmed || fallback;
+};
+
+/**
+ * Parse the variant segment of a `versions/<variant>/<revision>/<file>` path.
+ * Root-scoped versions (`versions/<revision>/<file>`) return null; revision ids and
+ * variant ids are distinguished by layout depth so root revisions are never misread.
+ */
+const versionPathVariant = (projectDirRel: string, rel: string): string | null => {
+  const prefix = `${projectDirRel}/versions/`;
+  if (!rel.startsWith(prefix)) return null;
+  const parts = rel.slice(prefix.length).split('/');
+  if (parts.length < 3) return null;
+  return parts[0] || null;
+};
+
+/** Best-effort variant association for paths like `visualization/renders/<variant>/hero.png`. */
+const variantFromKnownSegments = (rel: string, knownVariants: ReadonlySet<string>): string | null => {
+  const dirs = rel.split('/').slice(0, -1);
+  const candidates = [...knownVariants].sort((a, b) => b.length - a.length);
+  for (const candidate of candidates) {
+    if (dirs.includes(candidate)) return candidate;
+  }
+  return null;
+};
 
 const parseVisualizationFields = (
   raw: Record<string, unknown>,
@@ -404,7 +450,9 @@ const draftFilesIn = (root: string, dirRel: string, depth = 0): string[] => {
 /**
  * Read model for the workspace render gallery: hashed manifest exports (variant-keyed or root),
  * legacy `renders` map entries, missing/mismatched files, and unsynced working drafts under
- * `visualization.output_dir`. Pure read; never mutates the manifest or files.
+ * `visualization.output_dir`. Variant association comes from the manifest scope, then from the
+ * `versions/<variant>/<revision>/` path layout, then from variant-scoped working directories.
+ * Pure read; never mutates the manifest or files.
  */
 export const readRenderGallery = (
   projectDir: string,
@@ -413,8 +461,11 @@ export const readRenderGallery = (
   const root = resolve(projectDir);
   const activeVariant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
   const config = resolveEffectiveVisualization(root, { variant: activeVariant });
-  const projectDirRel = config.project_dir.replace(/\/+$/, '') || 'visualization';
-  const outputDirRel = config.output_dir.replace(/\/+$/, '') || `${projectDirRel}/renders`;
+  const baseConfig = resolveEffectiveVisualization(root, {});
+  const projectDirRel = normalizeRelDir(config.project_dir, 'visualization');
+  const baseProjectDirRel = normalizeRelDir(baseConfig.project_dir, 'visualization');
+  const outputDirRel = normalizeRelDir(config.output_dir, `${projectDirRel}/renders`);
+  const baseOutputDirRel = normalizeRelDir(baseConfig.output_dir, `${baseProjectDirRel}/renders`);
   const manifestRel = visualizationManifestRel(config);
   const manifestAbs = join(root, manifestRel);
   const manifestExistsOnDisk = existsSync(manifestAbs);
@@ -425,6 +476,15 @@ export const readRenderGallery = (
   const warnings: string[] = [];
   const entries: RenderEntry[] = [];
   const byPath = new Map<string, RenderEntry>();
+  const circuitVariants = listVisualizationVariants(root);
+  const manifestVariantIds = manifest && isRecord(manifest.variants) ? Object.keys(manifest.variants) : [];
+  const knownVariants = new Set([...circuitVariants, ...manifestVariantIds]);
+  for (const variantId of manifestVariantIds) {
+    if (!circuitVariants.includes(variantId)) {
+      warnings.push(`Manifest scope variants.${variantId} has no matching circuit variant circuits/${variantId}.yaml`);
+    }
+  }
+  const manifestPathScopes = new Map<string, string>();
 
   if (manifestExistsOnDisk && manifest === null) {
     warnings.push(`${manifestRel} is unreadable YAML and was ignored.`);
@@ -439,6 +499,30 @@ export const readRenderGallery = (
   const addManifestScope = (scope: Record<string, unknown>, variantId: string | null): void => {
     const revision = isNonEmptyString(scope.revision) ? scope.revision.trim() : null;
     const scopePaths = new Set<string>();
+    const scopeLabel = variantId === null ? 'root' : `variants.${variantId}`;
+    const recordManifestPath = (rel: string): void => {
+      const existing = manifestPathScopes.get(rel);
+      if (existing !== undefined && existing !== scopeLabel) {
+        warnings.push(`Render listed in multiple manifest scopes (${existing}, ${scopeLabel}): ${rel}`);
+      }
+      if (existing === undefined) manifestPathScopes.set(rel, scopeLabel);
+    };
+    const associatedVariant = (rel: string): string | null => {
+      const pathVariant = versionPathVariant(projectDirRel, rel) ?? versionPathVariant(baseProjectDirRel, rel);
+      if (variantId !== null) {
+        if (pathVariant !== null && pathVariant !== variantId) {
+          warnings.push(`Render listed under variants.${variantId} lives under versions/${pathVariant}: ${rel}`);
+        }
+        return variantId;
+      }
+      if (pathVariant !== null && knownVariants.has(pathVariant)) {
+        warnings.push(
+          `Render in root scope lives under versions/${pathVariant}; associate it with variants.${pathVariant}: ${rel}`,
+        );
+        return pathVariant;
+      }
+      return null;
+    };
     for (const row of readExports(scope)) {
       const rel = safeProjectRelative(row.path);
       if (rel === null || !isInsideRoot(root, rel)) {
@@ -446,6 +530,8 @@ export const readRenderGallery = (
         continue;
       }
       scopePaths.add(rel);
+      recordManifestPath(rel);
+      const associated = associatedVariant(rel);
       const stat = fileStat(join(root, rel));
       if (stat === null) {
         warnings.push(`Render listed in ${manifestRel} is missing on disk: ${rel}`);
@@ -455,7 +541,7 @@ export const readRenderGallery = (
           kind: row.kind,
           label: row.kind,
           media: renderMediaForPath(rel),
-          variant: variantId,
+          variant: associated,
           revision: row.revision ?? revision,
           ts: row.ts,
           sha256: row.sha256,
@@ -479,7 +565,7 @@ export const readRenderGallery = (
         kind: row.kind,
         label: row.kind,
         media: renderMediaForPath(rel),
-        variant: variantId,
+        variant: associated,
         revision: row.revision ?? revision,
         ts: row.ts,
         sha256: row.sha256,
@@ -498,6 +584,8 @@ export const readRenderGallery = (
           continue;
         }
         if (scopePaths.has(rel) || byPath.has(rel)) continue;
+        recordManifestPath(rel);
+        const associated = associatedVariant(rel);
         const stat = fileStat(join(root, rel));
         if (stat === null) {
           warnings.push(`Render listed in ${manifestRel} is missing on disk: ${rel}`);
@@ -507,7 +595,7 @@ export const readRenderGallery = (
             kind: kind.trim() || rel.split('/').pop() || 'render',
             label: kind,
             media: renderMediaForPath(rel),
-            variant: variantId,
+            variant: associated,
             revision,
             ts: null,
             sha256: null,
@@ -524,7 +612,7 @@ export const readRenderGallery = (
           kind: kind.trim() || rel.split('/').pop() || 'render',
           label: kind,
           media: renderMediaForPath(rel),
-          variant: variantId,
+          variant: associated,
           revision,
           ts: null,
           sha256: null,
@@ -546,27 +634,61 @@ export const readRenderGallery = (
     }
   }
 
-  for (const rel of draftFilesIn(root, outputDirRel)) {
-    if (byPath.has(rel)) continue;
-    const stat = fileStat(join(root, rel));
-    if (stat === null) continue;
-    const file = rel.split('/').pop() ?? rel;
-    const kind = file.replace(/\.[^.]+$/, '') || 'render';
-    addEntry({
-      path: rel,
-      url: contentUrl(rel),
-      kind,
-      label: kind,
-      media: renderMediaForPath(rel),
-      variant: null,
-      revision: null,
-      ts: null,
-      sha256: null,
-      bytes: stat.bytes,
-      updatedAt: stat.updatedAt,
-      status: 'draft',
-      unsynced: true,
-    });
+  // Working previews are linked to a variant when they live under a variant-specific output_dir
+  // override or a `<output_dir>/<variant>/...` folder; shared working previews stay project-wide.
+  const variantOutputOwners = new Map<string, string | null>();
+  const draftDirs = new Set<string>([baseOutputDirRel, outputDirRel]);
+  for (const variantId of circuitVariants) {
+    const variantConfig = resolveEffectiveVisualization(root, { variant: variantId });
+    const variantOutputDir = normalizeRelDir(
+      variantConfig.output_dir,
+      `${normalizeRelDir(variantConfig.project_dir, 'visualization')}/renders`,
+    );
+    draftDirs.add(variantOutputDir);
+    if (variantOutputDir !== baseOutputDirRel) {
+      const owner = variantOutputOwners.get(variantOutputDir);
+      if (owner === undefined) variantOutputOwners.set(variantOutputDir, variantId);
+      else if (owner !== variantId) variantOutputOwners.set(variantOutputDir, null);
+    }
+  }
+  const draftVariantFor = (rel: string): string | null => {
+    const fromSegments = variantFromKnownSegments(rel, knownVariants);
+    if (fromSegments !== null) return fromSegments;
+    let bestDir: string | null = null;
+    let bestOwner: string | null = null;
+    for (const [dir, owner] of variantOutputOwners) {
+      if (rel.startsWith(`${dir}/`) && (bestDir === null || dir.length > bestDir.length)) {
+        bestDir = dir;
+        bestOwner = owner;
+      }
+    }
+    return bestOwner;
+  };
+  const seenDrafts = new Set<string>();
+  for (const dir of [...draftDirs].sort((a, b) => a.localeCompare(b))) {
+    for (const rel of draftFilesIn(root, dir)) {
+      if (seenDrafts.has(rel) || byPath.has(rel)) continue;
+      seenDrafts.add(rel);
+      const stat = fileStat(join(root, rel));
+      if (stat === null) continue;
+      const file = rel.split('/').pop() ?? rel;
+      const kind = file.replace(/\.[^.]+$/, '') || 'render';
+      addEntry({
+        path: rel,
+        url: contentUrl(rel),
+        kind,
+        label: kind,
+        media: renderMediaForPath(rel),
+        variant: draftVariantFor(rel),
+        revision: null,
+        ts: null,
+        sha256: null,
+        bytes: stat.bytes,
+        updatedAt: stat.updatedAt,
+        status: 'draft',
+        unsynced: true,
+      });
+    }
   }
 
   const entryTime = (entry: RenderEntry): number => {
@@ -634,13 +756,23 @@ export const visualizationStatus = (
   const config = resolveEffectiveVisualization(root, { variant });
   const manifestRel = visualizationManifestRel(config);
   const manifestAbs = join(root, manifestRel);
-  const projectDirRel = config.project_dir.replace(/\/+$/, '');
+  const projectDirRel = normalizeRelDir(config.project_dir, 'visualization');
   const projectDirAbs = join(root, projectDirRel);
+  const circuitVariants = listVisualizationVariants(root);
   const blender = detectBlender({
     blenderPath: config.blender_path,
     ...(options.smoke === true ? { smoke: true } : {}),
   });
   const findings: VisualizationIssue[] = [];
+  if (variant !== null && !circuitVariants.includes(variant)) {
+    findings.push({
+      code: 'VISUALIZATION_VARIANT_UNKNOWN',
+      severity: 'warning',
+      ref: `circuits/${variant}.yaml`,
+      message: `Variant ${variant} has no matching circuits/${variant}.yaml`,
+      next_action: 'Create the variant or pass an existing variant id',
+    });
+  }
   const manifest = readYamlObject(manifestAbs);
   const manifestExists = manifest !== null;
   const scope =
@@ -653,6 +785,24 @@ export const visualizationStatus = (
   const missingFiles: string[] = [];
   const hashMismatches: string[] = [];
   for (const row of rows) {
+    const pathVariant = versionPathVariant(projectDirRel, row.path);
+    if (variant !== null && pathVariant !== null && pathVariant !== variant) {
+      findings.push({
+        code: 'VISUALIZATION_RENDER_VARIANT_MISMATCH',
+        severity: 'warning',
+        ref: `${manifestRel}#variants.${variant}/${row.path}`,
+        message: `Render listed under variants.${variant} lives under versions/${pathVariant}: ${row.path}`,
+        next_action: `Move the export under variants.${pathVariant} or re-sync it with --variant ${variant}`,
+      });
+    } else if (variant === null && pathVariant !== null && circuitVariants.includes(pathVariant)) {
+      findings.push({
+        code: 'VISUALIZATION_RENDER_VARIANT_MISMATCH',
+        severity: 'warning',
+        ref: `${manifestRel}#${row.path}`,
+        message: `Root-scope render lives under versions/${pathVariant}: ${row.path}`,
+        next_action: `Associate it with variants.${pathVariant}`,
+      });
+    }
     const abs = join(root, row.path);
     if (!existsSync(abs)) {
       missingFiles.push(row.path);
@@ -748,10 +898,12 @@ export type VisualizationSyncFile = {
 
 export type VisualizationSyncResult = {
   revision: string;
+  variant: string | null;
   versionDir: string;
   files: Array<{ kind: string; path: string; sha256: string }>;
   manifestPath: string;
   dryRun: boolean;
+  unchanged: boolean;
 };
 
 const assertSafeRevision = (revision: string): string => {
@@ -774,78 +926,138 @@ export const syncVisualizationExports = (
   const root = resolve(projectDir);
   if (!existsSync(join(root, 'hwb.yaml'))) throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
   const variant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
+  if (variant !== null) {
+    if (!isValidVariantName(variant) || variant === 'library') {
+      throw new Error(
+        `Visualization variant id must be a simple slug (letters, digits, . _ -, max 64; got: ${String(options.variant)})`,
+      );
+    }
+    const available = listVisualizationVariants(root);
+    if (!available.includes(variant)) {
+      throw new Error(
+        `Unknown visualization variant "${variant}" (missing circuits/${variant}.yaml). Project variants: ${available.length > 0 ? available.join(', ') : '(none)'}`,
+      );
+    }
+  }
   const config = resolveEffectiveVisualization(root, { variant });
   if (config.adapter === 'none') {
     throw new Error('hwb.yaml visualization.adapter is not configured (set visualization.adapter: blender)');
   }
   const revision = assertSafeRevision(options.revision);
   if (options.files.length === 0) throw new Error('visualization sync requires at least one --file');
-  const baseDir = config.project_dir.replace(/\/+$/, '');
+  const baseDir = normalizeRelDir(config.project_dir, 'visualization');
   const versionRel =
     variant !== null ? `${baseDir}/versions/${variant}/${revision}` : `${baseDir}/versions/${revision}`;
   const dryRun = options.dryRun === true;
-  const copied: Array<{ kind: string; path: string; sha256: string }> = [];
-  const ts = new Date().toISOString();
+  const versionsRoot = resolve(root, baseDir, 'versions');
+  const planned: Array<{ src: string; kind: string; path: string; absDest: string; sha256: string }> = [];
+  const seenDestNames = new Set<string>();
+  const seenKinds = new Set<string>();
   for (const file of options.files) {
     const src = resolve(file.src);
     if (!existsSync(src) || !statSync(src).isFile()) throw new Error(`Source file not found: ${file.src}`);
     const destName = file.destName?.trim() || src.split('/').pop() || 'render.png';
     if (/[\\/]/.test(destName) || destName === '.' || destName === '..')
       throw new Error(`Visualization destName must be a filename: ${destName}`);
+    if (seenDestNames.has(destName)) throw new Error(`Duplicate visualization destName: ${destName}`);
+    const kind = file.kind.trim() || 'render';
+    if (seenKinds.has(kind)) throw new Error(`Duplicate visualization kind: ${kind}`);
+    seenDestNames.add(destName);
+    seenKinds.add(kind);
     const relDest = `${versionRel}/${destName}`;
     const absDest = resolve(root, relDest);
-    const versionsRoot = resolve(root, baseDir, 'versions');
     const relCheck = relative(versionsRoot, absDest);
     if (relCheck.startsWith('..') || relCheck === '' || resolve(absDest) === versionsRoot) {
       throw new Error(`Visualization output must stay under ${baseDir}/versions/ (got ${relDest})`);
     }
-    if (!dryRun) {
-      mkdirSync(join(absDest, '..'), { recursive: true });
-      copyFileSync(src, absDest);
-    }
-    const sha256 = cachedSha256Artifact(dryRun ? src : absDest);
-    copied.push({ kind: file.kind.trim() || 'render', path: relDest, sha256 });
+    planned.push({ src, kind, path: relDest, absDest, sha256: cachedSha256Artifact(src) });
   }
-  const manifestAbs = join(root, visualizationManifestRel(config));
-  const manifest: Record<string, unknown> = readYamlObject(manifestAbs) ?? {
-    adapter: 'blender',
-    renders: [],
-    variants: {},
-  };
+  const manifestRel = visualizationManifestRel(config);
+  const manifestAbs = join(root, manifestRel);
+  const manifestOnDiskExists = existsSync(manifestAbs);
+  const existingManifest = manifestOnDiskExists ? readYamlObject(manifestAbs) : null;
+  if (manifestOnDiskExists && existingManifest === null) {
+    throw new Error(`${manifestRel} is unreadable YAML; fix it before syncing renders`);
+  }
+  const manifest: Record<string, unknown> = existingManifest ?? { adapter: 'blender', renders: [], variants: {} };
+  const existingScope =
+    variant !== null
+      ? isRecord(manifest.variants) && isRecord(manifest.variants[variant])
+        ? manifest.variants[variant]
+        : null
+      : manifest;
+  const existingScopeRevision =
+    existingScope && isNonEmptyString(existingScope.revision) ? existingScope.revision.trim() : null;
+  const existingForRevision = readExports(existingScope).filter(
+    (row) => (row.revision ?? existingScopeRevision) === revision,
+  );
+  const versionDirExists = existsSync(join(root, versionRel));
+  let unchanged = false;
+  if (existingForRevision.length > 0 || versionDirExists) {
+    const existingByKind = new Map(existingForRevision.map((row) => [row.kind, row]));
+    const matches =
+      existingForRevision.length === planned.length &&
+      planned.every((file) => {
+        const row = existingByKind.get(file.kind);
+        return row !== undefined && row.path === file.path && row.sha256 === file.sha256;
+      });
+    if (!matches) {
+      throw new Error(
+        `Visualization revision "${revision}" already exists for ${variant !== null ? `variant ${variant}` : 'the project scope'} (${versionRel}); revisions are immutable — use a new --revision id`,
+      );
+    }
+    unchanged = true;
+  }
+  const copied = planned.map((file) => ({ kind: file.kind, path: file.path, sha256: file.sha256 }));
+  const ts = new Date().toISOString();
   if (!dryRun) {
-    manifest.adapter = 'blender';
-    let scope: Record<string, unknown>;
-    if (variant !== null) {
-      const variants = isRecord(manifest.variants) ? { ...manifest.variants } : {};
-      scope = isRecord(variants[variant]) ? { ...variants[variant] } : {};
-      variants[variant] = scope;
-      manifest.variants = variants;
-    } else {
-      scope = manifest;
+    for (const file of planned) {
+      mkdirSync(join(file.absDest, '..'), { recursive: true });
+      let needsCopy = true;
+      try {
+        if (existsSync(file.absDest) && cachedSha256Artifact(file.absDest) === file.sha256) needsCopy = false;
+      } catch {
+        needsCopy = true;
+      }
+      if (needsCopy) copyFileSync(file.src, file.absDest);
     }
-    const existing = Array.isArray(scope.exports) ? [...scope.exports] : [];
-    scope.exports = [
-      ...existing,
-      ...copied.map((row) => ({ ts, kind: row.kind, path: row.path, sha256: row.sha256, revision })),
-    ];
-    const renders: Record<string, string> = {};
-    if (isRecord(scope.renders)) {
-      for (const [key, value] of Object.entries(scope.renders)) if (typeof value === 'string') renders[key] = value;
+    if (!unchanged) {
+      manifest.adapter = 'blender';
+      let scope: Record<string, unknown>;
+      if (variant !== null) {
+        const variants = isRecord(manifest.variants) ? { ...manifest.variants } : {};
+        scope = isRecord(variants[variant]) ? { ...variants[variant] } : {};
+        variants[variant] = scope;
+        manifest.variants = variants;
+      } else {
+        scope = manifest;
+      }
+      const existing = Array.isArray(scope.exports) ? [...scope.exports] : [];
+      scope.exports = [
+        ...existing,
+        ...copied.map((row) => ({ ts, kind: row.kind, path: row.path, sha256: row.sha256, revision })),
+      ];
+      const renders: Record<string, string> = {};
+      if (isRecord(scope.renders)) {
+        for (const [key, value] of Object.entries(scope.renders)) if (typeof value === 'string') renders[key] = value;
+      }
+      for (const row of copied) renders[row.kind] = row.path;
+      scope.renders = renders;
+      scope.revision = revision;
+      scope.adapter = 'blender';
+      scope.project_dir = baseDir;
+      mkdirSync(join(manifestAbs, '..'), { recursive: true });
+      writeFileSync(manifestAbs, stringifyYaml(manifest));
     }
-    for (const row of copied) renders[row.kind] = row.path;
-    scope.renders = renders;
-    scope.revision = revision;
-    scope.adapter = 'blender';
-    scope.project_dir = baseDir;
-    mkdirSync(join(manifestAbs, '..'), { recursive: true });
-    writeFileSync(manifestAbs, stringifyYaml(manifest));
   }
   return {
     revision,
+    variant,
     versionDir: versionRel,
     files: copied,
-    manifestPath: visualizationManifestRel(config),
+    manifestPath: manifestRel,
     dryRun,
+    unchanged,
   };
 };
 
@@ -888,14 +1100,29 @@ export const validateVisualizationProject = (
       message: `${manifestRel} declares adapter ${String(manifest.adapter)} but hwb.yaml visualizes with blender`,
     });
   }
-  const scopes: Array<{ ref: string; scope: Record<string, unknown> }> = [];
+  const circuitVariants = listVisualizationVariants(projectDir);
+  const circuitVariantSet = new Set(circuitVariants);
+  const manifestVariantIds = isRecord(manifest.variants) ? Object.keys(manifest.variants) : [];
+  const knownVariants = new Set([...circuitVariants, ...manifestVariantIds]);
+  const projectDirRel = normalizeRelDir(config.project_dir, 'visualization');
+  const scopes: Array<{ ref: string; scope: Record<string, unknown>; variantId: string | null }> = [];
   if (isRecord(manifest.variants)) {
     for (const [id, scope] of Object.entries(manifest.variants)) {
-      if (isRecord(scope)) scopes.push({ ref: `${manifestRel}#variants.${id}`, scope });
+      if (!isRecord(scope)) continue;
+      if (!circuitVariantSet.has(id)) {
+        findings.push({
+          code: 'VISUALIZATION_MANIFEST_UNKNOWN_VARIANT',
+          severity: 'warning',
+          ref: `${manifestRel}#variants.${id}`,
+          message: `Manifest scope variants.${id} has no matching circuits/${id}.yaml variant`,
+          next_action: `Create circuits/${id}.yaml or re-sync/remove the renders under variants.${id}`,
+        });
+      }
+      scopes.push({ ref: `${manifestRel}#variants.${id}`, scope, variantId: id });
     }
   }
-  scopes.push({ ref: manifestRel, scope: manifest });
-  for (const { ref, scope } of scopes) {
+  scopes.push({ ref: manifestRel, scope: manifest, variantId: null });
+  for (const { ref, scope, variantId } of scopes) {
     const exportsRaw = scope.exports;
     if (exportsRaw === undefined) continue;
     if (!Array.isArray(exportsRaw)) {
@@ -922,6 +1149,24 @@ export const validateVisualizationProject = (
           message: `${ref} export entry needs ts, kind, path, and 64-hex sha256`,
         });
         continue;
+      }
+      const pathVariant = versionPathVariant(projectDirRel, row.path);
+      if (variantId !== null && pathVariant !== null && pathVariant !== variantId) {
+        findings.push({
+          code: 'VISUALIZATION_RENDER_VARIANT_MISMATCH',
+          severity: 'warning',
+          ref: `${ref}#${row.path}`,
+          message: `Render listed under variants.${variantId} lives under versions/${pathVariant}: ${row.path}`,
+          next_action: `Move the export under variants.${pathVariant} or re-sync it with --variant ${variantId}`,
+        });
+      } else if (variantId === null && pathVariant !== null && knownVariants.has(pathVariant)) {
+        findings.push({
+          code: 'VISUALIZATION_RENDER_VARIANT_MISMATCH',
+          severity: 'warning',
+          ref: `${ref}#${row.path}`,
+          message: `Root-scope render lives under versions/${pathVariant}: ${row.path}`,
+          next_action: `Associate it with variants.${pathVariant}`,
+        });
       }
       const abs = join(projectDir, row.path);
       if (!existsSync(abs)) {

@@ -774,20 +774,23 @@ describe('render gallery view model', () => {
     expect(renderKindOptions(entries)).toEqual(['detail', 'exploded-sandwich', 'hero', 'top']);
   });
 
-  it('defaults variant scope to the active variant when it has renders or drafts', () => {
+  it('defaults variant scope to the active variant only when it has variant-associated renders', () => {
     expect(defaultRenderScope(entries, 'prototype-v1')).toBe('variant');
-    expect(defaultRenderScope(entries, 'other-variant')).toBe('variant');
+    expect(defaultRenderScope(entries, 'other-variant')).toBe('all');
     expect(defaultRenderScope([entries[1]!], 'prototype-v1')).toBe('all');
     expect(defaultRenderScope(entries, null)).toBe('all');
   });
 
-  it('filters by variant scope (keeping project-wide drafts), kind, source and search', () => {
+  it('filters strictly by variant scope (project-wide entries only under all), kind, source and search', () => {
     expect(filterRenderEntries(entries, { variant: 'prototype-v1', scope: 'variant' }).map((e) => e.path)).toEqual([
-      'visualization/renders/hero.png',
       'visualization/versions/prototype-v1/viz-2/hero.png',
       'visualization/versions/prototype-v1/viz-1/top.png',
       'visualization/versions/prototype-v1/viz-1/detail.png',
     ]);
+    expect(filterRenderEntries(entries, { variant: 'prototype-v1', scope: 'variant', source: 'drafts' })).toEqual([]);
+    expect(
+      filterRenderEntries(entries, { variant: 'prototype-v1', scope: 'all', source: 'drafts' }).map((e) => e.path),
+    ).toEqual(['visualization/renders/hero.png']);
     expect(filterRenderEntries(entries, { scope: 'all' })).toHaveLength(entries.length);
     expect(filterRenderEntries(entries, { kind: 'hero', scope: 'all' }).map((e) => e.status)).toEqual([
       'draft',

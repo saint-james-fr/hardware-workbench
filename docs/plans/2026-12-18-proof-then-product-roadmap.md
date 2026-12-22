@@ -53,6 +53,16 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 > lazy notes/editor chunks (workspace main JS 560 KB → 48 KB / 16 KB gzip). Details + measurements:
 > [2026-12-22-workspace-page-load-performance.md](./2026-12-22-workspace-page-load-performance.md).
 >
+> **Latest — 2026-12-22 render variant association + sync rules hardened:** `hwb visualization sync
+> --variant <id>` now requires an existing circuit variant, rejects duplicate destName/kind,
+> immutable revisions (identical re-sync is an idempotent no-op, changed content/extra files are
+> rejected) and unreadable manifests; root-scope `--variant` omission is explicitly project-wide.
+> `overview.renders` associates manifest exports by scope/path (legacy root `versions/<variant>/...`
+> with warning), links drafts via variant-scoped output dir/`renders/<variant>/...`, and the
+> Renders gallery variant scope is strict (project-wide entries only under All variants). Added
+> `VISUALIZATION_MANIFEST_UNKNOWN_VARIANT` / `VISUALIZATION_RENDER_VARIANT_MISMATCH` validation and
+> status warnings; docs/skill/sync rules updated.
+>
 > **Latest — 2026-12-21 datasheet normalized-export tooling + verification/consumers added:** cherry-picked
 > from the Datasheet Intelligence brainstorm as **tools/instructions only, no in-app model/OCR/DB service**:
 > `hwb_datasheet_normalize` (`hwb datasheet normalize <MPN> --file <draft.json> [--dry-run]`) validates an
