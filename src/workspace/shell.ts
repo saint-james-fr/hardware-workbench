@@ -105,6 +105,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     id: 'ws-notes-panel',
     'aria-label': 'Project notes',
   });
+  // Start hidden: the notes panel is lazy-loaded, so until then nothing else hides this empty aside.
+  notesHost.hidden = true;
   shellEl.append(sidebar, mainCol, notesHost);
   root.replaceChildren(shellEl);
 
