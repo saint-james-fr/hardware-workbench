@@ -71,6 +71,7 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | [visualization.md](./visualization.md) | Optional headless Blender/Cycles product-visualization adapter (`visualization` in `hwb.yaml`, `hwb visualization status/sync`, hashed renders, pre-requirements) |
 | [bench-checklist.md](./bench-checklist.md) | Bench debug scenarios (`reports/debug-scenarios/*.yaml`), expectations, validation codes, advisory simulator cross-check |
 | [circuit-desk.md](./circuit-desk.md) | When bredbord desk / geometry LVS is required vs skipped (`meta.layout: netlist`, `meta.desk: skip`) |
+| [fab-check.md](./fab-check.md) | Mandatory gate before a KiCad board order: datasheet constraints (`spec/fab-constraints/<variant>.yaml`), codes, independent evidence rule (`hwb pcb fab-check`) |
 | [footprints.md](./footprints.md) | Per-EDA footprint readiness manifest (`spec/footprint-assignments.yaml`, `hwb footprints check`) |
 | [hea.md](./hea.md) | HEA reference audit workflow, `reports/hea/` reports, CLI/MCP (`hwb hea ...`, `hwb_hea_*`) |
 | [verification-policy.md](./verification-policy.md) | PO verification modes: full bench measurements vs desk/datasheet-analysis verification |

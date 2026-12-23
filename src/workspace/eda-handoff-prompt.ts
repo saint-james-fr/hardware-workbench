@@ -91,9 +91,9 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
       : 'create new EDA project';
 
   const lockInfo = summarizeLocks(input.locks);
-  const skills = ['.cursor/skills/hardware-eda-sync/SKILL.md', '.cursor/skills/hardware-pin-bridge/SKILL.md'];
+  const skills = ['.agents/skills/hardware-eda-sync/SKILL.md', '.agents/skills/hardware-pin-bridge/SKILL.md'];
   if (lockInfo.hasBlockers || !input.locks?.length) {
-    skills.push('.cursor/skills/hardware-datasheet/SKILL.md');
+    skills.push('.agents/skills/hardware-datasheet/SKILL.md');
   }
   if (adapter === 'kicad' || adapter === 'skidl') {
     skills.push('skidl-circuit-design (when using SKiDL)');

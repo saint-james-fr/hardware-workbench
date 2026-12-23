@@ -49,3 +49,6 @@ In any buck converter, the discontinuous current loop ("hot loop") comprises:
 **Golden Design Rule:**  
 The physical surface area enclosed by this loop determines $EMI$ radiation ($\text{Radiation} \propto I \times \text{Area} \times f^2$).  
 *Place $C_{IN}$ within $1.5\,\text{mm}$ of the IC's $V_{IN}$ and $GND$ pins before connecting any other components.*
+*Follow the regulator manufacturer's recommended PCB layout; keep the input-capacitor ground
+return directly back to the IC's power/ground pins with a short, wide connection and no
+intervening vias/traces.*

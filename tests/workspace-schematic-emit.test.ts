@@ -118,9 +118,9 @@ describe('workspace schematic emit', () => {
     });
     expect(prompt).toContain('# EDA Schematic Handoff');
     expect(prompt).toContain('## Read first (skills & project state)');
-    expect(prompt).toContain('.cursor/skills/hardware-eda-sync/SKILL.md');
-    expect(prompt).toContain('.cursor/skills/hardware-pin-bridge/SKILL.md');
-    expect(prompt).toContain('.cursor/skills/hardware-datasheet/SKILL.md');
+    expect(prompt).toContain('.agents/skills/hardware-eda-sync/SKILL.md');
+    expect(prompt).toContain('.agents/skills/hardware-pin-bridge/SKILL.md');
+    expect(prompt).toContain('.agents/skills/hardware-datasheet/SKILL.md');
     expect(prompt).toContain('circuits/prototype-v1.yaml');
     expect(prompt).toContain('circuits/old.yaml');
     expect(prompt).toContain('2026-12-18-d');

@@ -25,14 +25,16 @@ node scripts/easyeda-cli.mjs doc api --class-name DMT_Schematic
 | [place-align-components.mjs](./place-align-components.mjs) | Scripted placement via `pcb_PrimitiveComponent.modify` in native mil with Y-sign handling; verifies actual canvas containment vs bridge report + optional 3D render |
 | [auto-route-pcb.mjs](./auto-route-pcb.mjs) | Auto-routing job (`startAutoRouting` → `getAutoJobStatus` → `getAutoJobLog`), checks `log.result.traces`, strict DRC after completion, warns on 0 traces / pin outside outline |
 | [pcb-3d-preview.mjs](./pcb-3d-preview.mjs) | Open PCB 3D preview, set camera framing around board center, capture rendered area image as dataURL |
+| [jlc-library-footprints.mjs](./jlc-library-footprints.mjs) | Pad centres and pin names of the JLC/LCSC library part (`lcsc` ids) and the calculated CPL rotation offset against KiCad pads (`board`); evidence for `rotation_confirmed` and pinout checks. Needs no project: `open --headless true` |
 
-Usage: open the project headless, then invoke the recipe with its optional JSON args (via
-`api.args` / `globalThis.HWB_EASYEDA_ARGS`; adapt defaults per project):
+Usage: open the project headless, then invoke the recipe with its optional JSON `--args`. Always go
+through `scripts/easyeda-cli.mjs`: EasyEDA runs a code file as a function body and rejects `export`,
+so the wrapper unwraps these ES modules and passes `{ eda, args }` to `run()`:
 
 ```bash
 node scripts/easyeda-cli.mjs open --path <abs>/eda/<project>/<project>.eprj3 --headless true
 node scripts/easyeda-cli.mjs invoke --session <id> \
-  --code-file docs/workbench/easyeda-invoke/create-board-outline.mjs
+  --args '{"outline": {"width": 100, "height": 80}}' --code-file docs/workbench/easyeda-invoke/create-board-outline.mjs
 node scripts/easyeda-cli.mjs session close --session <id>
 ```
 

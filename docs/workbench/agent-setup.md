@@ -69,14 +69,14 @@ npm run --silent ops -- --json
 
 ### Skills
 
-The reviewed project skills live under [`.cursor/skills/`](../../.cursor/skills/):
+The reviewed project skills live under [`.agents/skills/`](../../.agents/skills/):
 `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`,
 `hardware-eda-sync`, `hardware-engineering-assistant`, `hardware-pcb-layout`, `hardware-3d-model`,
 `hardware-product-visualization`, `hardware-artifact-export`, and `bredbord-visualization`. Install copies globally (or point your agent's workspace at them):
 
 ```bash
-mkdir -p ~/.cursor/skills
-cp -R /absolute/path/to/hardware-workbench/.cursor/skills/* ~/.cursor/skills/
+mkdir -p ~/.agents/skills
+cp -R /absolute/path/to/hardware-workbench/.agents/skills/* ~/.agents/skills/
 ```
 
 HEA reference skills/calculators/templates are vendored in
@@ -279,7 +279,7 @@ npm run hwb -- pcb export-sync --project ~/hardware-projects/my-kicad-board \
 
 Keep `eda/manifest.yaml` (`adapter: kicad`/`skidl`, `project_dir`, revision/DRC status, hashed
 `exports[]`) and `pcb/versions/<revision>/` in sync; respect the project's `eda.git_policy`, BOM ↔ PCB
-variant revision rule, and human gates (see [hardware-eda-sync](../../.cursor/skills/hardware-eda-sync/SKILL.md)).
+variant revision rule, and human gates (see [hardware-eda-sync](../../.agents/skills/hardware-eda-sync/SKILL.md)).
 
 ### 3c. Optional KiCad MCP server (`kicad-mcp-pro`)
 
@@ -388,7 +388,7 @@ npm run hwb -- project new ~/hardware-projects/my-visual-project --visualization
 
 ### 4c. Visualization skill
 
-Use `hardware-product-visualization` (`.cursor/skills/hardware-product-visualization/SKILL.md`) for the full plan → export → scene → review → sync loop. It complements `hardware-3d-model` (project GLB assets/provenance) and `hardware-pcb-layout` (layout/product/UX review).
+Use `hardware-product-visualization` (`.agents/skills/hardware-product-visualization/SKILL.md`) for the full plan → export → scene → review → sync loop. It complements `hardware-3d-model` (project GLB assets/provenance) and `hardware-pcb-layout` (layout/product/UX review).
 
 ## 5. Verification checklist
 

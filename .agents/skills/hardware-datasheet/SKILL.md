@@ -11,6 +11,20 @@ description: >-
 
 Always get the **manufacturer's own datasheet** (PDF) when possible; vendor product pages are a fallback. Do not invent pinouts from memory or a cheap module's silkscreen.
 
+## Mechanical drawings and board facts
+
+Pin tables are only half of the evidence. Before a layout, read these from the drawing of the exact
+MPN and package, and write them with file and page in `spec/fab-constraints/<variant>.yaml`
+([docs/conventions/fab-check.md](../../../docs/conventions/fab-check.md)): supply and ground pins,
+connector opening relative to pin 1, shaft axis relative to the pins, rotation sense of a potentiometer,
+minimum supply voltage, required capacitors.
+
+- Drawings are often images without text. Render the page (`pdftoppm -f <n> -l <n> -r 200 -png`), look at
+  it, and check each dimension line's two end points: hole centre, hole edge or body. Misread end points moved
+  a pot axis by 1.5 mm and its mounting slots by 0.9 mm.
+- Check the sum: dimensions in one direction must add up to the total length.
+- Never confirm a drawing with the CAD, a render or a spec that was made from the same reading.
+
 ## Workflow
 
 1. **Confirm MPN/package** from `bom/current.yaml` → `bom/versions/<rev>.yaml` and `hwb.yaml`.

@@ -42,7 +42,7 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --na
 
 ## EasyEDA Pro CLI locality (hard rule)
 
-EasyEDA Pro must write its own user data (`~/Documents/EasyEDA-Pro/` and `~/.config/EasyEDA-Pro/`). Never launch its CLI from a sandboxed / workspace-write shell — that pops the app's "File Permission Denied" dialog. Run `node scripts/easyeda-cli.mjs <args...>` with full filesystem access; it preflights user-data writability and strips `ELECTRON_RUN_AS_NODE`/`LCEDA_RUN_AS_NODE`. Use absolute forward-slash paths, `open --path <abs> --headless true`, and close sessions you opened. See `.cursor/skills/hardware-eda-sync/SKILL.md`.
+EasyEDA Pro must write its own user data (`~/Documents/EasyEDA-Pro/` and `~/.config/EasyEDA-Pro/`). Never launch its CLI from a sandboxed / workspace-write shell — that pops the app's "File Permission Denied" dialog. Run `node scripts/easyeda-cli.mjs <args...>` with full filesystem access; it preflights user-data writability and strips `ELECTRON_RUN_AS_NODE`/`LCEDA_RUN_AS_NODE`. Use absolute forward-slash paths, `open --path <abs> --headless true`, and close sessions you opened. See `.agents/skills/hardware-eda-sync/SKILL.md`.
 
 ## Rules
 

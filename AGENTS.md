@@ -47,7 +47,7 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
 - **When an item is done:** update the plan/roadmap snapshot and relevant docs; run `npm run typecheck`
   and `npm test` (plus `npm run build` / `npm run lvs` when relevant); keep `npm run format:check` green.
 - **Product visualization (optional):** headless free Blender + Cycles path via `visualization` in `hwb.yaml` (`hwb visualization status/sync`, `docs/conventions/visualization.md`, skill `hardware-product-visualization`); EDA adapters stay separate; renders are advisory and never replace DRC/datasheet/human fit checks.
-- **Artifact/order-package export:** use the `hardware-artifact-export` skill (`.cursor/skills/hardware-artifact-export/SKILL.md`) — drive `hwb` CLI/MCP gates/exports + EDA CLI, verify JLCPCB live stock, build the clean `~/Downloads/<name>/` order bundle with README + SHA-256 checksums. Do not rely on ad-hoc project export scripts.
+- **Artifact/order-package export:** use the `hardware-artifact-export` skill (`.agents/skills/hardware-artifact-export/SKILL.md`) — drive `hwb` CLI/MCP gates/exports + EDA CLI, verify JLCPCB live stock, build the clean `~/Downloads/<name>/` order bundle with README + SHA-256 checksums. Do not rely on ad-hoc project export scripts.
 - **HEA is the reference (schematic + PCB review):** load vendored skills under `docs/workbench/hea/skills/`,
   follow methodology/templates, run the audit via `hwb hea ...` / MCP `hwb_hea_status|hwb_hea_calc`,
   save reports under `reports/hea/`, fix or explicitly waive findings and rerun until clean/PO-waived.
@@ -65,6 +65,17 @@ under `src/engine/compile/`, a files-first harness (`hwb` CLI + stdio MCP), and 
 - **Footprint reporting rule:** report custom / verify / online / missing footprints as **Markdown
   bullet points** — one bullet per group/ref (`refs — footprint — status — required action`) — never
   prose or semicolon lists. See [docs/conventions/footprints.md](docs/conventions/footprints.md).
+- **Fab check gate (mandatory for KiCad PCBs):** before placement, write the datasheet facts (file and
+  page) in `spec/fab-constraints/<variant>.yaml`; `hwb pcb fab-check --variant <id> --bundle <dir>` must
+  pass on the exact folder that will be uploaded. ERC 0 / DRC 0 / parity are not enough: a board with a
+  floating ground pin and a reversed jack passed them all. Never waive on your own decision. See
+  [docs/conventions/fab-check.md](docs/conventions/fab-check.md) and the
+  [escape analysis](docs/plans/2026-12-23-fab-escape-analysis.md).
+- **Independent evidence rule:** a check counts only if its two sides come from different sources (never
+  CAD against a spec made from that CAD, or schematic against a board from the same netlist). "Verified"
+  belongs to one variant and one revision and is never copied. The author of a board does not sign it
+  off: get an independent review of the bundle before calling it ready to order. Before you trust a new
+  check, break its input once and see it fail.
 - **BOM ↔ PCB variant rule:** designing/editing a PCB changes the variant's BOM; never edit an old
   revision. Create a new variant-scoped revision (`hwb bom new-revision --variant <id> --reason ...`),
   link it in `eda/manifest.yaml` as `variants.<id>.schematic.bom_revision` / `pcb.bom_revision`, and
@@ -107,6 +118,7 @@ npm run hwb -- variant new --id <id> [--from <id>] [--copy-layout] --project <di
 npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> --project <dir>
 npm run hwb -- bredbord audit|schematic plan|emit|explain|pcb plan|emit|export-sync ...
 npm run hwb -- footprints check --variant <id> --project <dir>
+npm run hwb -- pcb fab-check --variant <id> [--bundle <dir>] --project <dir>   # gate before any fab export/order
 npm run hwb -- hea list|status|calc|template ...
 npm run hwb -- adapter list|kicad-import ...
 npm run hwb -- datasheet fetch|extract|normalize|check|template ...
@@ -177,4 +189,4 @@ npm run dev                 # http://localhost:5173/ → /workspace/ (desk at /a
   (`src/engine/compile/catalog/registry.ts`, `src/engine/parts.ts`), then prove with YAML → `npm run lvs`.
 - **Work tracking:** roadmap + `docs/plans/`; no issue tracker, no triage/wayfinder labels. Bench
   checklists are `reports/debug-scenarios/<id>.yaml` only. HEA wrapper skill is
-  `.cursor/skills/hardware-engineering-assistant/SKILL.md`.
+  `.agents/skills/hardware-engineering-assistant/SKILL.md`.

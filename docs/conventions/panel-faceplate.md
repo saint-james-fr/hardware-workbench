@@ -44,9 +44,17 @@ Treat the front panel as a product surface, not just labels:
 - If a UX/placement decision is material or uncertain, stop and ask focused numbered questions
   with a recommendation; record the decision.
 
+**Read the drawing, not the CAD.** Measure a shaft axis from the pins and check both end points of the
+dimension line; image-only drawings must be rendered and looked at. A spec that takes a dimension from
+the CAD cannot confirm the CAD. Put axis, hole and tolerance in `panel_features` and connector openings in
+`edge_connectors` of `spec/fab-constraints/<variant>.yaml`, so that `hwb pcb fab-check` compares them with
+both boards ([fab-check.md](./fab-check.md)). A product render with an idealised part is no evidence.
+
 ## 3. Verification checklist (paste into reviews/notes)
 
 - [ ] Every through-faceplate/under-faceplate part has a datasheet-backed dimension note.
+- [ ] Each connector opening faces out of its board edge, and the plug fits past neighbours and faceplate.
+- [ ] `hwb pcb fab-check` passes `FAB_PANEL_AXIS`, `FAB_EDGE_CONNECTOR` and `FAB_HARDWARE_COUNT` (KiCad).
 - [ ] Stack arithmetic and clearances/thread engagement/shaft protrusion confirmed; no component
       body, nut, shaft or label interferes.
 - [ ] Faceplate holes/notch clear nominal + tolerance; M3 NPTH clearance checked.

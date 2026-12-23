@@ -37,6 +37,12 @@ groups:
 `circuits/<variant>.yaml`. The EDA key is `kicad` for `kicad`/`skidl` adapters and `easyeda` for
 `easyeda-mcp`.
 
+A variant that uses other packages than the shared `groups` (THT and SMD boards of one circuit) needs its
+own `variants.<id>.groups`; it replaces the shared list for that variant. Without it, the check
+reports the footprints of the other board as ready. `ready` means that the file exists, not that it is
+right: for a custom footprint, put the origin at the pad centroid and check pads, pin 1 and orientation
+against the drawing, and enter them in `land_patterns`. `hwb pcb fab-check` tests what is on the board ([fab-check.md](./fab-check.md)).
+
 ## Status rules
 
 | Status | Meaning | Required detail |

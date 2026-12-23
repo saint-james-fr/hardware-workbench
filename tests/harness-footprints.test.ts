@@ -115,6 +115,16 @@ describe('footprints manifest check', () => {
     expect(codes).toContain('FOOTPRINT_UNKNOWN_REF');
   });
 
+  it('uses the groups of the variant itself when it declares them', () => {
+    const own = KICAD_MANIFEST.replace(
+      '    project_lib: eda/kicad/Clocker.pretty',
+      '    groups:\n      - refs: [R1]\n        kicad: { footprint: "Resistor_SMD:R_1206_3216Metric", status: ready }',
+    );
+    const report = checkFootprints(setup(own), 'kicad-v');
+    expect(report.entries).toMatchObject([{ ref: 'R1', footprint: 'Resistor_SMD:R_1206_3216Metric' }]);
+    expect(report.problems.map((p) => p.ref)).toEqual(['J1', 'RV1']); // nothing inherited from another package set
+  });
+
   it('reports missing file and missing variant entry', () => {
     const project = setup(KICAD_MANIFEST);
     const missingVariant = checkFootprints(project, 'other-v');

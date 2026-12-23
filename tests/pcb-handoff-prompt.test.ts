@@ -73,10 +73,10 @@ describe('pcb handoff prompt', () => {
     });
     expect(prompt).toContain('# PCB & Fab Handoff (Scene 6)');
     expect(prompt).toContain('## Read first (skills & project state)');
-    expect(prompt).toContain('.cursor/skills/hardware-pcb-layout/SKILL.md');
-    expect(prompt).toContain('.cursor/skills/hardware-eda-sync/SKILL.md');
-    expect(prompt).toContain('.cursor/skills/hardware-bom-order/SKILL.md');
-    expect(prompt).toContain('.cursor/skills/hardware-pin-bridge/SKILL.md');
+    expect(prompt).toContain('.agents/skills/hardware-pcb-layout/SKILL.md');
+    expect(prompt).toContain('.agents/skills/hardware-eda-sync/SKILL.md');
+    expect(prompt).toContain('.agents/skills/hardware-bom-order/SKILL.md');
+    expect(prompt).toContain('.agents/skills/hardware-pin-bridge/SKILL.md');
     expect(prompt).toContain('existing PCB');
     expect(prompt).toContain('easyeda-cli.mjs');
     expect(prompt).toContain('/proj/eda/demo/demo.eprj3');

@@ -89,6 +89,6 @@ and archived proof-report codes (`ANALOG_TOPOLOGY_PROOF_ONLY`, `MPN_ALIGNED_TL07
 
 ## Related
 
-- Workflow skill: [.cursor/skills/hardware-3d-model/SKILL.md](../../.cursor/skills/hardware-3d-model/SKILL.md)
+- Workflow skill: [.agents/skills/hardware-3d-model/SKILL.md](../../.agents/skills/hardware-3d-model/SKILL.md)
 - Template manifest: [templates/project/assets/parts/manifest.yaml](./templates/project/assets/parts/manifest.yaml)
 - Product definition: [docs/workbench/product-definition.md](../workbench/product-definition.md)

@@ -191,12 +191,12 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
   const lockInfo = summarizePcbLocks(input.locks);
 
   const skills = [
-    '.cursor/skills/hardware-pcb-layout/SKILL.md',
-    '.cursor/skills/hardware-eda-sync/SKILL.md',
-    '.cursor/skills/hardware-bom-order/SKILL.md',
+    '.agents/skills/hardware-pcb-layout/SKILL.md',
+    '.agents/skills/hardware-eda-sync/SKILL.md',
+    '.agents/skills/hardware-bom-order/SKILL.md',
   ];
   if (lockInfo.hasBlockers) {
-    skills.push('.cursor/skills/hardware-pin-bridge/SKILL.md');
+    skills.push('.agents/skills/hardware-pin-bridge/SKILL.md');
   }
 
   const lines: string[] = [];

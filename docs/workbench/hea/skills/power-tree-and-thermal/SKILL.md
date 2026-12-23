@@ -70,6 +70,22 @@ For standard $1\,\text{oz}$ copper ($35\,\mu\text{m}$ thickness) with an allowab
 - **External Trace:** $\approx 0.5\,\text{mm}$ ($20\,\text{mil}$) width per $1.0\,\text{A}$ of current.
 - **Internal Trace (4-layer):** $\approx 1.0\,\text{mm}$ ($40\,\text{mil}$) width per $1.0\,\text{A}$ of current (less convection heat dissipation).
 - **Vias for High Current:** Standard $0.3\,\text{mm}$ drill via carries approximately $1.2\text{--}1.5\,\text{A}$. For currents $\ge 2\,\text{A}$, place multiple parallel vias (e.g., 2 to 4 vias) to reduce parasitic inductance and spreading resistance.
+- Include a current safety margin; use copper pours (polygons) instead of single tracks for
+  high-current paths (battery charging, DC-DC inductors, motor drivers).
+
+### Step 5: Power & Thermal Layout Placement Rules
+1. **Decoupling placement:** Place each decoupling capacitor as close as possible to its IC power
+   pin; use short, wide traces/pour and place the ground via directly next to the capacitor pad
+   (minimizes loop inductance, which otherwise makes the capacitor ineffective at high frequency).
+   A $100\,\text{nF}$ ceramic per $V_{DD}$ pin is the schematic baseline; layout placement is what
+   makes it work.
+2. **Thermal paths:** For regulators and power stages, follow the datasheet's recommended layout:
+   sufficient copper area on the tab/exposed pad plus a thermal-via array (or specified vias) to
+   inner/bottom copper planes. Recalculate $T_J$ with the datasheet $\theta_{JA}$ for the actual
+   copper area — insufficient heat dissipation causes thermal shutdown and system resets.
+3. **Hot loops:** Minimize switching-regulator hot-loop area (see
+   [power-thermal-formulas.md](./references/power-thermal-formulas.md)) and follow the
+   manufacturer's recommended layout.
 
 ---
 

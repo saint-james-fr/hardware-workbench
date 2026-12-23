@@ -54,6 +54,16 @@
 ## 4. Copper & Fabrication Heuristics Check
 
 - [ ] **GND Plane Continuity:** Solid reference plane beneath signal layers without major slots.
+- [ ] **Reference Plane Splits:** No signal trace crosses a split/gap in its underlying reference plane; return-stitching vias present at unavoidable layer changes.
+- [ ] **Decoupling Placement:** Decoupling capacitors placed close to IC power pins with short, wide connections and ground vias next to the capacitor pads.
+- [ ] **High-Speed Board-Edge Keepout:** Fast/edge-rate traces kept away from the board edge ($\ge 3\text{--}5\times$ dielectric height); inner layers preferred.
+- [ ] **Ground Stitching Vias:** Ground planes stitched along board edges, around high-speed/RF paths, and at layer transitions.
+- [ ] **Switching Hot Loops:** Regulator input-capacitor/switch/ground loop minimized; input capacitor close to the regulator; vendor layout followed.
+- [ ] **Antenna Keepout:** Antenna keep-out zone respected on all layers — no copper, components, mounting hardware, or silkscreen.
+- [ ] **Power Sizing:** Power traces/vias sized for maximum current with margin; copper pours and parallel vias used for high-current paths.
+- [ ] **Thermal Paths:** Hot components have sufficient copper area and datasheet-recommended thermal vias; $T_J$ verified.
+- [ ] **Test Points:** Accessible copper test pads for power rails, buses, programming, and debug signals.
+- [ ] **Via-in-Pad:** No vias in component pads; if unavoidable, filled and capped vias specified (cost accounted).
 - [ ] **Copper Islands / Dead Copper:** No isolated/unconnected copper islands or orphan pour fragments on any layer (deleted or stitched to the proper net with vias); no acute-angle etchant traps.
 - [ ] **Thermal Reliefs:** Pads connected to large copper planes have thermal relief spokes to prevent cold solder joints.
 - [ ] **Trace Routing Angles:** No $90^\circ$ or acute trace corners — $45^\circ$ miters or smooth arcs ($R \ge 3 \times W$) on all routed traces.

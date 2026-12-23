@@ -3413,7 +3413,7 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
     mkdirSync(join(target, 'visualization'), { recursive: true });
     writeFileSync(
       join(target, 'visualization/README.md'),
-      '# Product visualization (Blender + Cycles)\n\nRun `hwb visualization status --smoke` to verify Blender, render with the project headless script, then sync hashed renders with `hwb visualization sync --revision <id> --file <path>:<kind>`.\nSee `hardware-workbench/docs/conventions/visualization.md` and `.cursor/skills/hardware-product-visualization/SKILL.md`.\n',
+      '# Product visualization (Blender + Cycles)\n\nRun `hwb visualization status --smoke` to verify Blender, render with the project headless script, then sync hashed renders with `hwb visualization sync --revision <id> --file <path>:<kind>`.\nSee `hardware-workbench/docs/conventions/visualization.md` and `.agents/skills/hardware-product-visualization/SKILL.md`.\n',
       'utf8',
     );
   }

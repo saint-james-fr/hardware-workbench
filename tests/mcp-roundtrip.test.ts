@@ -51,6 +51,7 @@ describe('bredbord MCP stdio round-trip', () => {
           'hwb_variant_new',
           'hwb_pcb_plan',
           'hwb_pcb_emit',
+          'hwb_pcb_fab_check',
           'hwb_pcb_export_sync',
           'hwb_footprints_check',
           'hwb_hea_status',

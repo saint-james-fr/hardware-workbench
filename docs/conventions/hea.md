@@ -3,13 +3,16 @@
 HEA is the **reference methodology** for schematic and PCB pre-layout/pre-fab review in HWB.
 It is vendored as an MIT snapshot under [`docs/workbench/hea/`](../workbench/hea/) (11 skills,
 2 report templates, 3 deterministic calculators) and exposed to agents through the wrapper skill
-[`.cursor/skills/hardware-engineering-assistant/SKILL.md`](../../.cursor/skills/hardware-engineering-assistant/SKILL.md).
+[`.agents/skills/hardware-engineering-assistant/SKILL.md`](../../.agents/skills/hardware-engineering-assistant/SKILL.md).
 
 ## Rules
 
 - **Use HEA as the reference; do not substitute ad-hoc judgment for it.** Load the relevant HEA
   skill(s), follow their methodology and templates, and iterate on the findings: run HEA audit →
   fix or explicitly waive each finding with a concrete reason → rerun until clean or PO-waived.
+- **One report per variant and revision, by someone who did not make the board.** Start from the
+  datasheets and exported files, and include the result of `hwb pcb fab-check`
+  ([fab-check.md](./fab-check.md)). A report on another variant does not count.
 - **Report footprint statuses as bullet points.** Whenever reporting custom / verify / online /
   missing footprints, use a Markdown bullet list — one bullet per footprint group or ref with
   **refs — footprint — status — required action** — never a compressed prose/semicolon list.

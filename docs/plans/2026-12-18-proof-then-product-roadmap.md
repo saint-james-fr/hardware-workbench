@@ -41,6 +41,16 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-23 fab-check gate and escape analysis landed (not committed yet):** an independent
+> review of a Clocker SMD bundle that had passed ERC, DRC, parity, coverage and HEA found four blockers
+> (floating ground pin, pad-1 CPL positions, reversed jack, off-axis pot). New fail-closed
+> `hwb pcb fab-check` / `hwb_pcb_fab_check` compares KiCad boards and order bundles with datasheet facts in
+> `spec/fab-constraints/<variant>.yaml`; `pcb export-sync` refuses fab files while it fails. Per-variant
+> footprint groups, a JLC library recipe for CPL rotations, an independent-review rule, and updated skills
+> and conventions. Also fixed: stale hashes after a second `export-sync`, and EasyEDA recipes that
+> `invoke` could not run. Cause and remaining gaps:
+> [2026-12-23-fab-escape-analysis.md](./2026-12-23-fab-escape-analysis.md). Not covered: EasyEDA boards.
+>
 > **Latest — 2026-12-22 workspace page-load performance pass landed:** isolated worktree profiling
 > against real projects (clocker ~494 MB / 7,248 files, dub-multi-fx ~379 MB / 1,083 files,
 > step-sequencer) took cold clocker workspace pages from **13–18 s** to **~150–200 ms** ready

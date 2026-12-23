@@ -51,7 +51,13 @@ old revision), update the manifest links, and review with `hwb bom diff`.
 ```bash
 $HWB footprints check --variant <id> --project <project>
 $HWB pcb emit --variant <id> --project <project>   # schematic/manifest/fab readiness report
+$HWB pcb fab-check --variant <id> --project <project>   # KiCad: board against datasheet constraints
 ```
+
+`fab-check` needs `spec/fab-constraints/<variant>.yaml`
+([docs/conventions/fab-check.md](../../../docs/conventions/fab-check.md)). If the file is missing, write
+it from the datasheets first; do not export without it. Reports and "verified" notes of another variant
+do not count for this one.
 
 Also run the adapter's DRC on main board + faceplate (for KiCad: `kicad-cli pcb drc --format json`
 and `-o <txt>`), require **0 violations / 0 unconnected**, and verify strict 45° routing with
@@ -70,16 +76,21 @@ to the clean bundle. Use the **manifest's declared export keys/paths** where pre
   `F.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts` for main; faceplate
   includes empty `F.Cu,B.Cu,F.Mask,B.Mask` + `F/B.Silkscreen,Edge.Cuts`) and
   `pcb export drill --format excellon --excellon-units mm --generate-report`.
+- Pack **one ZIP per board with Gerbers and drill files together**. JLC takes one file per board, and a
+  separate drill ZIP gets forgotten. Leave the drill map and report out of the ZIP.
 - Generate DRC txt/json, `pcb export stats`, PDF previews (`F.Cu,F.Silkscreen,Edge.Cuts`; bottom
   `B.Cu,F.Silkscreen,Edge.Cuts`; faceplate `Edge.Cuts,F.Silkscreen`) + PNG previews.
 - Generate position files: `pcb export pos --format csv --units mm --side both` (all) and
   `--smd-only` (SMT raw). Build the **JLC-format SMT CPL**: header exactly
-  `Designator,Mid X,Mid Y,Layer,Rotation`, one row per SMD ref, `Layer=T`, coordinates from KiCad
-  position export, rotation normalized 0–360 with Fabrication-Toolkit footprint offsets
-  (`^CP_Elec_`/`^C_Elec_` +180; `^SOIC-16_`/`^SOIC-8_`/`^SOIC-` +270;
-  `^SOT-23`/`^TSOT-23`/`^SOT-223`/`^SOT-363`/`^D_SOT-23` +180;
-  `^TQFP-`/`^LQFP-`/`^MSOP-`/`^TSSOP-`/`^SSOP-`/`^DFN-` +270; `^QFN-` +90). Never upload the raw
+  `Designator,Mid X,Mid Y,Layer,Rotation`, one row per SMD ref, `Layer=T`. Never upload the raw
   KiCad-header CSV as the JLC CPL.
+  - **Position** = centre of the pads, not the footprint origin. They differ on custom footprints.
+  - **Rotation** = KiCad rotation + offset of that footprint, normalized 0–360. JLC uses the 0° direction
+    of its own library footprint for the ordered LCSC part. Calculate the offset with
+    [jlc-library-footprints.mjs](../../../docs/workbench/easyeda-invoke/jlc-library-footprints.mjs) and
+    record it with its source in `rotation_confirmed`. Do not use offset tables from the web or from another
+    project: they were wrong by 90° for a gull-wing SMD-6 optocoupler. The same recipe prints the
+    library pin names; compare them with the netlist.
 - Register/re-hash project exports and manifest with
   `hwb pcb export-sync --revision <rev> --file <abs>:<kind> [...] --variant <id> --project <project>`
   (or MCP `hwb_pcb_export_sync`), then update `pcb.bom_revision` and `schematic.bom_revision` in
@@ -137,7 +148,13 @@ mismatches, CPL header/rotation note) and verify its counts programmatically. Wr
 
 ### 5. Verify & log
 
-- `shasum -a 256 -c CHECKSUMS.sha256` → all OK; confirm file count and no stale old-rev files.
+- `hwb pcb fab-check --variant <id> --project <project> --bundle <bundle>` → 0 errors, and no check
+  `not-run`. Run it last, on the folder that will be uploaded: it compares CPL, ZIPs, BOM and sources
+  with the project. Any later re-export needs it again.
+- Ask for an independent review of the bundle (another agent or a person, starting from the PDFs and
+  the exported files). Report its verdict, also when it is HOLD.
+- `shasum -a 256 -c CHECKSUMS.sha256` → all OK; confirm file count and no stale old-rev files. This
+  proves only that files are unchanged.
 - `hwb validate <project>` → 0 errors/0 warnings; manifest hashes match; deliverables listed.
 - Log the export decision/session with `hwb log decision --topic <variant>.artifact-export
   --decision "..." --refs ...` (or MCP `hwb_log`) and note stock-check/3D-render state and any
@@ -150,7 +167,10 @@ mismatches, CPL header/rotation note) and verify its counts programmatically. Wr
 - Exporting stale project exports/manifest hashes instead of regenerating and `export-sync`ing.
 - Leaving out-of-stock or non-LCSC SMD lines in the JLC SMT BOM; treating LCSC catalog stock as
   JLCPCB assembly stock.
-- Uploading a raw KiCad CPL or missing rotation offsets to JLCPCB.
+- Uploading a raw KiCad CPL, footprint-origin positions, or rotation offsets without evidence.
+- A coverage check that compares reference names only: it passed with 8 parts 5 mm off their pads.
+- An order README that does not name the drill data, solder mask colour and surface finish, or gives no
+  list of pin-1 positions for the JLC placement preview.
 - Including THT/headers/Nano/relay or the passive faceplate in JLC SMT BOM/CPL.
 - Forgetting mechanical quantities (knobs, standoffs, screws, light pipes, nuts, dual-gang pot) or
   ignoring the mandatory external-parts list; assuming DigiKey stocks every Alpha pot/hardware item.

@@ -45,6 +45,7 @@ flowchart TD
 ### Rule 1: Solid, Unbroken Ground Reference Plane
 - Every high-speed trace generates an electromagnetic field whose return current flows on the nearest conductive reference plane directly beneath the trace.
 - **Never cross a split in the ground plane.** Crossing a plane split forces the return current to divert hundreds of millimeters around the cut, forming an efficient loop antenna that radiates EMI and destroys signal rise times.
+- **Check every signal trace against the reference plane underneath it** before fab; reroute any trace that crosses a plane gap/split. This is the highest-impact layout check.
 - If a layer change is unavoidable, place a ground stitching via directly adjacent to the signal via ($\le 0.5\,\text{mm}$) to provide a low-inductance return path between planes.
 
 ### Rule 2: USB 2.0 Differential Pair Routing ($90\,\Omega \pm 10\%$)
@@ -71,6 +72,22 @@ flowchart TD
 - For single-ended high-speed signals (e.g. SPI clock, SDIO, PWM, switching nodes):
   - Space neighboring traces by at least $3 \times W$ (center-to-center distance $\ge 3 \times$ trace width), or edge-to-edge separation $\ge 2 \times W$.
   - This reduces mutual inductive and capacitive crosstalk coupling by greater than $70\%$.
+
+### Rule 6: Board-Edge Keepout for High-Speed Traces
+- High-speed traces near the board edge have fringing fields that radiate EMI and couple into
+  nearby metal/enclosures.
+- Keep fast/edge-rate traces at least **3–5× the dielectric height H** (trace-to-reference-plane
+  distance) away from the PCB outline, and prefer inner layers where the stackup allows.
+- Do not run a high-speed trace parallel to a board edge or a plane edge for a long distance.
+
+### Rule 7: Ground Stitching Vias
+- Stitch coplanar/adjacent ground planes together with vias to keep them at the same AC potential
+  and control electromagnetic noise:
+  - along the board perimeter/edges (e.g. every $5\text{--}10\,\text{mm}$),
+  - around high-speed traces and clocks,
+  - around RF circuits and antenna feeds (via fences, see `rf-antenna-and-wireless`),
+  - at every high-speed layer transition (see Rule 1).
+- Stitching vias are GND-only; never stitch unrelated nets between planes.
 
 ---
 

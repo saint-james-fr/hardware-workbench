@@ -149,8 +149,10 @@ export const checkFootprints = (projectDir: string, variant?: string | null): Fo
 
   // Build ref -> raw group/entry map.
   const assignmentByRef = new Map<string, { entry: Record<string, unknown>; groupRefs: string[] }>();
-  if (Array.isArray(doc.groups)) {
-    for (const group of doc.groups) {
+  // A variant with its own packages (SMD vs THT) replaces the shared groups instead of inheriting them.
+  const groups = variantEntry && Array.isArray(variantEntry.groups) ? variantEntry.groups : doc.groups;
+  if (Array.isArray(groups)) {
+    for (const group of groups) {
       if (!isRecord(group)) continue;
       const groupRefs = Array.isArray(group.refs)
         ? group.refs.filter((ref): ref is string => isNonEmptyString(ref)).map((ref) => ref.trim())
@@ -158,7 +160,7 @@ export const checkFootprints = (projectDir: string, variant?: string | null): Fo
       for (const ref of groupRefs) assignmentByRef.set(ref, { entry: group, groupRefs });
     }
   }
-  if (isRecord(doc.refs)) {
+  if (groups === doc.groups && isRecord(doc.refs)) {
     for (const [ref, entry] of Object.entries(doc.refs)) {
       if (isRecord(entry)) assignmentByRef.set(ref.trim(), { entry, groupRefs: [ref.trim()] });
     }

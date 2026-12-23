@@ -36,6 +36,12 @@ Physical bench measurement steps may be **waived** (record the waiver decision);
    are optional evidence, not a blocking gate.
 5. **Schematic/PCB**: adapter artifacts + net-label parity (`schematic plan/emit/explain`).
 
+## Both modes — before a board order
+
+`hwb pcb fab-check --variant <id> --bundle <dir>` passes (KiCad), and an independent review of that bundle
+says ORDER. ERC, DRC, parity and checksums compare the design with itself; they cannot replace this. See
+[fab-check.md](./fab-check.md).
+
 ## Gate summary (human intervention)
 
 | Gate | Owner | Resolve |
@@ -45,4 +51,4 @@ Physical bench measurement steps may be **waived** (record the waiver decision);
 | BOM/orders mapping (needs-human-check) | Human confirms vendor/order lines | `orders/*/index.yaml` + `hwb order attach` |
 | G5 bench measurements | **Waived in Mode B**; human optional | `events/bench.jsonl` or waiver decision |
 | G6 first power-up | **Human only** | physical bench (not automatable) |
-| G7 PCB/fab artifacts | Agent generates/hashes; human checks fit before ordering | `eda/manifest.yaml` + `hwb bredbord audit` |
+| G7 PCB/fab artifacts | Agent generates/hashes; `fab-check --bundle` + independent review; human checks fit and the JLC placement preview before ordering | `eda/manifest.yaml` + `hwb bredbord audit` |

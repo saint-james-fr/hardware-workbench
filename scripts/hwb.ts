@@ -40,11 +40,12 @@ const usage = `Usage:
   npm run hwb -- schematic explain [--net <net>] [--ref <ref>] [--block <block>] [--datasheet <mpn.pdf>] [--page <n>] [--section <text>] [--project <dir>] [--json]
   npm run hwb -- pcb plan [--project <dir>] [--json]
   npm run hwb -- pcb emit [--variant <id>] [--project <dir>] [--json]
+  npm run hwb -- pcb fab-check --variant <id> [--bundle <dir>] [--project <dir>] [--json]
   npm run hwb -- hea list [--json]
   npm run hwb -- hea status [--variant <id>] [--project <dir>] [--json]
   npm run hwb -- hea calc <ampacity|cpwg|thermal-tj> [calculator flags...]
   npm run hwb -- hea template <electrical-audit|dfm-report>
-  npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--variant <id>] [--dry-run] [--project <dir>] [--json]
+  npm run hwb -- pcb export-sync --revision <id> --file <abs-path>:<kind> [...] [--pcb-status <text>] [--variant <id>] [--waive-fab-check <reason>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- footprints check --variant <id> [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
   npm run hwb -- visualization status [--variant <id>] [--smoke] [--project <dir>] [--json]
@@ -113,6 +114,8 @@ const VALUE_FLAGS = [
   '--vendor',
   '--revision',
   '--pcb-status',
+  '--bundle',
+  '--waive-fab-check',
   '--smt-assembly',
   '--out',
   '--kind',
@@ -654,6 +657,22 @@ if (command === 'pcb' && args[1] === 'emit') {
   );
 }
 
+if (command === 'pcb' && args[1] === 'fab-check') {
+  const variant = flagValue('--variant');
+  if (variant === null) failUsage();
+  const bundle = flagValue('--bundle');
+  if (bundle === null && args.some((arg) => arg.startsWith('--bundle'))) failUsage();
+  finish(
+    await run('hwb_pcb_fab_check', {
+      projectDir: projectDirFlag(),
+      variant,
+      ...(bundle !== null ? { bundle: resolve(bundle) } : {}),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
+  );
+}
+
 if (command === 'pcb' && args[1] === 'export-sync') {
   const revision = flagValue('--revision');
   if (revision === null) {
@@ -679,6 +698,7 @@ if (command === 'pcb' && args[1] === 'export-sync') {
   }
   const pcbStatus = flagValue('--pcb-status') ?? undefined;
   const variant = flagValue('--variant');
+  const fabCheckWaiver = flagValue('--waive-fab-check');
   finish(
     await run('hwb_pcb_export_sync', {
       projectDir: projectDirFlag(),
@@ -687,6 +707,7 @@ if (command === 'pcb' && args[1] === 'export-sync') {
       dryRun: args.includes('--dry-run'),
       ...(variant !== null ? { variant } : {}),
       ...(pcbStatus !== undefined ? { pcbStatus } : {}),
+      ...(fabCheckWaiver !== null ? { fabCheckWaiver } : {}),
       json: wantsJson,
     }),
     { json: wantsJson },

@@ -19,6 +19,7 @@ import {
   formatDatasheetTemplatesMarkdown,
 } from '../datasheet-templates.ts';
 import { fetchDatasheetUrl, importDatasheetFile } from '../datasheet.ts';
+import { formatFabCheck, runFabCheck } from '../fab-check.ts';
 import { checkFootprints } from '../footprints.ts';
 import { analyzeModelGaps } from '../model-gaps.ts';
 import { formatVisualizationAdaptersMarkdown, VISUALIZATION_ADAPTER_INFO } from '../visualization.ts';
@@ -147,7 +148,7 @@ export const edaOperations = [
     run: ({ projectDir, variant, json }, ctx) => {
       const report = pcbEmitReport(resolveProjectDir(ctx, projectDir), variant ?? null);
       const exitOk = report.status === 'ready' || report.status === 'draft';
-      const body = `${report.variant ? `Variant: ${report.variant}\n` : ''}Adapter: ${report.adapter ?? '(unconfigured)'}\nSchematic ready: ${report.schematicReady}\nPCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})\nGerber in manifest: ${report.gerberPresent}\nStatus: ${report.status}\n${report.message}`;
+      const body = `${report.variant ? `Variant: ${report.variant}\n` : ''}Adapter: ${report.adapter ?? '(unconfigured)'}\nSchematic ready: ${report.schematicReady}\nPCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})\nGerber in manifest: ${report.gerberPresent}\nFab check: ${report.fabCheck ? `${report.fabCheck.status} (${report.fabCheck.errors} errors, ${report.fabCheck.warnings} warnings)` : 'n/a'}\nStatus: ${report.status}\n${report.message}`;
       return makeOutcome({
         ok: exitOk,
         isError: !exitOk,
@@ -159,21 +160,50 @@ export const edaOperations = [
     },
   }),
   defineOperation({
+    name: 'hwb_pcb_fab_check',
+    cliToolName: 'hwb pcb fab-check',
+    description:
+      'Fail-closed KiCad fabrication gate: netlist/PCB/faceplate/firmware/bundle checks against spec/fab-constraints/<variant>.yaml (read-only)',
+    inputSchema: z.object({
+      projectDir: z.string(),
+      variant: z.string(),
+      bundle: z.string().optional().describe('Order bundle directory: also check CPL, BOM, zips and checksums'),
+      json: z.boolean().optional(),
+    }),
+    annotations: READ_ONLY,
+    run: ({ projectDir, variant, bundle, json }, ctx) => {
+      const result = runFabCheck(resolveProjectDir(ctx, projectDir), {
+        variant,
+        ...(bundle !== undefined ? { bundle: resolveProjectDir(ctx, bundle) } : {}),
+      });
+      const passed = result.status === 'pass';
+      return makeOutcome({
+        ok: passed,
+        isError: !passed,
+        exitCode: passed ? 0 : 1,
+        data: result,
+        jsonValue: result,
+        text: json === true ? JSON.stringify(result, null, 2) : formatFabCheck(result),
+      });
+    },
+  }),
+  defineOperation({
     name: 'hwb_pcb_export_sync',
     cliToolName: 'hwb pcb export-sync',
     description:
-      'Copy EasyEDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml',
+      'Copy EDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml (KiCad fab files are refused while pcb fab-check fails)',
     inputSchema: z.object({
       projectDir: z.string(),
       revision: z.string(),
       files: z.array(z.object({ src: z.string(), kind: z.string(), destName: z.string().optional() })),
       pcbStatus: z.string().optional(),
       variant: z.string().optional(),
+      fabCheckWaiver: z.string().optional().describe('Reason to sync fab files despite fab-check errors (recorded)'),
       dryRun: z.boolean().optional(),
       json: z.boolean().optional(),
     }),
     annotations: WRITE,
-    run: ({ projectDir, revision, files, pcbStatus, variant, dryRun, json }, ctx) => {
+    run: ({ projectDir, revision, files, pcbStatus, variant, fabCheckWaiver, dryRun, json }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const result = syncPcbExports(dir, {
         revision,
@@ -181,12 +211,18 @@ export const edaOperations = [
         dryRun: dryRun === true,
         ...(variant !== undefined ? { variant } : {}),
         ...(pcbStatus !== undefined ? { pcbStatus } : {}),
+        ...(fabCheckWaiver !== undefined ? { fabCheckWaiver } : {}),
       });
       if (dryRun !== true) {
         const primary = result.files[0];
         appendToolEvent(dir, {
           tool: ctx.toolLogName,
-          inputs: { revision, files: files.map((file) => file.src), kinds: files.map((file) => file.kind) },
+          inputs: {
+            revision,
+            files: files.map((file) => file.src),
+            kinds: files.map((file) => file.kind),
+            ...(fabCheckWaiver !== undefined ? { fabCheckWaiver } : {}),
+          },
           outputs: {
             artifact: primary?.path ?? result.versionDir,
             ...(primary ? { sha256: primary.sha256 } : {}),

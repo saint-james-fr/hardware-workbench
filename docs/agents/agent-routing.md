@@ -51,9 +51,9 @@ Work tracking is file-based for both this repo and its hardware projects: the ro
 - **Not** duplicated inside `AGENTS.md` — `AGENTS.md` links to `docs/conventions/` and this file.
 - Per-project repo copies a thin `AGENTS.md` + `hwb.yaml` from `docs/conventions/templates/project/`.
 
-## D. Cursor / global skills
+## D. Project / global skills
 
-Project skill files live under `.cursor/skills/`:
+Project skill files live under `.agents/skills/`:
 
 - `hardware-workbench` — project repos: scenes/gates, benchmark rule, observability, bench debug scenarios (`reports/debug-scenarios/<id>.yaml` + multimeter `instrument.mode`), `hwb validate/context`
 - `hardware-datasheet` — primary PDF fetch, sha256 sidecar, pin table, draft lock evidence

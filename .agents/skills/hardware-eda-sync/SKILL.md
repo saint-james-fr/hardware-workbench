@@ -46,7 +46,8 @@ KiCad / SKiDL / optional `kicad-mcp-pro` installation, configuration, verificati
   `pcb_PrimitivePolyline.create` layer 11, native mil, `ySign` flip), `place-align-components.mjs`
   (scripted `pcb_PrimitiveComponent.modify`, verify actual canvas containment + 3D render, not bridge
   placement summaries), `auto-route-pcb.mjs` (job model, checks `log.result.traces`, strict DRC
-  after; warns on 0 traces / pin outside outline), `pcb-3d-preview.mjs` (framed
+  after; warns on 0 traces / pin outside outline), `jlc-library-footprints.mjs` (JLC library
+  pads, pin names and CPL rotation offset of the ordered parts), `pcb-3d-preview.mjs` (framed
   `openPcb3DPreview` + `getCurrentRenderedAreaImage`). VLab auto-layout can hang and leave a stuck
   mutation lock; native PCB coordinates are mil while VLab often labels them mm; polygon outlines
   and positive-Y components can be on opposite Y signs. Always use
@@ -78,5 +79,11 @@ KiCad / SKiDL / optional `kicad-mcp-pro` installation, configuration, verificati
   [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md). The built-in HWB path is
   `kicad-cli` + `hwb adapter kicad-import` + `hwb pcb export-sync`; a KiCad MCP server is optional.
 - **P2.5 adapter depth / P2.6 grounding fixture:** `hwb adapter list` shows the matrix (`easyeda-mcp` PROOF; `kicad`/`skidl` PRODUCT; `import-only` reader). Generic KiCad/SKiDL import: `hwb adapter kicad-import --file board.net --mapping mapping.json --out circuits/board.yaml` (SKiDL `N$N` NC nets → `unconnected`, anchored passive auto-map only for `R\d+`/`C\d+`/`LED\d+`/`D\d+` so `RV1`/`CN1`/`DC1`/`RN1` warn unless mapped, warn/skip unmapped parts; `pins` maps chip/SOIC pins to breakout/DIP pins; `unconnected` lists package pads already in DIP numbering and is NOT remapped). Mapping JSON accepts `{ byRef, byPart }` or a flat ref/part-keyed object via `parseImportMapping` in `src/harness/adapters.ts`; `doc.meta` is `{ adapter: 'kicad-import', warnings: <count>, unmapped_refs: [...] }` with detailed warnings in `result.warnings`/`unmappedRefs`. Clocker's `scripts/kicad-net-to-bredbord-yaml.mts` stays the project-specific mapping example; TLP2355 BOB-13655 lesson is regression-pinned in `tests/tlp2355-grounding.test.ts` (source `hardware/perfboard/composants.md`; DS-3 cannot catch correct keys with swapped function values — datasheet/human review still required). `schematic emit` is honest for all adapters: requires `eda/manifest.yaml` with matching `adapter`; kicad/skidl/import-only need no EasyEDA `.eprj3` (and report `indexPath: null`/`indexExists: false`), while a declared schematic page/source must exist on disk (`missing-manifest`/`adapter-mismatch`/`missing-source` otherwise). `schematic explain --block <name>` matches circuit block/meta.block/name or part block/group and rejects unknown blocks.
+- **Generated `.kicad_sch`:** use real pin types (`power_in`, `output`, `passive` only for passives) and set a
+  no-connect flag only for pins in the YAML `unconnected` list. Otherwise ERC cannot fail
+  (`FAB_ERC_VACUOUS`). Schematic parity proves nothing about the netlist that both sides came from.
+- **Before `hwb pcb export-sync`** of Gerber, drill or CPL files: `hwb pcb fab-check --variant <id>` must
+  pass, and `--variant` is required in a project with variants. A new export of the same file replaces its
+  hash in the manifest.
 - Keep them adapter-driven (PRODUCT: Clocker-style). Don't force KiCad on EasyEDA-first projects or vice versa.
 - Commit exports/artifacts per platform conventions; keep human gates on order URLs and DRC/sign-off.

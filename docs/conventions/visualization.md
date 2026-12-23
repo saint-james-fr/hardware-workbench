@@ -137,6 +137,6 @@ authoritative.
 ## Pre-requirements
 
 See [agent-setup.md § Blender / Cycles](../workbench/agent-setup.md)
-for install/verification and the [hardware-product-visualization skill](../../.cursor/skills/hardware-product-visualization/SKILL.md)
+for install/verification and the [hardware-product-visualization skill](../../.agents/skills/hardware-product-visualization/SKILL.md)
 for the agent workflow. `hwb project new --visualization blender` scaffolds the optional config and
 `visualization/` folder.

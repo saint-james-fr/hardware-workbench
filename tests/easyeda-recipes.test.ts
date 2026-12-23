@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const RECIPES_DIR = join(import.meta.dirname, '../docs/workbench/easyeda-invoke');
 const README_PATH = join(RECIPES_DIR, 'README.md');
-const SKILLS_DIR = join(import.meta.dirname, '../.cursor/skills');
+const SKILLS_DIR = join(import.meta.dirname, '../.agents/skills');
 
 const NEW_RECIPES = [
   'sync-schematic-to-pcb.mjs',
@@ -13,6 +13,7 @@ const NEW_RECIPES = [
   'place-align-components.mjs',
   'auto-route-pcb.mjs',
   'pcb-3d-preview.mjs',
+  'jlc-library-footprints.mjs',
 ];
 
 async function loadRecipe(name: string): Promise<Record<string, any>> {
@@ -54,6 +55,23 @@ describe('EasyEDA invoke recipe files', () => {
       expect(result, file).toMatchObject({ ok: false, error: 'missing_eda_api' });
     }
     expect(log).toHaveBeenCalled();
+  });
+});
+
+describe('jlc-library-footprints', () => {
+  const pad = (num: string, x: number, y: number) =>
+    `{"type":"PAD"}||{"num":"${num}","centerX":${x / 0.0254},"centerY":${y / 0.0254}}|`;
+  // SMD-6 optocoupler as drawn by JLC (pins 1-3 along the bottom) and by KiCad (pins 1-3 down the left).
+  const library = [pad('1', -2.54, -4.4), pad('3', 2.54, -4.4), pad('4', 2.54, 4.4), pad('6', -2.54, 4.4)].join('\n');
+  const board = { '1': [-4.6, 2.54], '3': [-4.6, -2.54], '4': [4.6, -2.54], '6': [4.6, 2.54] };
+
+  it('calculates the CPL offset from pad positions, and rejects a pad-1 origin', async () => {
+    const { parsePads, rotationOffset } = await loadRecipe('jlc-library-footprints.mjs');
+    const pads = parsePads(library);
+    expect(rotationOffset(pads, board)).toMatchObject({ ok: true, offset_deg: 270, ambiguous: false });
+    const padOneOrigin = Object.fromEntries(Object.entries(board).map(([num, [x, y]]) => [num, [x + 4.6, y - 2.54]]));
+    expect(rotationOffset(pads, padOneOrigin)).toMatchObject({ ok: false, board_origin_mm: [4.6, -2.54] });
+    expect(rotationOffset(pads, { ...board, '7': [0, 0] })).toMatchObject({ ok: false, missing: ['7'] });
   });
 });
 

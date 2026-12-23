@@ -50,6 +50,20 @@ findings rather than substituting ad-hoc judgment.
    unaddressed or unexplained. `hwb status` / `hwb context` / `hwb schematic emit` / `hwb pcb emit`
    show report presence/staleness (`hwb hea status --json` has full detail).
 
+## What a report must prove
+
+- One report per variant and per revision. A report on the THT board says nothing about the SMD board.
+- Start from the datasheets and the exported files, not from the generator script or an older report.
+- Go through **every pin of every IC**, including unused inputs, enables and grounds, on the netlist.
+  "ERC 0" is not evidence when the symbol pins are `passive` or a script sets the no-connect flags.
+- Calculate the worst case for each supply rail (source minimum minus every drop, against the highest
+  minimum of the loads) and for each resistor. Put the numbers in the constraints file.
+- For each output of the MCU, work out the level while it is in reset or bootloader, with the internal
+  pulls of that chip (the RP2040 enables a 50-80 kΩ pull-down). A 100 kΩ pull-up does not win.
+- Attach the result of `hwb pcb fab-check` (KiCad), then look for what it cannot see: signal polarity
+  through inverters and optocouplers, heights, plug clearance, back-feeding, creepage.
+- For each check you report as passed, know which fault would have made it fail.
+
 ## Rules (HWB grounding)
 
 - **HEA is the reference methodology for pre-layout/pre-fab review; do not substitute ad-hoc

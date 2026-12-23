@@ -1,6 +1,6 @@
 # Hardware Workbench MCP tool inventory
 
-Generated from `src/harness/operations` — **49 operations** (28 read-only, 21 write/workflow).
+Generated from `src/harness/operations` — **50 operations** (29 read-only, 21 write/workflow).
 
 Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutating project writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not); repo-level circuit tools have no linked project event stream.
 
@@ -37,7 +37,8 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_schematic_explain` | read | `hwb schematic explain` | File-based schematic explain over circuits/locks/datasheets with citations (read-only) |
 | `hwb_pcb_plan` | read | `hwb pcb plan` | Read spec/pcb-plan.md for a project (read-only) |
 | `hwb_pcb_emit` | read | `hwb pcb emit` | Report schematic gate, PCB document, and fab-export readiness (read-only) |
-| `hwb_pcb_export_sync` | write | `hwb pcb export-sync` | Copy EasyEDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml |
+| `hwb_pcb_fab_check` | read | `hwb pcb fab-check` | Fail-closed KiCad fabrication gate: netlist/PCB/faceplate/firmware/bundle checks against spec/fab-constraints/<variant>.yaml (read-only) |
+| `hwb_pcb_export_sync` | write | `hwb pcb export-sync` | Copy EDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml (KiCad fab files are refused while pcb fab-check fails) |
 | `hwb_footprints_check` | read | `hwb footprints check` | Validate spec/footprint-assignments.yaml against a variant circuit and effective EDA adapter (read-only) |
 | `hwb_adapter_list` | read | `hwb adapter list` | List EDA and visualization adapter capabilities/matrices (read-only) |
 | `hwb_adapter_kicad_import` | write | `hwb adapter kicad-import` | Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project (writes circuits/ only). Reports warnings, unmapped refs, and allowUnmapped parity with the CLI. |

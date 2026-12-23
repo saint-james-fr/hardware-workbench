@@ -66,7 +66,7 @@ flowchart TD
   - The antenna radiating element must point outward into free space, away from batteries, metal enclosures, displays, and wiring harnesses.
 - **Clearance & Keepouts:**
   - Strictly enforce complete copper voiding under the antenna area across **ALL layers** (Top, Inner 1, Inner 2, Bottom).
-  - No copper traces, no ground pours, no power planes, and **no silkscreen ink** in the keepout area.
+  - No copper traces, no ground pours, no power planes, **no components, no mounting screws/metal hardware**, and **no silkscreen ink** in the keepout area.
   - Keep a minimum clearance distance (typically $\ge 5\text{--}10\,\text{mm}$) between the antenna edge and external metal parts, batteries, or human hands.
 
 ### Pillar 4: RF Ground Stitching & Via Fencing

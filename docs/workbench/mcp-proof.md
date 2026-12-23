@@ -97,7 +97,7 @@ and troubleshooting) live in [agent-setup.md](./agent-setup.md).
 
 ### Skills review / template sync
 
-Local project skills under `.cursor/skills/` are the reviewed source: `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant`, `hardware-pcb-layout`, `hardware-3d-model`, `hardware-product-visualization`, `hardware-artifact-export`, `bredbord-visualization`. Install/review globally by copying/symlinking these folders into `~/.cursor/skills/` (agent does not silently edit global user config). Template `docs/conventions/templates/project/AGENTS.md` points at the generated inventory instead of duplicating tool lists.
+Local project skills under `.agents/skills/` are the reviewed source: `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant`, `hardware-pcb-layout`, `hardware-3d-model`, `hardware-product-visualization`, `hardware-artifact-export`, `bredbord-visualization`. Install/review globally by copying/symlinking these folders into `~/.agents/skills/` (agent does not silently edit global user config). Template `docs/conventions/templates/project/AGENTS.md` points at the generated inventory instead of duplicating tool lists.
 
 ### Golden agent loop
 
@@ -115,7 +115,7 @@ See [agent-loop.md](./agent-loop.md): write YAML or edit project files (`hwb fil
 | Gap | Status |
 | --- | --- |
 | Registered in the user's daily Cursor `mcp.json` | Examples provided; user must copy/configure/restart Cursor (not auto-edited) |
-| Global skills installed under `~/.cursor/skills` | Local reviewed copies exist; user can copy/symlink |
+| Global skills installed under `~/.agents/skills` | Local reviewed copies exist; user can copy/symlink |
 | Read-only vs author profile tiers | Deferred (not coded; brainstorm idea) |
 | Human-channel token strength | Dev-only token injected into the served app page; not a multi-user auth boundary |
 | Full EDA editor MCP proxy inside hardware-workbench | Out of scope; EasyEDA official (`EasyEDA-Pro --mcp stdio`), VLab extension, KiCad CLI and optional KiCad MCP install/registration are documented in [agent-setup.md](./agent-setup.md) |

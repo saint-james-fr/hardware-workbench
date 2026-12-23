@@ -187,6 +187,8 @@ describe('variant-scoped EDA config', () => {
       revision: '2026-12-19-kicad',
       files: [{ src, kind: 'gerber', destName: 'board.zip' }],
       variant: 'kicad-variant',
+      // The stub PCB cannot pass the fabrication gate; this test is about manifest scoping.
+      fabCheckWaiver: 'stub board',
     });
     const manifest = parseYaml(readFileSync(join(project, 'eda/manifest.yaml'), 'utf8')) as Record<string, any>;
     expect(manifest.exports).toEqual([]);

@@ -5,6 +5,7 @@ import { readCachedYamlObject } from './file-cache.ts';
 
 import { schematicEmitReport } from './schematic.ts';
 import type { HeaAuditSummary } from './hea.ts';
+import { runFabCheck } from './fab-check.ts';
 import {
   adaptersCompatible,
   manifestScopeForVariant,
@@ -51,6 +52,8 @@ export type PcbEmitReport = {
   hea: HeaAuditSummary;
   exports: number;
   gerberPresent: boolean;
+  /** Fabrication gate summary; null unless a variant has an existing `.kicad_pcb`. */
+  fabCheck: { status: 'pass' | 'fail'; errors: number; warnings: number } | null;
   status: PcbEmitStatus;
   message: string;
 };
@@ -234,6 +237,17 @@ const findPcbSource = (
   return { path: null, exists: false };
 };
 
+const summarizeFabCheck = (root: string, variant: string): PcbEmitReport['fabCheck'] => {
+  try {
+    const { status, findings } = runFabCheck(root, { variant });
+    const errors = findings.filter((finding) => finding.severity === 'error').length;
+    return { status, errors, warnings: findings.length - errors };
+  } catch {
+    // A gate that cannot run has not passed.
+    return { status: 'fail', errors: 1, warnings: 0 };
+  }
+};
+
 export const getPcbPlan = (projectDir: string): PcbPlanResult => {
   const root = ensureProjectRoot(projectDir);
   const rel = 'spec/pcb-plan.md';
@@ -298,6 +312,8 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
     pcbSource: declaredPcb,
     bomRevision,
     drc,
+    fabCheck:
+      variantId !== null && pcbExists && pcbRel?.endsWith('.kicad_pcb') ? summarizeFabCheck(root, variantId) : null,
   };
 
   if (adapter === null) {
@@ -415,7 +431,11 @@ const appendManifestExports = (
   revision: string,
   pcbExports: Record<string, string>,
 ): void => {
-  const existing = Array.isArray(manifest.exports) ? [...manifest.exports] : [];
+  // A re-synced path replaces its old row: the previous hash no longer matches the file on disk.
+  const synced = new Set(entries.map((entry) => entry.path));
+  const existing = (Array.isArray(manifest.exports) ? manifest.exports : []).filter(
+    (row) => !(isRecord(row) && synced.has(String(row.path))),
+  );
   manifest.exports = [...existing, ...entries];
   const pcb = isRecord(manifest.pcb) ? { ...manifest.pcb } : {};
   pcb.revision = revision;
@@ -433,6 +453,8 @@ export const syncPcbExports = (
     dryRun?: boolean;
     pcbStatus?: string;
     variant?: string | null;
+    /** Reason for syncing fab files although `pcb fab-check` reports errors. */
+    fabCheckWaiver?: string;
   },
 ): PcbExportSyncResult => {
   const root = ensureProjectRoot(projectDir);
@@ -443,6 +465,21 @@ export const syncPcbExports = (
   const pcbExportMap: Record<string, string> = {};
   const ts = new Date().toISOString();
   const dryRun = options.dryRun === true;
+
+  const gated = options.variant?.trim();
+  if (!options.fabCheckWaiver?.trim() && options.files.some((file) => /gerber|drill|pick|cpl|pos/i.test(file.kind))) {
+    const manifestPath = join(root, 'eda/manifest.yaml');
+    const variants = existsSync(manifestPath) ? readCachedYamlObject(manifestPath)?.variants : null;
+    if (!gated && isRecord(variants) && Object.keys(variants).length > 0) {
+      throw new Error('Fab files of a project with variants need --variant <id>, so that pcb fab-check can run.');
+    }
+    const { fabCheck } = pcbEmitReport(root, gated ?? null);
+    if (fabCheck?.status === 'fail') {
+      throw new Error(
+        `Refusing to sync fab files: pcb fab-check reports ${fabCheck.errors} error(s). Run \`hwb pcb fab-check --variant ${gated}\` and fix them, or pass --waive-fab-check <reason>.`,
+      );
+    }
+  }
 
   for (const file of options.files) {
     const src = resolve(file.src);

@@ -26,6 +26,13 @@ HWB's TLP lesson: **never collapse three layers**:
 - Record findings/decisions (`decisions/log.jsonl`, `events/bench.jsonl`) with refs (`U2.6`, `CLK_O`, etc.).
 - `hwb validate` checks lock evidence `sha256_file` existence/shape, `locked_by: human` / ISO `locked_at` for `locked`, pinout string values, that locked/draft lock refs still appear in `circuits/**/*.yaml` parts, and the **minimal lock↔circuit gate**: lock pinout keys cover every pin of that ref used in `nets`/`unconnected` with no extra keys, plus MPN/package match where derivable (no pin-function↔net-name inference; `stale` stays manual). Run `hwb validate` before compile/LVS.
 
+- **Pinout belongs to the ordered package.** A TO-92 and a SOT-23 of the same transistor have different pin
+  orders; clones of one IC can differ too. Record the pins of the exact MPN and package. If the netlist
+  uses other numbers, write the mapping in `pin_map` of `spec/fab-constraints/<variant>.yaml`, never in a script.
+- **Every pin gets a decision:** in a net, or in `unconnected`. A pin that nobody lists disappears from the
+  schematic, the board and every parity check (`NET_PIN_UNDECLARED`). Check supply, ground and enable
+  pins by name.
+
 ## Failure signatures
 
 - Pin function mismatch → wrong net/pin; check package orientation and datasheet page.

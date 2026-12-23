@@ -14,6 +14,12 @@ description: >-
 2. Match `bom/current.yaml` revision and spec/circuit refs. Keep parts synchronized with `circuits/*.yaml` and the schematic plan.
 3. Respect cost direction from the PO (e.g. harness-focus = proven quality, not luxury default).
 
+4. **Another package is another part.** When a value moves to a smaller package, recalculate its power
+   (at most 60 % of the rating in use) and put the result in `resistors` of
+   `spec/fab-constraints/<variant>.yaml`. The BOM footprint must match the board (`FAB_BOM_FOOTPRINT`).
+5. Count assembly hardware from the drawing, not from habit: a female-female standoff needs two screws,
+   and a knob must fit the shaft diameter. List it in `hardware.required`.
+
 ## Revision workflow (v0 conventions)
 
 - Create a **new file** `bom/versions/YYYY-MM-DD-<suffix>.yaml`; never overwrite/silently edit an existing revision.

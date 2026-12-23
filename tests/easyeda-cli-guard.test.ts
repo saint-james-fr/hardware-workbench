@@ -80,4 +80,18 @@ describe('easyeda-cli wrapper guard', () => {
     expect(result.status).toBe(0);
     expect(result.stdout.trim()).toBe('NODE=unset RCEDA=unset ARGS=doctor --json');
   });
+
+  it('unwraps an ES module recipe, because invoke rejects `export`', () => {
+    const root = tempRoot();
+    const cli = join(root, 'cat-easyeda.sh');
+    writeFileSync(cli, '#!/bin/sh\nprintf "ARGS=%s\\n" "$*"\ncat\n', 'utf8');
+    chmodSync(cli, 0o755);
+    const recipe = join(root, 'recipe.mjs');
+    writeFileSync(recipe, 'export const A = 1;\nexport default async function run(api) {\n  return A;\n}\n', 'utf8');
+
+    const { stdout } = run(join(root, 'home'), cli, ['invoke', '--session', 'x', '--code-file', recipe]);
+    expect(stdout).toContain('ARGS=invoke --session x --code-file -\nconst A = 1;\nasync function run(api) {');
+    expect(stdout).toContain('return run({ eda, args: __CLI__.args });');
+    expect(stdout).not.toContain('export');
+  });
 });

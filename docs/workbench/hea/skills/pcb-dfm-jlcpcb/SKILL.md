@@ -58,6 +58,11 @@ When working with an active EDA session (such as `easyeda-pro` MCP):
 4. **Thermal Reliefs:** Verify that SMT and THT pads connecting to ground planes use thermal spokes (4 spokes, $0.25\text{--}0.4\,\text{mm}$ width) rather than direct solid connect, to avoid heat sinking during reflow/hand soldering.
 5. **Copper Islands / Dead Copper:** Verify there are no isolated (unconnected) copper islands, orphaned pour fragments, or floating copper on any layer. Delete them in the EDA, or stitch them to the correct net (usually GND) with vias; also remove acute-angle etchant traps (acid traps) where traces meet pads or pours.
 6. **Trace Routing Angles (45° Rule):** Avoid $90^\circ$ and acute trace corners on **all** routed PCB traces — use $45^\circ$ mitered bends or smooth arcs (bending radius $R \ge 3 \times W$ where space allows). Sharp $90^\circ$ corners widen the trace locally ($\sqrt{2} \approx 1.414 \times W$), create an impedance discontinuity on fast edges, and are harder to etch cleanly.
+7. **Via-in-Pad:** Avoid placing vias directly inside component pads — solder can wick into the
+   via barrel during reflow/hand soldering, producing weak or voided joints. Place vias next to
+   pads whenever possible. If via-in-pad is unavoidable (fine-pitch QFN/BGA/WLCSP), specify
+   **filled and capped** (or plugged/filled) vias and account for the additional manufacturing
+   cost.
 
 ### Step 2: Solder Mask & Silkscreen Integrity
 1. **Silkscreen over Copper Pads:** Identify any silkscreen lines, labels, or polarity markings printed directly over exposed solder pads or test points. Solder mask will be clipped by the CAM operator or ink will contaminate the solder joint.

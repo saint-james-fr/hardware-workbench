@@ -85,7 +85,20 @@ const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.LCEDA_RUN_AS_NODE;
 
-const result = spawnSync(cli, process.argv.slice(2), { stdio: 'inherit', env });
+// `invoke` runs its source as an async function body, where `export` is a SyntaxError. The recipes in
+// docs/workbench/easyeda-invoke/ are ES modules (so that tests can import them): unwrap them here.
+const args = process.argv.slice(2);
+const codeFile = args.indexOf('--code-file') + 1;
+let input;
+if (args[0] === 'invoke' && codeFile > 0 && existsSync(args[codeFile] ?? '')) {
+  const source = readFileSync(args[codeFile], 'utf8');
+  if (/^export default async function run\b/m.test(source)) {
+    input = `${source.replace(/^export (default )?/gm, '')}\nreturn run({ eda, args: __CLI__.args });\n`;
+    args[codeFile] = '-';
+  }
+}
+
+const result = spawnSync(cli, args, { stdio: [input ? 'pipe' : 'inherit', 'inherit', 'inherit'], input, env });
 if (result.error) die(result.error.message);
 if (result.signal) process.kill(process.pid, result.signal);
 process.exit(result.status ?? 1);
