@@ -113,7 +113,8 @@ again before fab, check every item below; load the matching HEA skill under
    every signal trace against the plane directly underneath it; add return-stitching vias at
    unavoidable layer changes. (`high-speed-and-routing`)
 2. **Decoupling placement:** Place each decoupling capacitor as close as possible to its IC power
-   pin, with short, wide traces/pour and the GND via directly next to the capacitor pad. Limit: 5 mm
+   pin, with short, wide traces/pour and the GND via close to the capacitor pad, with 0.5 mm or more
+   between the via ring and any SMD pad where there is room (0.2 mm minimum). Limit: 5 mm
    pad to pad for logic, 10 mm for optocouplers, unless the datasheet asks for less; it goes in
    `decoupling` of the constraints file.
    (`power-tree-and-thermal`)
@@ -138,9 +139,13 @@ again before fab, check every item below; load the matching HEA skill under
    thermal-via array per the datasheet; verify junction temperature (`hwb hea calc thermal-tj`).
    (`power-tree-and-thermal`)
 10. **Test points:** Provide accessible copper test pads for every power rail, communication bus,
-    programming interface, and key debug signal. For production ICT follow the single-sided
-    bottom-access, pad-geometry, pitch, and tooling-hole rules in `design-for-testability-dft`.
-11. **Via-in-pad:** Avoid placing vias inside component pads (solder wicks into the via → weak
+    programming interface, and key debug signal, and on both sides of every isolator. Hand-built
+    boards: plated 1.0 mm holes (`TP1`…, `TestPoint_THTPad_D2.0mm_Drill1.0mm`), signal name printed on
+    both sides, grouped, with a GND of the same domain in each group. They stay out of the YAML and
+    the BOM; the gate reports a rail without one (`FAB_TEST_POINT`). For production ICT follow the
+    single-sided bottom-access, pad-geometry, pitch, and tooling-hole rules in `design-for-testability-dft`.
+11. **Standoffs:** Keep tracks and vias 3.9 mm away from an M3 hole centre (metal standoff, 5.5 mm hex).
+12. **Via-in-pad:** Avoid placing vias inside component pads (solder wicks into the via → weak
     joints). If via-in-pad is unavoidable, specify **filled and capped** vias and budget for the
     extra fab cost. (`pcb-dfm-jlcpcb`)
 

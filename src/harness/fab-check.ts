@@ -44,6 +44,7 @@ export const FAB_CHECK_CODES = [
   'FAB_POWER_TRACK',
   'FAB_THERMAL_RELIEF',
   'FAB_VIA_IN_PAD',
+  'FAB_TEST_POINT',
   'FAB_SILK_REF',
   'FAB_SILK_POLARITY',
   'FAB_FIRMWARE_PIN',
@@ -422,7 +423,19 @@ export const runFabCheck = (
       }
       for (const [ref, fp] of footprints) {
         if (!parts.has(ref)) {
-          if (!IGNORED_PCB_REF.test(ref)) report('FAB_PAD_NET_MISMATCH', ref, 'PCB footprint is not in the YAML parts');
+          if (/^TP\d+$/.test(ref)) {
+            // Test points are bare pads: not a part, but each must sit on a net of the circuit.
+            for (const pad of fp.pads.filter(isCopper)) {
+              if (pad.net !== null && netPins.has(pad.net)) continue;
+              report(
+                'FAB_PAD_NET_MISMATCH',
+                `${ref}.${pad.number}`,
+                `test point is on ${pad.net ?? 'no net'}, not on a YAML net`,
+              );
+            }
+          } else if (!IGNORED_PCB_REF.test(ref)) {
+            report('FAB_PAD_NET_MISMATCH', ref, 'PCB footprint is not in the YAML parts');
+          }
           continue;
         }
         for (const pad of fp.pads.filter(isCopper)) {
@@ -792,6 +805,13 @@ export const runFabCheck = (
             );
           }
         }
+      }
+    });
+    check('FAB_TEST_POINT', () => {
+      // Budget labels may add a condition: "5V_SYS from USB".
+      for (const rail of new Set(c.rail_budgets.map((entry) => entry.rail.split(' ')[0]!))) {
+        if (board.footprints.some((fp) => /^TP\d+$/.test(fp.ref) && fp.pads.some((pad) => pad.net === rail))) continue;
+        report('FAB_TEST_POINT', rail, 'supply rail has no test point (TP*)', { severity: 'warning' });
       }
     });
     check('FAB_SILK_REF', () => {

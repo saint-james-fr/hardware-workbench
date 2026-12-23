@@ -60,7 +60,7 @@ Schema: `fabConstraintsSchema` in `src/harness/fab-check.ts`.
 | `FAB_CONSTRAINTS_MISSING`, `_INVALID`, `FAB_CONSTRAINT_COVERAGE` | the constraints file is absent, malformed or incomplete |
 | `FAB_SOURCE_MISSING` | manifest, board, schematic, BOM or firmware file cannot be read |
 | `NET_PIN_UNDECLARED` | a pin is neither in a net nor in `unconnected` |
-| `FAB_PAD_NET_MISMATCH` | a pad does not carry the net that the YAML gives it |
+| `FAB_PAD_NET_MISMATCH` | a pad does not carry the net that the YAML gives it. Test points (`TP1`, `TP2`, …) are bare pads and stay out of the YAML; each must sit on a net of the circuit |
 | `FAB_SUPPLY_PIN` | a supply or ground pin is on the wrong net, or on none |
 | `FAB_ERC_VACUOUS` | ERC cannot find a missing supply: pins typed `passive`, or a no-connect flag on a supply pin |
 | `FAB_DECAP_DISTANCE` | a capacitor is too far from the supply pin it serves |
@@ -69,6 +69,7 @@ Schema: `fabConstraintsSchema` in `src/harness/fab-check.ts`.
 | `FAB_PANEL_AXIS` | a shaft or LED axis misses its faceplate hole |
 | `FAB_RESISTOR_POWER`, `FAB_RAIL_BUDGET`, `FAB_POWER_TRACK` | rating, worst-case voltage, track width |
 | `FAB_THERMAL_RELIEF`, `FAB_VIA_IN_PAD` | hand soldering, solder wicking |
+| `FAB_TEST_POINT` | a rail in `rail_budgets` has no test point (warning) |
 | `FAB_SILK_REF`, `FAB_SILK_POLARITY` | no visible reference or polarity mark |
 | `FAB_FIRMWARE_PIN` | firmware GPIO differs from the board, or a connected GPIO has no firmware |
 | `FAB_HARDWARE_COUNT`, `FAB_BOM_FOOTPRINT` | hardware is short, or the BOM orders another package |

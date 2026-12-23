@@ -46,6 +46,7 @@ const model = () => ({
       pads: [pad('1', -2.5, 0, 'GND'), pad('2', 0, 0, 'LED'), pad('3', 2.5, 0, '3V3')],
     },
     D1: { lib: 'LED_D5.0mm', at: [30, 25], silk: true, pads: [pad('1', 0, 0, 'GND'), pad('2', 2.54, 0, 'LED')] },
+    TP1: { lib: 'TestPoint_THTPad_D2.0mm_Drill1.0mm', at: [25, 5], pads: [pad('1', 0, 0, '3V3')] },
     H1: { lib: 'MountingHole_3.2mm_M3', at: [3, 3], pads: [] },
   } as Record<string, Fp>,
   segments: [
@@ -306,6 +307,7 @@ const mutations: [FabCheckCode, string, (m: Model) => void][] = [
   ['NET_PIN_UNDECLARED', 'net and unconnected', (m) => m.circuit.unconnected.push('U1.3')],
   ['FAB_PAD_NET_MISMATCH', 'pad without net', (m) => delete m.footprints.U1!.pads[1]!.net],
   ['FAB_PAD_NET_MISMATCH', 'extra PCB part', (m) => (m.footprints.R9 = m.footprints.R1!)],
+  ['FAB_PAD_NET_MISMATCH', 'test point on an unknown net', (m) => (m.footprints.TP1!.pads[0]!.net = 'SGI')],
   ['FAB_PAD_NET_MISMATCH', 'duplicate reference', (m) => (m.extraFootprint = footprint('R1', m.footprints.R1!))],
   ['FAB_SUPPLY_PIN', 'supply on another net', (m) => (m.constraints.supply_pins.U1['2'] = 'SIG')],
   ['FAB_ERC_VACUOUS', 'all passive', (m) => (m.pinTypes = ['passive', 'passive', 'passive'])],
@@ -364,6 +366,12 @@ describe('pcb fab-check', () => {
     expect(result.checks[code]).toBe('fail');
   });
 
+  it('warns when a supply rail has no test point', () => {
+    const result = check((m) => delete m.footprints.TP1);
+    expect(result.findings).toMatchObject([{ code: 'FAB_TEST_POINT', ref: '3V3', severity: 'warning' }]);
+    expect(result.status).toBe('pass');
+  });
+
   it('fails without a constraints file', () => {
     const { project } = build();
     rmSync(join(project, 'spec/fab-constraints/v1.yaml'));
@@ -382,7 +390,7 @@ describe('pcb fab-check', () => {
 
   it('covers every check code', () => {
     const covered = new Set<string>(mutations.map(([code]) => code));
-    const elsewhere = ['FAB_CONSTRAINTS_MISSING', 'FAB_CPL_ROTATION_UNCONFIRMED'];
+    const elsewhere = ['FAB_CONSTRAINTS_MISSING', 'FAB_CPL_ROTATION_UNCONFIRMED', 'FAB_TEST_POINT'];
     expect(FAB_CHECK_CODES.filter((code) => !covered.has(code) && !elsewhere.includes(code))).toEqual([]);
   });
 
