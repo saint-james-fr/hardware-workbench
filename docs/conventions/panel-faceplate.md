@@ -4,6 +4,8 @@ Applies whenever a design has a faceplate, panel, enclosure front, or any THT/pa
 passing through a board/panel stack. **Mandatory on every PCB/panel review and design pass** — a
 render or a cleared DRC does not prove mechanical fit.
 
+For the artwork on the panel, use the [hardware-faceplate-design skill](../../.agents/skills/hardware-faceplate-design/SKILL.md).
+
 ## 1. Datasheet stack-up proof (before routing/ordering)
 
 For **every** component that passes through or sits under the faceplate, open the vendor datasheet

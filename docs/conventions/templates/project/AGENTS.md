@@ -17,7 +17,7 @@ Hardware project repo (not `hardware-workbench`).
 - Kickoff PO questions: `hardware-workbench/docs/conventions/kickoff-questionnaire.md` (short QCM rounds, pros/cons, links, recommended default; ask build medium, desk/PCB-only and SMD assembly strategy too; record answers with `hwb log decision` and update `hwb.yaml`/variant `meta`)
 - Bench checklists: `reports/debug-scenarios/<id>.yaml` only (probes + `instrument: { kind: multimeter, mode }` + optional `expect`); contract `hardware-workbench/docs/conventions/workspace-files.md` (§ Debug scenarios) + `hardware-workbench/docs/conventions/bench-checklist.md`; human results in `events/bench.jsonl` with `scenario: <id>`. Do not create legacy `reports/bench-checklist-*.md`.
 
-Skills: `hardware-workbench`, `hardware-engineering-assistant`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-pcb-layout`, `hardware-product-visualization`, `hardware-artifact-export`, `bredbord-visualization`.
+Skills: `hardware-workbench`, `hardware-engineering-assistant`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-pcb-layout`, `hardware-faceplate-design`, `hardware-product-visualization`, `hardware-artifact-export`, `bredbord-visualization`.
 
 Commands: `hwb validate`, `hwb status`, `hwb prime`, `hwb context`, `hwb variant new`, `hwb bom migrate`, `hwb bom new-revision/export/import`, `hwb bom diff`, `hwb order attach`, `hwb bredbord audit`, `hwb schematic plan/emit/explain`, `hwb pcb plan/emit/export-sync`, `hwb footprints check`, `hwb hea list/status/calc/template`, `hwb datasheet fetch/extract/normalize/check/template`, `hwb adapter kicad-import`, `hwb visualization status/sync`, `hwb log decision/session`.
 

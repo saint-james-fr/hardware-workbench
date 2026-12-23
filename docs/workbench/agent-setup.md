@@ -72,7 +72,7 @@ npm run --silent ops -- --json
 The reviewed project skills live under [`.agents/skills/`](../../.agents/skills/):
 `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`,
 `hardware-eda-sync`, `hardware-engineering-assistant`, `hardware-pcb-layout`, `hardware-3d-model`,
-`hardware-product-visualization`, `hardware-artifact-export`, and `bredbord-visualization`. Install copies globally (or point your agent's workspace at them):
+`hardware-faceplate-design`, `hardware-product-visualization`, `hardware-artifact-export`, and `bredbord-visualization`. Install copies globally (or point your agent's workspace at them):
 
 ```bash
 mkdir -p ~/.agents/skills

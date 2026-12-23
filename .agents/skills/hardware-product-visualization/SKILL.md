@@ -47,6 +47,9 @@ from the desk's Three.js visualization.
   and Y around the centerline, matching switch/knob families, deliberate LED/button grouping, and
   label/knob/notch clearance. Renders + top faceplate view are product/UX review artifacts; reject
   accidental asymmetry or cramped top-edge I/O.
+- **Light softly.** Default to one large soft key light, weak fills and matte plastics and mask (roughness 0.6 or more, no
+  clear coat), with no lamp mirrored in the board. Strong highlights and shiny plastic look artificial and hide the labels.
+- Never overwrite a finished picture. Give a new series its own file names.
 - Record material/placement/style choices in `decisions/log.jsonl` when they affect product/UX.
 
 ## 2. Export and prepare assets

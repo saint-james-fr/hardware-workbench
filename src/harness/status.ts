@@ -269,6 +269,7 @@ export const PRIME_SKILLS = [
   'hardware-bom-order',
   'hardware-eda-sync',
   'hardware-pcb-layout',
+  'hardware-faceplate-design',
   'hardware-product-visualization',
   'bredbord-visualization',
 ] as const;

@@ -16,6 +16,7 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 
 | Skills (typical) | Purpose |
 | --- | --- |
+| `hardware-faceplate-design` | Creative faceplate artwork: five true-size concepts, then the chosen one on the KiCad faceplate |
 | `hardware-product-visualization` | Headless Blender/Cycles product renders for a finished hardware revision |
 | `bredbord-visualization` | Desk URLs, YAML compile loop |
 | Matt Pocock: `codebase-design`, `improve-codebase-architecture`, `code-review`, `writing-for-agents` | Repo engineering / architecture reviews |
@@ -39,6 +40,7 @@ Two different workspaces show up in Hardware Workbench work. Do not mix skill se
 | --- | --- |
 | `hardware-workbench` | scenes, gates, observability |
 | `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-engineering-assistant` + `hardware-pcb-layout` | Scenes 2–6; HEA is the reference for schematic/PCB audits |
+| `hardware-faceplate-design` | When the user wants faceplate or panel artwork |
 | `hardware-product-visualization` | When rendering/exploded/product UX review is requested |
 | `hardware-artifact-export` | When the user asks to export project artifacts / build the clean order package (JLCPCB + DigiKey + firmware/docs + checksums) |
 | `bredbord-visualization` | When editing `circuits/*.yaml` + LVS |
