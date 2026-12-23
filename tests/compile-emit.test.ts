@@ -31,6 +31,7 @@ describe('emit CircuitDoc', () => {
     const { doc } = compileFromYaml(readCircuit('clocker/clocker-perfboard-card-a.yaml'));
     expect(doc.parts.find((p) => p.id === 'C14')?.value).toBeCloseTo(10e-6);
     expect(doc.parts.find((p) => p.id === 'C1')?.value).toBeCloseTo(100e-9);
+    expect(doc.parts.find((p) => p.id === 'RV1')?.value).toBe(10000);
   });
 
   it('rejects a YAML part whose mapped desk def is missing from PARTS', () => {

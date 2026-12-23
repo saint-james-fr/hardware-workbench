@@ -1285,7 +1285,8 @@
           "board": "perma-mcu",
           "hole": "b60"
         }
-      ]
+      ],
+      "value": 10000
     },
     {
       "id": "U1",

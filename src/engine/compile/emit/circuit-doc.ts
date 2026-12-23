@@ -37,7 +37,7 @@ const endpointRef = (endpoint: Endpoint, offTerminals: ReadonlySet<string>): { b
 
 const partValue = (ref: string, doc: NetlistDoc): number | undefined => {
   const spec = doc.parts?.[ref];
-  if (spec?.type === 'resistor' && spec.value !== undefined) {
+  if ((spec?.type === 'resistor' || spec?.type === 'potentiometer') && spec.value !== undefined) {
     return typeof spec.value === 'number' ? spec.value : parseOhms(String(spec.value));
   }
   if ((spec?.type === 'cap-ceramic' || spec?.type === 'cap-electrolytic') && spec.value !== undefined) {
@@ -108,10 +108,12 @@ export const emitCircuitDoc = (circuit: Circuit, doc: NetlistDoc, mainBoardId?: 
     const defId = bredbordDefForYamlType(spec?.type ?? 'dip', spec?.part, { color: spec?.color });
     const pins = placement.def.pins.map((pin) => compileHoleToRef(pinHole(placement, pin.id), placement.boardId));
     requireDeskDef(placement.ref, spec?.type ?? 'dip', spec?.part, defId, pins.length);
+    const value = partValue(placement.ref, doc);
     const part: PartDoc = {
       id: placement.ref,
       def: defId,
       pins,
+      ...(value !== undefined ? { value } : {}),
     };
     out.parts.push(part);
   }
