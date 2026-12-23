@@ -59,6 +59,12 @@ export const trimToNull = (value: string | null | undefined): string | null => {
   return trimmed ? trimmed : null;
 };
 
+/** `?variant=<id>` for a scoped list endpoint, or '' when no variant is given. */
+const variantQuery = (variant?: string | null): string => {
+  const clean = trimToNull(variant);
+  return clean ? `?variant=${enc(clean)}` : '';
+};
+
 /**
  * Extract the query part from any accepted input: `?a=1`, `a=1`, `/app/?a=1`, a full URL,
  * or a URL with a hash. The returned string starts with `?` when a query exists.
@@ -508,7 +514,8 @@ export const apiUrls = {
     `${API_BASE.projects}/${enc(projectId)}/content?path=${enc(path)}`,
   projectLock: (projectId: string, path: string): string =>
     `${API_BASE.projects}/${enc(projectId)}/lock?path=${enc(path)}`,
-  projectBench: (projectId: string): string => `${API_BASE.projects}/${enc(projectId)}/bench`,
+  projectBench: (projectId: string, variant?: string | null): string =>
+    `${API_BASE.projects}/${enc(projectId)}/bench${variantQuery(variant)}`,
 
   // Workspace API (`/api/workspace`, public reads + workspace-token mutations).
   workspaceProject: workspaceProjectBase,
@@ -522,7 +529,8 @@ export const apiUrls = {
     return clean ? `${base}?variant=${enc(clean)}` : base;
   },
   workspaceSpec: (projectId: string): string => `${workspaceProjectBase(projectId)}/spec`,
-  workspaceBench: (projectId: string): string => `${workspaceProjectBase(projectId)}/bench`,
+  workspaceBench: (projectId: string, variant?: string | null): string =>
+    `${workspaceProjectBase(projectId)}/bench${variantQuery(variant)}`,
   workspaceBom: (projectId: string, revision?: string | null, variant?: string | null): string => {
     const base = `${workspaceProjectBase(projectId)}/bom`;
     const params: string[] = [];

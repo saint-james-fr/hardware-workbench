@@ -48,7 +48,7 @@ export type WorkspaceApi = {
   fetchProject(id: string): Promise<ProjectDetail>;
   overview(projectId: string, variant?: string | null): Promise<WorkspaceOverview>;
   spec(projectId: string): Promise<SpecWorkspaceView>;
-  bench(projectId: string): Promise<BenchWorkspaceView>;
+  bench(projectId: string, variant?: string | null): Promise<BenchWorkspaceView>;
   bom(projectId: string, revision?: string | null, variant?: string | null): Promise<BomWorkspaceView>;
   newBomRevision(projectId: string, input: BomRevisionCreateRequest): Promise<BomRevisionCreateResult>;
   createVariant(projectId: string, input: VariantCreateRequest): Promise<VariantCreateResult>;

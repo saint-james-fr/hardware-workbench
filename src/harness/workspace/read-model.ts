@@ -1283,8 +1283,14 @@ export const readSpecWorkspace = (project: ProjectSummary): SpecWorkspaceView =>
   };
 };
 
-/** Bench page data: parsed debug scenarios (`reports/debug-scenarios/*.yaml`) merged with bench results. */
-export const readBenchWorkspace = (project: ProjectSummary): BenchWorkspaceView => {
+/**
+ * Bench page data: parsed debug scenarios (`reports/debug-scenarios/*.yaml`) merged with bench results.
+ * With a `variant`, scenarios tagged for another variant are left out; untagged scenarios stay project-wide.
+ */
+export const readBenchWorkspace = (
+  project: ProjectSummary,
+  options: { variant?: string | null } = {},
+): BenchWorkspaceView => {
   const projectDir = project.dir;
   const scenariosDir = path.join(projectDir, 'reports/debug-scenarios');
   const scenarioFiles = existsSync(scenariosDir)
@@ -1315,8 +1321,10 @@ export const readBenchWorkspace = (project: ProjectSummary): BenchWorkspaceView 
     }
   }
 
+  const variant = options.variant?.trim() || null;
+  const inScope = variant ? scenarios.filter((s) => !s.variant || s.variant === variant) : scenarios;
   const events = readJsonlRecords(path.join(projectDir, 'events/bench.jsonl'));
-  const merged = mergeBenchScenarioResults(scenarios, events);
+  const merged = mergeBenchScenarioResults(inScope, events);
   return {
     scenarios: merged.scenarios,
     events,

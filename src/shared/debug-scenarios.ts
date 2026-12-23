@@ -39,7 +39,7 @@ const STEP_KEYS = new Set([
 ]);
 const EXPECT_KEYS = new Set(['min', 'max', 'unit']);
 const ANSWERS = new Set(['pass-fail', 'number', 'text']);
-const SCENARIO_KEYS = new Set(['id', 'title', 'created_by', 'goal', 'selection', 'steps']);
+const SCENARIO_KEYS = new Set(['id', 'title', 'created_by', 'goal', 'variant', 'selection', 'steps']);
 const PROBES_KEYS = new Set(['red', 'black']);
 const INSTRUMENT_KEYS = new Set(['kind', 'mode']);
 const METER_MODES = new Set(['off', 'dcv', 'acv', 'hz', 'ohm', 'diode', 'cont', 'ma', 'a']);
@@ -280,6 +280,9 @@ export const parseDebugScenario = (input: unknown, options: DebugScenarioParseOp
   if ('goal' in input && input.goal !== undefined && typeof input.goal !== 'string') {
     errors.push('scenario: `goal` must be a string');
   }
+  if ('variant' in input && input.variant !== undefined && !isNonEmptyString(input.variant)) {
+    errors.push('scenario: `variant` must be a non-empty variant id (e.g. circuits/<variant>.yaml)');
+  }
 
   let selection: string[] | undefined;
   if ('selection' in input && input.selection !== undefined) {
@@ -313,6 +316,7 @@ export const parseDebugScenario = (input: unknown, options: DebugScenarioParseOp
     steps,
   };
   if (typeof input.goal === 'string') scenario.goal = input.goal;
+  if (isNonEmptyString(input.variant)) scenario.variant = input.variant.trim();
   if (selection !== undefined) scenario.selection = selection;
   if (options.sourcePath !== undefined) scenario.sourcePath = options.sourcePath;
   return scenario;

@@ -150,8 +150,8 @@ export const saveProjectLock = async (
   return (await r.json()) as { lock: ProjectLock; project: ProjectSummary | null };
 };
 
-export const fetchProjectBench = async (projectId: string): Promise<BenchWorkspaceView> => {
-  const r = await fetch(apiUrls.projectBench(projectId));
+export const fetchProjectBench = async (projectId: string, variantId?: string | null): Promise<BenchWorkspaceView> => {
+  const r = await fetch(apiUrls.projectBench(projectId, variantId));
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error ?? `Could not load bench scenarios for ${projectId}`);

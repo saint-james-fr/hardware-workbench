@@ -145,7 +145,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
           }
 
           if (action === 'bench' && req.method === 'GET') {
-            json(res, 200, readBenchWorkspace(project));
+            json(res, 200, readBenchWorkspace(project, { variant: url.searchParams.get('variant') }));
             return;
           }
 

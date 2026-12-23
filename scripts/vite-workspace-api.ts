@@ -470,7 +470,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
                 }),
               );
             } else {
-              json(res, 200, readBenchWorkspace(project));
+              json(res, 200, readBenchWorkspace(project, { variant: url.searchParams.get('variant') }));
             }
             return;
           }

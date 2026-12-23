@@ -264,9 +264,9 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
       );
     },
 
-    async bench(projectId: string): Promise<BenchWorkspaceView> {
+    async bench(projectId: string, variant?: string | null): Promise<BenchWorkspaceView> {
       return requestJson<BenchWorkspaceView>(
-        workspaceUrls.bench(projectId),
+        workspaceUrls.bench(projectId, variant),
         undefined,
         'Could not load bench workspace',
       );

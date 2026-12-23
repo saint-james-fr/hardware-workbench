@@ -140,7 +140,7 @@ export class UI {
     $('#docs-btn').addEventListener('click', () => this.docsDrawer.toggle(this.projectDetail));
     this.benchPanel = new BenchPanel(
       $('#bench-panel'),
-      { store, tools },
+      { store, tools, variantId: () => this.projectVariantId },
       () => undefined,
       (m) => this.toast(m),
     );

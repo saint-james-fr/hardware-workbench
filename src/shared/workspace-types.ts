@@ -457,6 +457,8 @@ export type DebugScenario = {
   title: string;
   createdBy: string;
   goal?: string;
+  /** Variant the scenario belongs to; absent = project-wide (shown under every variant). */
+  variant?: string;
   selection?: string[];
   steps: DebugStep[];
   sourcePath?: string;

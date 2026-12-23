@@ -1171,7 +1171,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.loading = true;
     if (!state.view) renderGuide();
     try {
-      const view = await ctx.api.bench(project);
+      const view = await ctx.api.bench(project, variantId);
       if (!alive || seq !== loadSeq) return;
       state.view = view;
       state.error = null;

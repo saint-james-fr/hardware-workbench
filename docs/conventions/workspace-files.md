@@ -44,7 +44,7 @@ Existing read APIs still serve project summaries/details/content:
 | GET | `/api/workspace/projects/:id/content?path=<rel>` | public | project-relative path (known groups + `assets/`, `pcb/`, `visualization/`, `hwb.yaml`, `doc-locks.json`) | raw file bytes + content type |
 | GET | `/api/workspace/projects/:id/overview?variant=<id>` | public | optional variant | `WorkspaceOverview` (BOM summary scoped to variant; stages/history project-wide) |
 | GET | `/api/workspace/projects/:id/spec` | public | — | `SpecWorkspaceView` |
-| GET | `/api/workspace/projects/:id/bench` | public | — | `BenchWorkspaceView` |
+| GET | `/api/workspace/projects/:id/bench` | public | optional variant | `BenchWorkspaceView` (scenarios scoped to the variant + project-wide ones) |
 | GET | `/api/workspace/projects/:id/bom?variant=<id>&revision=<id>` | public | optional variant + revision | `BomWorkspaceView` (variant-scoped revision list, selected items/links, diff, exports, orders) |
 | POST | `/api/workspace/projects/:id/bom-revision` | token | `{ variant?, reason, from?, revision?, since? }` | creates a BOM revision copied from current/from (`BomRevisionCreateResult`) + `tool.run` event |
 | POST | `/api/workspace/projects/:id/variants` | token | `{ id, name?, from?, copyLayout? }` | creates `circuits/<id>.yaml` + `bom/variants/<id>/current.yaml` (`VariantCreateResult`) + `tool.run` event |
@@ -201,6 +201,7 @@ id: j2-right-output              # required slug (letters, digits, . _ -)
 title: Right output missing — J2 tip open   # required
 created_by: agent                # required (e.g. agent | human)
 goal: Find why the right output is silent without changing the layout.   # optional
+variant: prototype-v1            # optional variant id; scopes the scenario to that variant
 selection: [J2, U4]              # optional string[] (desk selection hint)
 steps:                           # required, non-empty
   - step: 2                      # required integer or non-empty string
@@ -247,6 +248,11 @@ Bench checklists live **only** in `reports/debug-scenarios/<id>.yaml` — legacy
 `reports/bench-checklist-*.md` files are no longer read or validated (remove them during
 migration). `expect` is validated against `instrument.mode` (see
 [bench-checklist.md](./bench-checklist.md)).
+
+**Variant scope:** a scenario with `variant: <id>` is listed on Bench only while that variant is
+active (`GET .../bench?variant=<id>`; the workspace Bench page and the desk Bench panel both pass it).
+Scenarios without `variant` are project-wide and listed under every variant. Results still merge by
+scenario `id` only.
 
 **Result merge:** `events/bench.jsonl` records with `scenario === scenario.id` merge into that
 scenario's steps (matched by `String(step)`); records **without `scenario`** match no scenario and

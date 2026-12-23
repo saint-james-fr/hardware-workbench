@@ -47,7 +47,7 @@ export class BenchPanel {
 
   constructor(
     private readonly host: HTMLElement,
-    private readonly deps: { store: Store; tools: Tools },
+    private readonly deps: { store: Store; tools: Tools; variantId: () => string | null },
     private readonly onClose: () => void,
     private readonly toast: (message: string) => void,
   ) {
@@ -114,7 +114,7 @@ export class BenchPanel {
     this.loading = true;
     this.refreshSelection();
     try {
-      const view = await fetchProjectBench(detail.id);
+      const view = await fetchProjectBench(detail.id, this.deps.variantId());
       if (this.detail?.id !== detail.id) return;
       this.view = view;
       if (!this.scenarioId || !view.scenarios.some((s) => s.id === this.scenarioId)) {
