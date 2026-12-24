@@ -1,7 +1,7 @@
 // Projects page: project cards from /api/projects. No palette (shell disables it here),
 // no desk experiments/library, no orphan links. New project is the primary CTA.
 
-import type { ProjectSummary } from '../../ui/project-client';
+import type { ProjectSummary } from '../../shared/project-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { el, emptyBlock, errorBlock, loadingBlock, pageHead, sectionTitle, statusChip, summarizeLocks } from '../ui';
 

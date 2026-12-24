@@ -499,37 +499,6 @@ export function buildKickoffPrompt(
 // Clipboard
 // ---------------------------------------------------------------------------
 
-export async function copyToClipboard(text: string): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return;
-    } catch {
-      // Fall through to the execCommand fallback.
-    }
-  }
-  if (typeof document === 'undefined') {
-    throw new Error('Clipboard unavailable — select the text manually');
-  }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', '');
-  area.style.position = 'fixed';
-  area.style.top = '-1000px';
-  area.style.opacity = '0';
-  document.body.appendChild(area);
-  let copied = false;
-  try {
-    area.select();
-    copied = document.execCommand('copy');
-  } catch {
-    copied = false;
-  } finally {
-    area.remove();
-  }
-  if (!copied) throw new Error('Copy blocked — select the text manually');
-}
-
 /** Copy via ctx.copy and surface success/failure with a toast (never silent). */
 export async function copyWithToast(
   ctx: Pick<WorkspacePageContext, 'copy' | 'toast'>,

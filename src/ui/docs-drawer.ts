@@ -4,14 +4,8 @@
 import { el, setText } from './dom';
 import { renderMarkdownHtml } from './markdown';
 import { projectContentUrl, resolveProjectDocTarget } from '../shared/project-links';
-import {
-  fetchProject,
-  fetchProjectFile,
-  saveProjectLock,
-  type ProjectDetail,
-  type ProjectDocEntry,
-  type ProjectLock,
-} from './project-client';
+import { fetchProject, fetchProjectFile, saveProjectLock } from './project-client';
+import type { ProjectDetail, ProjectDocEntry, ProjectLock } from '../shared/project-types';
 
 const GROUPS: { id: ProjectDocEntry['group']; label: string }[] = [
   { id: 'spec', label: 'Spec' },

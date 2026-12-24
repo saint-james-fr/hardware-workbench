@@ -2,7 +2,7 @@
 // No framework: each page mounts DOM into the shell's root and cleans up on unmount.
 
 import type { PageId } from '../shared/urls';
-import type { ProjectDetail, ProjectSummary } from '../ui/project-client';
+import type { ProjectDetail, ProjectSummary } from '../shared/project-types';
 import type {
   BenchWorkspaceView,
   BomExportRequest,

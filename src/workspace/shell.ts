@@ -2,7 +2,7 @@
 // error boundary, History API routing and shell-data refresh. Plain TS/DOM, no framework.
 
 import type { PageId, ToastTone, WorkspaceApi, WorkspacePageContext, WorkspacePageModule } from './types';
-import type { ProjectDetail, ProjectSummary } from '../ui/project-client';
+import type { ProjectDetail, ProjectSummary } from '../shared/project-types';
 import type { StageId, WorkspaceOverview } from '../shared/workspace-types';
 import {
   PAGE_LABELS,
@@ -18,7 +18,6 @@ import {
 } from './router';
 import {
   buildResumePrompt,
-  copyToClipboard,
   copyWithToast,
   el,
   errorBlock,
@@ -31,6 +30,7 @@ import {
   type PaletteCommand,
   type PaletteController,
 } from './ui';
+import { copyToClipboard } from '../ui/clipboard';
 import type { NotesPanel } from './notes-panel';
 
 // Static dynamic-import map so Vite bundles every page module.

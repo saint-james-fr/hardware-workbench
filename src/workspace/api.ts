@@ -21,7 +21,8 @@
 
 import type { WorkspaceApi } from './types';
 import { apiUrls } from '../shared/urls';
-import type { ProjectDetail, ProjectListResult, ProjectSummary } from '../ui/project-client';
+import type { ProjectListResult } from '../ui/project-client';
+import type { ProjectDetail, ProjectSummary } from '../shared/project-types';
 import type {
   BenchWorkspaceView,
   BomExportRequest,

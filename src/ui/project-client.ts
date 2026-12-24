@@ -1,86 +1,8 @@
-// Browser-side calls to the dev project API (`/api/projects`). Types mirror
-// src/harness/project-registry.ts without importing Node modules into the bundle.
+// Browser-side calls to the dev project API (`/api/projects`).
 
 import { apiUrls } from '../shared/urls';
-import type { AssemblyConfig, BenchWorkspaceView, BuildMedium, DeskMode } from '../shared/workspace-types';
-
-export type ProjectVariant = {
-  id: string;
-  name: string;
-  path: string;
-  kind: 'netlist';
-  deskLayoutMode: 'desk' | 'skip' | 'auto' | 'partial';
-  buildMedium?: BuildMedium | null;
-  buildMediumSource?: 'variant' | 'project' | 'unset';
-  deskSource?: 'variant' | 'project' | 'build_medium' | 'default';
-  assembly?: AssemblyConfig;
-  assemblySource?: 'variant' | 'project' | 'unset';
-  mirrorPath: string | null;
-};
-
-export type ProjectDocEntry = {
-  path: string;
-  label: string;
-  group:
-    | 'spec'
-    | 'notes'
-    | 'bom'
-    | 'locks'
-    | 'events'
-    | 'decisions'
-    | 'reports'
-    | 'datasheets'
-    | 'orders'
-    | 'eda'
-    | 'circuits'
-    | 'visualization';
-  kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text' | 'image' | 'video';
-  bytes: number;
-};
-
-export type ProjectLock = {
-  path: string;
-  ref: string;
-  mpn: string;
-  package: string | null;
-  status: 'draft' | 'locked' | 'stale';
-  effectiveStatus: 'draft' | 'locked' | 'stale';
-  staleReason: string | null;
-  pinout: Record<string, string>;
-  evidence: Record<string, unknown>[];
-  locked_by: string | null;
-  locked_at: string | null;
-  note: string | null;
-};
-
-export type NeedsYouItem = {
-  id: string;
-  kind: 'lock' | 'open_question' | 'order_mapping' | 'finding';
-  title: string;
-  detail: string;
-  target?: string;
-};
-
-export type ProjectSummary = {
-  id: string;
-  name: string;
-  dir: string;
-  mode: string | null;
-  buildMedium?: BuildMedium | null;
-  deskMode?: DeskMode | null;
-  assembly?: AssemblyConfig;
-  adapters: { schematic: string | null; pcb: string | null };
-  circuitsDir: string;
-  variants: ProjectVariant[];
-  bomRevision: string | null;
-  locks: ProjectLock[];
-  needsYou: NeedsYouItem[];
-};
-
-export type ProjectDetail = ProjectSummary & {
-  docs: ProjectDocEntry[];
-  edaManifest: Record<string, unknown> | null;
-};
+import type { ProjectDetail, ProjectLock, ProjectSummary } from '../shared/project-types';
+import type { BenchWorkspaceView } from '../shared/workspace-types';
 
 export type ProjectListResult = { items: ProjectSummary[]; roots: string[] };
 

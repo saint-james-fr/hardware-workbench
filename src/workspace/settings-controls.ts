@@ -241,6 +241,25 @@ export function openFolderPicker(options: { ctx: WorkspacePageContext; onPick: (
   void load();
 }
 
+export function optionSelect<T extends string>(
+  options: readonly { value: T; label: string }[],
+  value: T,
+  attrs: { id: string; name: string; testId: string },
+): HTMLSelectElement {
+  const select = el('select', {
+    id: attrs.id,
+    name: attrs.name,
+    'data-testid': attrs.testId,
+  }) as HTMLSelectElement;
+  for (const option of options) {
+    const node = el('option', { value: option.value }, option.label) as HTMLOptionElement;
+    if (option.value === value) node.selected = true;
+    select.appendChild(node);
+  }
+  select.value = value;
+  return select;
+}
+
 export function cardHead(iconName: string, title: string, extra?: HTMLElement): HTMLElement {
   const head = el('div', { class: 'card-h settings-card-h' });
   head.append(el('span', { class: 'settings-card-icon', 'aria-hidden': 'true' }, icon(iconName)), el('h2', {}, title));

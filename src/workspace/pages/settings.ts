@@ -26,7 +26,7 @@ import {
   type WorkspaceToolStatus,
 } from '../../shared/workspace-settings';
 import { el, errorBlock, icon, loadingBlock, pageHead, statusChip } from '../ui';
-import { cardHead, choiceCards, closeFolderPicker, openFolderPicker } from '../settings-controls';
+import { cardHead, choiceCards, closeFolderPicker, openFolderPicker, optionSelect } from '../settings-controls';
 import {
   ASSEMBLY_SMD_LABELS,
   BUILD_MEDIUM_LABELS,
@@ -38,6 +38,7 @@ import {
   type BuildMedium,
   type DeskMode,
 } from '../../shared/build-config';
+import { isRecord } from '../../shared/guards';
 
 let alive = false;
 let mountSeq = 0;
@@ -46,9 +47,6 @@ let flushPendingSave: (() => void) | null = null;
 /** Split a textarea value into project root lines. */
 export const projectRootLinesFromText = (value: unknown): string[] =>
   normalizeProjectRoots(typeof value === 'string' ? value.split(/\r?\n/) : Array.isArray(value) ? value : []);
-
-const isRecordValue = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const optionalTrim = (value: unknown): unknown => (typeof value === 'string' ? value.trim() : value);
 
@@ -90,31 +88,12 @@ export const settingsPayloadFromValues = (input: {
     defaultVariantName: optionalTrim(input.defaultVariantName),
     authorName: input.authorName,
     gateStrictness: input.gateStrictness,
-    tools: isRecordValue(input.tools) ? input.tools : {},
+    tools: isRecord(input.tools) ? input.tools : {},
     retention: {
       deskHistoryMaxVersions: numberOrUndefined(input.retentionMaxVersions),
       deskHistoryMaxAgeDays: numberOrUndefined(input.retentionMaxAgeDays),
     },
   });
-
-function optionSelect<T extends string>(
-  options: readonly { value: T; label: string }[],
-  value: T,
-  attrs: { id: string; name: string; testId: string },
-): HTMLSelectElement {
-  const select = el('select', {
-    id: attrs.id,
-    name: attrs.name,
-    'data-testid': attrs.testId,
-  }) as HTMLSelectElement;
-  for (const option of options) {
-    const node = el('option', { value: option.value }, option.label) as HTMLOptionElement;
-    if (option.value === value) node.selected = true;
-    select.appendChild(node);
-  }
-  select.value = value;
-  return select;
-}
 
 function textInput(attrs: {
   id: string;

@@ -7,8 +7,8 @@ import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { resolvePcbEdaTarget, type PcbEdaTarget } from '../eda-target';
 import { edaOpenButton, openEdaFileWithToast } from '../eda-open';
 import { buildPcbChecklist, buildPcbHandoffPrompt, detectPcbHandoffMode } from '../pcb-handoff-prompt';
-import { buildPcbFilesView, pcbDrcStatus, type PcbFileRow, type PcbFilesView } from '../pcb-model';
-import { buildPcbPreviewCard } from '../pcb-preview';
+import { buildPcbFilesView, pcbDrcStatus, selectPcbPreviews, type PcbFileRow, type PcbFilesView } from '../pcb-model';
+import { buildPreviewCard } from '../preview-card';
 import {
   asRecord,
   copyWithToast,
@@ -568,7 +568,16 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
   const stack = el('div', { class: 'stack' });
   stack.appendChild(statusStrip(overview, circuitPath, files));
   stack.appendChild(filesCard(ctx, overview, files, target));
-  const preview = buildPcbPreviewCard(ctx, projectId, overview, variantId);
+  const preview = buildPreviewCard(
+    ctx,
+    projectId,
+    selectPcbPreviews(
+      overview.artifacts ?? [],
+      variantId,
+      overview.pcb?.revision ?? overview.pcbReadiness?.revision ?? null,
+    ),
+    { title: 'Board preview', testId: 'pcb-preview', openLabel: 'Open ↗' },
+  );
   if (preview) stack.appendChild(preview);
   if (pcbAdapter(overview) || overview.pcb || overview.pcbReadiness) {
     stack.appendChild(handoffCard(ctx, overview, circuitPath, target));

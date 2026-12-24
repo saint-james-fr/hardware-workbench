@@ -130,7 +130,8 @@ describe('LVS UI contract', () => {
     expect(bridge).toContain('sendLvs');
     const ui = src('src/ui/lvs-ui.ts');
     expect(ui).toContain('Copy list');
-    expect(ui).toContain('navigator.clipboard');
+    expect(ui).toContain('copyToClipboard');
+    expect(src('src/ui/clipboard.ts')).toContain('navigator.clipboard');
     expect(ui).toContain('formatLvsClipboard');
   });
 });

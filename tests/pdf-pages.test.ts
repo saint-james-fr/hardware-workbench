@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countPdfPages } from '../src/harness/pdf-pages';
-import { pdfPageUrl, selectSchematicPdfs } from '../src/workspace/schematic-pdf';
+import { pdfPageUrl } from '../src/workspace/preview-card';
+import { selectSchematicPdfs } from '../src/workspace/schematic-pdf';
 import type { ArtifactEntry } from '../src/shared/workspace-types';
 
 const artifact = (path: string, extra: Partial<ArtifactEntry> = {}): ArtifactEntry => ({

@@ -26,7 +26,7 @@ import {
   type DeskMode,
 } from '../../shared/build-config';
 import { buildKickoffPrompt, copyWithToast, el, errorBlock, icon, loadingBlock, pageHead } from '../ui';
-import { cardHead, choiceCards, closeFolderPicker, openFolderPicker } from '../settings-controls';
+import { cardHead, choiceCards, closeFolderPicker, openFolderPicker, optionSelect } from '../settings-controls';
 
 let alive = false;
 let mountSeq = 0;
@@ -71,25 +71,6 @@ export const buildScaffoldRequestPayload = (input: {
     ...(input.options.deskMode ? { deskMode: input.options.deskMode } : {}),
   };
 };
-
-function optionSelect<T extends string>(
-  options: readonly { value: T; label: string }[],
-  value: T,
-  attrs: { id: string; name: string; testId: string },
-): HTMLSelectElement {
-  const select = el('select', {
-    id: attrs.id,
-    name: attrs.name,
-    'data-testid': attrs.testId,
-  }) as HTMLSelectElement;
-  for (const option of options) {
-    const node = el('option', { value: option.value }, option.label) as HTMLOptionElement;
-    if (option.value === value) node.selected = true;
-    select.appendChild(node);
-  }
-  select.value = value;
-  return select;
-}
 
 const WILL_CREATE: Array<{ badge: string; name: string; detail: string }> = [
   {

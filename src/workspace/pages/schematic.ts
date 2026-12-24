@@ -14,7 +14,8 @@ import { drawSchematic, SHEET_H, SHEET_W, type Schematic } from '../../engine/sc
 import { partRef, supplyRef } from '../../shared/refs';
 import { sheetSvg } from '../../engine/schematic/svg';
 import { schematicPdf } from '../../engine/schematic/pdf';
-import { buildSchematicPdfCard } from '../schematic-pdf';
+import { buildPreviewCard } from '../preview-card';
+import { selectSchematicPdfs } from '../schematic-pdf';
 import {
   asRecord,
   copyWithToast,
@@ -733,7 +734,11 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
   const stack = el('div', { class: 'stack' });
   stack.appendChild(viewerInstance.root);
   stack.appendChild(statusStrip(overview, circuitPath, null, emitted));
-  const pdfCard = buildSchematicPdfCard(ctx, projectId, overview.artifacts ?? [], variant?.id ?? null);
+  const pdfCard = buildPreviewCard(ctx, projectId, selectSchematicPdfs(overview.artifacts ?? [], variant?.id ?? null), {
+    title: 'Schematic PDF',
+    testId: 'schematic-pdf',
+    openLabel: 'Open PDF ↗',
+  });
   if (pdfCard) stack.appendChild(pdfCard);
 
   if (summary || adapterOf(overview)) {

@@ -3,6 +3,7 @@
 // Clicking opens a modal listing every finding with a "Copy" action to the clipboard.
 
 import './lvs.css';
+import { copyToClipboard } from './clipboard';
 import { formatLvsClipboard, lvsCountText, lvsSummaryText, type LvsStatus } from '../shared/lvs';
 
 export type LvsStatusTone = 'ok' | 'error' | 'warning';
@@ -50,36 +51,6 @@ export const paintLvsStatusButton = (button: HTMLButtonElement | null, status: L
   const title = lvsButtonTitle(status);
   button.title = title;
   button.setAttribute('aria-label', title);
-};
-
-/** Copy text with the async clipboard API, falling back to a hidden textarea + execCommand. */
-export const copyTextToClipboard = async (text: string): Promise<void> => {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return;
-    } catch {
-      // Fall through to the execCommand fallback.
-    }
-  }
-  if (typeof document === 'undefined') throw new Error('Clipboard unavailable');
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', '');
-  area.style.position = 'fixed';
-  area.style.top = '-1000px';
-  area.style.opacity = '0';
-  document.body.appendChild(area);
-  let copied = false;
-  try {
-    area.select();
-    copied = document.execCommand('copy');
-  } catch {
-    copied = false;
-  } finally {
-    area.remove();
-  }
-  if (!copied) throw new Error('Copy blocked');
 };
 
 let activeModalClose: (() => void) | null = null;
@@ -218,7 +189,7 @@ export const openLvsModal = (status: LvsStatus, doc: Document = document): (() =
 
   copyBtn.addEventListener('click', () => {
     const text = formatLvsClipboard(status);
-    void copyTextToClipboard(text).then(
+    void copyToClipboard(text).then(
       () => {
         copyBtn.textContent = 'Copied';
         copyBtn.dataset.copied = 'true';

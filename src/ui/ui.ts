@@ -40,7 +40,8 @@ import { withoutBenchLeads } from '../engine/circuit';
 import { compileFromYaml } from '../engine/compile/pipeline';
 import { clearCompileLvs, installCompileLvs, showCompileLvs } from './compile-lvs';
 import { listWorkspaces, loadWorkspace, saveWorkspace, slugFromName } from './agent-workspaces';
-import { fetchProject, listProjects, saveProjectLock, type ProjectDetail } from './project-client';
+import { fetchProject, listProjects, saveProjectLock } from './project-client';
+import type { ProjectDetail } from '../shared/project-types';
 import {
   fetchCircuitLibraryDesk,
   fetchCircuitLibraryNetlist,

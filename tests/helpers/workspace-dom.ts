@@ -28,7 +28,7 @@ import type {
   VariantCreateResult,
   WorkspaceSettingsApiResponse,
 } from '../../src/shared/workspace-types';
-import type { ProjectDetail } from '../../src/ui/project-client';
+import type { ProjectDetail } from '../../src/shared/project-types';
 import type { PageId } from '../../src/shared/urls';
 import type { ToastTone, WorkspaceApi, WorkspacePageContext } from '../../src/workspace/types';
 

@@ -23,9 +23,9 @@ export interface InspectorDeps {
   /** Shows the dock's bus trace. */
   showBus(): void;
   /** Linked hardware project lock for a ref (U2), if a project is open. */
-  lockFor?(ref: string): import('./project-client').ProjectLock | null;
+  lockFor?(ref: string): import('../shared/project-types').ProjectLock | null;
   /** Human-only lock/unlock through the dev project API. */
-  toggleProjectLock?(lock: import('./project-client').ProjectLock): Promise<void>;
+  toggleProjectLock?(lock: import('../shared/project-types').ProjectLock): Promise<void>;
   /** Bench selection context (refs/nets/holes) when a project is open. */
   benchContext?(): import('./bench-context').BenchSelectionContext | null;
   /** Opens the project bench checklist panel. */

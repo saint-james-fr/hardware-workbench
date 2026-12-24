@@ -3,6 +3,7 @@ import { boardHole, boardIdsInCircuit, endpointLabel } from '../layout/board-end
 import { pinHole } from '../layout/parts-types.js';
 import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
 import { extractNets, type Extraction } from './extract.js';
+import { lintNetPins } from './netlist-lint.js';
 import type { Finding } from './placement.js';
 
 /**
@@ -108,34 +109,9 @@ const shortCauses = (
 
 export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult => {
   const extraction = extractNets(circuit, options);
-  const findings: Finding[] = [];
 
   const known = new Set(allPins(circuit));
-  const declaredOf = new Map<string, string>();
-
-  for (const net of circuit.nets) {
-    for (const pin of net.pins) {
-      if (!known.has(pin)) {
-        findings.push({
-          severity: 'error',
-          code: 'patte-inconnue',
-          ref: pin,
-          message: `net ${net.name} : aucun composant du montage n'a cette patte`,
-        });
-        continue;
-      }
-      const already = declaredOf.get(pin);
-      if (already !== undefined && already !== net.name) {
-        findings.push({
-          severity: 'error',
-          code: 'patte-en-double',
-          ref: pin,
-          message: `déclarée à la fois dans ${already} et dans ${net.name}`,
-        });
-      }
-      declaredOf.set(pin, net.name);
-    }
-  }
+  const { findings, declaredOf } = lintNetPins(circuit.nets, known);
 
   for (const pin of extraction.unplaced) {
     findings.push({

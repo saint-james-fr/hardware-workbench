@@ -23,16 +23,15 @@ const emptyExtraction = (): Extraction => ({
   unplaced: [],
 });
 
-/**
- * Vérifie un YAML « netlist seule » sans placement : pattes connues, pas de
- * double déclaration, unconnected, et séparation GND / GND_ISO au niveau déclaré.
- */
-export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; extraction: Extraction } => {
+/** Net members that no part has, or that two nets both claim. Records each pin's net in `declaredOf`. */
+export const lintNetPins = (
+  nets: Netlist['nets'],
+  known: ReadonlySet<string>,
+): { findings: Finding[]; declaredOf: Map<string, string> } => {
   const findings: Finding[] = [];
-  const known = allPins(netlist);
   const declaredOf = new Map<string, string>();
 
-  for (const net of netlist.nets) {
+  for (const net of nets) {
     for (const pin of net.pins) {
       if (!known.has(pin)) {
         findings.push({
@@ -55,6 +54,16 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
       declaredOf.set(pin, net.name);
     }
   }
+  return { findings, declaredOf };
+};
+
+/**
+ * Vérifie un YAML « netlist seule » sans placement : pattes connues, pas de
+ * double déclaration, unconnected, et séparation GND / GND_ISO au niveau déclaré.
+ */
+export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; extraction: Extraction } => {
+  const known = allPins(netlist);
+  const { findings, declaredOf } = lintNetPins(netlist.nets, known);
 
   for (const pin of netlist.unconnected) {
     if (!known.has(pin)) {

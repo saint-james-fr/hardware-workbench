@@ -1,46 +1,48 @@
-// In-app PCB preview viewer: lists versioned board preview PDFs (top/bottom) and
-// preview images, detecting PDF page counts through the workspace API.
+// In-app preview card for versioned PDFs and images (board previews, schematic PDFs): picks a
+// file, reads the PDF page count through the workspace API and embeds the browser's own viewer.
 
-import type { ArtifactEntry, WorkspaceOverview } from '../shared/workspace-types';
+import type { ArtifactEntry } from '../shared/workspace-types';
 import type { WorkspacePageContext } from './types';
 import { el, formatTimestamp } from './ui';
-import { pdfPageUrl } from './schematic-pdf';
-import { selectPcbPreviews } from './pcb-model';
+
+export const pdfPageUrl = (baseUrl: string, page: number): string => {
+  const clean = baseUrl.split('#')[0]!;
+  return `${clean}#page=${Math.max(1, page)}&view=FitH&toolbar=1&navpanes=0`;
+};
 
 const shortLabel = (path: string): string => path.split('/').pop() ?? path;
 
-export const buildPcbPreviewCard = (
+export const buildPreviewCard = (
   ctx: WorkspacePageContext,
   projectId: string,
-  overview: WorkspaceOverview,
-  variantId: string | null,
+  entries: readonly ArtifactEntry[],
+  /** `testId` prefixes every control's `data-testid`. */
+  options: { title: string; testId: string; openLabel: string },
 ): HTMLElement | null => {
-  const revision = overview.pcb?.revision ?? overview.pcbReadiness?.revision ?? null;
-  const entries = selectPcbPreviews(overview.artifacts ?? [], variantId, revision);
   if (entries.length === 0) return null;
+  const { title, testId, openLabel } = options;
 
   let index = 0;
   let page = 1;
   let pages = 1;
   let requestSeq = 0;
 
-  const title = el('h2', {}, 'Board preview');
   const select = el('select', {
     class: 'ws-pdf-select',
-    'aria-label': 'Board preview',
-    'data-testid': 'pcb-preview-select',
+    'aria-label': title,
+    'data-testid': `${testId}-select`,
   }) as HTMLSelectElement;
   for (const entry of entries) {
     select.appendChild(el('option', { value: entry.path }, `${shortLabel(entry.path)} — ${entry.path}`));
   }
   const openLink = el(
     'a',
-    { class: 'btn sm', target: '_blank', rel: 'noopener', 'data-testid': 'pcb-preview-open' },
-    'Open ↗',
+    { class: 'btn sm', target: '_blank', rel: 'noopener', 'data-testid': `${testId}-open` },
+    openLabel,
   ) as HTMLAnchorElement;
   const downloadLink = el(
     'a',
-    { class: 'btn sm', 'data-testid': 'pcb-preview-download' },
+    { class: 'btn sm', 'data-testid': `${testId}-download` },
     'Download',
   ) as HTMLAnchorElement;
   const prevBtn = el(
@@ -48,7 +50,7 @@ export const buildPcbPreviewCard = (
     {
       type: 'button',
       class: 'btn sm',
-      'data-testid': 'pcb-preview-prev',
+      'data-testid': `${testId}-prev`,
       'aria-label': 'Previous PDF page',
       title: 'Previous page',
     },
@@ -59,24 +61,24 @@ export const buildPcbPreviewCard = (
     {
       type: 'button',
       class: 'btn sm',
-      'data-testid': 'pcb-preview-next',
+      'data-testid': `${testId}-next`,
       'aria-label': 'Next PDF page',
       title: 'Next page',
     },
     '→',
   ) as HTMLButtonElement;
-  const pageLabel = el('span', { class: 'mut small mono', 'data-testid': 'pcb-preview-page' }, 'Page 1 / 1');
+  const pageLabel = el('span', { class: 'mut small mono', 'data-testid': `${testId}-page` }, 'Page 1 / 1');
   const frame = el('iframe', {
     class: 'ws-pdf-frame',
-    title: 'Board preview PDF',
-    'data-testid': 'pcb-preview-frame',
+    title: `${title} preview`,
+    'data-testid': `${testId}-frame`,
   }) as HTMLIFrameElement;
   const image = el('img', {
     class: 'ws-preview-img',
-    alt: 'Board preview',
-    'data-testid': 'pcb-preview-image',
+    alt: title,
+    'data-testid': `${testId}-image`,
   }) as HTMLImageElement;
-  const meta = el('p', { class: 'meta-line', 'data-testid': 'pcb-preview-meta' });
+  const meta = el('p', { class: 'meta-line', 'data-testid': `${testId}-meta` });
 
   const entry = (): ArtifactEntry => entries[index]!;
   const baseUrl = (): string => {
@@ -105,13 +107,13 @@ export const buildPcbPreviewCard = (
       pageLabel.textContent = `Page ${page} / ${pages}`;
     } else {
       image.src = url;
-      image.alt = `Board preview ${current.path}`;
+      image.alt = `${title} ${current.path}`;
       prevBtn.hidden = true;
       nextBtn.hidden = true;
       pageLabel.hidden = true;
     }
     meta.textContent = `${current.path}${current.updatedAt ? ` · updated ${formatTimestamp(current.updatedAt)}` : ''}${
-      pdf ? ` · ${pages} page${pages === 1 ? '' : 's'}` : ''
+      pdf ? ` · ${pages} page${pages === 1 ? '' : 's'}${pages > 1 ? ' — use ← / → or the PDF toolbar' : ''}` : ''
     }`;
   };
 
@@ -151,10 +153,10 @@ export const buildPcbPreviewCard = (
   });
 
   const actions = el('div', { class: 'row wrap ws-pdf-actions' }, prevBtn, nextBtn, pageLabel, openLink, downloadLink);
-  const head = el('div', { class: 'ws-pdf-head' }, title, el('div', { class: 'ws-pdf-picker' }, select));
+  const head = el('div', { class: 'ws-pdf-head' }, el('h2', {}, title), el('div', { class: 'ws-pdf-picker' }, select));
   const card = el(
     'section',
-    { class: 'card pad stack-sm ws-pdf-card', 'data-testid': 'pcb-preview' },
+    { class: 'card pad stack-sm ws-pdf-card', 'data-testid': testId },
     head,
     actions,
     el('div', { class: 'ws-pdf-stage' }, frame, image),

@@ -2,7 +2,7 @@
 // (`reports/debug-scenarios/*.yaml`) and human-entered outcomes appended to
 // events/bench.jsonl through the dev project API.
 
-import type { ProjectDetail } from './project-client';
+import type { ProjectDetail } from '../shared/project-types';
 import { appendBenchEvent, fetchProjectBench } from './project-client';
 import {
   evaluateBenchMeasurement,
