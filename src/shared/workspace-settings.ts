@@ -9,6 +9,7 @@ import {
   type BuildMedium,
   type DeskMode,
 } from './build-config';
+import { isRecord } from './guards';
 
 export const PROJECT_ADAPTERS = ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const;
 export type ProjectAdapterId = (typeof PROJECT_ADAPTERS)[number];
@@ -375,9 +376,6 @@ export const cloneWorkspaceSettings = (settings: WorkspaceSettings): WorkspaceSe
 
 export const defaultWorkspaceSettings = (): WorkspaceSettings =>
   cloneWorkspaceSettings(DEFAULT_WORKSPACE_SETTINGS as WorkspaceSettings);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Best-effort normalisation for reads / responses: missing or invalid fields fall back to

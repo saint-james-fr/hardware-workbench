@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { readCachedYamlObject } from './file-cache.js';
+import { isNonEmptyString, isRecord } from '../shared/guards.js';
 
 export const EDA_ADAPTER_IDS = ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const;
 export const EDA_GIT_POLICIES = ['track', 'ignore', 'manifest_only'] as const;
@@ -21,11 +22,6 @@ const adapterFamily = (id: string): string => {
 /** True when a manifest adapter is compatible with the configured schematic/PCB adapter (KiCad family shares kicad/skidl). */
 export const adaptersCompatible = (manifestAdapter: string, effectiveAdapter: string): boolean =>
   manifestAdapter === effectiveAdapter || adapterFamily(manifestAdapter) === adapterFamily(effectiveAdapter);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 

@@ -4,6 +4,7 @@
 import type { ArtifactEntry, PcbExportRow, WorkspaceOverview } from '../shared/workspace-types';
 import { apiUrls } from '../shared/urls';
 import { findArtifactByPath } from './view-utils';
+import { isRecord } from '../shared/guards';
 
 export type PcbFileRole = 'pcb-source' | 'eda-project' | 'manifest' | 'export' | 'preview' | 'other';
 
@@ -69,9 +70,6 @@ const fileTypeLabel = (path: string): string => {
   }
   return 'FILE';
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const manifestExportRows = (manifest: Record<string, unknown> | null | undefined): PcbExportRow[] => {
   if (!isRecord(manifest)) return [];

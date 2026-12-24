@@ -20,6 +20,7 @@ import { normalizeProjectPath } from '../../shared/project-links';
 import { projectContentType } from '../project-registry';
 import { apiUrls } from '../../shared/urls';
 import type { DocLock, DocLocksFile } from '../../shared/workspace-types';
+import { isRecord } from '../../shared/guards';
 
 /** URL for workspace artifact content (covers pcb/, doc-locks.json as well as legacy doc groups). */
 export const workspaceContentUrl = (projectId: string, rel: string): string => apiUrls.workspaceContent(projectId, rel);
@@ -138,12 +139,6 @@ export class WorkspaceDataError extends Error {
     this.status = status;
   }
 }
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-export const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length > 0;
 
 export const readText = (file: string): string | null => {
   return readCachedText(file);

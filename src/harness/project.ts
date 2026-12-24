@@ -83,6 +83,7 @@ import {
   verificationModeOption,
   type VerificationMode,
 } from '../shared/workspace-settings.js';
+import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
@@ -184,11 +185,6 @@ const FULL_PROJECT_DIRS = [
   'pcb/versions',
   'reports',
 ];
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const readText = (path: string): string | null => {
   try {

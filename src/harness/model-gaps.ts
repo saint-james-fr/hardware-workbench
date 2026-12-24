@@ -4,6 +4,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { PARTS, type PartDef } from '../engine/parts';
 import { CHIP_MODELS } from '../engine/sim/chips';
+import { isNonEmptyString, isRecord } from '../shared/guards';
 
 export type ModelGapKind = '3d' | 'simulation';
 export type ModelGapPriority = 'high' | 'medium' | 'low';
@@ -82,10 +83,6 @@ export type ModelGapOptions = {
   /** Explicit circuit netlist path (absolute or project-relative). Default: first parts netlist under circuits/. */
   netlist?: string;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const MANIFEST_REL = 'assets/parts/manifest.yaml';
 const PARTS_DIR_REL = 'assets/parts';

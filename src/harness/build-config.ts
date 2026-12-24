@@ -16,9 +16,7 @@ import {
   type ProjectBuildDefaults,
   type VariantBuildOverrides,
 } from '../shared/build-config.js';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+import { isRecord } from '../shared/guards.js';
 
 const readYaml = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 

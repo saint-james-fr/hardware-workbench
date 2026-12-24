@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { appendJsonlRecord } from './jsonl';
+import { isNonEmptyString } from '../shared/guards';
 
 /**
  * Append-only JSONL event writers for `events/tool.jsonl`, `decisions/log.jsonl`,
@@ -115,8 +116,6 @@ const isStrictIsoTimestamp = (value: unknown): value is string => {
   if (day > daysInMonth || hour > 23 || minute > 59 || second > 59) return false;
   return Number.isFinite(Date.parse(value));
 };
-
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

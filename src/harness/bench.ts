@@ -44,6 +44,7 @@ import {
   rigidDef,
   type PartSpec,
 } from '../engine/compile/intent/parts-from-spec.js';
+import { isRecord } from '../shared/guards.js';
 
 export const BENCH_VALIDATION_CODES = {
   schemaInvalid: 'BENCH_SCHEMA_INVALID',
@@ -58,9 +59,6 @@ export const BENCH_VALIDATION_CODES = {
 // Re-export the shared auto-evaluator so harness consumers have one import point.
 export { evaluateBenchMeasurement, formatTypedExpect } from '../shared/bench-checklist.js';
 export type { BenchEvaluation } from '../shared/bench-checklist.js';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const SCENARIO_FILE = /\.ya?ml$/i;
 

@@ -5,11 +5,9 @@ import { z } from 'zod';
 import { assertValidBomRevisionId } from '../bom.ts';
 import { resolveProjectInputPath, resolveProjectOutput, resolveRepoFilePath } from '../safe-path.ts';
 import type { Operation, OperationContext, OperationDefinition, OperationOutcome } from './types.ts';
+import { isRecord } from '../../shared/guards.ts';
 
 export type { OperationContext, OperationOutcome };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Build a uniform operation outcome: text for humans, json for --json, structuredContent for MCP. */
 export const makeOutcome = (input: {

@@ -3,6 +3,8 @@
 // `reports/debug-scenarios/*.yaml` (see docs/conventions/workspace-files.md); this module
 // holds the numeric expectation evaluator, unit rules and `events/bench.jsonl` parsing.
 
+import { isRecord } from './guards';
+
 export type BenchStepId = number | string;
 
 export type BenchResult = 'pass' | 'fail' | 'skip';
@@ -48,9 +50,6 @@ export type BenchEvaluation = {
   measured?: number;
   expected?: TypedBenchExpect;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // --- units + expected-range evaluation ---------------------------------------
 

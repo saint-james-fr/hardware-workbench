@@ -44,7 +44,8 @@ import {
 } from '../../shared/build-config';
 import type { ProjectSummary } from '../project-registry';
 import type { ScaffoldRequest, ScaffoldResult } from '../../shared/workspace-types';
-import { WorkspaceDataError, atomicWriteFile, isNonEmptyString, isRecord, realpathOfExistingAncestor } from './common';
+import { WorkspaceDataError, atomicWriteFile, realpathOfExistingAncestor } from './common';
+import { isNonEmptyString, isRecord } from '../../shared/guards';
 
 export type ScaffoldOptions = {
   roots?: string[];

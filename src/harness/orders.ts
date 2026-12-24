@@ -11,6 +11,7 @@ import {
   type BomItem,
   type BomVersion,
 } from './bom';
+import { isNonEmptyString } from '../shared/guards';
 
 export type OrderAttachOptions = {
   files: string[];
@@ -56,8 +57,6 @@ export type OrderAttachResult = {
 };
 
 const ORDER_KINDS = new Set(['parts', 'pcb-fab']);
-
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const ensureProjectRoot = (projectDir: string): string => {
   const root = resolve(projectDir);

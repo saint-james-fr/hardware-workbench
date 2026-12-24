@@ -7,6 +7,7 @@ import { readCachedYamlObject } from './file-cache.ts';
 import { apiUrls } from '../shared/urls';
 import { isValidVariantName } from '../shared/workspace-settings.js';
 import type { RenderEntry, RenderGalleryView, RenderMediaKind } from '../shared/workspace-types';
+import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 
 const fileHashCache = new Map<string, { stamp: string; hash: string }>();
 const cachedSha256Artifact = (file: string): string => {
@@ -105,9 +106,6 @@ export type VisualizationIssue = {
   next_action?: string;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 
 /** List circuit variant ids present under `circuits/` (`<id>.yaml`/`<id>.yml`), excluding `library`. */

@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { Finding } from './project';
 import type { AssemblyConfig } from '../shared/build-config.js';
+import { isNonEmptyString, isRecord } from '../shared/guards.js';
 
 export const PROJECT_BUILD_MEDIA = ['breadboard', 'perfboard', 'pcb'] as const;
 export type ProjectBuildMedium = (typeof PROJECT_BUILD_MEDIA)[number];
@@ -10,9 +11,6 @@ export type ProjectBuildMedium = (typeof PROJECT_BUILD_MEDIA)[number];
 export const BOM_EXTRA_KINDS = ['breakout', 'module', 'socket', 'header', 'board', 'mechanical', 'consumable'] as const;
 export type BomExtraKind = (typeof BOM_EXTRA_KINDS)[number];
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const isPositiveNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 

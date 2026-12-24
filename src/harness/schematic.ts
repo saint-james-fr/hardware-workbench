@@ -10,6 +10,7 @@ import {
   type NormalizedValue,
 } from './datasheet-normalized.ts';
 import { buildHeaStatus, summarizeHea, type HeaAuditSummary } from './hea.ts';
+import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 
 export type SchematicCitation = {
   datasheet?: string;
@@ -122,10 +123,6 @@ export type SchematicEmitReport = {
   status: SchematicEmitStatus;
   message: string;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const readYamlObject = (path: string): Record<string, unknown> | null => {
   if (!existsSync(path)) return null;

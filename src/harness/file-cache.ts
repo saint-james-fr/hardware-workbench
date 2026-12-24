@@ -3,11 +3,9 @@
 
 import { readFileSync, statSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
+import { isRecord } from '../shared/guards';
 
 const CACHE_LIMIT = 1024;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const fileStamp = (file: string): string | null => {
   try {

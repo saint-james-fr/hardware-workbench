@@ -23,6 +23,7 @@ import {
   type BuildMedium,
   type DeskMode,
 } from '../shared/build-config.js';
+import { isRecord } from '../shared/guards.js';
 
 export type ProjectVariant = {
   id: string;
@@ -129,8 +130,6 @@ const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
 
 /** Top-level dirs a project file endpoint may serve (read-only docs drawer). */
 const READABLE_PREFIXES = [...Object.keys(DOC_GROUPS), 'assets'];
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const readYamlObject = (file: string): Record<string, unknown> | null => readCachedYamlObject(file);
 

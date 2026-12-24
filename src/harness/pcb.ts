@@ -14,6 +14,7 @@ import {
 } from './eda-config.ts';
 import { resolveProjectOutput } from './safe-path.ts';
 import { sha256Artifact } from './tool-log.ts';
+import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 
 const PCB_OUTPUT_DIRS = ['pcb/versions'] as const;
 
@@ -74,10 +75,6 @@ export type PcbExportSyncResult = {
   manifestPath: string;
   dryRun: boolean;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 

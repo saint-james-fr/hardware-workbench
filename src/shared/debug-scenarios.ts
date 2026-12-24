@@ -6,6 +6,7 @@
 
 import { parse as parseYaml } from 'yaml';
 import type { DebugProbePoint, DebugScenario, DebugScenarioView, DebugStep } from './workspace-types';
+import { isNonEmptyString, isRecord } from './guards';
 
 export type DebugScenarioParseResult =
   { ok: true; scenario: DebugScenario; errors: [] } | { ok: false; scenario: null; errors: string[] };
@@ -45,11 +46,6 @@ const INSTRUMENT_KEYS = new Set(['kind', 'mode']);
 const METER_MODES = new Set(['off', 'dcv', 'acv', 'hz', 'ohm', 'diode', 'cont', 'ma', 'a']);
 const SCENARIO_ID_PATTERN = /^[A-Za-z0-9][\w.-]*$/;
 const BENCH_RESULTS = new Set(['pass', 'fail', 'skip']);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const unknownKeys = (record: Record<string, unknown>, allowed: Set<string>): string[] =>
   Object.keys(record).filter((key) => !allowed.has(key));

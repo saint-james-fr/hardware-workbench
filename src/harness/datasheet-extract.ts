@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isContainedPath } from './datasheet.js';
 import { resolvePdfToTextBinary } from './workspace-tools.js';
+import { isRecord } from '../shared/guards.js';
 
 export type DatasheetExtraction = {
   mpn: string;
@@ -21,9 +22,6 @@ const MAX_DEFAULT_PAGES = 10;
 
 const cleanCell = (value: string): string => value.trim().replace(/\s+/g, ' ');
 const isoUtcNow = (): string => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const normalizeRel = (value: string): string => value.replaceAll('\\', '/').replace(/^\.\//, '');
 

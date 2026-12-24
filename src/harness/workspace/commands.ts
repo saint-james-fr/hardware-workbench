@@ -41,8 +41,6 @@ import {
   WorkspaceDataError,
   atomicWriteBytes,
   atomicWriteFile,
-  isNonEmptyString,
-  isRecord,
   normalizeImagePaths,
   normalizeRelPath,
   normalizeSpecPath,
@@ -55,6 +53,7 @@ import {
   workspaceContentUrl,
   writeDocLocks,
 } from './common';
+import { isNonEmptyString, isRecord } from '../../shared/guards';
 import {
   ASSEMBLY_SMD_MODES,
   BUILD_MEDIA,

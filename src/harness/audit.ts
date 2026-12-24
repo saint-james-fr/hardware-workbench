@@ -17,6 +17,7 @@ import { analyzeModelGaps } from './model-gaps';
 import { buildContext } from './project';
 import { readBuildConfigView } from './build-config';
 import { resolveInsideRoot, resolveProjectOutput } from './safe-path';
+import { isNonEmptyString, isRecord } from '../shared/guards';
 
 export type AuditFinding = {
   severity: 'error' | 'warning' | 'info';
@@ -55,10 +56,6 @@ export type BredbordAuditResult = {
   artifact: string | null;
   sha256: string | null;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const readYamlObject = (path: string): Record<string, unknown> | null => {
   if (!existsSync(path)) return null;

@@ -12,6 +12,7 @@ import {
   type DeskMode,
 } from '../shared/build-config.js';
 import { bomVariantCurrentRel } from './bom.js';
+import { isNonEmptyString, isRecord } from '../shared/guards.js';
 
 export type CreateVariantOptions = {
   id: string;
@@ -34,11 +35,6 @@ export type CreateVariantResult = {
   path: string;
   bomCurrentPath: string;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const ensureProjectRoot = (projectDir: string): string => {
   const root = resolve(projectDir);

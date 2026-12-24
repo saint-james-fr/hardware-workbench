@@ -25,6 +25,7 @@ import {
   type Point,
 } from './kicad-pcb.ts';
 import { sha256Artifact } from './tool-log.ts';
+import { isRecord } from '../shared/guards.ts';
 
 export const FAB_CHECK_CODES = [
   'FAB_CONSTRAINTS_MISSING',
@@ -183,8 +184,6 @@ const IGNORED_PCB_REF = /^(H\d*|FID\w*|G\*+|LOGO.*|REF\*\*)$/;
 const CPL_HEADER = 'Designator,Mid X,Mid Y,Layer,Rotation';
 const JLC_BOM_HEADER = 'Comment,Designator,Footprint,LCSC Part #,Quantity';
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const stringList = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
 const round = (value: number): number => Math.round(value * 1000) / 1000;
 const dist = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isRecord } from '../shared/guards';
 
 /**
  * Canonical, content-addressed lock hashes.
@@ -13,9 +14,6 @@ import { createHash } from 'node:crypto';
  * their canonical JSON text, then serialized as a compact JSON array and
  * hashed with SHA-256 (lowercase hex).
  */
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const codepointCompare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

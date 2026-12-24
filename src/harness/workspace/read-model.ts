@@ -54,8 +54,6 @@ import {
   WORKSPACE_IMAGE_EXT_RE,
   WorkspaceDataError,
   docLocksFile,
-  isNonEmptyString,
-  isRecord,
   maxIso,
   mtimeIso,
   readDocLocks,
@@ -66,6 +64,7 @@ import {
   walkFiles,
   workspaceContentUrl,
 } from './common';
+import { isNonEmptyString, isRecord } from '../../shared/guards';
 
 // --- history / stage helpers ---------------------------------------------
 

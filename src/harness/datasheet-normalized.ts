@@ -7,6 +7,7 @@ import {
   templateParamMatchesText,
 } from './datasheet-templates.js';
 import type { Finding } from './project.js';
+import { isRecord } from '../shared/guards.js';
 
 const MPN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/i;
@@ -122,9 +123,6 @@ const EMPTY_COUNTS: NormalizedDatasheetCounts = {
   custom_sections: 0,
   gaps: 0,
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const normalizeText = (value: string): string => value.replace(/\s+/g, ' ').trim().toLowerCase();
 

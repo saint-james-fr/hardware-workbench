@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Finding } from './project';
 import { resolvePdfToTextBinary } from './workspace-tools';
+import { isNonEmptyString } from '../shared/guards';
 
 export type DatasheetSidecar = {
   mpn: string;
@@ -23,8 +24,6 @@ export type DatasheetImportOptions = {
 const MPN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
-
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 /** Strict ISO-8601 timestamp parse used by sidecars, locks and JSONL events. */
 export const parseStrictIsoTimestamp = (value: unknown): number | null => {

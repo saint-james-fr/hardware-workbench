@@ -1,6 +1,8 @@
 // Project / variant build configuration: build medium, bredbord desk mode, SMD assembly strategy.
 // Pure types + resolution shared by the harness, workspace API and browser UI.
 
+import { isRecord } from './guards';
+
 export const BUILD_MEDIA = ['breadboard', 'perfboard', 'pcb'] as const;
 export type BuildMedium = (typeof BUILD_MEDIA)[number];
 
@@ -70,9 +72,6 @@ export const isDeskMode = (value: unknown): value is DeskMode =>
 
 export const isAssemblySmd = (value: unknown): value is AssemblySmd =>
   typeof value === 'string' && (ASSEMBLY_SMD_MODES as readonly string[]).includes(value);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Normalize an assembly config object from YAML/JSON; invalid entries are ignored for resolution. */
 export const normalizeAssemblyConfig = (raw: unknown): AssemblyConfig => {

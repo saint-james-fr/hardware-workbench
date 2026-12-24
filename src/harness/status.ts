@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { benchmarkState, buildContext, type Finding, type HwbContext } from './project';
 import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
+import { isRecord } from '../shared/guards.ts';
 
 export type StatusNeedKind = 'validate' | 'lock' | 'open_question' | 'order_mapping';
 
@@ -40,9 +41,6 @@ export type HwbStatus = {
   hea: HeaStatus;
   next: string;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const readOrders = (root: string): StatusOrder[] => {
   const dir = join(root, 'orders');

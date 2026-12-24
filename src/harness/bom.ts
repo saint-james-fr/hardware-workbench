@@ -15,6 +15,7 @@ import { isValidVariantName } from '../shared/workspace-settings.js';
 import { readBuildMedium, validateBomItemExtras } from './bom-extras.js';
 import { resolveVariantBuildConfig, readProjectBuildDefaults } from './build-config.js';
 import type { Finding } from './project';
+import { isNonEmptyString, isRecord } from '../shared/guards.js';
 
 export type BomItem = Record<string, unknown> & { ref: string };
 export type BomVersion = Record<string, unknown> & { revision: string; items: BomItem[] };
@@ -126,9 +127,6 @@ export const assertValidBomRevisionId = (revision: unknown): string => {
   }
   return revision;
 };
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const ensureProjectRoot = (projectDir: string): string => {
   const root = resolve(projectDir);

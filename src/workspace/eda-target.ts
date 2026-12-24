@@ -1,6 +1,7 @@
 import type { SchematicSummary, WorkspaceOverview } from '../shared/workspace-types';
 import type { WorkspacePageContext } from './types';
 import { findArtifactByPath, safeHttpUrl } from './ui';
+import { isRecord } from '../shared/guards';
 
 function easyedaUrl(summary: SchematicSummary | null): string | null {
   const url = safeHttpUrl(summary?.easyedaUrl);
@@ -105,8 +106,6 @@ export type PcbEdaTarget = {
   missingSource: string | null;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const nonEmpty = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 const manifestPcbSource = (manifest: Record<string, unknown> | null | undefined): string | null => {
