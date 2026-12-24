@@ -147,7 +147,9 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
   - **Procedure accordion**: compact step rows (number/check marker, title, state word) with only the
     active step expanded inline — explanation, refs, probe/instrument setup, expected value, compact
     reading + optional note form, and `Log pass` / `Log fail` / `Skip`. Logging fail also prepares
-    and copies the agent diagnosis brief; the brief appears inline with a copy button. No duplicate
+    and copies the agent diagnosis brief; logging any result advances and unfolds the next procedure
+    step (the failed step's brief stays visible below the procedure until the step changes), and the
+    brief appears inline with a copy button. No duplicate
     active-step card or duplicated titles/status chips.
   - **Merged probe setup**: a single neutral setup block combines the multimeter dial mode, concise
     mode hint, a live **Simulated** reading row (with mode + circuit running/off state), red/black

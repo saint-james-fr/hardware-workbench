@@ -214,6 +214,15 @@ export function defaultStepKey(
   return first ? stepKey(first.step) : null;
 }
 
+/** Key of the step directly after `current` in procedure order, or null when it is the last step. */
+export function nextStepKeyAfter(steps: Array<{ step: number | string }>, current: number | string): string | null {
+  const currentKey = stepKey(current);
+  const index = steps.findIndex((s) => stepKey(s.step) === currentKey);
+  if (index < 0) return null;
+  const next = steps[index + 1];
+  return next ? stepKey(next.step) : null;
+}
+
 /** Flatten refs/nets/holes selection into a de-duplicated string list for bench events. */
 export function selectionTokens(selection: DeskSelection | null | undefined): string[] {
   if (!selection) return [];

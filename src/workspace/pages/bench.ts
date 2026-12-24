@@ -36,6 +36,7 @@ import {
   formatEventTimestamp,
   formatMeasurement,
   formatProbeLabel,
+  nextStepKeyAfter,
   scenarioSteps,
   stepKey,
   type BenchResult,
@@ -105,6 +106,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     reading: string;
     note: string;
     diagnosis: string | null;
+    diagnosisStepKey: string | null;
     logging: boolean;
     probePlacements: DeskProbePlacement[];
     meterReading: DeskMeterReading | null;
@@ -122,6 +124,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     reading: '',
     note: '',
     diagnosis: null,
+    diagnosisStepKey: null,
     logging: false,
     probePlacements: [],
     meterReading: null,
@@ -260,6 +263,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         state.scenarioId = preferredId;
         state.activeStepKey = null;
         state.diagnosis = null;
+        state.diagnosisStepKey = null;
       }
     }
     const scenario = currentScenario();
@@ -272,6 +276,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (!state.activeStepKey || !keys.includes(state.activeStepKey)) {
       state.activeStepKey = defaultStepKey(steps);
       state.diagnosis = null;
+      state.diagnosisStepKey = null;
     }
   }
 
@@ -399,9 +404,13 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   }
 
   async function copyDiagnosis(): Promise<void> {
-    const prompt = buildDiagnosisForActiveStep();
+    const prompt = state.diagnosis ?? buildDiagnosisForActiveStep();
     if (!prompt) return;
     state.diagnosis = prompt;
+    if (!state.diagnosisStepKey) {
+      const step = currentStep();
+      state.diagnosisStepKey = step ? stepKey(step.step) : null;
+    }
     renderGuide({ focusTarget: 'diagnosis' });
     try {
       await ctx.copy(prompt);
@@ -417,7 +426,9 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (!prompt) return;
     const ok = await logResult('fail', prompt);
     if (!ok) {
+      const step = currentStep();
       state.diagnosis = prompt;
+      state.diagnosisStepKey = step ? stepKey(step.step) : null;
       renderGuide({ focusTarget: 'diagnosis' });
     }
     try {
@@ -434,6 +445,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (!scenario || !step || state.logging) return false;
     state.logging = true;
     try {
+      const nextKey = nextStepKeyAfter(scenarioSteps(scenario), step.step);
       const input = buildBenchLogInput({
         scenarioId: scenario.id,
         step: step.step,
@@ -449,7 +461,9 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       state.note = '';
       state.pendingImages = [];
       state.diagnosis = diagnosis ?? null;
-      await reload({ focusTarget: diagnosis ? 'diagnosis' : 'step' });
+      state.diagnosisStepKey = diagnosis ? stepKey(step.step) : null;
+      if (nextKey) state.activeStepKey = nextKey;
+      await reload({ focusTarget: diagnosis && !nextKey ? 'diagnosis' : 'step' });
       ctx.toast(
         diagnosis
           ? `Mismatch logged for step ${String(step.step)} — diagnosis prompt ready`
@@ -894,6 +908,20 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     return expect;
   }
 
+  function buildDiagnosisBlock(label = 'Agent brief'): HTMLElement {
+    const diag = el('div', 'bench-diagnosis');
+    const diagHead = el('div', 'bench-diagnosis-head');
+    diagHead.append(el('span', 'bench-expected-label', label));
+    diagHead.append(textButton('Copy diagnosis prompt', 'bench-text-btn', () => void copyDiagnosis()));
+    const textarea = el('textarea', 'bench-diagnosis-text');
+    textarea.id = 'bench-diagnosis-text';
+    textarea.readOnly = true;
+    textarea.rows = 7;
+    textarea.value = state.diagnosis ?? '';
+    diag.append(diagHead, textarea);
+    return diag;
+  }
+
   function renderGuide(opts: { focusTarget?: 'step' | 'diagnosis' | 'none' } = {}): void {
     const focusTarget = opts.focusTarget ?? 'none';
     guide.replaceChildren();
@@ -1026,18 +1054,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
           body.append(buildExpected(step));
           body.append(buildReadingForm(step));
 
-          if (state.diagnosis) {
-            const diag = el('div', 'bench-diagnosis');
-            const diagHead = el('div', 'bench-diagnosis-head');
-            diagHead.append(el('span', 'bench-expected-label', 'Agent brief'));
-            diagHead.append(textButton('Copy diagnosis prompt', 'bench-text-btn', () => void copyDiagnosis()));
-            const textarea = el('textarea', 'bench-diagnosis-text');
-            textarea.id = 'bench-diagnosis-text';
-            textarea.readOnly = true;
-            textarea.rows = 7;
-            textarea.value = state.diagnosis;
-            diag.append(diagHead, textarea);
-            body.append(diag);
+          if (state.diagnosis && (!state.diagnosisStepKey || state.diagnosisStepKey === key)) {
+            body.append(buildDiagnosisBlock());
           }
           item.append(body);
         }
@@ -1046,6 +1064,14 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       procedure.append(list);
     }
     guide.append(procedure);
+
+    if (state.diagnosis && state.diagnosisStepKey && state.diagnosisStepKey !== activeKey) {
+      const diagStep = steps.find((s) => stepKey(s.step) === state.diagnosisStepKey);
+      const label = diagStep
+        ? `Agent brief — step ${String(diagStep.step)}${diagStep.title ? `: ${diagStep.title}` : ''}`
+        : 'Agent brief';
+      guide.append(buildDiagnosisBlock(label));
+    }
 
     // Desk selection disclosure (closed by default; updates in place on selection changes).
     if (!deskSkipped) {
@@ -1147,6 +1173,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.note = '';
     state.pendingImages = [];
     state.diagnosis = null;
+    state.diagnosisStepKey = null;
     state.probePlacements = [];
     renderGuide({ focusTarget: 'step' });
     sendFocusForActiveStep();
@@ -1160,6 +1187,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.note = '';
     state.pendingImages = [];
     state.diagnosis = null;
+    state.diagnosisStepKey = null;
     state.probePlacements = [];
     reconcileState();
     renderGuide({ focusTarget: 'step' });

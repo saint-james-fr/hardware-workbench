@@ -20,6 +20,7 @@ import {
   formatProbeLabel,
   isTrustedDeskEvent,
   mapDebugProbeToDesk,
+  nextStepKeyAfter,
   selectionSummary,
   selectionTokens,
   stepKey,
@@ -251,6 +252,14 @@ describe('step statuses and defaults', () => {
     expect(defaultStepKey([{ step: 1, status: 'pass' }])).toBe('1');
     expect(defaultStepKey([])).toBeNull();
     expect(stepKey(3)).toBe('3');
+  });
+
+  it('returns the next step key in procedure order, null after the last step', () => {
+    expect(nextStepKeyAfter([{ step: 1 }, { step: 2 }, { step: 'check' }], 1)).toBe('2');
+    expect(nextStepKeyAfter([{ step: 1 }, { step: 2 }, { step: 'check' }], 2)).toBe('check');
+    expect(nextStepKeyAfter([{ step: 1 }, { step: 2 }], 2)).toBeNull();
+    expect(nextStepKeyAfter([{ step: 1 }], 'missing')).toBeNull();
+    expect(nextStepKeyAfter([], 1)).toBeNull();
   });
 });
 

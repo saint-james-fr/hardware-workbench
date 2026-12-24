@@ -89,6 +89,34 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       expect(fixture.calls.logBench).toHaveLength(1);
       expect(fixture.calls.logBench[0]).toMatchObject({ scenario: 'power', step: 1, result: 'pass' });
       expect(fixture.toasts.some((toast) => toast.message.includes('Logged step 1'))).toBe(true);
+      const step1 = fixture.rootEl.querySelector<HTMLButtonElement>('[data-step-key="1"]')!;
+      const step2 = fixture.rootEl.querySelector<HTMLButtonElement>('[data-step-key="2"]')!;
+      expect(step1.getAttribute('aria-expanded')).toBe('false');
+      expect(step2.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.rootEl.textContent).toContain('Visually confirm no bridges before power-up.');
+    } finally {
+      benchPage.unmount?.();
+    }
+  });
+
+  it('advances to the next step after logging a failure and keeps the agent brief visible', async () => {
+    const fixture = createWorkspaceDomFixture('dom-bench-fail', { page: 'bench' });
+    await mount(fixture, benchPage);
+    try {
+      const fail = Array.from(fixture.rootEl.querySelectorAll<HTMLButtonElement>('button')).find(
+        (button) => button.textContent?.trim() === 'Log fail',
+      );
+      expect(fail, 'Log fail button rendered').toBeTruthy();
+      fail!.click();
+      await flushDom(10);
+      expect(fixture.calls.logBench).toHaveLength(1);
+      expect(fixture.calls.logBench[0]).toMatchObject({ scenario: 'power', step: 1, result: 'fail' });
+      const step1 = fixture.rootEl.querySelector<HTMLButtonElement>('[data-step-key="1"]')!;
+      const step2 = fixture.rootEl.querySelector<HTMLButtonElement>('[data-step-key="2"]')!;
+      expect(step1.getAttribute('aria-expanded')).toBe('false');
+      expect(step2.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.rootEl.textContent).toContain('Agent brief — step 1: Check 5 V rail');
+      expect(fixture.rootEl.querySelector('#bench-diagnosis-text')).toBeTruthy();
     } finally {
       benchPage.unmount?.();
     }
