@@ -1,10 +1,8 @@
 # HWB conventions (all hardware projects)
 
-Normative **shape** of any hardware project repo (my-project, greenfield pedals, etc.). The `hwb` CLI enforces the v0 checks below; agents still follow the conventions until the gate is complete.
+Normative **shape** of any hardware project repo (my-project, greenfield pedals, etc.). `hwb validate` enforces the checks below.
 
-**Status:** convention pack **v0** + first harness thin slice (`hwb project new --full`, `hwb validate`, `hwb context`).
-
-## Harness CLI (v0 slice)
+## Harness CLI
 
 ```bash
 npm run hwb -- project new ~/hardware-projects/my-pedal --name my-pedal --full [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb ...] [--git-policy track|ignore|manifest_only]
@@ -120,4 +118,3 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 - `GLOSSARY.md`
 - `docs/agents/agent-routing.md`
 - `docs/workbench/product-definition.md`
-- `docs/workbench/proof-ledger.md` (my-project evidence map)

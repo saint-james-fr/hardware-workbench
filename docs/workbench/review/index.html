@@ -961,7 +961,7 @@
       });
       document.getElementById('btnAgent').addEventListener('click', () => {
         const path =
-          '/Users/maxencerobinet/code/apps/hardware-workbench/docs/workbench/review/comments.json';
+          'docs/workbench/review/comments.json';
         const text = `Read my HWB catalog review from ${path}. Apply tag changes and address every item comment and global/sign-off notes.`;
         navigator.clipboard.writeText(text).then(() => alert('Agent prompt copied.'));
       });

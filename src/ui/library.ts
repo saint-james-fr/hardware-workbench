@@ -103,7 +103,7 @@ export class Library {
     return pictureSVG(entry.pic);
   }
 
-  /** The panel's tiles, from the catalogue the phone app shares. */
+  /** The panel's tiles, from the catalogue. */
   private buildEntries(): void {
     for (const c of CATALOGUE) {
       const p = c.pick;

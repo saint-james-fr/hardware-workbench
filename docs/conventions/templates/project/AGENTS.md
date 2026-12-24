@@ -1,32 +1,40 @@
 # {{project}} — agent notes
 
-Hardware project repo (not `hardware-workbench`).
+Hardware project repo. The tools, skills and conventions are in the **workbench repo**: the
+`hardware-workbench` checkout that `visualizer.repo` in `hwb.yaml` names. `docs/…` paths below are there.
 
-- `hwb.yaml` — build medium (`breadboard|perfboard|pcb`), desk mode (`desk: auto|skip`; `pcb` derives skip), optional `assembly` (`smd: direct|breakout|mixed`, `breakouts`), adapters, EDA git policy, visualizer path
-- `circuits/<variant>.yaml` — optional `meta.build_medium` / `meta.layout` / `meta.desk` overrides and `meta.assembly` for mixed projects; a PCB-only variant skips the 3D desk and geometry LVS while its netlist stays authoritative for schematic/BOM/PCB (live schematic still drawn from the netlist; Bench is checklist-only without the desk)
-- `visualization/` — optional Blender/Cycles product-visualization path (scripts/assets/renders + `visualization/manifest.yaml`); check `hwb visualization status --smoke`; sync rendered outputs with `hwb visualization sync` (see `hardware-workbench/docs/conventions/visualization.md`)
-- `modules/<id>.yaml` — optional breakout/module pad → leg map + dimensions + source (`docs/conventions/modules.md`); parts can reference a carrier with `module: <id>`
-- `bom/` — variant-scoped BOM store (label extra BOM rows with `kind`/`needed_qty`/`pack_size`/`used_by`; see `docs/conventions/bom.md`)
-- `datasheets/` — PDFs (gitignored) + tracked `<MPN>.sha256.json` sidecars + agent-authored advisory open-template `normalized/<MPN>.json` export (`hwb datasheet template|normalize|check`; expected fields + explicit `gaps`; schema/consumers/validation codes in `hardware-workbench/docs/conventions/datasheets.md`; summaries in `hwb context`, values in `hwb schematic explain`); normalized exports are never locks
-- Vocabulary: `hardware-workbench/GLOSSARY.md`
-- Conventions: `hardware-workbench/docs/conventions/` (incl. `hea.md`, `bom.md`, `footprints.md`)
-- Routing: `hardware-workbench/docs/agents/agent-routing.md` (section B)
-- HEA reference: `hardware-workbench/docs/workbench/hea/` skills + templates + calculators; reports in `reports/hea/<variant>-electrical-audit.md` / `reports/hea/<variant>-dfm-report.md`; run `hwb hea list|status|calc|template` (or MCP `hwb_hea_status|hwb_hea_calc`) and iterate until findings are fixed or explicitly waived. HEA is advisory and never promotes to human locks.
-- Footprint reporting rule: custom / verify / online / missing footprints must be reported as Markdown bullets (refs — footprint — status — required action), never prose/semicolon lists.
-- Panel/faceplate stack-up & alignment: any faceplate/panel/enclosure front needs a datasheet-backed stack-up proof for every through-panel/under-panel part (body before bushing, bushing/thread + panel thickness max, cutout tolerance, shaft/knob protrusion, jack/DC/LED/light-pipe/standoff heights, exact stack math) and an intentional product-surface symmetry/alignment review before ordering; never shrink standoffs by eye. Checklist: `hardware-workbench/docs/conventions/panel-faceplate.md`.
-- Kickoff PO questions: `hardware-workbench/docs/conventions/kickoff-questionnaire.md` (short QCM rounds, pros/cons, links, recommended default; ask build medium, desk/PCB-only and SMD assembly strategy too; record answers with `hwb log decision` and update `hwb.yaml`/variant `meta`)
-- Bench checklists: `reports/debug-scenarios/<id>.yaml` only (probes + `instrument: { kind: multimeter, mode }` + optional `expect`); contract `hardware-workbench/docs/conventions/workspace-files.md` (§ Debug scenarios) + `hardware-workbench/docs/conventions/bench-checklist.md`; human results in `events/bench.jsonl` with `scenario: <id>`. Do not create legacy `reports/bench-checklist-*.md`.
+Start with the `hardware-workbench` skill, then `hwb context` (resume pack) and `hwb status` (gates, next
+step). Run them as `hwb_*` MCP tools with `projectDir`, or as
+`npm --prefix <workbench repo> run hwb -- <command> <absolute project path>`. All operations:
+`docs/workbench/mcp-tools.md`.
 
-Skills: `hardware-workbench`, `hardware-engineering-assistant`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`, `hardware-eda-sync`, `hardware-pcb-layout`, `hardware-faceplate-design`, `hardware-product-visualization`, `hardware-artifact-export`, `bredbord-visualization`.
+## Where things are
 
-Commands: `hwb validate`, `hwb status`, `hwb prime`, `hwb context`, `hwb variant new`, `hwb bom migrate`, `hwb bom new-revision/export/import`, `hwb bom diff`, `hwb order attach`, `hwb bredbord audit`, `hwb schematic plan/emit/explain`, `hwb pcb plan/emit/export-sync`, `hwb footprints check`, `hwb hea list/status/calc/template`, `hwb datasheet fetch/extract/normalize/check/template`, `hwb adapter kicad-import`, `hwb visualization status/sync`, `hwb log decision/session`.
+| Path | Content | Format |
+| --- | --- | --- |
+| `hwb.yaml` | Build medium, desk mode, adapters, EDA git policy | `docs/conventions/hwb-yaml.md` |
+| `spec/` | Goals, signal chain, power, open questions, `benchmark.md`, `fab-constraints/` | `docs/conventions/kickoff-questionnaire.md`, `benchmark.md`, `fab-check.md` |
+| `circuits/<variant>.yaml` | Netlist, the source of truth for schematic, BOM and PCB | `docs/conventions/circuit-desk.md` |
+| `bom/variants/<variant>/` | Immutable BOM revisions, `current.yaml` pointer, exports | `docs/conventions/bom.md` |
+| `modules/<id>.yaml` | Breakout pad → leg maps | `docs/conventions/modules.md` |
+| `datasheets/` | PDFs (not in git), hash sidecars, normalized exports | `docs/conventions/datasheets.md` |
+| `locks/` | Pin facts that a person locked | `docs/conventions/locks.md` |
+| `eda/`, `pcb/versions/` | EDA project, manifest with export hashes | `docs/conventions/eda-storage.md` |
+| `reports/hea/` | HEA audits (skill `hardware-engineering-assistant`) | `docs/conventions/hea.md` |
+| `reports/debug-scenarios/<id>.yaml` | Bench checklists | `docs/conventions/bench-checklist.md` |
+| `visualization/` | Optional product renders | `docs/conventions/visualization.md` |
+| `decisions/`, `events/` | Append-only logs | `docs/conventions/jsonl-events.md` |
 
-Auto-logging: successful mutating project CLI/MCP write actions (`bom new-revision/export/import/migrate`, `variant new`, `order attach`, `bredbord audit` report write, `pcb export-sync` non-dry-run, `adapter kicad-import` with `--out`/`out`, `datasheet fetch/extract/normalize`, `project new`, `file write`, `desk commit/restore/label`) append one schema-valid `tool.run` event to `events/tool.jsonl` with inputs, artifact paths + sha256, and exit status. Read-only commands and dry-runs do not log; `hwb log` / `hwb_log` append `decisions/log.jsonl` or `events/session.jsonl` (default `by: agent`) and do not self-log a tool event. Keep `hwb validate` clean after writes.
+## Rules
 
-MCP (`hardware-workbench`): circuit tools (`circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist_compile`) + project read/analyze + project authoring (`hwb_project_file_read/write`, `hwb_sim_probe`, variant/BOM/order/datasheet/audit/export/desk tools) + event logging (`hwb_log`); every tool returns structuredContent. The generated tool inventory lives in the workbench repo at `docs/workbench/mcp-tools.md` (`npm run hwb -- ops`), and human-only locks/gates stay human.
-
-BOM revisions are variant-scoped (`bom/variants/<variant>/current.yaml` + `versions/`); legacy `bom/versions/` is migrated automatically (or with `hwb bom migrate`). Each revision records `variant`; exports live under `bom/variants/<variant>/exports/` and orders record `variant` + `bom_revision`. Designing/editing a PCB changes the variant BOM: make a new revision (`hwb bom new-revision --variant <id> --reason ...`) and link it in `eda/manifest.yaml` (`variants.<id>.schematic.bom_revision` / `pcb.bom_revision`); never edit old revisions.
-
-Desk versions: the human's breadboard desk autosaves into `circuits/<variant>.yaml` (`placement`/`wires`, `meta.layout: desk`) and `circuits/<variant>.desk.json`; every change is a version under `.hwb/desk-history/` (gitignored). When editing a desk-pinned variant, change `parts`/`nets` and leave `placement`/`wires` in place (new parts are placed around them), then sign it: `hwb desk commit --variant <id> --message "..."` (or MCP `hwb_desk_commit`). Never delete the layout to "regenerate" it.
-
-Scene 1 kickoff files: `spec/goals.md`, `spec/signal-chain.md`, `spec/power.md`, `spec/open-questions.md`, and `spec/benchmark.md` (reference benchmark before any BOM/parts selection).
+- Write the benchmark (`spec/benchmark.md`) before you pick parts.
+- Only a person locks pin facts, does the first power-up or waives a gate.
+- A changed BOM, or a PCB edit that changes parts, is a new revision
+  (`hwb bom new-revision --variant <id> --reason "..."`) linked in `eda/manifest.yaml`.
+- A desk layout (`meta.layout: desk`) is a person's work: change `parts`/`nets`, keep `placement`/`wires`, then
+  `hwb desk commit --variant <id> --message "..."`.
+- Before a board order: `hwb pcb fab-check` on the exact bundle, an HEA DFM audit, and a review by someone who
+  did not make the board. A panel also needs the proof in `docs/conventions/panel-faceplate.md`.
+- Report footprints as bullets: `refs — footprint — status — required action`.
+- Log decisions with `hwb log decision`. Mutating `hwb` commands log themselves in `events/tool.jsonl`.
+- Keep `hwb validate` clean after every write.

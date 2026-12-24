@@ -241,7 +241,7 @@ close-out docs/evidence (`this commit`, final SHAs in §1.6).
 | Emit before explain (scene 3) | **Followed** | Proof-only schematic emitted + netlist-export/DRC verified; live `CLK_O` explain with datasheet p.3 citation logged. |
 | Three-layer grounding never collapses | **Followed; G2 closed** | Datasheets + sidecars, human-locked U2 pinout (`locked_at 2026-12-18T08:56:23Z`), DS-3 Option B deterministic lock↔circuit validate gate with tests, schematic netlist-export parity + DRC; no pin-function↔net-name inference; Clocker TLP2355 lesson preserved. |
 | Catalog tags / PROOF-first | **Followed** | All work maps to roadmap W1.3–W1.7; visualizer feature breadth stayed parked during the PROOF chain (direction A-refined validated after; workspace shell implemented in P2.4). |
-| EasyEDA sole PROOF adapter (ADR-0001) | **Followed** | EasyEDA Pro 4.1.128 used for schematic + PCB + netlist/DRC/Gerber/pick-place; no KiCad fallback in demo-pedal. |
+| EasyEDA sole PROOF adapter | **Followed** | EasyEDA Pro 4.1.128 used for schematic + PCB + netlist/DRC/Gerber/pick-place; no KiCad fallback in demo-pedal. |
 | Bredbord/LVS YAML-first | **Followed** | `circuits/prototype-v1.yaml` + mirror byte-identical (TL072CP), compile 28 parts/55 wires 0 findings + LVS OK + MCP round-trip. |
 | Fork trim | **Followed** | Visualizer rework item 2 + `tests/rework-trim.test.ts`; no new visualizer features. |
 | Benchmark before BOM | **Followed** | `spec/circuit-benchmark.md` live; `BENCHMARK_MISSING` warning; rev C/D benchmark-driven; PO cost decisions logged; DS-1 deferred optional LED/filters. |

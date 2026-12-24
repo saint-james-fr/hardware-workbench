@@ -18,7 +18,7 @@ hardware-workbench/                    (this repo)
 │   ├── harness/         Node-only hwb harness core (project validate/context/status, BOM, orders, audit, datasheets, schematic, adapters, project registry)
 │   │   ├── operations/  One operation registry (schemas, annotations, handlers, structured results) for CLI + MCP
 │   │   └── workspace/   Workspace server split by concern (common helpers, read models, settings/projects, UI commands) behind workspace-data.ts
-│   └── shared/          Pure shared helpers: urls.ts, bench-checklist.ts, project-links.ts, refs.ts, pictures.ts, bom.ts
+│   └── shared/          Pure helpers and types used by more than one layer (URLs, guards, project types, bench, settings)
 ├── circuits/            YAML netlists (source of truth); hardware-project mirrors under circuits/<project>/
 ├── catalog/             Part extensions (Clocker, …)
 ├── scripts/             hwb CLI, compile CLI, stdio MCP, layout generators, Vite dev APIs
@@ -63,6 +63,7 @@ Production build: **workbench + embed only** (`vite.config.ts`).
 
 - [docs/workbench/00-global-architecture.md](docs/workbench/00-global-architecture.md) — product architecture
 - [docs/workbench/bredbord-fork-trim-list.md](docs/workbench/bredbord-fork-trim-list.md) — what we kept vs dropped
+- [docs/COMPILE-CONSUMER.md](docs/COMPILE-CONSUMER.md) — compile and LVS from another repo
 - [docs/workbench/research/](docs/workbench/research/) — harness / EDA / sim benchmark
 
 ## Execution order

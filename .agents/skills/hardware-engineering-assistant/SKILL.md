@@ -19,10 +19,8 @@ findings rather than substituting ad-hoc judgment.
   floating pins vs intentional NC, logic domains, ESD/protection).
 - Before JLCPCB order: run **PCB DFM** checks and review the BOM (Basic vs Extended parts is
   advisory — verify current JLCPCB data).
-- For power/isolation/thermal questions on Clocker: load `industrial-emc-and-isolation`,
+- For power, isolation or thermal questions: load `industrial-emc-and-isolation`,
   `power-tree-and-thermal`, `mcu-strapping-and-pinout`, `design-for-testability-dft`.
-- For EasyEDA PCB experiments: map HEA checks to VLab MCP/CLI evidence where available and record
-  the iteration (finding → fix/waiver → rerun) in the report.
 
 ## How to run
 
@@ -39,12 +37,8 @@ findings rather than substituting ad-hoc judgment.
    - `hwb hea calc ampacity -i <A> -dt <C> -oz <oz> [--internal]`
    - `hwb hea calc cpwg -w <mm> -s <mm> -H <mm> -e <er>`
    - `hwb hea calc thermal-tj --vin <V> --vout <V> --iout <A> --pkg <pkg>`
-5. When using EasyEDA Pro MCP (`@vlabsoftware/easyeda-pro-mcp`, extension + server setup in
-   [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md)), map the
-   `easyeda_*` tool recipes to real tools; on KiCad/official EasyEDA CLI translate the
-   checks to `kicad-cli` / netlist / schematic-inspection equivalents. Installation and
-   verification for the hardware-workbench MCP, EasyEDA official CLI/MCP + VLab extension, and
-   KiCad/SKiDL + optional `kicad-mcp-pro` are in that same setup guide.
+5. Map the `easyeda_*` recipes in the HEA skills to the tools you have: the VLab MCP, the official EasyEDA
+   CLI, or `kicad-cli` and netlist inspection (setup: [docs/workbench/agent-setup.md](../../../docs/workbench/agent-setup.md)).
 6. **Iterate on HEA findings:** audit → fix or explicitly waive each finding with a concrete reason
    → rerun the audit and refresh the report. Do not claim the design is ready while an HEA finding is
    unaddressed or unexplained. `hwb status` / `hwb context` / `hwb schematic emit` / `hwb pcb emit`
@@ -66,19 +60,9 @@ findings rather than substituting ad-hoc judgment.
 
 ## Rules (HWB grounding)
 
-- **HEA is the reference methodology for pre-layout/pre-fab review; do not substitute ad-hoc
-  judgment for it.** Follow its skills, templates, and 6-stage audit process; iterate based on what
-  HEA reports.
 - HEA is **advisory reference material + deterministic calculators** — verify every pin, rating,
   footprint, vendor, and pricing claim against datasheets/current vendor data and HWB locks.
 - Never mark a lock `locked_by: human` from HEA output; tag findings
   `[VERIFIED FACT]`, `[MANUFACTURING RISK]`, `[UNVERIFIED HYPOTHESIS]` per HEA template.
-- **Footprint reporting rule:** when reporting custom / verify / online / missing footprints, use
-  Markdown bullet points — one bullet per footprint group/ref (`refs — footprint — status —
-  required action`), never prose or semicolon lists.
-- **BOM/PCB loop:** PCB/layout edits that change parts, footprints, DNP, or LCSC substitutions
-  require a new **variant-scoped** BOM revision (`hwb bom new-revision --variant <id> --reason ...`)
-  and manifest link (`variants.<id>.schematic.bom_revision` / `pcb.bom_revision`); never edit old
-  revisions.
 - HEA's `high-speed-and-routing` references a mutating `prepare_pcb_net_constraint` call —
   treat as confirmation-gated and never run blindly.

@@ -268,7 +268,9 @@ export const PRIME_SKILLS = [
   'hardware-eda-sync',
   'hardware-pcb-layout',
   'hardware-faceplate-design',
+  'hardware-3d-model',
   'hardware-product-visualization',
+  'hardware-artifact-export',
   'bredbord-visualization',
 ] as const;
 

@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatOperationMarkdown, operationInventory, TOOL_NAMES } from '../src/harness/operations/index.ts';
+import { PRIME_SKILLS } from '../src/harness/status.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
@@ -16,7 +17,6 @@ const ACTIVE_DOCS = [
   'docs/conventions/README.md',
   'docs/conventions/templates/project/AGENTS.md',
   'docs/workbench/PROJECT-BRIEF.md',
-  'docs/workbench/REPO-LAYOUT.md',
   'docs/workbench/00-global-architecture.md',
   'docs/workbench/catalog-review-v1.md',
   'docs/workbench/agent-loop.md',
@@ -58,6 +58,16 @@ describe('docs single-source consistency', () => {
       }
     }
     expect(hits).toEqual([]);
+  });
+
+  it('lists every shipped skill in `hwb prime` and the routing doc, without machine paths', () => {
+    const skills = readdirSync(join(ROOT, '.agents/skills')).filter((name) => !name.startsWith('.'));
+    expect([...PRIME_SKILLS].sort()).toEqual(skills.sort());
+    const routing = read('docs/agents/agent-routing.md');
+    for (const skill of skills) {
+      expect(routing).toContain(`\`${skill}\``);
+      expect(read(`.agents/skills/${skill}/SKILL.md`)).not.toMatch(/\/(Users|home)\//);
+    }
   });
 
   it('keeps machine-local MCP configs ignored and ships example files', () => {

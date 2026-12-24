@@ -1,5 +1,4 @@
-// What the parts panel offers, in its sections: plain data, so the phone app's parts sheet is made from
-// the same list (scripts/build-embed.mjs writes it into the app).
+// What the parts panel offers, in its sections, as plain data.
 
 import type { BoardType } from '../engine/breadboard';
 import { PART_LIST, PARTS, type PartDef } from '../engine/parts';

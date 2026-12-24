@@ -27,14 +27,15 @@ minimum supply voltage, required capacitors.
 
 ## Workflow
 
-1. **Confirm MPN/package** from `bom/current.yaml` → `bom/versions/<rev>.yaml` and `hwb.yaml`.
+Paths and commands are relative to the **workbench repo** (`visualizer.repo` in `hwb.yaml`); from a project
+repo, use the `hwb_*` MCP tools or `npm --prefix <workbench repo> run hwb -- …` with absolute paths.
+
+1. **Confirm MPN/package** from `bom/variants/<variant>/current.yaml` → `versions/<rev>.yaml` and `hwb.yaml`.
 2. **Use the harness command** when available (it validates `%PDF-`, writes the PDF and sha256 sidecar):
    ```bash
-   npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
-     datasheet fetch <MPN> --url <official-url> --project ~/hardware-projects/<project> --note "datasheet revision/page note"
+   hwb datasheet fetch <MPN> --url <official-url> --project <dir> --note "datasheet revision/page note"
    # or from an already-downloaded PDF:
-   npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
-     datasheet fetch <MPN> --file /path/to/<MPN>.pdf --source <official-url> --project ~/hardware-projects/<project>
+   hwb datasheet fetch <MPN> --file /path/to/<MPN>.pdf --source <official-url> --project <dir>
    ```
    This writes `datasheets/<MPN>.pdf` (gitignored in templates) and `datasheets/<MPN>.sha256.json` (tracked).
 3. **Or download manually** to `datasheets/<MPN>.pdf` (gitignored in templates; keep the file on disk).
@@ -52,7 +53,7 @@ minimum supply voltage, required capacitors.
    }
    ```
    Compute with `shasum -a 256`/`sha256sum`; never write a placeholder hash.
-5. **Extract evidence as a drafting aid** with `pdftotext -layout datasheets/<MPN>.pdf -` (or `hwb datasheet extract <MPN> --project ~/hardware-projects/<project> --pages <n>` / `extractDatasheet` once CLI wiring is present). Extraction writes candidate pin-table rows to `datasheets/extracted/<MPN>.json`; **it is not a lock** and never auto-locks or flips `stale`/`locked`. Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
+5. **Extract evidence as a drafting aid** with `pdftotext -layout datasheets/<MPN>.pdf -` (or `hwb datasheet extract <MPN> --pages <n>`). Extraction writes candidate pin-table rows to `datasheets/extracted/<MPN>.json`; **it is not a lock** and never auto-locks or flips `stale`/`locked`. Record exact page/section for pin function, package/order info, absolute max/recommended conditions, application circuit notes.
 6. **Author the normalized datasheet export** (`datasheets/normalized/<MPN>.json`, advisory only — never a lock):
    - Run `datasheet template [<category>] [--json]` first (24 categories: `op-amp`, `regulator`, `digital-potentiometer`, `audio-delay`, `switch`, `potentiometer`, `mosfet`, `bjt`, `diode`, `timer-ic`, `voltage-reference`, `switching-regulator`, `adc`, `logic-ic`, `microcontroller`, `audio-amplifier`, `optocoupler`, `relay`, `sensor`, `connector`, `capacitor`, `resistor`, `inductor`, `led`; use the template's expected fields/aliases/hints and optional skeleton). The export is an **open template**: you may add custom lowercase `snake_case` top-level parameter sections, `extra` fields on parameters/pins, `notes`, and explicit `gaps`.
    - Read the relevant PDF pages with `pdftotext -layout -f <n> -l <n> datasheets/<MPN>.pdf -` (quotes are checked against this exact layout text with whitespace/case normalization).
@@ -61,11 +62,9 @@ minimum supply voltage, required capacitors.
    - **Completeness:** every expected template field must be extracted or explicitly acknowledged in `gaps` (`{ parameter | section, reason }`), e.g. when the datasheet has no absolute-maximum/current/power table. Silent omissions fail `DATASHEET_NORMALIZED_INCOMPLETE`; unmatched gap names warn. Untemplated categories warn but base validation still runs.
    - Omit `source` in the draft; the harness binds it to the sidecar `sha256` and stamps `generated_at`:
      ```bash
-     npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
-       datasheet normalize <MPN> --file /path/to/<MPN>.draft.json --project ~/hardware-projects/<project>
+     hwb datasheet normalize <MPN> --file /path/to/<MPN>.draft.json --project <dir>
      # iterate with --dry-run; re-check any time with:
-     npm --prefix /Users/maxencerobinet/code/apps/hardware-workbench run hwb -- \
-       datasheet check <MPN> --project ~/hardware-projects/<project>
+     hwb datasheet check <MPN> --project <dir>
      ```
    - The tool rejects errors and leaves the old export untouched (numeric value not in cited quote, template parameter missing without a gap, min ≤ typ ≤ max, recommended within matching absolute max, sidecar-digest staleness, mpn/filename mismatch, duplicate pins, quote mismatches). Weak quotes (<6 chars) warn; missing PDF/`pdftotext` or image-only pages with no extractable text layer is a single `DATASHEET_NORMALIZED_QUOTE_UNVERIFIED` warning (drawing dimensions on scanned pages remain visually transcribed and advisory). `hwb validate` checks all exports too. If the PDF was re-fetched, re-extract values/quotes and re-normalize.
    - **Consumers:** another agent gets a normalized summary (identity/counts/custom sections/gaps) from `hwb context` cold-resume output, and `hwb schematic explain` lists normalized values/citations for the refs/locks/datasheet it explains. Read the full JSON with `hwb file read datasheets/normalized/<MPN>.json --project <dir>`. Treat normalized data as advisory; fall back to the PDF for anything not covered.

@@ -8,7 +8,7 @@ status: appendix
 
 **Canonical product scenes:** [roleplay-product-scenes.md](./roleplay-product-scenes.md)
 
-Clocker ([micro/clocker](/Users/maxencerobinet/code/micro/clocker)) is **one reference project** — imported bredbord YAML, SKiDL, perfboard docs — not the default flow for a new idea.
+Clocker (a separate repo) is **one reference project** — imported bredbord YAML, SKiDL, perfboard docs — not the default flow for a new idea.
 
 Use this appendix when you want **concrete paths** while role-playing scenes 2–4 for MIDI clock / isolation / TLP2355 lessons.
 

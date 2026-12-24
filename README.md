@@ -128,7 +128,7 @@ Human-only physical facts (pinouts, breakout evidence) can only be locked by you
 - **Independent evidence rule** — a check counts only when its two sides come from different sources; "verified" belongs to one variant and revision and the author of a board never signs it off. Design reviews go to `reports/hea/`.
 - **Product visualization** — an optional, pluggable headless **Blender + Cycles** adapter (`visualization.adapter: blender` in `hwb.yaml`) renders hero, exploded, top-faceplate and detail shots from verified KiCad GLB exports. `hwb visualization status|sync` tracks hashes in `visualization/manifest.yaml` with immutable, variant-scoped revisions; the workspace **Renders** gallery surfaces them.
 - **Order-package export** — the `hardware-artifact-export` skill drives the harness gates plus EDA CLI to assemble a clean `~/Downloads/<name>/` order bundle with README and SHA-256 checksums, and verifies live JLCPCB stock.
-- **Agent-native harness** — 50 CLI/MCP operations, 11 shipped skills (kickoff, BOM, datasheet, EDA sync, PCB layout, 3D model, product visualization, artifact export, HEA, pin bridge, desk), cold-start `context`/`prime`/`status` packs, and append-only decision/tool logs.
+- **Agent-native harness** — 50 CLI/MCP operations, 12 shipped skills (kickoff, BOM, datasheet, EDA sync, PCB layout, faceplate design, 3D model, product visualization, artifact export, HEA, pin bridge, desk), cold-start `context`/`prime`/`status` packs, and append-only decision/tool logs.
 - **3D + simulation desk** — breadboard/PCB 3D layout, netlist compile + geometry LVS, circuit emulation, RP2040 MicroPython/`.uf2` firmware, current flow, and probe instruments.
 
 ## How it stays grounded

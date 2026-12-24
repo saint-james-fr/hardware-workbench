@@ -85,7 +85,7 @@ Checks use `code`, `ref`, `expected`, `actual`, `next_action` — not prose-only
 | Term | Meaning |
 | --- | --- |
 | **Adapter** | `hwb.yaml`: `easyeda-mcp`, `kicad`, `skidl`, `import-only` |
-| **easyeda-mcp** | EasyEDA Pro `--mcp`; **sole PROOF adapter** on demo-pedal (ADR-0001) |
+| **easyeda-mcp** | EasyEDA Pro `--mcp`; **sole PROOF adapter** on demo-pedal |
 | **KiCad / SKiDL** | **PRODUCT** alternate (Clocker) |
 | **Netlist YAML** | Breadborder in `circuits/` — **bredbord + LVS source of truth** |
 | **LVS** | `npm run lvs`, MCP `netlist_lvs` |
@@ -94,8 +94,8 @@ Checks use `code`, `ref`, `expected`, `actual`, `next_action` — not prose-only
 
 | Concept | Pattern |
 | --- | --- |
-| BOM rev | `bom/versions/<id>.yaml` + `bom/current` |
-| Export | `bom/exports/<vendor>-<bomRev>-<timestamp>.csv` (immutable) |
+| BOM rev | `bom/variants/<variant>/versions/<id>.yaml` + `current.yaml` |
+| Export | `bom/variants/<variant>/exports/<vendor>-<bomRev>-<timestamp>.csv` (immutable) |
 | Order | `orders/<timestamp>-<vendor>/` + index → BOM rev + ref |
 | PCB rev | `pcb/versions/` + adapter-native tree |
 
@@ -122,16 +122,7 @@ Current flow on wires, Pico sim, project ▸ variant bar, docs drawer, human loc
 
 ## Agent skills
 
-| Skill | Role |
-| --- | --- |
-| `hardware-workbench` | stages, `hwb prime`, banned patterns |
-| `hardware-pin-bridge` | breakout vocabulary |
-| `hardware-datasheet` | PDF hash, pinout |
-| `hardware-bom-order` | BOM ↔ CSV |
-| `hardware-eda-sync` | SKiDL/KiCad/EasyEDA |
-| `bredbord-visualization` | desk compile loop |
-
-Matt Pocock engineering skills (`codebase-design`, `improve-codebase-architecture`, `code-review`, `writing-for-agents`) use `docs/agents/` — see `docs/agents/agent-routing.md`. Work tracking is file-based (roadmap + `docs/plans/`); no issue tracker is configured.
+The skills in `.agents/skills/` and when to use each: `docs/agents/agent-routing.md`.
 
 ## References
 
@@ -146,5 +137,5 @@ Matt Pocock engineering skills (`codebase-design`, `improve-codebase-architectur
 | --- | --- |
 | **Convention pack** | Cross-project layout + `hwb.yaml` + JSONL shapes (`docs/conventions/`) |
 | **Circuit benchmark (reference pass)** | Pre-BOM research of named reference designs/builders + documented part trade-offs; required before BOM/parts selection, especially for “best/exceptional” asks. Output `spec/circuit-benchmark.md`; see `docs/conventions/benchmark.md` |
-| **PROOF ledger** | Capability → evidence in demo-pedal |
+| **PROOF ledger** | Capability → evidence table of the demo-pedal validation (history; the roadmap has the result) |
 | **Workspace scan** | Harness reads on-disk project tree; git tracks text, gitignore holds bulky blobs (see conventions) |

@@ -25,15 +25,15 @@ short, durable context; the linked docs are the canonical detail.
 **North star validation (v1):** walk a **delay pedal (`demo-pedal`)** from idea → spec →
 versioned BOM → schematic → breadboard prototype → PCB artifacts with full trace so a cold
 agent can resume. See [product-definition.md](./product-definition.md),
-[catalog-review-v1.md](./catalog-review-v1.md),.
+[catalog-review-v1.md](./catalog-review-v1.md).
 
 ## Workspaces and who does what
 
 | Where | Role |
 | --- | --- |
-| `/Users/maxencerobinet/code/apps/hardware-workbench` (this repo) | Visualizer + compile/LVS/MCP + workbench docs |
-| `/Users/maxencerobinet/hardware-projects/demo-pedal` | Golden-path hardware project (delay pedal) — harness artifacts |
-| `/Users/maxencerobinet/code/micro/clocker` | Reference project only (not cloned/templated for new ideas) |
+| `hardware-workbench` (this repo) | Visualizer + compile/LVS/MCP + workbench docs |
+| `~/hardware-projects/demo-pedal` | Golden-path hardware project (delay pedal) — harness artifacts |
+| Clocker (separate repo) | Reference project only (not cloned/templated for new ideas) |
 
 **Current state & order:** state lives in **one place** — read §1 of the
 [PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md) before choosing work,
@@ -61,8 +61,6 @@ snapshot. Do not copy live status into this brief.
      — **read first: live snapshot, PROOF-then-PRODUCT order, decision gates, parked work**.
    - [../brainstorms/2026-12-13-pin-trace-inspector-brainstorm.md](../brainstorms/2026-12-13-pin-trace-inspector-brainstorm.md)
    - [../plans/2026-12-13-feat-pin-trace-inspector-jack-plan.md](../plans/2026-12-13-feat-pin-trace-inspector-jack-plan.md)
-   - [../../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md](../../../../micro/clocker/docs/brainstorms/2026-12-17-product-shell-l4-refinement.md)
-     (background; newer canon keeps lock UI over permanent Compare wall and files-first source of truth)
    - [../plans/2026-12-19-visualizer-rework-10-items.md](../plans/2026-12-19-visualizer-rework-10-items.md)
      — visualizer rework, **all 10 items landed**; follow-ups parked behind PROOF.
 8. Missing-component playbook: [pico-option-c-case-study.md](./pico-option-c-case-study.md) — how far to go when bredbord lacks a component (Pico option c example: footprint → static → real emulation, explicit MCU power).

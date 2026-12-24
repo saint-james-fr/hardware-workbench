@@ -9,7 +9,7 @@ audience: product owner + implementers
 
 # Product role-play — scenes 1–4 (your framing)
 
-These scenes describe **the product**, not one customer repo. **Clocker** is a **reference project** you can open later ([micro/clocker](/Users/maxencerobinet/code/micro/clocker)); a **new idea** starts on a **blank tree / new branch** with the same framework.
+These scenes describe **the product**, not one customer repo. **Clocker** is a **reference project** you can open later (a separate repo); a **new idea** starts on a **blank tree / new branch** with the same framework.
 
 Method: you speak in natural language; we **mock** harness + agent behavior and record **Have | Need** without building yet.
 
@@ -80,7 +80,7 @@ hwb order attach ./Downloads/digikey-12345.pdf --vendor digikey
 NEEDS YOU: vendor choice; approve substitutions; confirm import mapping on ambiguous rows
 ```
 
-**Have today (Clocker only, manual):** [bom.md](/Users/maxencerobinet/code/micro/clocker/hardware/perfboard/bom.md), order CSVs — illustrates path B/C, **not** required for new projects.
+**Have today (Clocker only, manual):** `hardware/perfboard/bom.md`, order CSVs — illustrates path B/C, **not** required for new projects.
 
 **Need:** BOM revision schema, DigiKey/JLC mappings, `order attach`, `bom diff`, link orders → BOM rev.
 

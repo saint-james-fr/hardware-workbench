@@ -153,19 +153,12 @@ again before fab, check every item below; load the matching HEA skill under
 
 Before routing/ordering any design with a faceplate, panel or enclosure front:
 
-- Open the actual datasheet for **every** through-panel/under-panel part (switches, pots, jacks, DC
-  jack, LEDs/light pipes, standoffs/screws). Record body/shoulder height above PCB, bushing/thread
-  height + diameter + panel thickness max, panel cutout nominal/tolerance, shaft/actuator length.
-- Do the stack arithmetic explicitly: `PCB top + standoff = faceplate bottom`; compare every body
-  height against faceplate bottom, bushing thread/nut engagement above faceplate top, and shaft
-  protrusion for the selected knob. Never shrink standoffs without re-doing this check.
-- Verify hole/notch tolerances against the vendor drawing and check labels/labels at arm's length.
-- Treat the front panel as a product surface: prefer mirrored/symmetric placement around the
-  centerline, matching actuator/knob families, intentional LED/button/switch grouping, and
-  breathing room from top-edge I/O. Do not accept accidental asymmetry on the top render.
+Work through [docs/conventions/panel-faceplate.md](../../../docs/conventions/panel-faceplate.md): a datasheet
+dimension for every part through or under the panel, explicit stack arithmetic, then the symmetry and
+alignment review on the top faceplate render. Standoff height and hole sizes come out of that proof.
+
 - Propagate any layout/faceplate/stack change through PCB + faceplate + BOM revision + fab +
   schematic/docs + HEA + visualization, then re-run DRC/strict routing/validate and commit.
-  Canonical checklist: `docs/conventions/panel-faceplate.md`.
 
 ## Do not
 

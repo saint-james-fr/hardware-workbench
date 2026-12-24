@@ -88,7 +88,7 @@ What should the device be closest to?
 | --- | --- | --- | --- |
 | **A (recommended)** | Breadboard proof (netlist → LVS → 3D desk/sim → BOM draft + datasheet-reviewed locks) | Fast: YAML netlist → LVS → 3D desk/sim → BOM draft + datasheet-reviewed locks | No schematic/PCB/fab yet |
 | B | Full project path (spec → BOM → schematic/PCB → fab artifacts) | Complete: spec → BOM → schematic/PCB → fab artifacts | Heavier; requires a configured EasyEDA MCP bridge |
-| C | Spec + LVS only, see [research brief](/Users/maxencerobinet/code/apps/hardware-workbench/agent-out/step-sequencer/spec/research-brief.md) | Lightest | Stops before BOM and schematic |
+| C | Spec + LVS only | Lightest | Stops before BOM and schematic |
 
 **Recommended: A first** — prove the circuit, then decide whether to continue to B.
 
@@ -98,7 +98,7 @@ What should the device be closest to?
 
 | Option | Form | Pros | Cons |
 | --- | --- | --- | --- |
-| **A (recommended)** | Breadboard proof, Pico USB 5 V or 9 V jack + LM78L05 (see [power template](/Users/maxencerobinet/code/apps/hardware-workbench/docs/conventions/templates/project/spec/power.md)) | Fits current workbench best | Not a finished product |
+| **A (recommended)** | Breadboard proof, Pico USB 5 V or 9 V jack + LM78L05 (see [power template](./templates/project/spec/power.md)) | Fits current workbench best | Not a finished product |
 | B | Eurorack module, like [Doepfer A-155](https://doepfer.de/a155.htm) | Authentic sequencer format | Power/mechanical parts not in palette yet |
 | C | Pedal/desktop 9 V enclosure, like [SQ-1](https://www.korg.com/us/products/dj/sq_1/specifications.php) | Familiar standalone format | Adds enclosure and PCB scope |
 | D | Battery/USB standalone | Portable | More power and UI complexity |
@@ -113,7 +113,7 @@ What should the device be closest to?
 | --- | --- | --- | --- |
 | **A (recommended)** | Datasheet review + human pin locks + LVS/desk proof; see [verification policy](./verification-policy.md) | Datasheets get verified; no multimeter work needed | No real-world measurement evidence |
 | B | Full bench mode, see [bench checklist](./bench-checklist.md) | Physical measurements + first power-up | Requires hardware and bench time |
-| C | Desk/LVS only, see [agent loop](/Users/maxencerobinet/code/apps/hardware-workbench/docs/workbench/agent-loop.md) | Fastest | No human datasheet/pinout verification |
+| C | Desk/LVS only, see [agent loop](../workbench/agent-loop.md) | Fastest | No human datasheet/pinout verification |
 
 **Recommended: A** — verify the datasheet analysis, skip physical bench measurements.
 

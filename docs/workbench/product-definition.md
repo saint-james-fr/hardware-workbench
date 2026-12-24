@@ -12,7 +12,7 @@ related:
 
 This document **defines what the product is**: scenes, capabilities, observability, and a **concrete validation story**. It does **not** sequence implementation work.
 
-**Reference project:** [Clocker](/Users/maxencerobinet/code/micro/clocker) — consult anytime; **not** the template for new ideas.
+**Reference project:** Clocker (a separate repo) — consult anytime; **not** the template for new ideas.
 
 **Validation objective (north star):** walk a **delay pedal** from **idea → spec → versioned BOM → schematic → bredbord prototype → PCB artifacts**, using everything HWB is meant to offer, with **full trace** so any agent can resume cold.
 
