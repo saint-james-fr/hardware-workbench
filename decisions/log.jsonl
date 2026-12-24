@@ -1,0 +1,1 @@
+{"ts":"2026-12-23T18:19:09.087Z","kind":"decision","by":"agent","topic":"v2.6-fullsmd.faceplate-boot-hole","decision":"Faceplate: BOOT hole and BOOT label removed on user request. BOOTSEL is reached from below with the faceplate on. Dial marks around the LED removed, outline kept. LED colour change to violet pending: needs a violet 5 mm LED and a new BOM revision."}
