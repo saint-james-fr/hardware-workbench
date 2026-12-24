@@ -205,7 +205,11 @@ export interface Occupant {
   pin: number;
 }
 
-/** Which lead sits in each hole. A real breadboard hole takes exactly one lead. */
+/**
+ * Which lead sits in each hole. A real breadboard hole takes exactly one lead. A panel part's terminals
+ * (a jack's or DIN's own pins, `board` = the part's id) aren't holes: leads solder onto them, so the
+ * part doesn't take them and the lead stays the occupant.
+ */
 export function occupancy(doc: CircuitDoc): Map<string, Occupant> {
   const map = new Map<string, Occupant>();
   for (const w of doc.wires) {
@@ -213,7 +217,10 @@ export function occupancy(doc: CircuitDoc): Map<string, Occupant> {
     map.set(holeKey(w.a), { kind: 'wire', id: w.id, pin: 0 });
     map.set(holeKey(w.b), { kind: 'wire', id: w.id, pin: 1 });
   }
-  for (const p of doc.parts) p.pins.forEach((ref, pin) => map.set(holeKey(ref), { kind: 'part', id: p.id, pin }));
+  for (const p of doc.parts)
+    p.pins.forEach((ref, pin) => {
+      if (ref.board !== p.id) map.set(holeKey(ref), { kind: 'part', id: p.id, pin });
+    });
   return map;
 }
 
