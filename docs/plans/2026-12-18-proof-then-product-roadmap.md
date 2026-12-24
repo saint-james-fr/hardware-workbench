@@ -41,7 +41,12 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
-> **Latest — 2026-12-23 fab-check gate and escape analysis landed (not committed yet):** an independent
+> **Latest — 2026-12-25 repository audit (branch `repo-audit-cleanup`):** dead code, broken phone tooling and
+> duplicated helpers removed; dependencies updated (`npm audit` clean); harness writers no longer edit the
+> shared file cache, which could report a lock that was never saved; the dev-server APIs share one token and
+> request helper; agent instructions rewritten with one home per rule. No product behaviour changed.
+>
+> **Latest — 2026-12-23 fab-check gate and escape analysis landed:** an independent
 > review of a Clocker SMD bundle that had passed ERC, DRC, parity, coverage and HEA found four blockers
 > (floating ground pin, pad-1 CPL positions, reversed jack, off-axis pot). New fail-closed
 > `hwb pcb fab-check` / `hwb_pcb_fab_check` compares KiCad boards and order bundles with datasheet facts in
