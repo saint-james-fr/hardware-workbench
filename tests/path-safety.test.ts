@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,10 +11,8 @@ import {
   resolveProjectOutput,
   resolveRepoFilePath,
 } from '../src/harness/safe-path';
+import { runHwb } from './helpers/cli';
 
-const ROOT = join(import.meta.dirname, '..');
-const TSX = join(ROOT, 'node_modules/.bin/tsx');
-const HWB = join(ROOT, 'scripts/hwb.ts');
 
 const temps: string[] = [];
 const trackProject = (): string => {
@@ -31,8 +28,6 @@ const trackDir = (dir: string): string => {
 afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-
-const runHwb = (args: string[], cwd = ROOT) => spawnSync(TSX, [HWB, ...args], { cwd, encoding: 'utf8' });
 
 const seedBom = (project: string): void => {
   mkdirSync(join(project, 'bom/versions'), { recursive: true });

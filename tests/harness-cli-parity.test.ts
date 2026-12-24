@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,8 +8,7 @@ import { attachOrder } from '../src/harness/orders';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../src/harness/schematic';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status';
-
-const ROOT = join(import.meta.dirname, '..');
+import { runHwb } from './helpers/cli';
 
 const temps: string[] = [];
 const track = (dir: string): string => {
@@ -176,13 +174,7 @@ describe('P2.1 harness CLI parity', () => {
   it('runs CLI project new flags, fresh BOM first revision, and actionable schematic plan message', () => {
     const project = track(makeTempProject({ name: 'cli-project-new' }));
     const target = join(project, '..', 'cli-created');
-    const run = (args: string[]) =>
-      spawnSync(join(ROOT, 'node_modules/.bin/tsx'), [join(ROOT, 'scripts/hwb.ts'), ...args], {
-        cwd: ROOT,
-        encoding: 'utf8',
-      });
-
-    const created = run([
+    const created = runHwb([
       'project',
       'new',
       target,
@@ -201,11 +193,11 @@ describe('P2.1 harness CLI parity', () => {
     expect(manifest?.eda?.git_policy).toBe('manifest_only');
     expect(readFileSync(join(target, 'decisions/log.jsonl'), 'utf8')).toBe('');
 
-    const bad = run(['project', 'new', join(project, '..', 'cli-bad'), '--schematic', 'eagle']);
+    const bad = runHwb(['project', 'new', join(project, '..', 'cli-bad'), '--schematic', 'eagle']);
     expect(bad.status).toBe(2);
     expect(bad.stderr).toMatch(/invalid --schematic value/);
 
-    const firstBom = run([
+    const firstBom = runHwb([
       'bom',
       'new-revision',
       '--reason',
@@ -221,7 +213,7 @@ describe('P2.1 harness CLI parity', () => {
       '2026-12-18-a',
     );
 
-    const plan = run(['schematic', 'plan', '--project', target]);
+    const plan = runHwb(['schematic', 'plan', '--project', target]);
     expect(plan.status).toBe(1);
     expect(plan.stderr).toContain('Schematic plan not found: spec/schematic-plan.md');
     expect(plan.stderr).toMatch(/docs\/conventions\/eda-storage\.md/);

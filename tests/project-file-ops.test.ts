@@ -1,13 +1,11 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runOperation } from '../src/harness/operations/index.ts';
 import { makeTempProject } from '../src/harness/project';
+import { runHwb } from './helpers/cli';
 
 const ROOT = join(import.meta.dirname, '..');
-const TSX = join(ROOT, 'node_modules/.bin/tsx');
-const HWB = join(ROOT, 'scripts/hwb.ts');
 
 const temps: string[] = [];
 const track = (dir: string): string => {
@@ -133,19 +131,21 @@ describe('project file operations', () => {
 
   it('supports CLI file read/write parity', () => {
     const project = track(makeTempProject({ name: 'file-ops-cli' }));
-    const write = spawnSync(
-      TSX,
-      [HWB, 'file', 'write', 'spec/goals.md', '--project', project, '--content', '# CLI goals\n', '--json'],
-      { cwd: ROOT, encoding: 'utf8' },
-    );
+    const write = runHwb([
+      'file',
+      'write',
+      'spec/goals.md',
+      '--project',
+      project,
+      '--content',
+      '# CLI goals\n',
+      '--json',
+    ]);
     expect(write.status, write.stderr).toBe(0);
     expect(JSON.parse(write.stdout).path).toBe('spec/goals.md');
     expect(readFileSync(join(project, 'spec/goals.md'), 'utf8')).toBe('# CLI goals\n');
 
-    const read = spawnSync(TSX, [HWB, 'file', 'read', 'spec/goals.md', '--project', project], {
-      cwd: ROOT,
-      encoding: 'utf8',
-    });
+    const read = runHwb(['file', 'read', 'spec/goals.md', '--project', project]);
     expect(read.status, read.stderr).toBe(0);
     expect(read.stdout).toBe('# CLI goals\n');
   });

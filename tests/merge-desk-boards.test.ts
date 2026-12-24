@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import type { CircuitDoc } from '../src/engine/circuit.js';
 import { compileFromYaml } from '../src/engine/compile/pipeline.js';
+import { runScript } from './helpers/cli';
 
 describe('merge-desk-boards', () => {
   it('merges two perma1609 desk JSON files into one document', () => {
@@ -34,10 +34,8 @@ describe('merge-desk-boards', () => {
     writeFileSync(pathA, JSON.stringify(cardA, null, 2));
     writeFileSync(pathB, JSON.stringify(cardB, null, 2));
 
-    execFileSync('npx', ['tsx', 'scripts/merge-desk-boards.mts', pathA, pathB, '-o', pathOut], {
-      cwd: process.cwd(),
-      stdio: 'pipe',
-    });
+    const run = runScript('scripts/merge-desk-boards.mts', [pathA, pathB, '-o', pathOut]);
+    expect(run.status, run.stderr).toBe(0);
 
     const merged = JSON.parse(readFileSync(pathOut, 'utf8')) as CircuitDoc;
     expect(merged.boards).toHaveLength(2);

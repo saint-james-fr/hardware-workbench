@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -12,8 +11,8 @@ import {
 } from '../src/harness/hea';
 import { buildContext, formatContextMarkdown, makeTempProject, validateProject } from '../src/harness/project';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../src/harness/status';
+import { runHwb } from './helpers/cli';
 
-const ROOT = join(import.meta.dirname, '..');
 const temps: string[] = [];
 const track = (dir: string): string => {
   temps.push(join(dir, '..'));
@@ -23,12 +22,6 @@ const track = (dir: string): string => {
 afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-
-const runHwb = (args: string[]) =>
-  spawnSync(join(ROOT, 'node_modules/.bin/tsx'), [join(ROOT, 'scripts/hwb.ts'), ...args], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
 
 const auditReport = (statusLine = '🟡 PASSED WITH WARNINGS') =>
   [

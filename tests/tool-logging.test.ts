@@ -1,14 +1,10 @@
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { appendDecisionEvent, appendSessionEvent, appendToolEvent, sha256Artifact } from '../src/harness/tool-log';
-
-const ROOT = join(import.meta.dirname, '..');
-const TSX = join(ROOT, 'node_modules/.bin/tsx');
-const HWB = join(ROOT, 'scripts/hwb.ts');
+import { runHwb } from './helpers/cli';
 
 const temps: string[] = [];
 const track = (dir: string): string => {
@@ -19,8 +15,6 @@ const track = (dir: string): string => {
 afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-
-const runHwb = (args: string[], cwd = ROOT) => spawnSync(TSX, [HWB, ...args], { cwd, encoding: 'utf8' });
 
 const readJsonl = (path: string): Record<string, unknown>[] =>
   existsSync(path)

@@ -1,13 +1,11 @@
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runOperation } from '../src/harness/operations/index.ts';
 import { makeTempProject } from '../src/harness/project';
+import { runHwb } from './helpers/cli';
 
 const ROOT = join(import.meta.dirname, '..');
-const TSX = join(ROOT, 'node_modules/.bin/tsx');
-const HWB = join(ROOT, 'scripts/hwb.ts');
 
 const temps: string[] = [];
 const track = (dir: string): string => {
@@ -66,18 +64,23 @@ describe('headless circuit probe', () => {
   it('supports CLI parity and exits non-zero for unknown flags only', () => {
     const project = track(makeTempProject({ name: 'sim-probe-cli' }));
     seedCircuit(project);
-    const result = spawnSync(
-      TSX,
-      [HWB, 'sim', 'probe', '--project', project, '--kind', 'dcv', '--red', 'PWR_9V', '--black', 'GND', '--json'],
-      { cwd: ROOT, encoding: 'utf8' },
-    );
+    const result = runHwb([
+      'sim',
+      'probe',
+      '--project',
+      project,
+      '--kind',
+      'dcv',
+      '--red',
+      'PWR_9V',
+      '--black',
+      'GND',
+      '--json',
+    ]);
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ supported: true, value: 9, unit: 'V' });
 
-    const bad = spawnSync(TSX, [HWB, 'sim', 'probe', '--project', project, '--kind', 'bogus', '--red', 'GND'], {
-      cwd: ROOT,
-      encoding: 'utf8',
-    });
+    const bad = runHwb(['sim', 'probe', '--project', project, '--kind', 'bogus', '--red', 'GND']);
     expect(bad.status).toBe(2);
   });
 });

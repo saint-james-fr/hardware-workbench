@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,10 +12,7 @@ import {
 import { DATASHEET_TEMPLATES } from '../src/harness/datasheet-templates';
 import { buildContext, formatContextMarkdown, makeTempProject, validateProject } from '../src/harness/project';
 import { explainSchematic } from '../src/harness/schematic';
-
-const ROOT = join(import.meta.dirname, '..');
-const TSX = join(ROOT, 'node_modules/.bin/tsx');
-const HWB = join(ROOT, 'scripts/hwb.ts');
+import { runHwb } from './helpers/cli';
 
 const temps: string[] = [];
 const track = (dir: string): string => {
@@ -147,8 +143,6 @@ const baseDraft = (overrides: Record<string, unknown> = {}): Record<string, unkn
   ],
   ...overrides,
 });
-
-const runHwb = (args: string[]) => spawnSync(TSX, [HWB, ...args], { cwd: ROOT, encoding: 'utf8' });
 
 describe('normalized datasheet export', () => {
   it('validates a draft, binds source digest + timestamp, writes canonical JSON, and passes project validation', () => {
