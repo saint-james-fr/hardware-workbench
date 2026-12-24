@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
-import { discoverProjects, findProject } from '../src/harness/project-registry.js';
+import { discoverProjects, findProject, type ProjectSummary } from '../src/harness/project-registry.js';
+import { normalizeRelativePath, resolveInsideRoot } from '../src/harness/safe-path.js';
 import {
   WorkspaceDataError,
   addDocComment,
@@ -48,6 +49,7 @@ import type {
   ScaffoldRequest,
   WorkspaceBenchEventInput,
 } from '../src/shared/workspace-types.js';
+import { etagMatches, injectTokenMeta, readJsonObject, sendJson as json, tokenMatches } from './http-util.ts';
 
 /** Header carrying the per-dev-server workspace human-channel token (injected into /workspace/ HTML). */
 export const WORKSPACE_TOKEN_HEADER = 'x-hwb-workspace-token';
@@ -72,40 +74,18 @@ const revealInFinder = (absPath: string): void => {
   child.unref();
 };
 
-const readBody = (req: IncomingMessage): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
-
-const parseBody = (body: string): Record<string, unknown> | null => {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-};
-
-const tokenMatches = (expected: string, actual: string | string[] | undefined): boolean => {
-  const candidate = Array.isArray(actual) ? actual[0] : actual;
-  if (typeof candidate !== 'string' || candidate.length === 0) return false;
-  const a = Buffer.from(expected, 'utf8');
-  const b = Buffer.from(candidate, 'utf8');
-  return a.length === b.length && timingSafeEqual(a, b);
-};
-
-const etagMatches = (header: string | string[] | undefined, etag: string): boolean => {
-  const raw = Array.isArray(header) ? header.join(',') : header;
-  if (typeof raw !== 'string' || raw.trim().length === 0) return false;
-  return raw.split(',').some((part) => {
-    const value = part.trim();
-    return value === '*' || value === etag || value === `W/${etag}`;
-  });
+/** `POST /projects/:id/<action>` endpoints that hand the body to one harness command. */
+const PROJECT_COMMANDS: Record<
+  string,
+  (project: ProjectSummary, body: Record<string, unknown>, options: { actor?: string }) => unknown
+> = {
+  'bom-revision': (project, body, options) => createWorkspaceBomRevision(project.dir, body, options),
+  variants: (project, body, options) => createWorkspaceVariant(project.dir, body, options),
+  config: (project, body, options) => updateWorkspaceProjectConfig(project.dir, body, options),
+  'bom-export': (project, body, options) => exportWorkspaceBom(project.dir, body, options),
+  'schematic-emit': (project, body, options) => emitWorkspaceSchematic(project, body, options),
+  'bom-import': (project, body, options) => importWorkspaceBom(project.dir, body, options),
+  'order-attach': (project, body, options) => attachWorkspaceOrder(project.dir, body, options),
 };
 
 /** Dev-only workspace API (`/api/workspace/*`): reads + token-protected human-channel writes. */
@@ -120,12 +100,6 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
     return actor ? { actor } : {};
   };
 
-  const json = (res: ServerResponse, status: number, body: unknown): void => {
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify(body));
-  };
-
   const requireWorkspaceToken = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (tokenMatches(humanToken, req.headers[WORKSPACE_TOKEN_HEADER])) return true;
     json(res, 403, {
@@ -136,14 +110,21 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
     return false;
   };
 
+  /** Token, then JSON body; answers the request itself and returns null when either is missing. */
+  const authorizedBody = async (req: IncomingMessage, res: ServerResponse): Promise<Record<string, unknown> | null> => {
+    if (!requireWorkspaceToken(req, res)) return null;
+    const body = await readJsonObject(req);
+    if (body === null) json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
+    return body;
+  };
+
   return {
     name: 'hardware-workspace-api',
     transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
       const pathname = (ctx.path ?? '').split('?')[0] ?? '';
       const filename = (ctx.filename ?? '').replaceAll('\\', '/');
       if (!isWorkspaceSurfacePath(pathname) && !filename.endsWith('/workspace/index.html')) return html;
-      const meta = `<meta name="hwb-workspace-token" content="${humanToken}" />`;
-      return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
+      return injectTokenMeta(html, 'hwb-workspace-token', humanToken);
     },
     configureServer(server) {
       // Warm local toolchain detection off the request path so the first Settings/New project
@@ -203,12 +184,8 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               return;
             }
             if (method === 'PUT') {
-              if (!requireWorkspaceToken(req, res)) return;
-              const body = parseBody(await readBody(req));
-              if (body === null) {
-                json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
-                return;
-              }
+              const body = await authorizedBody(req, res);
+              if (!body) return;
               const settings = writeWorkspaceSettings(root, body, settingsOptions);
               const envRaw = process.env.HWB_PROJECT_ROOTS ?? process.env.HWB_PROJECTS;
               const effectiveRoots = workspaceProjectRoots(root, settingsOptions);
@@ -229,12 +206,8 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               json(res, 405, { error: 'Method not allowed' });
               return;
             }
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
+            const body = await authorizedBody(req, res);
+            if (!body) return;
             const result = scaffoldWorkspaceProject(body as unknown as ScaffoldRequest, {
               roots: workspaceProjectRoots(root, settingsOptions),
               repoRoot: root,
@@ -264,42 +237,33 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             }
             return project;
           };
-
-          if (action === 'reveal' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
+          const mutation = async () => {
+            const body = await authorizedBody(req, res);
+            const project = body && loadProject();
+            return body && project ? { body, project } : null;
+          };
+          /** Validated `eda/`/`pcb/` path from the body; answers the request and returns null when refused. */
+          const edaPath = (project: ProjectSummary, body: Record<string, unknown>) => {
+            const rel = normalizeRelativePath(typeof body.path === 'string' ? body.path.trim() : '');
+            if (!/^(eda|pcb)(\/|$)/.test(rel)) {
+              json(res, 400, { error: 'Only EDA/PCB project paths can be revealed or opened' });
+              return null;
             }
-            const project = loadProject();
-            if (!project) return;
-            const rawPath = typeof body.path === 'string' ? body.path.trim().replaceAll('\\', '/') : '';
-            if (!rawPath || rawPath.startsWith('/') || rawPath.split('/').includes('..')) {
-              json(res, 400, { error: 'Invalid path' });
-              return;
-            }
-            const rel = rawPath.replace(/\/+$/, '');
-            if (rel !== 'eda' && !rel.startsWith('eda/') && rel !== 'pcb' && !rel.startsWith('pcb/')) {
-              json(res, 400, { error: 'Only EDA/PCB project paths can be revealed' });
-              return;
-            }
-            const projectRoot = path.resolve(project.dir);
-            const rootReal = realpathSync(projectRoot);
-            const abs = path.resolve(projectRoot, rel);
-            if (!abs.startsWith(projectRoot + path.sep) && abs !== projectRoot) {
-              json(res, 400, { error: 'Path escapes project root' });
-              return;
-            }
+            const abs = resolveInsideRoot(project.dir, rel);
             if (!existsSync(abs)) {
               json(res, 404, { error: `Not found: ${rel}` });
-              return;
+              return null;
             }
-            const real = realpathSync(abs);
-            if (!real.startsWith(rootReal + path.sep) && real !== rootReal) {
-              json(res, 400, { error: 'Path escapes project root' });
-              return;
-            }
+            return { rel, real: realpathSync(abs) };
+          };
+
+          if (action === 'reveal' && method === 'POST') {
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
+            const found = edaPath(project, body);
+            if (!found) return;
+            const { rel, real } = found;
             const target = statSync(real).isDirectory() ? real : path.dirname(real);
             try {
               reveal(target);
@@ -314,48 +278,14 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           if (action === 'open' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const rawPath = typeof body.path === 'string' ? body.path.trim().replaceAll('\\', '/') : '';
-            if (!rawPath || rawPath.startsWith('/') || rawPath.split('/').includes('..')) {
-              json(res, 400, { error: 'Invalid path' });
-              return;
-            }
-            const rel = rawPath.replace(/\/+$/, '');
-            if (rel !== 'eda' && !rel.startsWith('eda/') && rel !== 'pcb' && !rel.startsWith('pcb/')) {
-              json(res, 400, { error: 'Only EDA/PCB project files can be opened' });
-              return;
-            }
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
+            const found = edaPath(project, body);
+            if (!found) return;
+            const { rel, real } = found;
             if (classifyEdaFile(rel) === null) {
               json(res, 400, { error: `Unsupported EDA file type: ${rel}` });
-              return;
-            }
-            const projectRoot = path.resolve(project.dir);
-            const rootReal = realpathSync(projectRoot);
-            const abs = path.resolve(projectRoot, rel);
-            if (!abs.startsWith(`${projectRoot}${path.sep}`) && abs !== projectRoot) {
-              json(res, 400, { error: 'Path escapes project root' });
-              return;
-            }
-            if (!existsSync(abs)) {
-              json(res, 404, { error: `Not found: ${rel}` });
-              return;
-            }
-            let real: string;
-            try {
-              real = realpathSync(abs);
-            } catch {
-              json(res, 404, { error: `Not found: ${rel}` });
-              return;
-            }
-            if (!real.startsWith(`${rootReal}${path.sep}`) && real !== rootReal) {
-              json(res, 400, { error: 'Path escapes project root' });
               return;
             }
             if (!statSync(real).isFile()) {
@@ -366,7 +296,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               const plan = planEdaOpen({
                 relPath: rel,
                 absPath: real,
-                projectDir: rootReal,
+                projectDir: realpathSync(project.dir),
                 settings: readWorkspaceSettings(root, settingsOptions),
               });
               await launch(plan);
@@ -430,14 +360,9 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           if (action === 'assets' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
             const asset = saveWorkspaceAsset(project.dir, projectId, { dataUrl: body.dataUrl });
             json(res, 200, { asset });
             return;
@@ -475,114 +400,18 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             return;
           }
 
-          if (action === 'bom-revision' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const result = createWorkspaceBomRevision(project.dir, body, writeOptions());
-            json(res, 200, result);
-            return;
-          }
-
-          if (action === 'variants' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const result = createWorkspaceVariant(project.dir, body, writeOptions());
-            json(res, 200, result);
-            return;
-          }
-
-          if (action === 'config' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const result = updateWorkspaceProjectConfig(project.dir, body, writeOptions());
-            json(res, 200, result);
-            return;
-          }
-
-          if (action === 'bom-export' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const result = exportWorkspaceBom(project.dir, body, writeOptions());
-            json(res, 200, result);
-            return;
-          }
-
-          if (action === 'schematic-emit' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const result = emitWorkspaceSchematic(project, body, writeOptions());
-            json(res, 200, result);
-            return;
-          }
-
-          if (action === 'bom-import' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const result = importWorkspaceBom(project.dir, body, writeOptions());
-            json(res, 200, result);
-            return;
-          }
-
-          if (action === 'order-attach' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
-            const result = attachWorkspaceOrder(project.dir, body, writeOptions());
-            json(res, 200, result);
-            return;
-          }
-
           // --- mutation endpoints (human token) ---
+          if (method === 'POST' && action !== null && Object.hasOwn(PROJECT_COMMANDS, action)) {
+            const request = await mutation();
+            if (!request) return;
+            json(res, 200, PROJECT_COMMANDS[action]!(request.project, request.body, writeOptions()));
+            return;
+          }
+
           if (action === 'spec' && method === 'PUT') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
             const pathQuery = url.searchParams.get('path') ?? (typeof body.path === 'string' ? body.path : null);
             if (!pathQuery) {
               json(res, 400, { error: 'Missing path query' });
@@ -599,14 +428,9 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           if (action === 'comments' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
             const input: CommentRequest = {
               doc: body.doc as string,
               body: body.body as string,
@@ -620,14 +444,9 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           if (action === 'doc-lock' && method === 'PUT') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
             const pathQuery = url.searchParams.get('path') ?? (typeof body.path === 'string' ? body.path : null);
             if (!pathQuery) {
               json(res, 400, { error: 'Missing path query' });
@@ -643,14 +462,9 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           if (action === 'decisions' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
             if (body.scene !== undefined && typeof body.scene !== 'number') {
               json(res, 400, { error: '`scene` must be an integer 1..7' });
               return;
@@ -670,14 +484,9 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           if (action === 'bench' && method === 'POST') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
             const event = appendWorkspaceBenchEvent(
               project.dir,
               body as unknown as WorkspaceBenchEventInput,
@@ -688,14 +497,9 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           }
 
           if (action === 'notes' && method === 'PUT') {
-            if (!requireWorkspaceToken(req, res)) return;
-            const body = parseBody(await readBody(req));
-            if (body === null) {
-              json(res, 400, { error: 'Invalid JSON body', code: 'INVALID_JSON' });
-              return;
-            }
-            const project = loadProject();
-            if (!project) return;
+            const request = await mutation();
+            if (!request) return;
+            const { project, body } = request;
             const notes = writeWorkspaceNotes(
               project.dir,
               {

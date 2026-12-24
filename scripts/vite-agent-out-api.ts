@@ -1,27 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { readBody, sendJson as json } from './http-util.ts';
 
 const SLUG = /^[\w.-]+$/;
-
-const readBody = (req: IncomingMessage): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
 
 /** Dev-only: read/write desk JSON under `agent-out/` (same tree MCP uses). */
 export const agentOutApi = (root: string): Plugin => {
   const dir = path.join(root, 'agent-out');
-
-  const json = (res: ServerResponse, status: number, body: unknown): void => {
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify(body));
-  };
 
   return {
     name: 'agent-out-api',

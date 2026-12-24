@@ -1,20 +1,14 @@
 import fs from 'node:fs';
-import type { ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import {
   listCircuitLibrary,
   resolveCircuitLibraryPath,
   type CircuitLibraryItem,
 } from '../src/harness/circuits-library.ts';
+import { sendJson as json } from './http-util.ts';
 
 /** Dev-only: list and read YAML / desk JSON under `circuits/` and `public/circuits/`. */
 export const circuitsLibraryApi = (root: string): Plugin => {
-  const json = (res: ServerResponse, status: number, body: unknown): void => {
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify(body));
-  };
-
   return {
     name: 'circuits-library-api',
     configureServer(server) {

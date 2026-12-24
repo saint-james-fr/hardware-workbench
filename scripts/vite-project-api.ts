@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
@@ -14,25 +14,7 @@ import {
   setProjectLock,
 } from '../src/harness/project-registry.js';
 import { readBenchWorkspace, readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/workspace-data.js';
-
-const readBody = (req: IncomingMessage): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
-
-const parseBody = (body: string): Record<string, unknown> => {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-};
+import { etagMatches, injectTokenMeta, readJsonObject, sendJson as json, tokenMatches } from './http-util.ts';
 
 /** Header carrying the per-dev-server human-channel token injected into the served app page. */
 export const HUMAN_TOKEN_HEADER = 'x-hwb-human-token';
@@ -42,31 +24,9 @@ export type ProjectApiOptions = {
   humanToken?: string;
 };
 
-const tokenMatches = (expected: string, actual: string | string[] | undefined): boolean => {
-  const candidate = Array.isArray(actual) ? actual[0] : actual;
-  if (typeof candidate !== 'string' || candidate.length === 0) return false;
-  const a = Buffer.from(expected, 'utf8');
-  const b = Buffer.from(candidate, 'utf8');
-  return a.length === b.length && timingSafeEqual(a, b);
-};
-
-const etagMatches = (header: string | string[] | undefined, etag: string): boolean => {
-  const raw = Array.isArray(header) ? header.join(',') : header;
-  if (typeof raw !== 'string' || raw.trim().length === 0) return false;
-  return raw.split(',').some((part) => {
-    const value = part.trim();
-    return value === '*' || value === etag || value === `W/${etag}`;
-  });
-};
-
 /** Dev-only API for linked hardware projects (docs, variants, human locks, bench events). */
 export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugin => {
   const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
-  const json = (res: ServerResponse, status: number, body: unknown): void => {
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify(body));
-  };
   const requireHumanToken = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (tokenMatches(humanToken, req.headers[HUMAN_TOKEN_HEADER])) return true;
     json(res, 403, {
@@ -82,8 +42,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
       const path = (ctx.path ?? '').split('?')[0] ?? '';
       const filename = (ctx.filename ?? '').replaceAll('\\', '/');
       if (!isAppSurfacePath(path) && !filename.endsWith('/app/index.html')) return html;
-      const meta = `<meta name="hwb-human-token" content="${humanToken}" />`;
-      return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
+      return injectTokenMeta(html, 'hwb-human-token', humanToken);
     },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
@@ -150,7 +109,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
           }
 
           if (action === 'bench' && req.method === 'POST') {
-            const body = parseBody(await readBody(req));
+            const body = (await readJsonObject(req)) ?? {};
             if (!requireHumanToken(req, res)) return;
             if (body.by !== undefined && body.by !== 'human') {
               json(res, 403, { error: 'Bench measurements are logged by a human' });
@@ -175,7 +134,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
               json(res, 400, { error: 'Missing path query' });
               return;
             }
-            const body = parseBody(await readBody(req));
+            const body = (await readJsonObject(req)) ?? {};
             if (!requireHumanToken(req, res)) return;
             if (body.actor !== 'human') {
               json(res, 403, { error: 'Only a human can lock or unlock physical facts' });

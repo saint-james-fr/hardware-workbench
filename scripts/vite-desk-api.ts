@@ -2,10 +2,10 @@
 // YAML layout + sidecar here, reads its version history, restores and names versions, and listens
 // for changes made by anyone else (an agent editing the file, another open desk) over SSE.
 
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
 import { findProject } from '../src/harness/project-registry.js';
 import {
@@ -23,27 +23,12 @@ import { readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/wor
 import { isAppSurfacePath, isWorkspaceSurfacePath } from '../src/shared/urls.js';
 import { DESK_TOKEN_META, type DeskEvent } from '../src/shared/desk-types.js';
 import type { CircuitDoc } from '../src/engine/circuit.js';
+import { injectTokenMeta, readBody, sendJson as json, tokenMatches } from './http-util.ts';
 
 /** Header carrying the per-dev-server desk token (lower-case: Node header names). */
 export const DESK_TOKEN_HEADER = 'x-hwb-desk-token';
 
 export type DeskApiOptions = { token?: string; roots?: () => string[] };
-
-const readBody = (req: IncomingMessage): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
-
-const tokenMatches = (expected: string, actual: string | string[] | undefined): boolean => {
-  const candidate = Array.isArray(actual) ? actual[0] : actual;
-  if (typeof candidate !== 'string' || candidate.length === 0) return false;
-  const a = Buffer.from(expected, 'utf8');
-  const b = Buffer.from(candidate, 'utf8');
-  return a.length === b.length && timingSafeEqual(a, b);
-};
 
 type Channel = { clients: Set<ServerResponse>; watcher: FSWatcher | null; timer: NodeJS.Timeout | null };
 
@@ -57,12 +42,6 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
       maxVersions: settings.retention.deskHistoryMaxVersions,
       maxAgeDays: settings.retention.deskHistoryMaxAgeDays,
     };
-  };
-
-  const json = (res: ServerResponse, status: number, body: unknown): void => {
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify(body));
   };
 
   const broadcast = (key: string, event: DeskEvent): void => {
@@ -83,8 +62,7 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
         filename.endsWith('/app/index.html') ||
         filename.endsWith('/workspace/index.html');
       if (!surface) return html;
-      const meta = `<meta name="${DESK_TOKEN_META}" content="${token}" />`;
-      return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
+      return injectTokenMeta(html, DESK_TOKEN_META, token);
     },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
