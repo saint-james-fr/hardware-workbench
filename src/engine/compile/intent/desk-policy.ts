@@ -6,11 +6,6 @@ import {
   type ProjectBuildDefaults,
 } from '../../../shared/build-config.js';
 
-export type DeskMeta = {
-  skip?: boolean;
-  boards?: { id: string; type: string; x: number; z: number }[];
-};
-
 export type DeskLayoutMode = 'desk' | 'skip' | 'auto' | 'partial';
 
 /** A human desk layout is pinned in the variant YAML (`meta.layout: desk`). */

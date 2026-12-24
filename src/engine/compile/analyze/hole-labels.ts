@@ -1,5 +1,3 @@
-import { formatHole } from '../board/layout.js';
-import type { Hole } from '../board/layout.js';
 import { compileHoleToBredbordName } from '../emit/holes.js';
 import { parseHole } from '../intent/hole-ref.js';
 
@@ -21,6 +19,3 @@ export const displayHoleLabel = (label: string): string => {
 export const isOffBoardLabel = (label: string): boolean => label === HOLE_OFF_BOARD || label === 'hors planche';
 
 export const isUnplacedLabel = (label: string): boolean => label === HOLE_UNPLACED || label === 'non posée';
-
-export const compileEndpointLabel = (endpoint: Hole | { kind: 'off-board'; ref: string }): string =>
-  endpoint.kind === 'off-board' ? endpoint.ref : formatHole(endpoint);

@@ -1085,8 +1085,6 @@ export const ELECTROLYTIC_VALUES: readonly number[] = [
 export const POT_VALUES: readonly number[] = [1000, 10000, 100000, 1000000];
 /** Resistor networks: LED current limiting, and pull-ups or pull-downs. */
 export const NETWORK_VALUES: readonly number[] = [220, 330, 470, 1000, 4700, 10000];
-/** LED sizes, mm. 3 mm ones fit side by side in neighbouring columns. */
-export const LED_SIZES: readonly number[] = [5, 3];
 
 /** What a freshly placed part holds in `value`. */
 export function defaultValue(def: PartDef): number | undefined {

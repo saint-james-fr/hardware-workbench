@@ -41,8 +41,3 @@ export const deskTraceFor = (doc: CircuitDoc): DeskTrace | null => {
   cache = { circuit, extraction, netNames, boardOpts, lvs };
   return cache;
 };
-
-export const invalidateDeskTrace = (): void => {
-  cacheSig = '';
-  cache = null;
-};

@@ -43,8 +43,6 @@ export type FlexiblePart = {
   maxSpanMm: number;
 };
 
-export type PartDef = RigidPart | FlexiblePart;
-
 export type RigidAnchor = MainHole | PerfHole;
 
 export type RigidPlacement = {
@@ -60,8 +58,6 @@ export type FlexiblePlacement = {
   boardId: string;
   at: readonly [Hole, Hole];
 };
-
-export type Placement = RigidPlacement | FlexiblePlacement;
 
 export const ROW_SEQUENCE: readonly Row[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
 

@@ -169,7 +169,6 @@ export type DeskUrlState = {
 
 export const DESK_ONE_SHOT_PARAMS = ['circuit', 'open', 'new', 'netlist', 'desk', 'example'] as const;
 export const DESK_PERSISTENT_PARAMS = ['project', 'variant', 'embed', 'panel'] as const;
-export const DESK_LEGACY_ALIASES = { board: 'variant' } as const;
 
 const parseExampleIndex = (raw: string | null): number | null => {
   const value = trimToNull(raw);
@@ -186,7 +185,7 @@ export function parseDeskUrl(search: string, hash = ''): DeskUrlState {
   const params = searchParamsOf(search);
   const circuit = trimToNull(params.get('circuit'));
   const project = trimToNull(params.get('project'));
-  const legacyVariant = trimToNull(params.get('board')); // DESK_LEGACY_ALIASES.board
+  const legacyVariant = trimToNull(params.get('board')); // pre-`variant` name
   const variant = trimToNull(params.get('variant')) ?? legacyVariant;
   const embed = embedModeOf(search);
   const panel: DeskPanel | null = trimToNull(params.get('panel')) === 'docs' ? 'docs' : null;

@@ -1,10 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { assertValidBomRevisionId } from '../bom.ts';
-import { resolveInsideRoot, resolveProjectInputPath, resolveProjectOutput, resolveRepoFilePath } from '../safe-path.ts';
+import { resolveProjectInputPath, resolveProjectOutput, resolveRepoFilePath } from '../safe-path.ts';
 import type { Operation, OperationContext, OperationDefinition, OperationOutcome } from './types.ts';
 
 export type { OperationContext, OperationOutcome };
@@ -99,8 +98,6 @@ export const assertRevision = (revision: string, label = 'BOM revision'): string
   }
 };
 
-export const isoDate = (): string => new Date().toISOString();
-
 export const slugify = (value: string): string =>
   value
     .toLowerCase()
@@ -149,20 +146,3 @@ export const readRepoText = (ctx: OperationContext, relPath: string, write: bool
   const abs = resolveRepoPath(ctx, relPath, { write });
   return readFileSync(abs, 'utf8');
 };
-
-export const writeFileEnsured = (abs: string, content: string | Buffer): void => {
-  mkdirSync(dirname(abs), { recursive: true });
-  writeFileSync(abs, content);
-};
-
-export const parseYamlRecord = (text: string): Record<string, unknown> => {
-  const parsed = parseYaml(text);
-  return isRecord(parsed) ? parsed : {};
-};
-
-export const yamlStringify = (value: unknown): string => stringifyYaml(value);
-
-export const pathInsideProject = (projectDir: string, rel: string): string =>
-  resolveInsideRoot(projectDir, rel, { label: 'Path' });
-
-export const projectExists = (dir: string): boolean => existsSync(dir);

@@ -204,11 +204,6 @@ export const pathBetweenPins = (desk: DeskTrace, fromPinKey: string, toPinKey: s
   return { wires, nodes: [...nodes] };
 };
 
-export const pathToWireFarEnd = (desk: DeskTrace, fromPinKey: string, wire: WireEdge): NetPath => ({
-  wires: [wire],
-  nodes: [holeLabelForPinKey(desk.circuit, fromPinKey), wire.from, wire.to],
-});
-
 const netIdOfLabel = (desk: DeskTrace, label: string): string | undefined => {
   const byNode = desk.extraction.netOfNode.get(label);
   if (byNode !== undefined) return byNode;

@@ -422,6 +422,3 @@ export const resolvePdfToTextBinary = (override?: string): string => {
   if (explicit) return explicit;
   return resolveToolBinary('pdftotext', readRepoWorkspaceSettings().tools) ?? 'pdftotext';
 };
-
-/** Whether a path exists (helper exported for tests/UI diagnostics). */
-export const toolPathExists = (file: string): boolean => existsSync(file);

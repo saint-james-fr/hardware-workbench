@@ -28,17 +28,6 @@ export const COLUMNS = 63;
 export const PERMA_FULL_COLUMNS = 60;
 
 export const BOARD_LENGTH = 165.1;
-export const BOARD_DEPTH = 54.4;
-export const BOARD_HEIGHT = 8.5;
-
-/** Profondeur visible d'un trou. */
-export const HOLE_DEPTH = 3.2;
-/** Ouverture moulée, environ la moitié du pas. */
-export const HOLE_SIDE = 1.25;
-
-/** Largeur de la gorge centrale, plus étroite que l'entraxe e↔f. */
-export const RAVINE_CHANNEL_WIDTH = 3.3;
-export const RAVINE_CHANNEL_DEPTH = 1.6;
 
 /** 50 trous par rail, en 10 groupes de 5 séparés par deux pas. */
 export const RAIL_HOLES = 50;
@@ -49,10 +38,3 @@ export const RAIL_GROUP_GAP = 2 * PITCH;
 export const RAIL_TO_MAIN = 2 * PITCH;
 /** Entre la ligne `+` et la ligne `−` d'une même paire. */
 export const RAIL_PAIR_SPACING = PITCH;
-
-export const COLOR_PLASTIC = 0xeae3d6;
-export const COLOR_PLASTIC_DARK = 0xd8cfbe;
-export const COLOR_HOLE = 0x1a1711;
-export const COLOR_CLIP = 0xb9ab8e;
-export const COLOR_RAIL_PLUS = 0xc0392b;
-export const COLOR_RAIL_MINUS = 0x2c5aa0;

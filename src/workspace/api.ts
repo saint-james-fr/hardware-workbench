@@ -20,7 +20,7 @@
 //   PUT  /api/workspace/settings                     (WorkspaceSettings)
 
 import type { WorkspaceApi } from './types';
-import { API_BASE, apiUrls } from '../shared/urls';
+import { apiUrls } from '../shared/urls';
 import type { ProjectDetail, ProjectListResult, ProjectSummary } from '../ui/project-client';
 import type {
   BenchWorkspaceView,
@@ -62,7 +62,6 @@ import type {
 
 export const WORKSPACE_TOKEN_HEADER = 'X-HWB-Workspace-Token';
 export const WORKSPACE_TOKEN_META = 'hwb-workspace-token';
-export const WORKSPACE_API_BASE = API_BASE.workspace;
 
 /** Pure URL builders (aliases onto the shared `apiUrls` table, exported for focused tests). */
 export const workspaceUrls = {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { entryBySlug, loadLibraryFromDisk } from '../src/engine/compile/intent/library-fs.js';
+import { entryBySlug, loadLibraryFromDisk } from './helpers/library';
 import { extractNets } from '../src/engine/compile/lvs/extract.js';
 import { nameExtractedNets, runLvs } from '../src/engine/compile/lvs/lvs.js';
 import { lvsFromYaml } from '../src/engine/compile/pipeline.js';

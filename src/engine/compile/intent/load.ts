@@ -146,7 +146,7 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
   return fixes.length === 0 ? circuit : { ...circuit, autoFixes: fixes };
 };
 
-export { isDeskPinned, isDeskSkipped, deskLayoutMode, type DeskLayoutMode } from './desk-policy.js';
+export { isDeskPinned, isDeskSkipped } from './desk-policy.js';
 
 /**
  * `geometryOnly`: exactly what the layout says, nothing placed, routed or dropped (parts with no

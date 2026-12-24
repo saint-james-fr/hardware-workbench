@@ -52,9 +52,6 @@ export const clearCompileLvs = (): void => {
   notify();
 };
 
-/** @deprecated kept as an alias of clearCompileLvs for older call sites. */
-export const hideCompileLvs = (): void => clearCompileLvs();
-
 export const getCompileLvsStatus = (): LvsStatus | null => current;
 
 /** Subscribe to LVS status changes (used by the embed bridge). */

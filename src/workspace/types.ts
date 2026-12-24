@@ -111,7 +111,3 @@ export type WorkspacePageModule = {
   mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> | void;
   unmount?(): void;
 };
-
-export type WorkspacePageExports = {
-  page: WorkspacePageModule;
-};

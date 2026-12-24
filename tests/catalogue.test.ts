@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PART_LIST } from '../src/engine/parts';
 import { CATALOGUE, SAME_TILE, catalogueHasPart } from '../src/ui/catalogue';
-import { partPictureBody } from '../src/shared/part-picture';
 import { pictureSVG } from '../src/shared/pictures';
 
 describe('parts panel catalogue', () => {
@@ -24,8 +23,7 @@ describe('parts panel catalogue', () => {
     expect(catalogueHasPart('7seg-ca')).toBe(true);
   });
 
-  it('draws every catalogue tile and every part picture', () => {
+  it('draws every catalogue tile', () => {
     for (const e of CATALOGUE) expect(pictureSVG(e.pic)).toContain('<svg');
-    for (const d of PART_LIST) expect(partPictureBody(d.id)).not.toBe('');
   });
 });

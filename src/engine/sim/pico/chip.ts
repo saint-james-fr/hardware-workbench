@@ -70,10 +70,7 @@ export interface PicoFiles {
 export type PicoThread = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
 
 /** How far ahead of the circuit one on its own thread is let go, seconds: enough to last till the next frame. */
-let lead = 0.05;
-export function setPicoLead(seconds: number): void {
-  lead = seconds;
-}
+const lead = 0.05;
 
 let files: PicoFiles | null = null;
 export function setPicoFiles(f: PicoFiles): void {

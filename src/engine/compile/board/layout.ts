@@ -40,10 +40,6 @@ export const perfColFromLetter = (letter: string): number => {
   return idx + 1;
 };
 
-/** Purely geometric halves around rows 9–10 (no electrical strip: every perf pad is isolated). */
-export const isPerfUpperRow = (row: number): boolean => row >= 1 && row <= 8;
-export const isPerfLowerRow = (row: number): boolean => row >= 11 && row <= 18;
-
 /**
  * Identité électrique d'un trou. Deux trous qui partagent le même nœud sont
  * reliés par le clip métallique interne : c'est la seule chose que l'extracteur
@@ -135,25 +131,12 @@ export const nodeId = (hole: Hole, options: BoardOptions = {}): NodeId => {
   return `rail:${hole.bank}${hole.polarity}${segment}`;
 };
 
-export const sameNode = (a: Hole, b: Hole, options: BoardOptions = {}): boolean =>
-  nodeId(a, options) === nodeId(b, options);
-
 export const mainHolesOfNode = (col: number, half: 'u' | 'l'): MainHole[] =>
   (half === 'u' ? UPPER_ROWS : ROWS.slice(5)).map((row) => ({ kind: 'main', col, row }) as MainHole);
 
 export const allMainHoles = function* (): Generator<MainHole> {
   for (let col = 1; col <= COLUMNS; col++) {
     for (const row of ROWS) yield { kind: 'main', col, row };
-  }
-};
-
-export const allRailHoles = function* (): Generator<RailHole> {
-  for (const bank of ['top', 'bottom'] as const) {
-    for (const polarity of ['+', '-'] as const) {
-      for (let index = 1; index <= RAIL_HOLES; index++) {
-        yield { kind: 'rail', bank, polarity, index };
-      }
-    }
   }
 };
 

@@ -62,43 +62,6 @@ export function markdownImageRef(alt: string, href: string): string {
   return `![${cleanAlt}](${cleanHref})`;
 }
 
-/** Insert text at the textarea selection (optionally on its own markdown block), then notify input listeners. */
-export function insertTextIntoTextarea(
-  textarea: HTMLTextAreaElement,
-  text: string,
-  opts: { block?: boolean } = {},
-): void {
-  const value = textarea.value;
-  const focused = typeof document !== 'undefined' && document.activeElement === textarea;
-  let start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : value.length;
-  let end = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : value.length;
-  // Attach-button clicks blur the editor; a never-focused editor reports caret 0. Append at the end
-  // in that case instead of inserting before the document title.
-  if (!focused && start === 0 && end === 0 && value.length > 0) {
-    start = value.length;
-    end = value.length;
-  }
-  const before = value.slice(0, start);
-  const after = value.slice(end);
-  let prefix = '';
-  let suffix = '';
-  if (opts.block) {
-    if (before.length > 0) prefix = before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
-    if (after.length > 0 && !after.startsWith('\n')) suffix = '\n';
-  }
-  const inserted = `${prefix}${text}${suffix}`;
-  textarea.value = `${before}${inserted}${after}`;
-  const cursor = before.length + inserted.length;
-  try {
-    textarea.selectionStart = cursor;
-    textarea.selectionEnd = cursor;
-  } catch {
-    /* ignore */
-  }
-  textarea.focus();
-  textarea.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 export type ImageToast = (message: string, tone?: ToastTone) => void;
 
 export async function uploadImageFile(api: WorkspaceApi, projectId: string, file: File): Promise<WorkspaceAsset> {
@@ -206,38 +169,4 @@ export function bindImageAttach(options: {
     target.removeEventListener('dragleave', onDragLeave);
     target.removeEventListener('drop', onDrop as EventListener);
   };
-}
-
-/** Bind paste/drop/attach button into a markdown textarea, inserting relative image links. */
-export function bindImageMarkdownTextarea(options: {
-  textarea: HTMLTextAreaElement;
-  docPath: string;
-  api: WorkspaceApi;
-  projectId: string;
-  toast: ImageToast;
-  onUploaded?: (asset: WorkspaceAsset) => void;
-}): { insertFile: (file: File) => Promise<void>; dispose: () => void } {
-  const { textarea, docPath, api, projectId, toast, onUploaded } = options;
-  const insertAsset = (asset: WorkspaceAsset): void => {
-    const rel = relativeMarkdownAssetPath(docPath, asset.path);
-    insertTextIntoTextarea(textarea, markdownImageRef('pasted image', rel), { block: true });
-    onUploaded?.(asset);
-    toast(`Image saved to ${asset.path}`, 'ok');
-  };
-  async function insertFile(file: File): Promise<void> {
-    try {
-      const asset = await uploadImageFile(api, projectId, file);
-      insertAsset(asset);
-    } catch (error) {
-      reportUploadError(error, toast);
-    }
-  }
-  const dispose = bindImageAttach({
-    target: textarea,
-    api,
-    projectId,
-    toast,
-    onAsset: insertAsset,
-  });
-  return { insertFile, dispose };
 }

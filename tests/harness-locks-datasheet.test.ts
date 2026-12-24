@@ -5,14 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { canonicalizePdfPageText, pdfPageTextSha256, readPdfPageText } from '../src/harness/datasheet';
 import { extractDatasheet, parsePdfPageCount, parsePinTableText } from '../src/harness/datasheet-extract';
-import {
-  canonicalEvidenceJson,
-  canonicalPinoutJson,
-  evidenceSha256,
-  evidence_sha256,
-  pinoutSha256,
-  pinout_sha256,
-} from '../src/harness/lock-hashes';
+import { canonicalEvidenceJson, canonicalPinoutJson, evidenceSha256, pinoutSha256 } from '../src/harness/lock-hashes';
 import { importDatasheetFile } from '../src/harness/datasheet';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { discoverProjects, readProjectLocks, setProjectLock } from '../src/harness/project-registry';
@@ -85,7 +78,7 @@ const writeDraftLock = (project: string, sha: string): void => {
 describe('canonical lock hashes', () => {
   it('hashes pinout deterministically with sorted keys and string values', () => {
     const a = pinoutSha256({ '2': 'REF', '1': 'VCC', '10': 'OP1-IN' });
-    const b = pinout_sha256({ '10': 'OP1-IN', '1': 'VCC', '2': 'REF' });
+    const b = pinoutSha256({ '10': 'OP1-IN', '1': 'VCC', '2': 'REF' });
     expect(a).toBe(b);
     expect(a).toMatch(/^[0-9a-f]{64}$/);
     expect(canonicalPinoutJson({ '2': 'REF', '1': 'VCC' })).toBe('{"1":"VCC","2":"REF"}');
@@ -116,7 +109,7 @@ describe('canonical lock hashes', () => {
       sha256_file: 'datasheets/PT2399.sha256.json',
       sha256: 'a'.repeat(64),
     };
-    const h1 = evidence_sha256([entryA, other]);
+    const h1 = evidenceSha256([entryA, other]);
     const h2 = evidenceSha256([other, entryB]);
     expect(h1).toBe(h2);
     expect(h1).toMatch(/^[0-9a-f]{64}$/);

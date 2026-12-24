@@ -3,28 +3,15 @@
 // segments, re-checks resolved containment, and rejects symlink escapes for existing roots.
 
 import { existsSync, realpathSync } from 'node:fs';
-import { BOM_REVISION_ID } from './bom';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /** Repo-relative directories MCP circuit/netlist tools may read or write. */
 export const REPO_PATH_PREFIXES = ['circuits', 'agent-out'] as const;
 
-/** Project-relative directories where harness commands may write generated artifacts. */
-export const PROJECT_OUTPUT_DIRS = [
-  'reports',
-  'circuits',
-  'bom/exports',
-  'datasheets',
-  'orders',
-  'pcb/versions',
-] as const;
-
 /** Files that must never be overwritten by generic output paths. */
 const PROTECTED_PROJECT_FILES = ['hwb.yaml', 'eda/manifest.yaml'] as const;
 const PROTECTED_PROJECT_PREFIXES = ['locks/'] as const;
-
-export const BOM_REVISION_ID_PATTERN = BOM_REVISION_ID;
 
 const isInside = (root: string, abs: string): boolean => {
   const rel = relative(root, abs);
@@ -141,18 +128,4 @@ export const resolveProjectOutput = (projectDir: string, relPath: string, option
     throw new Error(`${label} must stay under ${shown} (got ${relPath})`);
   }
   return resolveInsideRoot(projectDir, normalized, { label });
-};
-
-/** Validate a BOM revision id before it is interpolated into any path or passed to the harness. */
-export const assertSafeRevisionId = (revision: string, label = 'BOM revision'): string => {
-  if (typeof revision !== 'string' || !BOM_REVISION_ID_PATTERN.test(revision)) {
-    throw new Error(`${label} id must look like YYYY-MM-DD-<suffix> (got ${String(revision)})`);
-  }
-  return revision;
-};
-
-/** Resolve `bom/versions/<revision>.yaml` safely (validates the revision id and containment). */
-export const resolveBomVersionPath = (projectDir: string, revision: string, label = 'BOM revision'): string => {
-  const valid = assertSafeRevisionId(revision, label);
-  return resolveInsideRoot(projectDir, `bom/versions/${valid}.yaml`, { label });
 };

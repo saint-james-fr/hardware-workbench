@@ -295,11 +295,6 @@ export const canonicalizePdfPageText = (text: string): string =>
 export const pdfPageTextSha256 = (text: string): string =>
   sha256Hex(Buffer.from(canonicalizePdfPageText(text), 'utf8'));
 
-/** Explicit field-name alias matching the lock evidence YAML heading. */
-export const pdf_page_text_sha256 = pdfPageTextSha256;
-export const canonicalPageText = canonicalizePdfPageText;
-export const canonicalPageTextSha256 = pdfPageTextSha256;
-
 export type PdfPageTextResult =
   | { ok: true; text: string }
   | { ok: false; code: 'PDF_MISSING' | 'PDFTOTEXT_UNAVAILABLE' | 'PDFTOTEXT_FAILED'; message: string };
@@ -368,6 +363,3 @@ export const readPdfPageText = (
   pdfPageTextCache.set(cacheKey, { stamp, binary, result });
   return result;
 };
-
-/** Alias for callers that name the helper by its action. */
-export const extractPdfPageText = readPdfPageText;

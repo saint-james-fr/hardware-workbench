@@ -104,15 +104,6 @@ export const fetchProject = async (id: string): Promise<ProjectDetail> => {
   return (await r.json()) as ProjectDetail;
 };
 
-export const fetchProjectNetlist = async (projectId: string, relPath: string): Promise<string> => {
-  const r = await fetch(apiUrls.projectContent(projectId, relPath));
-  if (!r.ok) {
-    const body = (await r.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? `Project file not found: ${relPath}`);
-  }
-  return r.text();
-};
-
 export const fetchProjectFile = async (projectId: string, relPath: string): Promise<Response> => {
   const r = await fetch(apiUrls.projectContent(projectId, relPath));
   if (!r.ok) {

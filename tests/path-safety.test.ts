@@ -2,17 +2,15 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { assertValidBomRevisionId, bomVersionPath } from '../src/harness/bom';
 import { makeTempProject } from '../src/harness/project';
 import {
-  assertSafeRevisionId,
   normalizeRelativePath,
-  resolveBomVersionPath,
   resolveInsideRoot,
   resolveProjectOutput,
   resolveRepoFilePath,
 } from '../src/harness/safe-path';
 import { runHwb } from './helpers/cli';
-
 
 const temps: string[] = [];
 const trackProject = (): string => {
@@ -118,8 +116,10 @@ describe('path safety helpers', () => {
 
   it('validates BOM revision ids before path interpolation', () => {
     const project = trackProject();
-    expect(assertSafeRevisionId('2026-12-18-a')).toBe('2026-12-18-a');
-    expect(resolveBomVersionPath(project, '2026-12-18-a')).toBe(join(project, 'bom/versions/2026-12-18-a.yaml'));
+    expect(assertValidBomRevisionId('2026-12-18-a')).toBe('2026-12-18-a');
+    expect(bomVersionPath(project, 'main', '2026-12-18-a')).toBe(
+      join(project, 'bom/variants/main/versions/2026-12-18-a.yaml'),
+    );
     for (const bad of [
       '../2026-12-18-a',
       '2026-12-18-../x',
@@ -128,8 +128,8 @@ describe('path safety helpers', () => {
       'latest',
       '2026-12-18-a/b',
     ]) {
-      expect(() => assertSafeRevisionId(bad)).toThrow(/BOM revision/);
-      expect(() => resolveBomVersionPath(project, bad)).toThrow(/BOM revision/);
+      expect(() => assertValidBomRevisionId(bad)).toThrow(/BOM revision/);
+      expect(() => bomVersionPath(project, 'main', bad)).toThrow(/BOM revision/);
     }
   });
 });

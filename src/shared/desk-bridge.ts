@@ -98,8 +98,6 @@ export type DeskToWorkspaceMessage =
   | { type: 'hwb:lvs'; status: LvsStatus | null }
   | { type: 'hwb:error'; message: string };
 
-export const HWB_BRIDGE_SOURCE = 'hwb-desk-bridge' as const;
-
 export const isDeskProbePoint = (value: unknown): value is DeskProbePoint => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const p = value as Record<string, unknown>;

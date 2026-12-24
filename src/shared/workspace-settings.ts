@@ -417,9 +417,6 @@ export const verificationModeOption = (value: VerificationMode): VerificationMod
 export const gateStrictnessOption = (value: GateStrictness): GateStrictnessOption =>
   GATE_STRICTNESS_OPTIONS.find((option) => option.value === value) ?? GATE_STRICTNESS_OPTIONS[0]!;
 
-export const toolOption = (key: ToolKey): ToolOption =>
-  TOOL_OPTIONS.find((option) => option.key === key) ?? TOOL_OPTIONS[0]!;
-
 export const summarizeWorkspaceSettings = (
   settings: Pick<WorkspaceSettings, 'adapters' | 'edaGitPolicy'> &
     Partial<

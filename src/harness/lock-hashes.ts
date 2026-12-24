@@ -57,8 +57,6 @@ const EVIDENCE_FIELDS = [
   'pdf_page_text_sha256',
 ] as const;
 
-type EvidenceField = (typeof EVIDENCE_FIELDS)[number];
-
 export const canonicalEvidenceEntry = (entry: Record<string, unknown>): Record<string, unknown> => {
   const out: Record<string, unknown> = {};
   for (const field of EVIDENCE_FIELDS) {
@@ -82,19 +80,3 @@ export const canonicalEvidenceJson = (evidence: unknown): string => {
 };
 
 export const evidenceSha256 = (evidence: unknown): string => sha256Hex(canonicalEvidenceJson(evidence));
-
-/** Explicit field-name aliases matching lock YAML headings. */
-export const pinout_sha256 = pinoutSha256;
-export const evidence_sha256 = evidenceSha256;
-
-/** Convenience bundle for lock tooling/tests. */
-export const lockHashes = (
-  pinout: Record<string, unknown>,
-  evidence: unknown,
-): { pinout_sha256: string; evidence_sha256: string } => ({
-  pinout_sha256: pinoutSha256(pinout),
-  evidence_sha256: evidenceSha256(evidence),
-});
-
-/** Type-only helper export used by callers that do not need runtime values. */
-export type CanonicalEvidenceField = EvidenceField;

@@ -601,20 +601,3 @@ export const runHeaCalculator = (
 
 export const isHeaCalculatorId = (value: unknown): value is HeaCalculatorId =>
   typeof value === 'string' && Object.prototype.hasOwnProperty.call(CALCULATORS, value);
-
-export const heaReportConventionForVariant = (variant: string | null): HeaRecommendedReport[] => [
-  {
-    kind: 'electrical-audit',
-    path: variant ? `${HEA_REPORT_DIR}/${variant}-electrical-audit.md` : `${HEA_REPORT_DIR}/electrical-audit.md`,
-    template: 'electrical-audit-template.md',
-    present: false,
-  },
-  {
-    kind: 'dfm-report',
-    path: variant ? `${HEA_REPORT_DIR}/${variant}-dfm-report.md` : `${HEA_REPORT_DIR}/dfm-report.md`,
-    template: 'dfm-report-template.md',
-    present: false,
-  },
-];
-
-export const heaReportExists = (projectDir: string, relPath: string): boolean => existsSync(join(projectDir, relPath));

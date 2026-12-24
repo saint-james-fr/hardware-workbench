@@ -17,7 +17,6 @@ export function loadPageOverview(
   return ctx.loadOverview ? ctx.loadOverview(fresh) : ctx.api.overview(projectId, variant);
 }
 export { buildSpecHandoffPrompt, findArtifactByPath, formatTimestamp, openQuestionInfo } from './view-utils';
-export type { OpenQuestionInfo } from './view-utils';
 
 // ---------------------------------------------------------------------------
 // Tiny DOM builder
@@ -111,11 +110,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   for (const [key, value] of Object.entries(props)) applyProp(node, key, value);
   appendChildren(node, children);
   return node;
-}
-
-export function setChildren(node: HTMLElement, ...children: Child[]): void {
-  node.replaceChildren();
-  appendChildren(node, children);
 }
 
 // ---------------------------------------------------------------------------

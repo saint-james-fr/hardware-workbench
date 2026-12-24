@@ -459,19 +459,3 @@ export const POWER_MODULE: RigidPart = {
   rowSpanMm: 7.62,
   body: { width: 14, depth: 10, height: 9, color: 0x2a2a2e },
 };
-
-/** Codes couleur des anneaux, indexés par chiffre puis multiplicateur. */
-export const BAND_COLORS = [
-  0x111111, 0x6b3f1d, 0xc0392b, 0xe07b20, 0xe3c01c, 0x3c9b3c, 0x2c5aa0, 0x7d4b9e, 0x9a9a9a, 0xf0f0f0,
-] as const;
-
-export const GOLD_BAND = 0xc9a227;
-
-/** `1k` → anneaux marron-noir-rouge-or. */
-export const resistorBands = (ohms: number): number[] => {
-  const exponent = Math.max(0, Math.floor(Math.log10(ohms)) - 1);
-  const significant = Math.round(ohms / 10 ** exponent);
-  const first = Math.floor(significant / 10);
-  const second = significant % 10;
-  return [BAND_COLORS[first]!, BAND_COLORS[second]!, BAND_COLORS[exponent]!, GOLD_BAND];
-};

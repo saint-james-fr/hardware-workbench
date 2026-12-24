@@ -49,10 +49,6 @@ export type BenchEvaluation = {
   expected?: TypedBenchExpect;
 };
 
-export const BENCH_STEP_KINDS: readonly BenchStepKind[] = ['cont', 'ohm', 'dcv', 'acv', 'freq', 'observe'];
-
-export const BENCH_ANSWERS: readonly BenchAnswer[] = ['pass-fail', 'number', 'text'];
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 

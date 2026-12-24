@@ -4,8 +4,6 @@
 import type { WorkspacePageContext } from './types';
 import { el } from './ui';
 
-export type OpenEdaResult = { ok: boolean; path: string; opened?: string; app: string };
-
 export async function openEdaFileWithToast(
   ctx: WorkspacePageContext,
   projectId: string,

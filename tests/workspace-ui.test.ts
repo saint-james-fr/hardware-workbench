@@ -1299,6 +1299,6 @@ describe('workspace settings + kickoff options', () => {
     expect(shell).toContain('sidebar.appendChild(workspaceNav());');
     expect(src('src/workspace/workspace.css')).toContain('.snav--workspace');
     expect(src('src/shared/urls.ts')).toContain("'settings'");
-    expect(src('src/workspace/router.ts')).toContain('WORKSPACE_PAGES');
+    expect(src('src/shared/urls.ts')).toContain('WORKSPACE_PAGES');
   });
 });

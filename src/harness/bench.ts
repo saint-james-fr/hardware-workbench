@@ -57,7 +57,7 @@ export const BENCH_VALIDATION_CODES = {
 
 // Re-export the shared auto-evaluator so harness consumers have one import point.
 export { evaluateBenchMeasurement, formatTypedExpect } from '../shared/bench-checklist.js';
-export type { BenchEvaluation, BenchVerdict } from '../shared/bench-checklist.js';
+export type { BenchEvaluation } from '../shared/bench-checklist.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

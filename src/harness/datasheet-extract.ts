@@ -15,7 +15,6 @@ export type DatasheetExtraction = {
 };
 
 export type PinTableRow = { page: number; pin: string; name: string; description?: string };
-export type PinTextPage = { page: number; text: string };
 
 const MPN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MAX_DEFAULT_PAGES = 10;
@@ -233,13 +232,6 @@ export const parsePinTableText = (text: string, page: number): PinTableRow[] => 
   }
   return rows;
 };
-
-/** Alias for callers that name the pure helper by its output shape. */
-export const parsePinTableRows = parsePinTableText;
-
-/** Parse rows across multiple extracted pages in page order. */
-export const parsePinTablePages = (pages: PinTextPage[]): PinTableRow[] =>
-  pages.flatMap((entry) => parsePinTableText(entry.text, entry.page));
 
 /** Prefer the pdfinfo sibling of a configured pdftotext binary, else PATH `pdfinfo`. */
 const pdfInfoBinary = (pdftotextBinary: string): string => {

@@ -1,6 +1,6 @@
 // Node-side readers for project/variant build configuration (build medium, desk mode, assembly).
 
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readCachedYamlObject } from './file-cache.js';
 import {
@@ -120,17 +120,4 @@ export const readBuildConfigView = (projectDir: string, variantId: string | null
     },
     effective,
   };
-};
-
-export const listModuleIds = (projectDir: string): string[] => {
-  const dir = join(resolve(projectDir), 'modules');
-  if (!existsSync(dir)) return [];
-  try {
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name) && !entry.name.startsWith('_'))
-      .map((entry) => entry.name.replace(/\.ya?ml$/i, ''))
-      .sort();
-  } catch {
-    return [];
-  }
 };

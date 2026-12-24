@@ -3,11 +3,8 @@
 // harness and tests). Re-exported here so workspace modules keep a single local import.
 
 export {
-  DESK_PAGES,
   PAGE_IDS,
   PAGE_LABELS,
-  STAGE_PAGE,
-  WORKSPACE_PAGES,
   buildWorkspaceHref,
   isDeskPage,
   isPageId,
@@ -21,7 +18,5 @@ export {
   routesEqual,
   stagePage,
   workspaceRouteHref,
-  type PageId,
   type WorkspaceRoute,
-  type WorkspaceRouteInput,
 } from '../shared/urls';

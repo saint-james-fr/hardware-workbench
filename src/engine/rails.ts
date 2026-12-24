@@ -11,15 +11,11 @@ import {
   pieceOf,
   pieceOffset,
   pieceType,
-  SEAM_Z,
   type BoardType,
   type Railed,
 } from './breadboard';
 import { allocId, type BoardDoc, type CircuitDoc, type HoleRef, type Id } from './circuit';
 import { PARTS } from './parts';
-
-/** Across a railed board, past this (board-local z) a press is on a power rail rather than the body. */
-export { SEAM_Z as RAIL_SEAM_Z };
 
 /** Boards whose rails can be pulled off. */
 export const detachable = (type: BoardType): boolean => detachableType(type);

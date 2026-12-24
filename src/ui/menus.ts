@@ -12,32 +12,14 @@ import { pxSVG } from './px';
 const esc = (s: string): string =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-let onClose: (() => void)[] = [];
-
-/** Runs `fn` whenever menus close (to drop state that only lives while one is open). */
-export function whenMenusClose(fn: () => void): void {
-  onClose.push(fn);
-}
-
 export function closeMenus(): void {
   document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open'));
   document.querySelectorAll('.sub.open').forEach((m) => m.classList.remove('open'));
   document.querySelectorAll('[data-menu], .dd').forEach((b) => b.setAttribute('aria-expanded', 'false'));
-  for (const fn of onClose) fn();
 }
 
 export function anyMenuOpen(): boolean {
   return !!document.querySelector('.menu.open');
-}
-
-/** Opens the menu a `data-menu` button belongs to. */
-export function openMenu(name: string): void {
-  closeMenus();
-  const m = document.getElementById(`menu-${name}`);
-  const b = document.querySelector(`[data-menu="${name}"]`);
-  if (!m) return;
-  m.classList.add('open');
-  b?.setAttribute('aria-expanded', 'true');
 }
 
 /** A submenu opens when you point at its item or click it, and closes when you point at another item of the same menu. */

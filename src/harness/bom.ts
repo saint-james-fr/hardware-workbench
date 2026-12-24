@@ -117,7 +117,7 @@ export type BomDiff = {
   entries: BomDiffEntry[];
 };
 
-export const BOM_REVISION_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/;
+const BOM_REVISION_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/;
 export const isValidBomRevisionId = (value: unknown): value is string =>
   typeof value === 'string' && BOM_REVISION_ID.test(value);
 export const assertValidBomRevisionId = (revision: unknown): string => {
@@ -503,9 +503,6 @@ export const migrateLegacyBom = (projectDir: string, options: { variant?: string
   }
   return { migrated: true, variant, revisions, movedFiles };
 };
-
-export const ensureBomMigrated = (projectDir: string, options: { variant?: string } = {}): BomMigrationResult =>
-  migrateLegacyBom(projectDir, options);
 
 export const readBomVersion = (projectDir: string, revision: string, variant?: string | null): BomVersion => {
   const root = ensureProjectRoot(projectDir);

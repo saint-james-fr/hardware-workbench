@@ -1,4 +1,3 @@
-import type { BoardType } from '../../breadboard.js';
 import { displayId, type LedColor } from '../../parts.js';
 
 /** Accept both English desk colour names and the legacy French YAML names. */
@@ -79,14 +78,3 @@ export const bredbordDefForYamlType = (type: string, part?: string, extras?: { c
       throw new Error(`Type YAML sans correspondance bredbord : « ${type} »`);
   }
 };
-
-export type CompileMeta = {
-  project?: string;
-  board?: BoardType;
-  desk?: { boards: { id: string; type: BoardType; x: number; z: number }[] };
-};
-
-export const defaultMeta = (): CompileMeta => ({
-  board: 'bb830',
-  desk: { boards: [{ id: 'b1', type: 'bb830', x: 0, z: 0 }] },
-});

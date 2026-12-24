@@ -207,8 +207,3 @@ export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Fi
 
   return findings;
 };
-
-export const formatFindings = (findings: readonly Finding[]): string =>
-  findings.length === 0
-    ? 'placement conforme'
-    : findings.map((f) => `${f.severity === 'error' ? '✗' : '!'} [${f.code}] ${f.ref} — ${f.message}`).join('\n');

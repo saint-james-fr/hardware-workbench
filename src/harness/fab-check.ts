@@ -168,8 +168,6 @@ export const fabConstraintsSchema = z.strictObject({
   waivers: z.array(z.strictObject({ code: z.enum(FAB_CHECK_CODES), ref: text, reason: text, by: text })).default([]),
 });
 
-export type FabConstraints = z.infer<typeof fabConstraintsSchema>;
-
 const EPS = 1e-6;
 const RESISTOR_RATING_W: Record<string, number> = {
   '0402': 0.0625,

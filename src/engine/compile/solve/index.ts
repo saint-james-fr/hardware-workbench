@@ -16,10 +16,6 @@ import { routeWires } from './route.js';
 /** The board every solver works on; a reconciled layout maps its main board onto it. */
 export const SOLVE_BOARD_ID = 'b1';
 
-export class SolveError extends Error {
-  override name = 'SolveError';
-}
-
 /**
  * Netlist → montage physique. v1 : heuristiques + étoile de routage ; le score
  * multi-critères (longueur, croisements, blocs fonctionnels) viendra ensuite.

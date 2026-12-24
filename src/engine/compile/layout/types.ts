@@ -57,6 +57,3 @@ export type Circuit = {
 };
 
 export const isBoardHole = (endpoint: Endpoint): endpoint is BoardHole => endpoint.kind === 'board-hole';
-
-/** @deprecated Préférer {@link isBoardHole} et {@link holeFrom}. */
-export const isHole = (endpoint: Endpoint): endpoint is BoardHole => isBoardHole(endpoint);

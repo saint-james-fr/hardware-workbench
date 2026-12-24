@@ -274,11 +274,4 @@ export const flowStripSegments = (flow: FlowCurrents): FlowStripSegment[] => {
   return out;
 };
 
-/** Build a plain wire list matching the current map (for tests). */
-export const wireCurrents = (doc: CircuitDoc, currents: Map<Id, number>): Map<Id, number> => {
-  const out = new Map<Id, number>();
-  for (const wire of doc.wires) out.set(wire.id, currents.get(wire.id) ?? 0);
-  return out;
-};
-
 export type { HoleRef, WireDoc };

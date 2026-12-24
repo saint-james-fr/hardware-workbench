@@ -24,8 +24,6 @@ export type DatasheetTemplate = {
   parameters: readonly DatasheetTemplateParameter[];
 };
 
-const STANDARD_SECTIONS = ['absolute_maximum', 'recommended_operating', 'electrical', 'mechanical'] as const;
-
 export const DATASHEET_TEMPLATES: readonly DatasheetTemplate[] = [
   {
     category: 'op-amp',
@@ -2225,8 +2223,6 @@ export const findDatasheetTemplateParameter = (
   }
   return null;
 };
-
-export const DATASHEET_TEMPLATE_SECTIONS = STANDARD_SECTIONS;
 
 export const formatDatasheetTemplatesMarkdown = (category?: string): string => {
   const templates =

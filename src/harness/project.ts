@@ -3458,8 +3458,6 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
   return target;
 };
 
-export const conventionsTemplateDir = (): string => PROJECT_TEMPLATE_DIR;
-
 /** Temp helper kept out of tests so tests do not need to know absolute repo paths. */
 export const makeTempProject = (options: CreateProjectOptions = {}): string => {
   const base = mkdtempSync(join(tmpdir(), 'hwb-project-'));

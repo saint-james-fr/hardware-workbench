@@ -13,7 +13,6 @@ import {
   type PartSpec,
 } from './parts-from-spec.js';
 import type { Netlist } from '../solve/netlist.js';
-import { solveNetlist } from '../solve/index.js';
 
 const fail: (message: string) => never = (message) => {
   throw new NetlistError(message);
@@ -169,5 +168,3 @@ export const parseNetlistYaml = (text: string): Netlist => {
   if (typeof doc !== 'object') fail('Le fichier ne décrit pas un montage');
   return docToNetlist(doc);
 };
-
-export const circuitFromNetlistYaml = (text: string) => solveNetlist(parseNetlistYaml(text));

@@ -183,13 +183,3 @@ export const ASSEMBLY_SMD_LABELS: Readonly<Record<AssemblySmd, string>> = {
   breakout: 'SMD parts on breakout adapters',
   mixed: 'Mixed (direct + breakout)',
 };
-
-export const formatBuildConfig = (config: EffectiveBuildConfig): string => {
-  const bits = [
-    `medium=${config.buildMedium ?? 'unset'} (${config.buildMediumSource})`,
-    `desk=${config.deskMode} (${config.deskSource})`,
-    `smd=${config.assembly.smd ?? 'unset'} (${config.assemblySource})`,
-  ];
-  if (config.assembly.breakouts?.length) bits.push(`breakouts=${config.assembly.breakouts.join(', ')}`);
-  return bits.join(' · ');
-};

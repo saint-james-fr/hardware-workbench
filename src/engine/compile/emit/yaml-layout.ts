@@ -1,13 +1,12 @@
 import { parse as parseYaml, parseDocument, isMap, isSeq, YAMLMap, YAMLSeq, type Document } from 'yaml';
 import type { CircuitDoc, HoleRef, PartDoc } from '../../circuit.js';
-import { formatHole, nodeId, type Hole } from '../board/layout.js';
+import { formatHole, type Hole } from '../board/layout.js';
 import { extractNets } from '../lvs/extract.js';
 import { loadPinnedGeometry } from '../intent/load.js';
 import { runLvs } from '../lvs/lvs.js';
 import {
   boardOptionsFromDoc,
   defaultBoardIdFromDoc,
-  profileForBoardId,
   type NetlistDoc,
   type PlacementValue,
 } from '../intent/parse-doc.js';
@@ -385,9 +384,5 @@ export const netlistFromDesk = (desk: CircuitDoc, yamlText: string): string => {
   doc.set('unconnected', flowSeq(doc, unconnected));
   return doc.toString({ lineWidth: 0 });
 };
-
-/** The main board's strip id of a hole, for tests and diagnostics. */
-export const stripOfHole = (netlist: NetlistDoc, boardId: string, hole: Hole): string =>
-  nodeId(hole, { ...boardOptionsFromDoc(netlist), profile: profileForBoardId(netlist, boardId) });
 
 export { defaultBoardIdFromDoc };

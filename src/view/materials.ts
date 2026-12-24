@@ -26,11 +26,6 @@ export function themed<M extends { color: THREE.Color }>(material: M, role: Role
   return material;
 }
 
-export function applyPalette(theme: Theme): void {
-  Object.assign(palette, PALETTES[theme]);
-  for (const t of themedMaterials) t.material.color.setHex(palette[t.role]);
-}
-
 export const WIRE_HEX: Readonly<Record<WireColor, number>> = {
   red: 0xd3343f,
   black: 0x2a2c30,

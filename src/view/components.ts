@@ -1844,8 +1844,6 @@ export function nanoLedMatrix(part: THREE.Matrix4, led: NanoLed): THREE.Matrix4 
 
 const PICO = { length: 51, width: 21, spacer: 2.5, pcb: 1, span: 7 * PITCH };
 const PICO_TOP = PICO.spacer + PICO.pcb;
-/** The green LED by the USB socket, in the Pico's frame. */
-export const PICO_LED = new THREE.Vector3(-PICO.length / 2 + 6.5, PICO_TOP + 0.3, -3.6);
 
 function picoPins(): { x: number; z: number; name: string }[] {
   return PICO_PIN_NAMES.map((name, i) =>
