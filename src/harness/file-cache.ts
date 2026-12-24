@@ -1,5 +1,6 @@
 // Tiny stat-keyed file read/parse caches for the workspace read models.
 // Files stay the source of truth: every hit validates size + mtimeNs + ctimeNs first.
+// Parsed values are shared between callers: `structuredClone` one before editing it.
 
 import { readFileSync, statSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';

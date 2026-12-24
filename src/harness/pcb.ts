@@ -12,7 +12,7 @@ import {
   mutableManifestScopeForVariant,
   resolveEffectiveEda,
 } from './eda-config.ts';
-import { resolveProjectOutput } from './safe-path.ts';
+import { resolveProjectOutput, ensureProjectRoot } from './safe-path.ts';
 import { sha256Artifact } from './tool-log.ts';
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 
@@ -74,16 +74,6 @@ export type PcbExportSyncResult = {
   files: Array<{ kind: string; path: string; sha256: string }>;
   manifestPath: string;
   dryRun: boolean;
-};
-
-const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
-
-const ensureProjectRoot = (projectDir: string): string => {
-  const root = resolve(projectDir);
-  if (!existsSync(join(root, 'hwb.yaml'))) {
-    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
-  }
-  return root;
 };
 
 const walkFindFirst = (dir: string, suffix: string): string | null => {
@@ -255,7 +245,7 @@ export const getPcbPlan = (projectDir: string): PcbPlanResult => {
 
 export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbEmitReport => {
   const root = ensureProjectRoot(projectDir);
-  const hwb = readYamlObject(join(root, 'hwb.yaml'));
+  const hwb = readCachedYamlObject(join(root, 'hwb.yaml'));
   const variantId = isNonEmptyString(variant) ? variant.trim() : null;
   const effective = resolveEffectiveEda(root, { hwb, variant: variantId });
   const adapter = effective.adapters.pcb;
@@ -263,7 +253,7 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
   const manifestRel = 'eda/manifest.yaml';
   const manifestAbs = join(root, manifestRel);
   const manifestExists = existsSync(manifestAbs);
-  const manifest = readYamlObject(manifestAbs);
+  const manifest = readCachedYamlObject(manifestAbs);
   const scope = manifestScopeForVariant(manifest, variantId);
   const manifestAdapter = scope && isNonEmptyString(scope.adapter) ? scope.adapter : null;
   const pcbRaw = scope && isRecord(scope.pcb) ? scope.pcb : null;
@@ -500,7 +490,7 @@ export const syncPcbExports = (
 
   const manifestRel = 'eda/manifest.yaml';
   const manifestAbs = join(root, manifestRel);
-  const manifest = readYamlObject(manifestAbs);
+  const manifest = structuredClone(readCachedYamlObject(manifestAbs));
   if (manifest === null) throw new Error(`${manifestRel} is missing or unreadable`);
   const variantId = isNonEmptyString(options.variant) ? options.variant.trim() : null;
 

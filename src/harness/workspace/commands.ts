@@ -15,7 +15,8 @@ import { drawSchematic, type Schematic } from '../../engine/schematic/schematic'
 import { schematicPdf } from '../../engine/schematic/pdf';
 import { partRef, supplyRef } from '../../shared/refs';
 import { isContainedPath } from '../datasheet';
-import { resolveProjectPath, type ProjectSummary } from '../project-registry';
+import { resolveProjectPath } from '../project-registry';
+import type { ProjectSummary } from '../../shared/project-types';
 import { readBuildConfigView } from '../build-config';
 import type {
   BomExportResultView,
@@ -46,7 +47,6 @@ import {
   normalizeSpecPath,
   readDocLocks,
   readDocLocksStrict,
-  readText,
   safeProjectPath,
   sniffImageType,
   statFile,
@@ -64,6 +64,7 @@ import {
   normalizeAssemblyConfig,
 } from '../../shared/build-config';
 import { extractMarkdownTitle } from './read-model';
+import { readCachedText } from '../file-cache';
 
 export type WorkspaceWriteOptions = {
   now?: string;
@@ -987,7 +988,7 @@ export const saveWorkspaceAsset = (
 /** Read the project notebook at notes/notes.md (missing file reads as empty). */
 export const readWorkspaceNotes = (projectDir: string): ProjectNotes => {
   const abs = safeProjectPath(projectDir, WORKSPACE_NOTES_PATH);
-  const content = readText(abs);
+  const content = readCachedText(abs);
   const stat = statFile(abs);
   return {
     path: WORKSPACE_NOTES_PATH,
@@ -1010,7 +1011,7 @@ export const writeWorkspaceNotes = (
     throw new WorkspaceDataError(413, 'NOTES_TOO_LARGE', 'Notes are larger than the 1,000,000 character limit');
   }
   const abs = safeProjectPath(projectDir, WORKSPACE_NOTES_PATH);
-  const previous = readText(abs);
+  const previous = readCachedText(abs);
   if (previous === input.content) return readWorkspaceNotes(projectDir);
   const now = options.now ?? new Date().toISOString();
   const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;

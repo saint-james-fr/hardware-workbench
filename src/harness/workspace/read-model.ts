@@ -17,13 +17,8 @@ import { derivePcbDrc, pcbEmitReport } from '../pcb.ts';
 import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig } from '../eda-config.ts';
 import { readBuildConfigView } from '../build-config.ts';
 import { readRenderGallery } from '../visualization.ts';
-import {
-  projectDetail,
-  readProjectFile,
-  type ProjectDocEntry,
-  type ProjectLock,
-  type ProjectSummary,
-} from '../project-registry';
+import { projectDetail, readProjectFile } from '../project-registry';
+import type { ProjectDocEntry, ProjectLock, ProjectSummary } from '../../shared/project-types';
 import { mergeBenchScenarioResults, parseDebugScenarioYaml } from '../../shared/debug-scenarios';
 import { buildWorkspaceHref, supplierUrls, type PageId } from '../../shared/urls';
 import type {
@@ -57,14 +52,12 @@ import {
   maxIso,
   mtimeIso,
   readDocLocks,
-  readJsonlRecords,
-  readText,
-  readYamlObject,
   statFile,
   walkFiles,
   workspaceContentUrl,
 } from './common';
 import { isNonEmptyString, isRecord } from '../../shared/guards';
+import { readCachedJsonl, readCachedText, readCachedYamlObject } from '../file-cache';
 
 // --- history / stage helpers ---------------------------------------------
 
@@ -131,7 +124,7 @@ const collectHistory = (
     out.push({ ...event, id: `${source}-${index}-${event.ts}`, source });
   };
 
-  readJsonlRecords(path.join(projectDir, 'decisions/log.jsonl')).forEach((rec, index) => {
+  readCachedJsonl(path.join(projectDir, 'decisions/log.jsonl')).forEach((rec, index) => {
     const ts = typeof rec.ts === 'string' ? rec.ts : '';
     const topic = typeof rec.topic === 'string' ? rec.topic : 'decision';
     const decision = typeof rec.decision === 'string' ? rec.decision : '';
@@ -150,7 +143,7 @@ const collectHistory = (
     });
   });
 
-  readJsonlRecords(path.join(projectDir, 'events/session.jsonl')).forEach((rec, index) => {
+  readCachedJsonl(path.join(projectDir, 'events/session.jsonl')).forEach((rec, index) => {
     const ts = typeof rec.ts === 'string' ? rec.ts : '';
     const kind = typeof rec.kind === 'string' ? rec.kind : 'session';
     const body = typeof rec.body === 'string' ? rec.body : '';
@@ -166,7 +159,7 @@ const collectHistory = (
     });
   });
 
-  readJsonlRecords(path.join(projectDir, 'events/tool.jsonl')).forEach((rec, index) => {
+  readCachedJsonl(path.join(projectDir, 'events/tool.jsonl')).forEach((rec, index) => {
     const ts = typeof rec.ts === 'string' ? rec.ts : '';
     const tool = typeof rec.tool === 'string' ? rec.tool : 'tool';
     const outputs = isRecord(rec.outputs) ? rec.outputs : null;
@@ -189,7 +182,7 @@ const collectHistory = (
     });
   });
 
-  readJsonlRecords(path.join(projectDir, 'events/bench.jsonl')).forEach((rec, index) => {
+  readCachedJsonl(path.join(projectDir, 'events/bench.jsonl')).forEach((rec, index) => {
     const ts = typeof rec.ts === 'string' ? rec.ts : '';
     const result = typeof rec.result === 'string' ? rec.result : '';
     const step = rec.step !== undefined && rec.step !== null ? String(rec.step) : '?';
@@ -270,7 +263,7 @@ const readBomAssetRules = (projectDir: string): BomAssetRule[] => {
   for (const rel of manifests) {
     const abs = path.join(projectDir, rel);
     if (!existsSync(abs)) continue;
-    raw = readYamlObject(abs);
+    raw = readCachedYamlObject(abs);
     if (raw !== null) break;
   }
   if (!raw) return [];
@@ -455,7 +448,7 @@ const readOrdersForVariant = (projectDir: string, variant: string, revisionIds: 
   const out: string[] = [];
   for (const entry of readdirSync(ordersDir, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || !entry.isDirectory()) continue;
-    const index = readYamlObject(path.join(ordersDir, entry.name, 'index.yaml'));
+    const index = readCachedYamlObject(path.join(ordersDir, entry.name, 'index.yaml'));
     const orderVariant = index && isNonEmptyString(index.variant) ? index.variant.trim() : null;
     const orderRevision = index && isNonEmptyString(index.bom_revision) ? index.bom_revision.trim() : null;
     if (orderVariant !== null) {
@@ -481,7 +474,7 @@ const readBomSummary = (
   }
   const variant = resolveBomVariant(projectDir, requestedVariant ?? null);
   const currentPath = bomCurrentPath(projectDir, variant);
-  const current = existsSync(currentPath) ? readYamlObject(currentPath) : null;
+  const current = existsSync(currentPath) ? readCachedYamlObject(currentPath) : null;
   const revision = current && isNonEmptyString(current.revision) ? current.revision.trim() : null;
   const reason = current && typeof current.reason === 'string' ? current.reason : null;
 
@@ -493,7 +486,7 @@ const readBomSummary = (
       const abs = path.join(projectDir, rel);
       if (existsSync(abs)) {
         currentFile = rel;
-        versionObj = readYamlObject(abs);
+        versionObj = readCachedYamlObject(abs);
         break;
       }
     }
@@ -600,7 +593,7 @@ export const readBomWorkspace = (
   }
   const variant = resolveBomVariant(projectDir, options.variant ?? null);
   const currentPath = bomCurrentPath(projectDir, variant);
-  const currentRaw = existsSync(currentPath) ? readYamlObject(currentPath) : null;
+  const currentRaw = existsSync(currentPath) ? readCachedYamlObject(currentPath) : null;
   const currentRevision = currentRaw && isNonEmptyString(currentRaw.revision) ? currentRaw.revision.trim() : null;
 
   const versionsDir = path.join(projectDir, bomVariantDirRel(variant), 'versions');
@@ -616,7 +609,7 @@ export const readBomWorkspace = (
   };
   const entries = new Map<string, VersionEntry>();
   for (const file of versionFiles) {
-    const raw = readYamlObject(path.join(versionsDir, file));
+    const raw = readCachedYamlObject(path.join(versionsDir, file));
     const revision = raw && isNonEmptyString(raw.revision) ? raw.revision.trim() : file.replace(/\.ya?ml$/i, '');
     const itemsRaw = raw && Array.isArray(raw.items) ? raw.items : [];
     const summary: BomVersionSummary = {
@@ -934,7 +927,7 @@ const sessionHasDocEdit = (session: Record<string, unknown>[], rel: string): boo
 
 const parseComments = (projectDir: string): DocComment[] => {
   const out: DocComment[] = [];
-  readJsonlRecords(path.join(projectDir, 'events/comments.jsonl')).forEach((rec, index) => {
+  readCachedJsonl(path.join(projectDir, 'events/comments.jsonl')).forEach((rec, index) => {
     if (!isNonEmptyString(rec.doc) || !isNonEmptyString(rec.body)) return;
     const comment: DocComment = {
       id: isNonEmptyString(rec.id) ? rec.id : `comment-${index + 1}`,
@@ -959,7 +952,7 @@ const parseComments = (projectDir: string): DocComment[] => {
 
 const readSpecDocs = (projectDir: string): SpecDocView[] => {
   const docLocks = readDocLocks(projectDir);
-  const session = readJsonlRecords(path.join(projectDir, 'events/session.jsonl'));
+  const session = readCachedJsonl(path.join(projectDir, 'events/session.jsonl'));
   const docs: SpecDocView[] = [];
   for (const rel of walkFiles(path.join(projectDir, 'spec'), 'spec')) {
     if (!/\.md$/i.test(rel)) continue;
@@ -1091,7 +1084,7 @@ export const readWorkspaceOverview = (
       doc.group === 'datasheets' ||
       doc.path === 'events/bench.jsonl',
   );
-  const benchEvents = readJsonlRecords(path.join(projectDir, 'events/bench.jsonl'));
+  const benchEvents = readCachedJsonl(path.join(projectDir, 'events/bench.jsonl'));
   const lockAllGood = detail.locks.every((lock) => lock.effectiveStatus === 'locked');
   const bredbordHasAny =
     bredbordDocs || detail.variants.length > 0 || detail.locks.length > 0 || benchEvents.length > 0;
@@ -1269,8 +1262,8 @@ export const readWorkspaceOverview = (
 export const readSpecWorkspace = (project: ProjectSummary): SpecWorkspaceView => {
   const projectDir = project.dir;
   const docLocks = readDocLocks(projectDir);
-  const decisions = readJsonlRecords(path.join(projectDir, 'decisions/log.jsonl')) as DecisionEntry[];
-  const openQuestions = readJsonlRecords(path.join(projectDir, 'events/session.jsonl')).filter(
+  const decisions = readCachedJsonl(path.join(projectDir, 'decisions/log.jsonl')) as DecisionEntry[];
+  const openQuestions = readCachedJsonl(path.join(projectDir, 'events/session.jsonl')).filter(
     (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
   );
   return {
@@ -1302,7 +1295,7 @@ export const readBenchWorkspace = (
   const scenarios: DebugScenario[] = [];
   for (const file of scenarioFiles) {
     const rel = `reports/debug-scenarios/${file}`;
-    const text = readText(path.join(scenariosDir, file));
+    const text = readCachedText(path.join(scenariosDir, file));
     if (text === null) continue;
     const parsed = parseDebugScenarioYaml(text, { sourcePath: rel });
     if (parsed.ok) {
@@ -1322,7 +1315,7 @@ export const readBenchWorkspace = (
 
   const variant = options.variant?.trim() || null;
   const inScope = variant ? scenarios.filter((s) => !s.variant || s.variant === variant) : scenarios;
-  const events = readJsonlRecords(path.join(projectDir, 'events/bench.jsonl'));
+  const events = readCachedJsonl(path.join(projectDir, 'events/bench.jsonl'));
   const merged = mergeBenchScenarioResults(inScope, events);
   return {
     scenarios: merged.scenarios,

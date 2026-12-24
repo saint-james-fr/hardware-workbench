@@ -106,8 +106,6 @@ export type VisualizationIssue = {
   next_action?: string;
 };
 
-const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
-
 /** List circuit variant ids present under `circuits/` (`<id>.yaml`/`<id>.yml`), excluding `library`. */
 export const listVisualizationVariants = (projectDir: string): string[] => {
   let names: string[];
@@ -264,14 +262,14 @@ export const resolveEffectiveVisualization = (
   projectDir: string,
   options: { hwb?: Record<string, unknown> | null; variant?: string | null } = {},
 ): VisualizationConfig => {
-  const hwb = options.hwb === undefined ? readYamlObject(join(projectDir, 'hwb.yaml')) : options.hwb;
+  const hwb = options.hwb === undefined ? readCachedYamlObject(join(projectDir, 'hwb.yaml')) : options.hwb;
   const raw = hwb && isRecord(hwb.visualization) ? hwb.visualization : {};
   const issues: VisualizationIssue[] = [];
   const base = parseVisualizationFields(raw, 'hwb.yaml#visualization', issues);
   const variant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
   let override: Partial<VisualizationConfig> = {};
   if (variant !== null) {
-    const circuit = readYamlObject(join(projectDir, 'circuits', `${variant}.yaml`));
+    const circuit = readCachedYamlObject(join(projectDir, 'circuits', `${variant}.yaml`));
     const meta = circuit && isRecord(circuit.meta) ? circuit.meta : null;
     if (meta && isRecord(meta.visualization)) {
       override = parseVisualizationFields(meta.visualization, `circuits/${variant}.yaml#meta.visualization`, issues);
@@ -467,7 +465,7 @@ export const readRenderGallery = (
   const manifestRel = visualizationManifestRel(config);
   const manifestAbs = join(root, manifestRel);
   const manifestExistsOnDisk = existsSync(manifestAbs);
-  const manifest = readYamlObject(manifestAbs);
+  const manifest = readCachedYamlObject(manifestAbs);
   const manifestExists = manifest !== null;
   const projectId = isNonEmptyString(options.projectId) ? options.projectId.trim() : null;
   const contentUrl = (rel: string): string | null => (projectId ? apiUrls.workspaceContent(projectId, rel) : null);
@@ -771,7 +769,7 @@ export const visualizationStatus = (
       next_action: 'Create the variant or pass an existing variant id',
     });
   }
-  const manifest = readYamlObject(manifestAbs);
+  const manifest = readCachedYamlObject(manifestAbs);
   const manifestExists = manifest !== null;
   const scope =
     variant !== null && manifest && isRecord(manifest.variants)
@@ -973,7 +971,7 @@ export const syncVisualizationExports = (
   const manifestRel = visualizationManifestRel(config);
   const manifestAbs = join(root, manifestRel);
   const manifestOnDiskExists = existsSync(manifestAbs);
-  const existingManifest = manifestOnDiskExists ? readYamlObject(manifestAbs) : null;
+  const existingManifest = manifestOnDiskExists ? readCachedYamlObject(manifestAbs) : null;
   if (manifestOnDiskExists && existingManifest === null) {
     throw new Error(`${manifestRel} is unreadable YAML; fix it before syncing renders`);
   }
@@ -1080,7 +1078,7 @@ export const validateVisualizationProject = (
   const manifestRel = visualizationManifestRel(config);
   const manifestAbs = join(projectDir, manifestRel);
   if (!existsSync(manifestAbs)) return;
-  const manifest = readYamlObject(manifestAbs);
+  const manifest = readCachedYamlObject(manifestAbs);
   if (manifest === null) {
     findings.push({
       code: 'VISUALIZATION_MANIFEST_INVALID',

@@ -6,7 +6,8 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { resolveEffectiveEda } from '../src/harness/eda-config';
 import { pcbEmitReport, syncPcbExports } from '../src/harness/pcb';
 import { makeTempProject, validateProject } from '../src/harness/project';
-import { findProject, type ProjectSummary } from '../src/harness/project-registry';
+import { findProject } from '../src/harness/project-registry';
+import type { ProjectSummary } from '../src/shared/project-types';
 import { schematicEmitReport } from '../src/harness/schematic';
 import { readWorkspaceOverview } from '../src/harness/workspace-data';
 

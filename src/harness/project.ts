@@ -37,7 +37,6 @@ import {
   migrateLegacyBom,
   validateBomRevisions,
 } from './bom.js';
-import { PROJECT_BUILD_MEDIA, isProjectBuildMedium, type ProjectBuildMedium } from './bom-extras.js';
 import {
   ASSEMBLY_SMD_MODES,
   BUILD_MEDIA,
@@ -48,6 +47,7 @@ import {
   normalizeAssemblyConfig,
   resolveEffectiveBuildConfig,
   type AssemblyConfig,
+  type BuildMedium,
   type DeskMode,
 } from '../shared/build-config.js';
 import { validateModules } from './modules.js';
@@ -84,6 +84,7 @@ import {
   type VerificationMode,
 } from '../shared/workspace-settings.js';
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
+import { readCachedJsonl, readCachedYamlObject } from './file-cache.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
@@ -106,7 +107,7 @@ export type ProjectMode = 'full' | 'desk';
 export type HwbManifest = {
   name: string;
   mode: ProjectMode;
-  build_medium?: ProjectBuildMedium;
+  build_medium?: BuildMedium;
   /** Project default bredbord desk/layout mode: `auto` (desk on) or `skip` (PCB-only). */
   desk?: DeskMode;
   /** Project default SMD assembly strategy (`smd`, `breakouts`). */
@@ -278,15 +279,15 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
     });
   }
 
-  let buildMedium: ProjectBuildMedium | undefined;
+  let buildMedium: BuildMedium | undefined;
   if (raw.build_medium !== undefined) {
-    if (isProjectBuildMedium(raw.build_medium)) buildMedium = raw.build_medium;
+    if (isBuildMedium(raw.build_medium)) buildMedium = raw.build_medium;
     else {
       findings.push({
         code: 'HWB_BUILD_MEDIUM_INVALID',
         severity: 'error',
         ref: 'hwb.yaml',
-        message: `build_medium must be one of: ${PROJECT_BUILD_MEDIA.join(', ')}`,
+        message: `build_medium must be one of: ${BUILD_MEDIA.join(', ')}`,
         actual: String(raw.build_medium),
         next_action: 'Set build_medium to breadboard | perfboard | pcb (or remove it)',
       });
@@ -2182,7 +2183,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
           });
           continue;
         }
-        const bomCurrent = readYamlObject(join(projectDir, bomVariantCurrentRel(variantId)));
+        const bomCurrent = readCachedYamlObject(join(projectDir, bomVariantCurrentRel(variantId)));
         const currentRevision =
           bomCurrent !== null && isNonEmptyString(bomCurrent.revision) ? bomCurrent.revision.trim() : null;
         if (currentRevision !== null && currentRevision !== linkedRevision) {
@@ -2791,34 +2792,6 @@ export const validateProject = (
   return { findings, manifest };
 };
 
-const readJsonl = (path: string): Record<string, unknown>[] => {
-  const text = readText(path);
-  if (text === null) return [];
-  const records: Record<string, unknown>[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (isRecord(parsed)) records.push(parsed);
-    } catch {
-      // validateProject reports parse errors; context stays best-effort
-    }
-  }
-  return records;
-};
-
-const readYamlObject = (path: string): Record<string, unknown> | null => {
-  const text = readText(path);
-  if (text === null) return null;
-  try {
-    const parsed: unknown = parseYaml(text);
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-
 export const buildContext = (projectDir: string): HwbContext => {
   const root = resolve(projectDir);
   const { findings, manifest } = validateProject(root);
@@ -2863,7 +2836,7 @@ export const buildContext = (projectDir: string): HwbContext => {
   };
   walkCircuits(circuitsDir, '');
 
-  const benchEvents = readJsonl(join(root, 'events/bench.jsonl'));
+  const benchEvents = readCachedJsonl(join(root, 'events/bench.jsonl'));
   const scenariosDir = join(root, 'reports/debug-scenarios');
   const scenarioFiles = existsSync(scenariosDir)
     ? readdirSync(scenariosDir, { withFileTypes: true })
@@ -2900,7 +2873,7 @@ export const buildContext = (projectDir: string): HwbContext => {
     };
   });
 
-  const session = readJsonl(join(root, 'events/session.jsonl'));
+  const session = readCachedJsonl(join(root, 'events/session.jsonl'));
   const openQuestions = session.filter(
     (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
   );
@@ -2912,7 +2885,7 @@ export const buildContext = (projectDir: string): HwbContext => {
   }
   const bomVariantIds = listBomVariantIds(root);
   const bomVariant = bomVariantIds[0] ?? null;
-  const bomCurrent = bomVariant === null ? null : readYamlObject(bomCurrentPath(root, bomVariant));
+  const bomCurrent = bomVariant === null ? null : readCachedYamlObject(bomCurrentPath(root, bomVariant));
   const versionsDir = bomVariant === null ? null : join(root, bomVariantDirRel(bomVariant), 'versions');
   const versions =
     versionsDir !== null && existsSync(versionsDir)
@@ -2928,7 +2901,7 @@ export const buildContext = (projectDir: string): HwbContext => {
         .filter((name) => name.endsWith('.yaml') && !name.startsWith('_'))
         .sort()
         .flatMap((file) => {
-          const lock = readYamlObject(join(locksDir, file));
+          const lock = readCachedYamlObject(join(locksDir, file));
           if (lock === null) return [];
           return [
             {
@@ -2955,13 +2928,13 @@ export const buildContext = (projectDir: string): HwbContext => {
     specFiles,
     specDocs,
     notes: { path: notesPath, content: notesContent ?? '', exists: notesContent !== null },
-    comments: readJsonl(join(root, 'events/comments.jsonl')).slice(-20),
+    comments: readCachedJsonl(join(root, 'events/comments.jsonl')).slice(-20),
     docLocks,
     circuits: circuits.sort(),
     scenarios,
-    decisions: readJsonl(join(root, 'decisions/log.jsonl')),
+    decisions: readCachedJsonl(join(root, 'decisions/log.jsonl')),
     openQuestions,
-    toolRuns: readJsonl(join(root, 'events/tool.jsonl')),
+    toolRuns: readCachedJsonl(join(root, 'events/tool.jsonl')),
     bench: benchEvents,
     locks,
     normalizedDatasheets,
@@ -2972,7 +2945,7 @@ export const buildContext = (projectDir: string): HwbContext => {
       versions,
       variants: bomVariantIds,
     },
-    edaManifest: readYamlObject(join(root, 'eda/manifest.yaml')),
+    edaManifest: readCachedYamlObject(join(root, 'eda/manifest.yaml')),
     hea: buildHeaStatus(root, bomVariant),
     findings,
   };
@@ -3238,7 +3211,7 @@ export type ProjectGitPolicy = (typeof PROJECT_GIT_POLICIES)[number];
 export type CreateProjectOptions = {
   name?: string;
   visualizerRepo?: string;
-  buildMedium?: ProjectBuildMedium;
+  buildMedium?: BuildMedium;
   /** Project default desk mode: auto (desk on) or skip (PCB-only). */
   deskMode?: DeskMode;
   /** Project default SMD assembly strategy. */
@@ -3292,8 +3265,8 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
     );
   }
   const buildMedium = options.buildMedium;
-  if (buildMedium !== undefined && !isProjectBuildMedium(buildMedium)) {
-    throw new Error(`buildMedium must be one of: ${PROJECT_BUILD_MEDIA.join(', ')} (got: ${String(buildMedium)})`);
+  if (buildMedium !== undefined && !isBuildMedium(buildMedium)) {
+    throw new Error(`buildMedium must be one of: ${BUILD_MEDIA.join(', ')} (got: ${String(buildMedium)})`);
   }
   const deskMode = options.deskMode;
   if (deskMode !== undefined && !isDeskMode(deskMode)) {

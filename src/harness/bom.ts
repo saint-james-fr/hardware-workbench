@@ -16,6 +16,7 @@ import { readBuildMedium, validateBomItemExtras } from './bom-extras.js';
 import { resolveVariantBuildConfig, readProjectBuildDefaults } from './build-config.js';
 import type { Finding } from './project';
 import { isNonEmptyString, isRecord } from '../shared/guards.js';
+import { ensureProjectRoot } from './safe-path.js';
 
 export type BomItem = Record<string, unknown> & { ref: string };
 export type BomVersion = Record<string, unknown> & { revision: string; items: BomItem[] };
@@ -126,14 +127,6 @@ export const assertValidBomRevisionId = (revision: unknown): string => {
     throw new Error(`BOM revision id must look like YYYY-MM-DD-<suffix>: ${String(revision)}`);
   }
   return revision;
-};
-
-const ensureProjectRoot = (projectDir: string): string => {
-  const root = resolve(projectDir);
-  if (!existsSync(join(root, 'hwb.yaml'))) {
-    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
-  }
-  return root;
 };
 
 export const isValidBomVariant = (value: unknown): value is string =>

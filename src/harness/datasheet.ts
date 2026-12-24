@@ -5,6 +5,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Finding } from './project';
 import { resolvePdfToTextBinary } from './workspace-tools';
 import { isNonEmptyString } from '../shared/guards';
+import { ensureProjectRoot } from './safe-path';
 
 export type DatasheetSidecar = {
   mpn: string;
@@ -48,14 +49,6 @@ export const isContainedPath = (root: string, abs: string): boolean => {
   const rel = relative(resolve(root), abs);
   if (rel === '' || isAbsolute(rel)) return false;
   return rel !== '..' && !rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`);
-};
-
-const ensureProjectRoot = (projectDir: string): string => {
-  const root = resolve(projectDir);
-  if (!existsSync(join(root, 'hwb.yaml'))) {
-    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
-  }
-  return root;
 };
 
 const writeSidecarAndPdf = (

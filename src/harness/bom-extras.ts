@@ -2,11 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { Finding } from './project';
-import type { AssemblyConfig } from '../shared/build-config.js';
+import { isBuildMedium, type AssemblyConfig, type BuildMedium } from '../shared/build-config.js';
 import { isNonEmptyString, isRecord } from '../shared/guards.js';
-
-export const PROJECT_BUILD_MEDIA = ['breadboard', 'perfboard', 'pcb'] as const;
-export type ProjectBuildMedium = (typeof PROJECT_BUILD_MEDIA)[number];
 
 export const BOM_EXTRA_KINDS = ['breakout', 'module', 'socket', 'header', 'board', 'mechanical', 'consumable'] as const;
 export type BomExtraKind = (typeof BOM_EXTRA_KINDS)[number];
@@ -14,19 +11,16 @@ export type BomExtraKind = (typeof BOM_EXTRA_KINDS)[number];
 const isPositiveNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
-export const isProjectBuildMedium = (value: unknown): value is ProjectBuildMedium =>
-  typeof value === 'string' && (PROJECT_BUILD_MEDIA as readonly string[]).includes(value);
-
 export const isBomExtraKind = (value: unknown): value is BomExtraKind =>
   typeof value === 'string' && (BOM_EXTRA_KINDS as readonly string[]).includes(value.trim());
 
 /** Read optional `build_medium` from hwb.yaml without importing project.ts (avoids cycles). */
-export const readBuildMedium = (projectDir: string): ProjectBuildMedium | null => {
+export const readBuildMedium = (projectDir: string): BuildMedium | null => {
   const path = join(resolve(projectDir), 'hwb.yaml');
   if (!existsSync(path)) return null;
   try {
     const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) && isProjectBuildMedium(parsed.build_medium) ? parsed.build_medium : null;
+    return isRecord(parsed) && isBuildMedium(parsed.build_medium) ? parsed.build_medium : null;
   } catch {
     return null;
   }

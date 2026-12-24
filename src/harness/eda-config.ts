@@ -23,8 +23,6 @@ const adapterFamily = (id: string): string => {
 export const adaptersCompatible = (manifestAdapter: string, effectiveAdapter: string): boolean =>
   manifestAdapter === effectiveAdapter || adapterFamily(manifestAdapter) === adapterFamily(effectiveAdapter);
 
-const readYamlObject = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
-
 export const VARIANT_ID_PATTERN = /^[A-Za-z0-9][\w.-]*$/;
 
 /** Per-variant EDA overrides read from `circuits/<variant>.yaml` → `meta.eda`. */
@@ -59,7 +57,7 @@ export type EffectiveEdaConfig = {
 export const readVariantEdaOverrides = (projectDir: string, variant: string): EdaVariantOverrides => {
   const clean = variant.trim();
   if (!VARIANT_ID_PATTERN.test(clean)) return {};
-  const doc = readYamlObject(join(projectDir, 'circuits', `${clean}.yaml`));
+  const doc = readCachedYamlObject(join(projectDir, 'circuits', `${clean}.yaml`));
   const meta = doc && isRecord(doc.meta) ? doc.meta : null;
   const eda = meta && isRecord(meta.eda) ? meta.eda : null;
   if (eda === null) return {};
@@ -86,7 +84,7 @@ export const resolveEffectiveEda = (
   projectDir: string,
   options: { hwb?: Record<string, unknown> | null; variant?: string | null } = {},
 ): EffectiveEdaConfig => {
-  const hwb = options.hwb === undefined ? readYamlObject(join(projectDir, 'hwb.yaml')) : options.hwb;
+  const hwb = options.hwb === undefined ? readCachedYamlObject(join(projectDir, 'hwb.yaml')) : options.hwb;
   const hwbAdapters = hwb && isRecord(hwb.adapters) ? hwb.adapters : null;
   const hwbEda = hwb && isRecord(hwb.eda) ? hwb.eda : null;
   const variant = isNonEmptyString(options.variant) ? options.variant.trim() : null;

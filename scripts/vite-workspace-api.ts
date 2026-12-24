@@ -4,7 +4,8 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
-import { discoverProjects, findProject, type ProjectSummary } from '../src/harness/project-registry.js';
+import { discoverProjects, findProject } from '../src/harness/project-registry.js';
+import type { ProjectSummary } from '../src/shared/project-types.js';
 import { normalizeRelativePath, resolveInsideRoot } from '../src/harness/safe-path.js';
 import {
   WorkspaceDataError,

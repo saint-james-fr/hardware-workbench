@@ -129,3 +129,12 @@ export const resolveProjectOutput = (projectDir: string, relPath: string, option
   }
   return resolveInsideRoot(projectDir, normalized, { label });
 };
+
+/** Absolute project root; throws unless the folder holds an `hwb.yaml`. */
+export const ensureProjectRoot = (projectDir: string): string => {
+  const root = resolve(projectDir);
+  if (!existsSync(join(root, 'hwb.yaml'))) {
+    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
+  }
+  return root;
+};

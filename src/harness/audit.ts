@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import {
   assertValidBomRevisionId,
   bomVariantVersionRel,
@@ -18,6 +17,7 @@ import { buildContext } from './project';
 import { readBuildConfigView } from './build-config';
 import { resolveInsideRoot, resolveProjectOutput } from './safe-path';
 import { isNonEmptyString, isRecord } from '../shared/guards';
+import { readCachedYamlObject } from './file-cache';
 
 export type AuditFinding = {
   severity: 'error' | 'warning' | 'info';
@@ -55,16 +55,6 @@ export type BredbordAuditResult = {
   report: BredbordAuditReport;
   artifact: string | null;
   sha256: string | null;
-};
-
-const readYamlObject = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 };
 
 const readJsonObject = (path: string): Record<string, unknown> | null => {
@@ -160,7 +150,7 @@ const findNetlistFile = (root: string, explicit?: string, preferredVariant?: str
   walk(dir);
   files.sort();
   for (const file of files) {
-    const parsed = readYamlObject(file);
+    const parsed = readCachedYamlObject(file);
     if (parsed !== null && isRecord(parsed.parts)) return file;
   }
   return null;
@@ -196,14 +186,14 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
   }
   const netlistAbs = findNetlistFile(root, options.netlist, variant);
   const circuit = netlistAbs === null ? null : relative(root, netlistAbs).split('\\').join('/');
-  const circuitDoc = netlistAbs === null ? null : readYamlObject(netlistAbs);
+  const circuitDoc = netlistAbs === null ? null : readCachedYamlObject(netlistAbs);
   const circuitParts = circuitDoc !== null && isRecord(circuitDoc.parts) ? circuitDoc.parts : {};
   const circuitRefs = new Set(Object.keys(circuitParts));
   const bomRevisionValid = bomRevision === null || isValidBomRevisionId(bomRevision);
   const bomDoc =
     bomRevision === null || !bomRevisionValid || variant === null
       ? null
-      : readYamlObject(bomVersionPath(root, variant, bomRevision));
+      : readCachedYamlObject(bomVersionPath(root, variant, bomRevision));
   const bomItems =
     bomDoc !== null && Array.isArray(bomDoc.items)
       ? bomDoc.items.filter((item): item is Record<string, unknown> => isRecord(item))
@@ -329,7 +319,7 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
         .sort()
     : [];
   for (const file of lockFiles) {
-    const lock = readYamlObject(join(lockDir, file));
+    const lock = readCachedYamlObject(join(lockDir, file));
     if (lock === null) continue;
     const ref = String(lock.ref ?? '');
     const mpn = String(lock.mpn ?? '');
@@ -673,7 +663,7 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     for (const entry of readdirSync(ordersDir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       const rel = `orders/${entry.name}/index.yaml`;
-      const order = readYamlObject(join(ordersDir, entry.name, 'index.yaml'));
+      const order = readCachedYamlObject(join(ordersDir, entry.name, 'index.yaml'));
       if (order === null) continue;
       const mapping = isRecord(order.mapping) ? order.mapping : null;
       const status = typeof mapping?.status === 'string' ? mapping.status : null;

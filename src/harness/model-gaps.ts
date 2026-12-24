@@ -5,6 +5,7 @@ import { parse as parseYaml } from 'yaml';
 import { PARTS, type PartDef } from '../engine/parts';
 import { CHIP_MODELS } from '../engine/sim/chips';
 import { isNonEmptyString, isRecord } from '../shared/guards';
+import { readCachedJsonl } from './file-cache';
 
 export type ModelGapKind = '3d' | 'simulation';
 export type ModelGapPriority = 'high' | 'medium' | 'low';
@@ -276,22 +277,6 @@ const isInsideDir = (child: string, parent: string): boolean => {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 };
 
-const readJsonl = (path: string): Record<string, unknown>[] => {
-  if (!existsSync(path)) return [];
-  const records: Record<string, unknown>[] = [];
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (trimmed === '') continue;
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (isRecord(parsed)) records.push(parsed);
-    } catch {
-      // Best-effort scan; validateProject reports JSONL parse problems.
-    }
-  }
-  return records;
-};
-
 const collectFiles = (root: string, dirRel: string, pattern: RegExp): string[] => {
   const absDir = join(root, dirRel);
   if (!existsSync(absDir) || !statSync(absDir).isDirectory()) return [];
@@ -344,7 +329,7 @@ const findAllEnclosureModels = (text: string): string[] => {
 };
 
 const detectEnclosure = (root: string): { model: string; source: string } | null => {
-  const decisions = readJsonl(join(root, 'decisions/log.jsonl'));
+  const decisions = readCachedJsonl(join(root, 'decisions/log.jsonl'));
   for (let i = decisions.length - 1; i >= 0; i--) {
     const decision = decisions[i]!;
     const topic = typeof decision.topic === 'string' ? decision.topic : '';

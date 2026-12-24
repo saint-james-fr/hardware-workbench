@@ -42,7 +42,7 @@ import {
   isDeskMode,
   normalizeAssemblyConfig,
 } from '../../shared/build-config';
-import type { ProjectSummary } from '../project-registry';
+import type { ProjectSummary } from '../../shared/project-types';
 import type { ScaffoldRequest, ScaffoldResult } from '../../shared/workspace-types';
 import { WorkspaceDataError, atomicWriteFile, realpathOfExistingAncestor } from './common';
 import { isNonEmptyString, isRecord } from '../../shared/guards';

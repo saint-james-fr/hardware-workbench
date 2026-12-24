@@ -12,6 +12,7 @@ import {
   type BomVersion,
 } from './bom';
 import { isNonEmptyString } from '../shared/guards';
+import { ensureProjectRoot } from './safe-path';
 
 export type OrderAttachOptions = {
   files: string[];
@@ -57,14 +58,6 @@ export type OrderAttachResult = {
 };
 
 const ORDER_KINDS = new Set(['parts', 'pcb-fab']);
-
-const ensureProjectRoot = (projectDir: string): string => {
-  const root = resolve(projectDir);
-  if (!existsSync(join(root, 'hwb.yaml'))) {
-    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
-  }
-  return root;
-};
 
 const roleForFile = (fileName: string): string => {
   const lower = fileName.toLowerCase();

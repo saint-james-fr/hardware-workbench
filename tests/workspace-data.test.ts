@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempProject, validateProject } from '../src/harness/project';
-import { findProject, readProjectDocs, type ProjectSummary } from '../src/harness/project-registry';
+import { findProject, readProjectDocs } from '../src/harness/project-registry';
+import type { ProjectSummary } from '../src/shared/project-types';
 import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
 import {
   WorkspaceDataError,

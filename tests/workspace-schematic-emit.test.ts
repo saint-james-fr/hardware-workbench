@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempProject, validateProject } from '../src/harness/project';
-import { findProject, type ProjectSummary } from '../src/harness/project-registry';
+import { findProject } from '../src/harness/project-registry';
+import type { ProjectSummary } from '../src/shared/project-types';
 import { WorkspaceDataError, emitWorkspaceSchematic } from '../src/harness/workspace-data';
 import { buildEdaHandoffPrompt } from '../src/workspace/eda-handoff-prompt';
 

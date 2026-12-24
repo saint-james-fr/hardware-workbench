@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { canonicalizePdfPageText, pdfPageTextSha256, readPdfPageText } from '../src/harness/datasheet';
@@ -121,6 +121,15 @@ describe('canonical lock hashes', () => {
 });
 
 describe('human lock/unlock hashes and append-only lock events', () => {
+  it('keeps reporting a draft when the lock file cannot be written', () => {
+    const project = track(makeTempProject({ name: 'lock-readonly' }));
+    writeDraftLock(project, seedDatasheet(project));
+    const file = join(project, 'locks/u2-pt2399.yaml');
+    chmodSync(file, 0o444);
+    expect(() => setProjectLock(project, 'locks/u2-pt2399.yaml', { locked: true, actor: 'human' })).toThrow();
+    expect(readProjectLocks(project)[0]!.status).toBe('draft');
+  });
+
   it('writes canonical hashes on lock and appends lock/unlock history', () => {
     const project = track(makeTempProject({ name: 'lock-events' }));
     const sha = seedDatasheet(project);

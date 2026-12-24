@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { isContainedPath } from '../datasheet';
-import { readCachedJsonl, readCachedText, readCachedYamlObject } from '../file-cache';
+import { readCachedText } from '../file-cache';
 import { normalizeProjectPath } from '../../shared/project-links';
 import { projectContentType } from '../project-registry';
 import { apiUrls } from '../../shared/urls';
@@ -139,14 +139,6 @@ export class WorkspaceDataError extends Error {
     this.status = status;
   }
 }
-
-export const readText = (file: string): string | null => {
-  return readCachedText(file);
-};
-
-export const readYamlObject = (file: string): Record<string, unknown> | null => readCachedYamlObject(file);
-
-export const readJsonlRecords = (file: string): Record<string, unknown>[] => readCachedJsonl(file);
 
 export const statFile = (file: string): { bytes: number; updatedAt: string | null } => {
   try {
@@ -362,7 +354,7 @@ export const docLocksFile = (projectDir: string): string => path.join(projectDir
 
 /** Read `doc-locks.json` (best-effort); malformed files read as `{}` for display. */
 export const readDocLocks = (projectDir: string): Record<string, DocLock> => {
-  const text = readText(docLocksFile(projectDir));
+  const text = readCachedText(docLocksFile(projectDir));
   if (text === null) return {};
   try {
     const parsed: unknown = JSON.parse(text);
@@ -386,7 +378,7 @@ export const readDocLocks = (projectDir: string): Record<string, DocLock> => {
 
 export const readDocLocksStrict = (projectDir: string): Record<string, DocLock> => {
   const file = docLocksFile(projectDir);
-  const text = readText(file);
+  const text = readCachedText(file);
   if (text === null) return {};
   let parsed: unknown;
   try {

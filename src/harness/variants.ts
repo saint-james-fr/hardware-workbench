@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isValidVariantName } from '../shared/workspace-settings.js';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../shared/build-config.js';
 import { bomVariantCurrentRel } from './bom.js';
 import { isNonEmptyString, isRecord } from '../shared/guards.js';
+import { ensureProjectRoot } from './safe-path.js';
 
 export type CreateVariantOptions = {
   id: string;
@@ -34,14 +35,6 @@ export type CreateVariantResult = {
   name: string;
   path: string;
   bomCurrentPath: string;
-};
-
-const ensureProjectRoot = (projectDir: string): string => {
-  const root = resolve(projectDir);
-  if (!existsSync(join(root, 'hwb.yaml'))) {
-    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
-  }
-  return root;
 };
 
 const readProjectName = (root: string): string => {

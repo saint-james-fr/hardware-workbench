@@ -16,102 +16,16 @@ import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext, type HwbContext } from './project.js';
 import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds, migrateLegacyBom } from './bom.js';
 import { projectDefaultsFromManifest, variantOverridesFromDoc } from './build-config.js';
-import {
-  resolveEffectiveBuildConfig,
-  type AssemblyConfig,
-  type BuildConfigSource,
-  type BuildMedium,
-  type DeskMode,
-} from '../shared/build-config.js';
+import { resolveEffectiveBuildConfig } from '../shared/build-config.js';
+import type {
+  NeedsYouItem,
+  ProjectDetail,
+  ProjectDocEntry,
+  ProjectLock,
+  ProjectSummary,
+  ProjectVariant,
+} from '../shared/project-types.js';
 import { isRecord } from '../shared/guards.js';
-
-export type ProjectVariant = {
-  id: string;
-  name: string;
-  /** Project-relative netlist path, e.g. `circuits/prototype-v1.yaml` */
-  path: string;
-  kind: 'netlist';
-  /** Bredbord desk expectation for this variant (`skip` = PCB/EDA-authoritative netlist). */
-  deskLayoutMode: 'desk' | 'skip' | 'auto' | 'partial';
-  /** Effective build medium (variant override or project default). */
-  buildMedium: BuildMedium | null;
-  buildMediumSource: 'variant' | 'project' | 'unset';
-  /** Effective desk mode source. */
-  deskSource: BuildConfigSource;
-  /** Effective SMD assembly strategy. */
-  assembly: AssemblyConfig;
-  assemblySource: 'variant' | 'project' | 'unset';
-  /** Matching mirror in the visualizer repo, when present. */
-  mirrorPath: string | null;
-};
-
-export type ProjectDocEntry = {
-  path: string;
-  label: string;
-  group:
-    | 'spec'
-    | 'notes'
-    | 'bom'
-    | 'locks'
-    | 'events'
-    | 'decisions'
-    | 'reports'
-    | 'datasheets'
-    | 'orders'
-    | 'eda'
-    | 'circuits'
-    | 'visualization';
-  kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text' | 'image' | 'video';
-  bytes: number;
-};
-
-export type ProjectLock = {
-  path: string;
-  ref: string;
-  mpn: string;
-  package: string | null;
-  status: 'draft' | 'locked' | 'stale';
-  /** Effective status after checking sidecar/PDF hashes. */
-  effectiveStatus: 'draft' | 'locked' | 'stale';
-  staleReason: string | null;
-  pinout: Record<string, string>;
-  evidence: Record<string, unknown>[];
-  locked_by: string | null;
-  locked_at: string | null;
-  pinout_sha256: string | null;
-  evidence_sha256: string | null;
-  note: string | null;
-};
-
-export type NeedsYouItem = {
-  id: string;
-  kind: 'lock' | 'open_question' | 'order_mapping' | 'finding';
-  title: string;
-  detail: string;
-  target?: string;
-};
-
-export type ProjectSummary = {
-  id: string;
-  name: string;
-  dir: string;
-  mode: string | null;
-  buildMedium: BuildMedium | null;
-  deskMode: DeskMode | null;
-  assembly: AssemblyConfig;
-  adapters: { schematic: string | null; pcb: string | null };
-  circuitsDir: string;
-  variants: ProjectVariant[];
-  bomRevision: string | null;
-  locks: ProjectLock[];
-  needsYou: NeedsYouItem[];
-};
-
-export type ProjectDetail = ProjectSummary & {
-  docs: ProjectDocEntry[];
-  context: HwbContext | null;
-  edaManifest: Record<string, unknown> | null;
-};
 
 const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
   spec: 'spec',
@@ -130,10 +44,6 @@ const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
 
 /** Top-level dirs a project file endpoint may serve (read-only docs drawer). */
 const READABLE_PREFIXES = [...Object.keys(DOC_GROUPS), 'assets'];
-
-const readYamlObject = (file: string): Record<string, unknown> | null => readCachedYamlObject(file);
-
-const readJsonl = (file: string): Record<string, unknown>[] => readCachedJsonl(file);
 
 /** Cheap stat stamp used to validate cached project summaries without re-reading files. */
 const fileStamp = (file: string): string => {
@@ -222,7 +132,7 @@ const scanVariants = (
       if (!/\.ya?ml$/i.test(ent.name)) continue;
       if (/^library\.ya?ml$/i.test(ent.name)) continue;
       const id = relPath.replace(/\.ya?ml$/i, '');
-      const raw = readYamlObject(abs);
+      const raw = readCachedYamlObject(abs);
       const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
       const pathInProject = `${circuitsDir.replace(/\/$/, '')}/${relPath}`;
       const mirrorCandidate = repoRoot ? `circuits/${projectId}/${relPath}` : null;
@@ -363,7 +273,7 @@ export const readProjectLocks = (projectDir: string): ProjectLock[] => {
   const locks: ProjectLock[] = [];
   for (const file of files) {
     const rel = `locks/${file}`;
-    const raw = readYamlObject(path.join(dir, file));
+    const raw = readCachedYamlObject(path.join(dir, file));
     if (!raw) continue;
     const pinout: Record<string, string> = {};
     if (isRecord(raw.pinout)) {
@@ -470,7 +380,7 @@ const readOrderMappingNeeds = (projectDir: string): NeedsYouItem[] => {
       if (ent.isDirectory()) {
         walk(abs, r);
       } else if (/^index\.ya?ml$/.test(ent.name)) {
-        const raw = readYamlObject(abs);
+        const raw = readCachedYamlObject(abs);
         const mapping = isRecord(raw?.mapping) ? raw.mapping : null;
         const status = typeof mapping?.status === 'string' ? mapping.status : null;
         if (status && status !== 'ok' && status !== 'matched') {
@@ -527,7 +437,7 @@ const collectNeedsYou = (projectDir: string, locks: ProjectLock[]): NeedsYouItem
       });
     }
   }
-  for (const ev of readJsonl(path.join(projectDir, 'events/session.jsonl'))) {
+  for (const ev of readCachedJsonl(path.join(projectDir, 'events/session.jsonl'))) {
     if (ev.needs_you === true && ev.resolved !== true) {
       items.push({
         id: `session:${String(ev.ts ?? '')}:${String(ev.body ?? '').slice(0, 24)}`,
@@ -543,7 +453,7 @@ const collectNeedsYou = (projectDir: string, locks: ProjectLock[]): NeedsYouItem
 };
 
 const readManifest = (projectDir: string): Record<string, unknown> | null =>
-  readYamlObject(path.join(projectDir, 'hwb.yaml'));
+  readCachedYamlObject(path.join(projectDir, 'hwb.yaml'));
 
 const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | null => {
   const manifest = readManifest(dir);
@@ -565,13 +475,13 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
   const bomRevisions: Record<string, string | null> = {};
   for (const variant of variants) {
     if (!/^[\w.-]+$/.test(variant.id)) continue;
-    const current = readYamlObject(bomCurrentPath(dir, variant.id));
+    const current = readCachedYamlObject(bomCurrentPath(dir, variant.id));
     bomRevisions[variant.id] =
       current && typeof current.revision === 'string' && current.revision.trim() ? current.revision.trim() : null;
   }
   if (variants.length === 0) {
     for (const bomVariant of listBomVariantIds(dir)) {
-      const current = readYamlObject(bomCurrentPath(dir, bomVariant));
+      const current = readCachedYamlObject(bomCurrentPath(dir, bomVariant));
       if (current && typeof current.revision === 'string' && current.revision.trim()) {
         bomRevisions[bomVariant] = current.revision.trim();
       }
@@ -654,21 +564,24 @@ export type ProjectDetailOptions = {
 };
 
 const readWorkspaceUiContext = (projectDir: string): HwbContext => {
-  const session = readJsonl(path.join(projectDir, 'events/session.jsonl'));
+  const session = readCachedJsonl(path.join(projectDir, 'events/session.jsonl'));
   const openQuestions = session.filter(
     (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
   );
-  const decisions = readJsonl(path.join(projectDir, 'decisions/log.jsonl'));
+  const decisions = readCachedJsonl(path.join(projectDir, 'decisions/log.jsonl'));
   return { openQuestions, decisions } as unknown as HwbContext;
 };
 
-export const projectDetail = (summary: ProjectSummary, options: ProjectDetailOptions = {}): ProjectDetail => {
+export const projectDetail = (
+  summary: ProjectSummary,
+  options: ProjectDetailOptions = {},
+): ProjectDetail & { context: HwbContext } => {
   const docs = readProjectDocs(summary.dir);
   return {
     ...summary,
     docs,
     context: options.light === true ? readWorkspaceUiContext(summary.dir) : buildContext(summary.dir),
-    edaManifest: readYamlObject(path.join(summary.dir, 'eda/manifest.yaml')),
+    edaManifest: readCachedYamlObject(path.join(summary.dir, 'eda/manifest.yaml')),
   };
 };
 
@@ -805,8 +718,9 @@ export const setProjectLock = (
   if (input.actor !== 'human') throw new Error('Only a human can lock or unlock physical facts');
   const abs = resolveProjectPath(projectDir, rel, 'lock');
   if (!existsSync(abs)) throw new Error(`Lock file not found: ${rel}`);
-  const raw = readYamlObject(abs);
-  if (!raw) throw new Error(`Cannot parse ${rel}`);
+  const cached = readCachedYamlObject(abs);
+  if (!cached) throw new Error(`Cannot parse ${rel}`);
+  const raw = structuredClone(cached);
   const now = input.now ?? new Date().toISOString();
   const previousPinoutSha = typeof raw.pinout_sha256 === 'string' ? raw.pinout_sha256 : undefined;
   const previousEvidenceSha = typeof raw.evidence_sha256 === 'string' ? raw.evidence_sha256 : undefined;

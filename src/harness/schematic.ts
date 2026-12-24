@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { adaptersCompatible, manifestScopeForVariant, resolveEffectiveEda } from './eda-config.ts';
 import {
   customSectionNames,
@@ -11,6 +10,8 @@ import {
 } from './datasheet-normalized.ts';
 import { buildHeaStatus, summarizeHea, type HeaAuditSummary } from './hea.ts';
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
+import { readCachedYamlObject } from './file-cache.ts';
+import { ensureProjectRoot } from './safe-path.ts';
 
 export type SchematicCitation = {
   datasheet?: string;
@@ -124,24 +125,6 @@ export type SchematicEmitReport = {
   message: string;
 };
 
-const readYamlObject = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-
-const ensureProjectRoot = (projectDir: string): string => {
-  const root = resolve(projectDir);
-  if (!existsSync(join(root, 'hwb.yaml'))) {
-    throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
-  }
-  return root;
-};
-
 type CircuitDoc = {
   path: string;
   name: string | null;
@@ -173,7 +156,7 @@ const readCircuitDocs = (root: string): CircuitDoc[] => {
         continue;
       }
       if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
-      const parsed = readYamlObject(abs);
+      const parsed = readCachedYamlObject(abs);
       if (parsed === null || !isRecord(parsed.parts)) continue;
       const parts: Record<string, Record<string, unknown>> = {};
       for (const [ref, spec] of Object.entries(parsed.parts)) {
@@ -215,7 +198,7 @@ const readLocks = (root: string): { file: string; data: Record<string, unknown> 
     .filter((name) => name.endsWith('.yaml') && !name.startsWith('_'))
     .sort()
     .flatMap((file) => {
-      const data = readYamlObject(join(dir, file));
+      const data = readCachedYamlObject(join(dir, file));
       return data === null ? [] : [{ file: `locks/${file}`, data }];
     });
 };
@@ -353,7 +336,7 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
           const shaFile = isNonEmptyString(entry.sha256_file) ? entry.sha256_file : undefined;
           let sha: string | undefined;
           if (shaFile !== undefined) {
-            const sidecar = readYamlObject(join(root, shaFile));
+            const sidecar = readCachedYamlObject(join(root, shaFile));
             if (sidecar !== null && typeof sidecar.sha256 === 'string') sha = sidecar.sha256;
           }
           addCitation({
@@ -381,7 +364,7 @@ export const explainSchematic = (projectDir: string, options: SchematicExplainOp
   if (options.datasheet !== undefined) {
     let sha: string | undefined;
     const sidecarName = options.datasheet.replace(/\.pdf$/i, '.sha256.json');
-    const sidecar = readYamlObject(join(root, 'datasheets', sidecarName));
+    const sidecar = readCachedYamlObject(join(root, 'datasheets', sidecarName));
     if (sidecar !== null && typeof sidecar.sha256 === 'string') sha = sidecar.sha256;
     addCitation({
       datasheet: options.datasheet,
@@ -541,13 +524,13 @@ const isExistingFile = (path: string): boolean => {
 
 export const schematicEmitReport = (projectDir: string, variant?: string | null): SchematicEmitReport => {
   const root = ensureProjectRoot(projectDir);
-  const hwb = readYamlObject(join(root, 'hwb.yaml'));
+  const hwb = readCachedYamlObject(join(root, 'hwb.yaml'));
   const variantId = isNonEmptyString(variant) ? variant.trim() : null;
   const effective = resolveEffectiveEda(root, { hwb, variant: variantId });
   const adapter = effective.adapters.schematic;
   const projectDirRel = effective.project_dir;
   const manifestRel = 'eda/manifest.yaml';
-  const manifest = readYamlObject(join(root, manifestRel));
+  const manifest = readCachedYamlObject(join(root, manifestRel));
   const manifestExists = existsSync(join(root, manifestRel));
   const scope = manifestScopeForVariant(manifest, variantId);
   const manifestAdapter = scope && isNonEmptyString(scope.adapter) ? scope.adapter : null;

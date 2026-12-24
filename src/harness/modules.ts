@@ -3,19 +3,10 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { Finding } from './project';
 import { isNonEmptyString, isRecord } from '../shared/guards';
+import { readCachedYamlObject } from './file-cache';
 
 const isPositiveNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
-
-const readYamlObject = (path: string): Record<string, unknown> | null => {
-  if (!existsSync(path)) return null;
-  try {
-    const parsed: unknown = parseYaml(readFileSync(path, 'utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
 
 const isContained = (root: string, abs: string): boolean => {
   const rel = relative(resolve(root), abs);
@@ -27,7 +18,7 @@ const collectBomRefs = (root: string): Set<string> | null => {
   const refs = new Set<string>();
   let sawBom = false;
   const scanVersion = (abs: string): void => {
-    const raw = readYamlObject(abs);
+    const raw = readCachedYamlObject(abs);
     if (raw === null || !Array.isArray(raw.items)) return;
     sawBom = true;
     for (const item of raw.items) {
