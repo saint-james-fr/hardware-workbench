@@ -18,7 +18,7 @@ describe('BOM thumbnail hover preview', () => {
     expect(bom).toContain('positionThumbPreview');
     expect(bom).toContain('dismissThumbPreview()');
 
-    const css = src('src/workspace/workspace.css');
+    const css = src('src/workspace/bom.css');
     expect(css).toContain('.bom-thumb-preview');
     expect(css).toMatch(/\.bom-thumb-preview\s*\{[^}]*position:\s*fixed/s);
     expect(css).toContain('object-fit: contain');
@@ -38,7 +38,7 @@ describe('BOM MPN copy button', () => {
     const ui = src('src/workspace/ui.ts');
     expect(ui).toContain('copy:');
 
-    const css = src('src/workspace/workspace.css');
+    const css = src('src/workspace/bom.css');
     expect(css).toContain('.bom-mpn-wrap');
     expect(css).toContain('flex-direction: row');
     expect(css).toContain('.bom-copy-btn');

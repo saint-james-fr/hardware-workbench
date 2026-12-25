@@ -2,6 +2,7 @@
 // items table), separate Exports & orders tab, and direct header actions for
 // export / import / order upload plus quick access to previous exports.
 
+import '../bom.css';
 import type {
   ArtifactEntry,
   BomDiffEntry,

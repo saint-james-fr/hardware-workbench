@@ -2,6 +2,7 @@
 // missing, hash-mismatch) plus unsynced working drafts under visualization.output_dir, with a
 // keyboard-navigable lightbox. Pure read-only page over the overview read model.
 
+import '../renders.css';
 import type { RenderEntry, RenderGalleryView, WorkspaceOverview } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
