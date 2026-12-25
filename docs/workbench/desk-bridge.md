@@ -118,6 +118,7 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
 { type: 'hwb:frame', ref?: string }
 { type: 'hwb:frame-instrument' }
 { type: 'hwb:controls'; right: number; top: number }
+{ type: 'hwb:show-lvs' }
 { type: 'hwb:ping' }
 ```
 
@@ -152,9 +153,11 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
   when the desk is showing a scratch/desk circuit with no netlist check). It is sent on ready, as a
   reply to `hwb:ping`, and whenever the desk's status changes. The Breadboard and Bench pages
   show it as a pill next to the Fullscreen control: green check when `ok`, red error count (or
-  amber warning count) otherwise; clicking opens a modal listing every finding with a copy-to-
-  clipboard action. The standalone desk shows the same pill in bar1 (`#lvs-status`); the
-  bottom-right Compile / LVS panel is gone.
+  amber warning count) otherwise. The standalone desk shows the same pill in bar1 (`#lvs-status`).
+- `hwb:show-lvs` opens or closes the wiring check list inside the desk (`src/ui/compile-lvs.ts`); the
+  pages send it when the pill is clicked. Picking a finding lights its wires and pins, fades the rest
+  and moves the camera to it (`src/app/lvs-focus.ts`). The list stays open while the board is edited
+  and is checked again after each change.
 
 - `hwb:ready` is sent once the app's circuit/project is loaded and shaders are warmed up, and
   immediately as the reply to `hwb:ping` (the `window.hwbDesk.getState().ready` flag is the truth

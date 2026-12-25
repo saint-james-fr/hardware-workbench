@@ -332,8 +332,9 @@ export class Inspector {
     this.deps.tools.pointCardPins(null);
     const sel = this.deps.tools.selection;
     if (sel?.kind !== 'part') {
+      // Only its own trace: the LVS list lights wires the same way.
+      if (this.tracePin) this.deps.tools.clearNetTraceFocus();
       this.tracePin = null;
-      this.deps.tools.clearNetTraceFocus();
     }
     this.stopScope?.();
     this.stopScope = null;

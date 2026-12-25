@@ -74,6 +74,8 @@ export type WorkspaceToDeskMessage =
   | { type: 'hwb:frame'; ref?: string }
   | { type: 'hwb:frame-instrument' }
   | { type: 'hwb:controls'; right: number; top: number }
+  /** Open (or close) the desk's list of LVS findings. */
+  | { type: 'hwb:show-lvs' }
   | { type: 'hwb:ping' };
 
 export type DeskToWorkspaceMessage =
@@ -171,7 +173,8 @@ export const isWorkspaceToDeskMessage = (value: unknown): value is WorkspaceToDe
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const m = value as Record<string, unknown>;
   if (m.type === 'hwb:focus') return isDeskFocus(m.focus);
-  if (m.type === 'hwb:clear' || m.type === 'hwb:ping' || m.type === 'hwb:frame-instrument') return true;
+  if (m.type === 'hwb:clear' || m.type === 'hwb:ping' || m.type === 'hwb:show-lvs' || m.type === 'hwb:frame-instrument')
+    return true;
   if (m.type === 'hwb:frame') return m.ref === undefined || typeof m.ref === 'string';
   if (m.type === 'hwb:controls') {
     return (

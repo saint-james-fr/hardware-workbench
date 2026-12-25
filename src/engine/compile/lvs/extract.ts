@@ -13,7 +13,8 @@ import { pinHole } from '../layout/parts-types.js';
  * Une résistance ou une LED relie deux nets sans les confondre.
  */
 
-const nodeOf = (endpoint: Endpoint, options: BoardOptions): string => {
+/** The conductor an endpoint sits on: a row of holes, a rail, or the terminal of a part off the board. */
+export const nodeOf = (endpoint: Endpoint, options: BoardOptions): string => {
   if (!isBoardHole(endpoint)) return `off:${endpoint.ref}`;
   return `${endpoint.boardId}:${nodeId(endpoint.hole, options)}`;
 };
@@ -59,24 +60,11 @@ export type Extraction = {
   unplaced: string[];
 };
 
-export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extraction => {
-  const scopedLabels = boardIdsInCircuit(circuit).size > 1;
-  const sets = new UnionFind();
-  const pinsAtNode = new Map<string, string[]>();
-  const holesOfNode = new Map<string, Set<string>>();
+/** Where every pin of the circuit is, and the pins that are in no hole. */
+export const terminalsOf = (
+  circuit: Circuit,
+): { terminals: { endpoint: Endpoint; pin: string }[]; unplaced: string[] } => {
   const unplaced: string[] = [];
-
-  const record = (endpoint: Endpoint, pin: string | null) => {
-    const node = sets.find(nodeOf(endpoint, options));
-    if (pin !== null) pinsAtNode.set(node, [...(pinsAtNode.get(node) ?? []), pin]);
-    const label = endpointLabel(endpoint, scopedLabels);
-    holesOfNode.set(node, (holesOfNode.get(node) ?? new Set()).add(label));
-  };
-
-  for (const wire of circuit.wires) {
-    sets.union(nodeOf(wire.from, options), nodeOf(wire.to, options));
-  }
-
   const terminals: { endpoint: Endpoint; pin: string }[] = [];
 
   for (const placement of circuit.rigid) {
@@ -108,7 +96,27 @@ export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extra
       });
     }
   }
+  return { terminals, unplaced };
+};
 
+export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extraction => {
+  const scopedLabels = boardIdsInCircuit(circuit).size > 1;
+  const sets = new UnionFind();
+  const pinsAtNode = new Map<string, string[]>();
+  const holesOfNode = new Map<string, Set<string>>();
+
+  const record = (endpoint: Endpoint, pin: string | null) => {
+    const node = sets.find(nodeOf(endpoint, options));
+    if (pin !== null) pinsAtNode.set(node, [...(pinsAtNode.get(node) ?? []), pin]);
+    const label = endpointLabel(endpoint, scopedLabels);
+    holesOfNode.set(node, (holesOfNode.get(node) ?? new Set()).add(label));
+  };
+
+  for (const wire of circuit.wires) {
+    sets.union(nodeOf(wire.from, options), nodeOf(wire.to, options));
+  }
+
+  const { terminals, unplaced } = terminalsOf(circuit);
   for (const { endpoint, pin } of terminals) record(endpoint, pin);
   for (const wire of circuit.wires) {
     record(wire.from, null);

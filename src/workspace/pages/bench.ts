@@ -177,7 +177,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   deskStatus.setAttribute('role', 'status');
   deskStatus.setAttribute('aria-live', 'polite');
 
-  const lvsControl = createDeskLvsControl();
+  const lvsControl = createDeskLvsControl(() => sendDesk({ type: 'hwb:show-lvs' }));
   deskControls.append(fsButton, lvsControl.button, openLink);
   deskPane.append(frame, deskStatus, deskControls);
   if (deskSkipped) {
@@ -1294,7 +1294,6 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     clearRetry();
     controlsLayout.stop();
     fullscreen.destroy();
-    lvsControl.destroy();
     window.removeEventListener('message', onMessage);
     frame.removeEventListener('load', onFrameLoad);
     frame.removeEventListener('error', onFrameError);

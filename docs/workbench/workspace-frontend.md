@@ -136,8 +136,8 @@ into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Tok
   they never overlap the app's run/power/menu/tools/parts controls; the saved/History pill moves up
   beside them via `hwb:controls` so it doesn't collide with the Bench desk status bottom-left. No
   guide/text cards. The LVS
-  pill shows a green check when the netlist matches, or a red error count that opens a modal with
-  every finding and a copy action (warnings-only is amber). Desk info stays inside the Three.js app
+  pill shows a green check when the netlist matches, or a red error count (warnings-only is amber).
+  It opens the wiring check list inside the desk, where picking a finding shows it on the board. Desk info stays inside the Three.js app
   (inspector/selection card/parts/probes/settings/shortcuts).
 - **Bench** (`page=bench`) is a focused debug guide + live 3D desk, or a **checklist-only** guide (no desk iframe, no Show on desk/desk selection; logging still works) when the active variant skips the bredbord desk:
   - **Scenario header**: labelled native Scenario select (always visible, includes progress counts),
@@ -225,7 +225,7 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
 
 - Same-origin `postMessage` types (`src/shared/desk-bridge.ts`):
   workspace → desk: `hwb:focus` (`{kind:'part',ref}` or `{kind:'probes',red,black?,instrument?}`),
-  `hwb:clear`, `hwb:frame`, `hwb:frame-instrument`, `hwb:ping`; desk → workspace: `hwb:ready`,
+  `hwb:clear`, `hwb:frame`, `hwb:frame-instrument`, `hwb:show-lvs`, `hwb:ping`; desk → workspace: `hwb:ready`,
   `hwb:selection`, `hwb:focus-applied`, `hwb:instrument-applied`, `hwb:lvs`, `hwb:error`.
 - `window.hwbDesk` in the iframe: `focus`, `clear`, `frame`, `frameInstrument`, `selectPart`,
   `getState`, `onSelection`; `window.hwbDesk.getState()` is JSON-serializable (agents/devtools/tests).

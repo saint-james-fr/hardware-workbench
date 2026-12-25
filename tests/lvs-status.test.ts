@@ -83,12 +83,16 @@ describe('LVS UI contract', () => {
     for (const page of ['src/workspace/pages/bredbord.ts', 'src/workspace/pages/bench.ts']) {
       const text = src(page);
       expect(text).toContain('createDeskLvsControl');
+      expect(text).toContain("type: 'hwb:show-lvs'");
       expect(text).toContain('hwb:lvs');
       expect(text).toContain('hwb:ping');
     }
     const css = src('src/ui/lvs.css');
     expect(css).toContain(".lvs-chip[data-tone='error']");
-    expect(css).toContain('.lvs-modal');
+    expect(css).toContain('.lvs-panel');
+    // The list opens in the desk, which can point at things: the pages only ask for it.
+    expect(isWorkspaceToDeskMessage({ type: 'hwb:show-lvs' })).toBe(true);
+    expect(src('src/embed/bridge.ts')).toContain("message.type === 'hwb:show-lvs'");
     expect(css).toContain(".lvs-ctl[data-tone='error']");
   });
 
@@ -128,8 +132,8 @@ describe('LVS UI contract', () => {
     expect(bridge).toContain("type: 'hwb:lvs'");
     expect(bridge).toContain('onCompileLvsChange');
     expect(bridge).toContain('sendLvs');
-    const ui = src('src/ui/lvs-ui.ts');
-    expect(ui).toContain('Copy list');
+    const ui = src('src/ui/compile-lvs.ts');
+    expect(ui).toContain('Copy all');
     expect(ui).toContain('copyToClipboard');
     expect(src('src/ui/clipboard.ts')).toContain('navigator.clipboard');
     expect(ui).toContain('formatLvsClipboard');

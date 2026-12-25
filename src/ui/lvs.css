@@ -1,5 +1,5 @@
-/* Compile / LVS status pill + findings modal (src/ui/lvs-ui.ts).
-   Shared by the standalone desk (#lvs-status in bar1) and workspace desk controls (.desk-ctl.lvs-ctl). */
+/* Compile / LVS: the status pill (src/ui/lvs-ui.ts), shared by the desk (#lvs-status in bar1) and the
+   application's desk controls (.desk-ctl.lvs-ctl), and the desk's list of findings (compile-lvs.ts). */
 
 .lvs-chip {
   display: inline-flex;
@@ -53,45 +53,51 @@
   filter: brightness(0.97);
 }
 
-/* ---------- Findings modal ---------- */
+/* ---------- The list of findings, beside the board so what it points at stays in view ---------- */
 
-.lvs-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(31, 29, 26, 0.28);
-}
-.lvs-dialog {
-  width: min(560px, 100%);
-  max-height: min(72vh, 640px);
+.lvs-panel {
+  position: absolute;
+  top: 12px;
+  /* Beside the view buttons. */
+  left: 56px;
+  z-index: 21;
+  width: min(330px, calc(100% - 68px));
+  max-height: calc(100% - var(--dh) - 72px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--card, #fff);
-  color: var(--ink, #1f1d1a);
-  border: 1px solid var(--line-2, rgba(31, 29, 26, 0.2));
-  border-radius: var(--r-card, 10px);
-  box-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.06),
-    0 16px 40px rgba(0, 0, 0, 0.18);
-  font: 13px/1.45 var(--font, system-ui, sans-serif);
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.lvs-panel p,
+.lvs-panel h2 {
+  margin: 0;
 }
 .lvs-head {
-  padding: 18px 20px 12px;
-  border-bottom: 1px solid var(--line, rgba(31, 29, 26, 0.1));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--line);
 }
 .lvs-head h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 600;
+  outline: none;
 }
-.lvs-lead {
-  margin: 0;
-  color: var(--ink-2, #57524a);
-  font-size: 12px;
+.lvs-close {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink-2);
 }
 .lvs-list {
   margin: 0;
@@ -102,118 +108,101 @@
 }
 .lvs-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--line, rgba(31, 29, 26, 0.1));
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  /* The colour the finding is lit in on the board, once picked. */
+  box-shadow: inset 3px 0 0 transparent;
+  cursor: pointer;
 }
-.lvs-item:last-child {
-  border-bottom: 0;
+.lvs-item:hover {
+  background: var(--raised);
+}
+.lvs-item.on {
+  background: rgb(255 106 0 / 8%);
+  box-shadow: inset 3px 0 0 #ff6a00;
+}
+.lvs-pick {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  text-align: left;
+  color: inherit;
+}
+.lvs-title,
+.lvs-ref {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lvs-ref {
+  font-weight: 400;
+  color: var(--ink-2);
 }
 .lvs-tag {
-  align-self: start;
-  padding: 2px 7px;
+  padding: 1px 7px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .lvs-item[data-severity='error'] .lvs-tag {
   background: var(--bad-bg, #f9e4e1);
   color: var(--bad, #b02a20);
 }
-.lvs-item[data-severity='warning'] .lvs-tag {
-  background: var(--warn-bg, #fbf0dc);
-  color: var(--warn, #9a5b00);
-}
-.lvs-main {
-  min-width: 0;
-}
-.lvs-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: baseline;
-  font-size: 12px;
-}
-.lvs-code {
-  font-family: var(--mono, ui-monospace, monospace);
-  color: var(--ink-2, #57524a);
-  font-size: 11px;
-}
-.lvs-ref {
-  font-weight: 600;
-}
 .lvs-msg {
-  margin-top: 2px;
-  color: var(--ink, #1f1d1a);
+  color: var(--ink);
   overflow-wrap: anywhere;
+  user-select: text;
+  cursor: text;
+}
+.lvs-msg::first-letter {
+  text-transform: uppercase;
+}
+.lvs-where {
+  grid-column: 1;
+  color: var(--ink-2);
+}
+.lvs-copy {
+  align-self: end;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: var(--r);
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.lvs-copy:hover,
+.lvs-close:hover {
+  background: var(--raised);
+  color: var(--ink);
 }
 .lvs-ok {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 20px;
+  padding: 14px;
   color: var(--ok, #1d7a4b);
-  background: var(--ok-bg, #e4f3ea);
-  margin: 16px 20px 4px;
-  border-radius: var(--r, 6px);
-}
-.lvs-ok-mark {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1;
 }
 .lvs-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--line, rgba(31, 29, 26, 0.1));
+  padding: 7px 8px 7px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 11px;
 }
-.lvs-foot-note {
-  color: var(--ink-3, #6a645b);
-  font-size: 12px;
-}
-.lvs-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.lvs-btn {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line-2, rgba(31, 29, 26, 0.2));
-  border-radius: var(--r, 6px);
-  background: var(--card, #fff);
-  color: var(--ink, #1f1d1a);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.lvs-btn:hover {
-  background: var(--raised, #f0eee9);
-}
-.lvs-btn--primary {
-  background: var(--ink, #1f1d1a);
-  border-color: var(--ink, #1f1d1a);
-  color: var(--card, #fff);
-}
-.lvs-btn--primary:hover {
-  filter: brightness(1.15);
-  background: var(--ink, #1f1d1a);
-}
-.lvs-btn[data-copied='true'] {
-  background: var(--ok, #1d7a4b);
-  border-color: var(--ok, #1d7a4b);
-  color: #fff;
-}
-.lvs-btn[data-copied='false'] {
-  background: var(--bad, #b02a20);
-  border-color: var(--bad, #b02a20);
-  color: #fff;
+/* A sheet along the bottom: the board stays in view above it. */
+@media (max-width: 700px) {
+  .lvs-panel {
+    top: auto;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 45%;
+    border-radius: var(--r-card) var(--r-card) 0 0;
+  }
 }

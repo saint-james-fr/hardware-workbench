@@ -1,10 +1,8 @@
-// LVS status pill + findings modal shared by the standalone desk and the workspace pages.
-// The pill shows a green check when clean, or a red count of errors (amber for warnings only).
-// Clicking opens a modal listing every finding with a "Copy" action to the clipboard.
+// LVS status pill, shared by the desk and the application pages around it: a green check when clean, or
+// a red count of errors (amber for warnings only). It opens the desk's own list (compile-lvs.ts).
 
 import './lvs.css';
-import { copyToClipboard } from './clipboard';
-import { formatLvsClipboard, lvsCountText, lvsSummaryText, type LvsStatus } from '../shared/lvs';
+import { lvsCountText, lvsSummaryText, type LvsStatus } from '../shared/lvs';
 
 export type LvsStatusTone = 'ok' | 'error' | 'warning';
 
@@ -18,7 +16,7 @@ const lvsButtonLabel = (status: LvsStatus): string => {
 };
 
 /** Only errors say the wiring is wrong; a warning is a difference or something LVS could not check. */
-const lvsLead = (status: LvsStatus): string =>
+export const lvsLead = (status: LvsStatus): string =>
   status.ok || status.errors > 0 ? lvsSummaryText(status) : `Worth a look: ${lvsCountText(status)}`;
 
 const lvsButtonTitle = (status: LvsStatus): string => {
@@ -55,165 +53,4 @@ export const paintLvsStatusButton = (button: HTMLButtonElement | null, status: L
   const title = lvsButtonTitle(status);
   button.title = title;
   button.setAttribute('aria-label', title);
-};
-
-let activeModalClose: (() => void) | null = null;
-
-/**
- * Opens the LVS findings modal (one at a time). Returns a cleanup function that closes it.
- * Finds the closest `.lvs-modal` in the document and replaces it, restoring focus on close.
- */
-export const openLvsModal = (status: LvsStatus, doc: Document = document): (() => void) => {
-  activeModalClose?.();
-
-  const previousFocus = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
-  const overlay = doc.createElement('div');
-  overlay.className = 'lvs-modal';
-
-  const dialog = doc.createElement('div');
-  dialog.className = 'lvs-dialog';
-  dialog.setAttribute('role', 'dialog');
-  dialog.setAttribute('aria-modal', 'true');
-  const titleId = `lvs-title-${Date.now()}`;
-  dialog.setAttribute('aria-labelledby', titleId);
-
-  const head = doc.createElement('div');
-  head.className = 'lvs-head';
-  const title = doc.createElement('h2');
-  title.id = titleId;
-  title.textContent = status.ok ? 'Compile / LVS — OK' : `Compile / LVS — ${lvsCountText(status)}`;
-  const lead = doc.createElement('p');
-  lead.className = 'lvs-lead';
-  lead.textContent = lvsLead(status);
-  head.append(title, lead);
-  dialog.append(head);
-
-  if (status.ok) {
-    const ok = doc.createElement('div');
-    ok.className = 'lvs-ok';
-    const mark = doc.createElement('span');
-    mark.className = 'lvs-ok-mark';
-    mark.setAttribute('aria-hidden', 'true');
-    mark.textContent = '✓';
-    const text = doc.createElement('span');
-    text.textContent = 'Layout matches YAML netlist — no LVS findings.';
-    ok.append(mark, text);
-    dialog.append(ok);
-  } else {
-    const list = doc.createElement('ul');
-    list.className = 'lvs-list';
-    for (const finding of status.findings) {
-      const item = doc.createElement('li');
-      item.className = 'lvs-item';
-      item.dataset.severity = finding.severity;
-      const tag = doc.createElement('span');
-      tag.className = 'lvs-tag';
-      tag.textContent = finding.severity === 'error' ? 'Error' : 'Warning';
-      const main = doc.createElement('div');
-      main.className = 'lvs-main';
-      const meta = doc.createElement('div');
-      meta.className = 'lvs-meta';
-      const code = doc.createElement('span');
-      code.className = 'lvs-code';
-      code.textContent = `[${finding.code}]`;
-      const ref = doc.createElement('span');
-      ref.className = 'lvs-ref';
-      ref.textContent = finding.ref;
-      meta.append(code, ref);
-      const message = doc.createElement('div');
-      message.className = 'lvs-msg';
-      message.textContent = finding.message;
-      main.append(meta, message);
-      item.append(tag, main);
-      list.append(item);
-    }
-    dialog.append(list);
-  }
-
-  const foot = doc.createElement('div');
-  foot.className = 'lvs-foot';
-  const count = doc.createElement('span');
-  count.className = 'lvs-foot-note';
-  count.textContent = status.ok ? 'Nothing to fix' : lvsCountText(status);
-  const actions = doc.createElement('div');
-  actions.className = 'lvs-actions';
-
-  const copyBtn = doc.createElement('button');
-  copyBtn.type = 'button';
-  copyBtn.className = 'lvs-btn lvs-btn--primary';
-  const copyIdle = status.ok ? 'Copy result' : 'Copy list';
-  copyBtn.textContent = copyIdle;
-
-  const closeBtn = doc.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'lvs-btn';
-  closeBtn.textContent = 'Close';
-  actions.append(copyBtn, closeBtn);
-  foot.append(count, actions);
-  dialog.append(foot);
-
-  overlay.append(dialog);
-  // In fullscreen the browser only renders the fullscreen element and its descendants.
-  const host = (doc.fullscreenElement as HTMLElement | null) ?? doc.body;
-  host.append(overlay);
-
-  let closed = false;
-  let resetTimer: ReturnType<typeof setTimeout> | undefined;
-
-  const close = (): void => {
-    if (closed) return;
-    closed = true;
-    if (resetTimer !== undefined) clearTimeout(resetTimer);
-    doc.removeEventListener('keydown', onKeydown, true);
-    overlay.remove();
-    if (activeModalClose === close) activeModalClose = null;
-    previousFocus?.focus?.();
-  };
-  activeModalClose = close;
-
-  const onKeydown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key === 'Tab') {
-      const focusables = Array.from(
-        dialog.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input, select, textarea'),
-      ).filter((node) => !node.hidden);
-      if (focusables.length === 0) return;
-      const index = focusables.indexOf(doc.activeElement as HTMLElement);
-      event.preventDefault();
-      const next = (index + (event.shiftKey ? focusables.length - 1 : 1)) % focusables.length;
-      focusables[next]!.focus();
-    }
-  };
-  doc.addEventListener('keydown', onKeydown, true);
-
-  copyBtn.addEventListener('click', () => {
-    const text = formatLvsClipboard(status);
-    void copyToClipboard(text).then(
-      () => {
-        copyBtn.textContent = 'Copied';
-        copyBtn.dataset.copied = 'true';
-      },
-      () => {
-        copyBtn.textContent = 'Blocked: select the text';
-        copyBtn.dataset.copied = 'false';
-      },
-    );
-    if (resetTimer !== undefined) clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => {
-      copyBtn.textContent = copyIdle;
-      delete copyBtn.dataset.copied;
-    }, 1800);
-  });
-  closeBtn.addEventListener('click', close);
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) close();
-  });
-
-  closeBtn.focus();
-  return close;
 };

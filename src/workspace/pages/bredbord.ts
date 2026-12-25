@@ -117,7 +117,7 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   openIcon.setAttribute('aria-hidden', 'true');
   openLink.append(openIcon, el('span', 'desk-ctl-label', 'Open full desk'));
 
-  const lvsControl = createDeskLvsControl();
+  const lvsControl = createDeskLvsControl(() => sendDesk({ type: 'hwb:show-lvs' }));
   controls.append(fsButton, lvsControl.button, openLink);
   surface.append(frame, loading, controls);
   wrapper.append(heading, surface);
@@ -160,7 +160,6 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
     window.removeEventListener('message', onMessage);
     controlsLayout.stop();
     fullscreen.destroy();
-    lvsControl.destroy();
     wrapper.remove();
   };
 }

@@ -29,11 +29,22 @@ export type FindingCode =
   | 'undeclared-pin'
   | 'unknown-pin';
 
+/** Where a finding is on the board, so the desk can point at it. */
+export type FindingPlace = {
+  /** The pins it is about. */
+  pins: string[];
+  /** The wires to look at first: the ones that cause it, or that go to those pins. */
+  wires: { from: Endpoint; to: Endpoint }[];
+  /** The other side: what the pins should be joined to, or should not touch. */
+  others: string[];
+};
+
 export type Finding = {
   severity: Severity;
   code: FindingCode;
   ref: string;
   message: string;
+  place?: FindingPlace;
 };
 
 const distance = (a: Hole, b: Hole, options: BoardOptions): number => {

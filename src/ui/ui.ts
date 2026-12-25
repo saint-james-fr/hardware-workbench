@@ -44,7 +44,10 @@ import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
 import { withoutBenchLeads } from '../engine/circuit';
 import { compileFromYaml } from '../engine/compile/pipeline';
-import { clearCompileLvs, installCompileLvs, showCompileLvs } from './compile-lvs';
+import { clearCompileLvs, installCompileLvs, lvsSheetHeight, showCompileLvs } from './compile-lvs';
+import { lvsFocus } from '../app/lvs-focus';
+import type { LvsFinding } from '../shared/lvs';
+import { Box3, Vector3 } from 'three';
 import { listWorkspaces, loadWorkspace, saveWorkspace, slugFromName } from './agent-workspaces';
 import { fetchProject, listProjects, saveProjectLock } from './project-client';
 import type { ProjectDetail } from '../shared/project-types';
@@ -61,6 +64,8 @@ import { NoteLayer } from './notes';
 const MAX_FILE_BYTES = 20e6;
 const PANEL_WIDTH = 296;
 const CODE_WIDTH = 480;
+/** Millimetres of board kept in view around a picked LVS finding. */
+const FINDING_ROOM = 12;
 
 /** A speed the circuit really runs at, in two figures: 0.42, 0.081, 0.0035. */
 const formatSpeed = (x: number): string => (x >= 0.1 ? x.toFixed(2) : String(Number(x.toPrecision(2))));
@@ -96,7 +101,7 @@ export class UI {
   ) {
     snapPixels();
     installMenus();
-    installCompileLvs();
+    installCompileLvs((finding, look) => this.showFinding(finding, look));
     logoSVG($('#logo') as unknown as SVGSVGElement);
     paintIcons();
     paintKeys();
@@ -306,6 +311,33 @@ export class UI {
     });
   }
 
+  /** Lights a finding of the LVS list on the desk, and turns the camera to it when it was just picked. */
+  private showFinding(finding: LvsFinding | null, look: boolean): boolean {
+    const focus = finding && lvsFocus(this.store.doc, finding);
+    if (!focus) {
+      this.tools.clearNetTraceFocus();
+      return false;
+    }
+    if (look) this.tools.deselect();
+    this.tools.setNetTraceFocus({ ...focus, strips: [] });
+    if (look) {
+      const box = new Box3();
+      for (const ref of focus.frame) {
+        const at = this.sync.holeWorld(ref);
+        if (at) box.expandByPoint(at);
+      }
+      if (finding.code === 'open-net' && !box.isEmpty()) {
+        // Also the nearest place to connect it to.
+        const from = box.getCenter(new Vector3());
+        const targets = focus.holes.map((ref) => this.sync.holeWorld(ref)).filter((at) => at !== null);
+        const nearest = targets.sort((a, b) => a.distanceTo(from) - b.distanceTo(from))[0];
+        if (nearest) box.expandByPoint(nearest);
+      }
+      if (!box.isEmpty()) this.view.fit(box.expandByScalar(FINDING_ROOM));
+    }
+    return true;
+  }
+
   // ---- bar 1: the name, running, the menu ----
 
   private bindBar1(): void {
@@ -488,7 +520,8 @@ export class UI {
 
     // The parts or Code panel lies over the right of the view: framing (F, Home) centres in what's
     // left of it.
-    this.view.coveredBottom = () => parseFloat(getComputedStyle(work).getPropertyValue('--dh')) || 0;
+    this.view.coveredBottom = () =>
+      Math.max(parseFloat(getComputedStyle(work).getPropertyValue('--dh')) || 0, lvsSheetHeight());
     // Only the side panel counts; the selection card is ignored (owner).
     this.view.coveredRight = () =>
       this.code.isOpen ? CODE_WIDTH : work.classList.contains('collapsed') ? 0 : PANEL_WIDTH;

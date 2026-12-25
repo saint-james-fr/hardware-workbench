@@ -739,11 +739,12 @@ export class WireLayer {
     this.refreshSleeves();
   }
 
-  setTraced(ids: readonly Id[]): void {
+  /** `fade`: the other wires step back, also when the trace has no wire of its own. */
+  setTraced(ids: readonly Id[], fade = ids.length > 0): void {
     const next = new Set(ids);
+    this.applyTraceDim(fade);
     if (next.size === this.traced.size && ids.every((id) => this.traced.has(id))) return;
     this.traced = next;
-    this.applyTraceDim();
     this.refreshSleeves();
   }
 
@@ -751,8 +752,7 @@ export class WireLayer {
   private traceDimmed = false;
   private static readonly TRACE_DIM = 0.22;
 
-  private applyTraceDim(): void {
-    const on = this.traced.size > 0;
+  private applyTraceDim(on: boolean): void {
     if (on === this.traceDimmed) return;
     this.traceDimmed = on;
     const factor = on ? WireLayer.TRACE_DIM : 1;

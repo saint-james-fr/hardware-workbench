@@ -3573,7 +3573,7 @@ export class Tools {
     } | null,
   ): void {
     this.netTraceFocus = focus;
-    this.sync.wires.setTraced(focus?.wireIds ?? []);
+    this.sync.wires.setTraced(focus?.wireIds ?? [], !!focus);
     this.sync.setDeskDim(focus ? 0.36 : 1);
     this.markers.setPathNet(!!focus);
     this.updateHighlights();

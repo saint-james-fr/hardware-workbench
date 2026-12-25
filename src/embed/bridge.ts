@@ -29,7 +29,7 @@ import type { DebugOverlay } from '../view/debug-overlay';
 import type { View } from '../view/view';
 import { findPartByRef } from './resolve';
 import { parseDeskUrl } from '../shared/urls';
-import { getCompileLvsStatus, onCompileLvsChange } from '../ui/compile-lvs';
+import { getCompileLvsStatus, onCompileLvsChange, toggleLvsPanel } from '../ui/compile-lvs';
 
 export type DeskActionResult = { ok: boolean; queued?: boolean; error?: string };
 
@@ -652,7 +652,8 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     else if (message.type === 'hwb:frame-instrument') api.frameInstrument();
     else if (message.type === 'hwb:controls') {
       document.documentElement.style.setProperty('--hwb-controls-right', `${message.right}px`);
-    } else if (message.type === 'hwb:ping') {
+    } else if (message.type === 'hwb:show-lvs') toggleLvsPanel();
+    else if (message.type === 'hwb:ping') {
       sendReady();
       sendLvs();
     }
