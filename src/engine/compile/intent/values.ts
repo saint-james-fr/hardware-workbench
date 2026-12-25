@@ -4,7 +4,7 @@ import { NetlistError } from './errors.js';
 export const parseOhms = (value: string | number): number => {
   const text = String(value);
   const match = /^(\d+(?:\.\d+)?)([kKmM]?)(\d*)$/.exec(text.trim().replace(/[Ωω]$/, ''));
-  if (match === null) throw new NetlistError(`Valeur de résistance illisible : « ${text} »`);
+  if (match === null) throw new NetlistError(`Unreadable resistance value "${text}"`);
   const [, whole = '', suffix = '', fraction = ''] = match;
   const scale = suffix === '' ? 1 : suffix.toLowerCase() === 'k' ? 1e3 : 1e6;
   return Math.round(Number(fraction === '' ? whole : `${whole}.${fraction}`) * scale);
@@ -14,7 +14,7 @@ export const parseOhms = (value: string | number): number => {
 export const parseFarads = (value: string | number): number => {
   if (typeof value === 'number') return value;
   const capPart = String(value).trim().split('/')[0]?.trim() ?? '';
-  if (capPart === '') throw new NetlistError(`Valeur de capacité illisible : « ${value} »`);
+  if (capPart === '') throw new NetlistError(`Unreadable capacitance value "${value}"`);
 
   const nano = /^(\d+(?:\.\d+)?)\s*n(F)?$/i.exec(capPart);
   if (nano !== null) return Number(nano[1]) * 1e-9;
@@ -25,5 +25,5 @@ export const parseFarads = (value: string | number): number => {
   const pico = /^(\d+(?:\.\d+)?)\s*p(F)?$/i.exec(capPart);
   if (pico !== null) return Number(pico[1]) * 1e-12;
 
-  throw new NetlistError(`Valeur de capacité illisible : « ${value} »`);
+  throw new NetlistError(`Unreadable capacitance value "${value}"`);
 };

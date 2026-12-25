@@ -97,7 +97,7 @@ const placeCapAcrossRails = (
   const plus = railNear('top', '+', col, netlist.board);
   const minus = railNear('top', '-', col, netlist.board);
   if (occ.has(plus) || occ.has(minus)) {
-    return fail(`placeur : pas de place pour ${item.ref} sur les rails en colonne ${col}`);
+    return fail(`auto-placement: no room for ${item.ref} on the rails at column ${col}`);
   }
   return {
     ref: item.ref,
@@ -139,7 +139,7 @@ const placeDiagonalToRail = (
       }
     }
   }
-  return fail(`placeur : pas de place pour ${item.ref} (tirage vers la masse)`);
+  return fail(`auto-placement: no room for ${item.ref} (pull-down to ground)`);
 };
 
 const placeHorizontalResistor = (
@@ -153,9 +153,9 @@ const placeHorizontalResistor = (
 ): FlexibleItem => {
   const a: MainHole = { kind: 'main', col: start.col, row };
   const b: MainHole = { kind: 'main', col: start.col + colDelta, row };
-  if (a.col < 1 || b.col > columns) fail(`placeur : ${item.ref} déborde`);
-  if (occ.has(a) || occ.has(b)) fail(`placeur : ${item.ref} mord un voisin`);
-  if (!spanOk(item.def, a, b, board)) fail(`placeur : ${item.ref} entraxe incompatible`);
+  if (a.col < 1 || b.col > columns) fail(`auto-placement: ${item.ref} runs off the board`);
+  if (occ.has(a) || occ.has(b)) fail(`auto-placement: ${item.ref} overlaps another part`);
+  if (!spanOk(item.def, a, b, board)) fail(`auto-placement: the leads of ${item.ref} do not fit these holes`);
   return {
     ref: item.ref,
     def: item.def,
@@ -347,7 +347,7 @@ export const placeFlexibleParts = (
     });
   }
   wireHoles.forEach((hole, i) => {
-    if (!occ.has(hole)) occ.claim(hole, `fil #${i + 1}`);
+    if (!occ.has(hole)) occ.claim(hole, `wire #${i + 1}`);
     // A strip only a wire reaches carries an unknown net: no new lead lands there.
     if (hole.kind !== 'rail') claimNode(hole, `__wire__:${i}`);
   });
@@ -442,7 +442,7 @@ export const placeFlexibleParts = (
     const netA = pinNets.get(leadA);
     const netB = pinNets.get(leadB);
     if (netA === undefined || netB === undefined) {
-      fail(`placeur : pattes de ${spec.ref} absentes des nets`);
+      fail(`auto-placement: the pins of ${spec.ref} are in no net`);
     }
     const netLeft = netA as string;
     const netRight = netB as string;
@@ -521,7 +521,7 @@ export const placeFlexibleParts = (
           [...pinNets.entries()].filter(([, n]) => n === netRight).map(([p]) => p),
         );
         const anchor = pinsA[0] ?? pinsB[0];
-        if (anchor === undefined) fail(`placeur : ${spec.ref} sans ancrage rigide`);
+        if (anchor === undefined) fail(`auto-placement: ${spec.ref} is not connected to a placed part`);
         const near = tryHorizontalNear(spec, anchor, occ, columns, board);
         if (near !== null) {
           placed = near;
@@ -530,7 +530,7 @@ export const placeFlexibleParts = (
           placed = placeHorizontalResistor(spec, anchor, occ, anchor.row, delta, columns, board);
         }
       } else {
-        fail(`placeur : pas encore de stratégie pour ${spec.ref}`);
+        fail(`auto-placement: ${spec.ref} is not supported yet, give it a placement`);
       }
     } catch (error) {
       heuristicError = error;
@@ -544,7 +544,7 @@ export const placeFlexibleParts = (
     }
     if (placed === null) {
       if (heuristicError instanceof Error) throw heuristicError;
-      throw new Error(`placeur : pas de place pour ${spec.ref}`);
+      throw new Error(`auto-placement: no room for ${spec.ref}`);
     }
 
     occ.claimFlexible(placed);

@@ -36,9 +36,9 @@ export const lintNetPins = (
       if (!known.has(pin)) {
         findings.push({
           severity: 'error',
-          code: 'patte-inconnue',
+          code: 'unknown-pin',
           ref: pin,
-          message: `net ${net.name} : aucun composant du montage n'a cette patte`,
+          message: `net ${net.name}: no part has this pin`,
         });
         continue;
       }
@@ -46,9 +46,9 @@ export const lintNetPins = (
       if (already !== undefined && already !== net.name) {
         findings.push({
           severity: 'error',
-          code: 'patte-en-double',
+          code: 'duplicate-pin',
           ref: pin,
-          message: `déclarée à la fois dans ${already} et dans ${net.name}`,
+          message: `listed in both ${already} and ${net.name}`,
         });
       }
       declaredOf.set(pin, net.name);
@@ -69,17 +69,17 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
     if (!known.has(pin)) {
       findings.push({
         severity: 'error',
-        code: 'patte-inconnue',
+        code: 'unknown-pin',
         ref: pin,
-        message: `unconnected : patte inconnue ${pin}`,
+        message: `unconnected: no part has the pin ${pin}`,
       });
     }
     if (declaredOf.has(pin)) {
       findings.push({
         severity: 'error',
-        code: 'unconnected-declare',
+        code: 'unconnected-in-net',
         ref: pin,
-        message: `${pin} est à la fois connectée et listée dans unconnected`,
+        message: `${pin} is in a net and also listed under unconnected`,
       });
     }
   }
@@ -92,7 +92,7 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
         severity: 'error',
         code: 'isolation-bridge',
         ref: pin,
-        message: `${pin} est sur GND et GND_ISO`,
+        message: `${pin} is on both GND and GND_ISO`,
       });
     }
   }

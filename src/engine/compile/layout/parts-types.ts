@@ -64,13 +64,13 @@ export const ROW_SEQUENCE: readonly Row[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 
 export const offsetRow = (row: Row, drow: number): Row => {
   const index = ROW_SEQUENCE.indexOf(row) + drow;
   const next = ROW_SEQUENCE[index];
-  if (next === undefined) throw new RangeError(`Rangée ${row}${drow >= 0 ? '+' : ''}${drow} hors planche`);
+  if (next === undefined) throw new RangeError(`Row ${row}${drow >= 0 ? '+' : ''}${drow} is off the board`);
   return next;
 };
 
 export const pinHole = (placement: RigidPlacement, pinId: string): RigidAnchor => {
   const pin = placement.def.pins.find((p) => p.id === pinId);
-  if (pin === undefined) throw new Error(`${placement.ref} n'a pas de patte « ${pinId} »`);
+  if (pin === undefined) throw new Error(`${placement.ref} has no pin "${pinId}"`);
   if (placement.anchor.kind === 'perf') {
     const col = placement.anchor.col + pin.dcol;
     // On a uniform 2.54 mm perfboard, a 2-row DIP/Pico's opposite row sits at exact pitch span.
@@ -82,7 +82,7 @@ export const pinHole = (placement: RigidPlacement, pinId: string): RigidAnchor =
           : pin.drow;
     const row = placement.anchor.row + rowDelta;
     if (col < 1 || col > PERF_COLS || row < 1 || row > PERF_ROWS) {
-      throw new RangeError(`Trou perf (${col}, ${row}) hors de 1..${PERF_COLS} × 1..${PERF_ROWS}`);
+      throw new RangeError(`Perfboard hole (${col}, ${row}) is outside 1..${PERF_COLS} × 1..${PERF_ROWS}`);
     }
     return { kind: 'perf', col, row };
   }

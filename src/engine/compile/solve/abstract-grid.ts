@@ -9,7 +9,7 @@ import { solveNetlist } from './index.js';
  * Uses a wide perma-full grid; returns an empty layout when the part count still exceeds the grid.
  */
 export const circuitForDeskSkipped = (doc: NetlistDoc): Circuit => {
-  const netlist = docToNetlist(doc);
+  const netlist = docToNetlist(doc, true);
   const widened = { ...netlist, board: { ...netlist.board, profile: PERMA_FULL_PROFILE } };
   try {
     return solveNetlist(widened);

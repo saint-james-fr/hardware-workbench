@@ -34,6 +34,6 @@ export const bredbordNameToCompileHole = (name: string): Hole => {
     };
   }
   const main = /^([a-j])(\d+)$/.exec(name);
-  if (!main) throw new SyntaxError(`Trou bredbord illisible : « ${name} »`);
+  if (!main) throw new SyntaxError(`Unreadable desk hole "${name}"`);
   return { kind: 'main', col: Number(main[2]), row: main[1] as Row };
 };

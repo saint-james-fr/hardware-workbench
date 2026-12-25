@@ -6,6 +6,7 @@ import { parsePinRef } from './hole-ref.js';
 import { NetlistError } from './errors.js';
 import {
   FLEXIBLE_TYPES,
+  OFFBOARD_TYPES,
   RIGID_TYPES,
   flexibleDef,
   offBoardFromSpec,
@@ -90,8 +91,9 @@ export const boardOptionsFromDoc = (doc: NetlistDoc): BoardOptions => ({
   ...(doc.board?.splitRails === true ? { splitRails: true } : {}),
 });
 
-export const docToNetlist = (doc: NetlistDoc): Netlist => {
-  const parts = doc.parts ?? fail('Il manque la section « parts: »');
+/** `symbolic`: pins and nets only, for a variant with no breadboard; package geometry is not checked. */
+export const docToNetlist = (doc: NetlistDoc, symbolic = false): Netlist => {
+  const parts = doc.parts ?? fail('The "parts:" section is missing');
   const board = boardOptionsFromDoc(doc);
 
   const rigid: Netlist['rigid'][number][] = [];
@@ -99,12 +101,12 @@ export const docToNetlist = (doc: NetlistDoc): Netlist => {
   const offBoard: Netlist['offBoard'][number][] = [];
 
   for (const [ref, spec] of Object.entries(parts)) {
-    if (spec.offBoard !== undefined) {
-      offBoard.push(offBoardFromSpec(ref, spec));
+    if (spec.offBoard !== undefined || OFFBOARD_TYPES.has(spec.type)) {
+      offBoard.push(offBoardFromSpec(ref, spec, symbolic));
       continue;
     }
     if (RIGID_TYPES.has(spec.type)) {
-      rigid.push({ ref, def: rigidDef(ref, spec) });
+      rigid.push({ ref, def: rigidDef(ref, spec, symbolic) });
       continue;
     }
     if (FLEXIBLE_TYPES.has(spec.type)) {
@@ -112,7 +114,7 @@ export const docToNetlist = (doc: NetlistDoc): Netlist => {
       flexible.push({ ref, def, render });
       continue;
     }
-    fail(`${ref} : type inconnu « ${spec.type} »`);
+    fail(`${ref}: unknown part type "${spec.type}"`);
   }
 
   const nets: DeclaredNet[] = Object.entries(doc.nets ?? {}).map(([name, pins]) => ({
@@ -134,8 +136,8 @@ export const docToNetlist = (doc: NetlistDoc): Netlist => {
       const { part } = parsePinRef(pin);
       fail(
         pinsOfPart.has(part)
-          ? `net ${net.name} : la pièce ${part} n'a pas de patte « ${pin.slice(part.length + 1)} »`
-          : `net ${net.name} : aucune pièce nommée ${part}`,
+          ? `net ${net.name}: part ${part} has no pin "${pin.slice(part.length + 1)}"`
+          : `net ${net.name}: no part named ${part}`,
       );
     }
   }
@@ -143,12 +145,12 @@ export const docToNetlist = (doc: NetlistDoc): Netlist => {
   const unconnected = (doc.unconnected ?? []).flatMap((entry) => {
     if (!entry.endsWith('.*')) return [entry];
     const ref = entry.slice(0, -2);
-    const pins = pinsOfPart.get(ref) ?? fail(`« ${entry} » : aucune pièce nommée ${ref}`);
+    const pins = pinsOfPart.get(ref) ?? fail(`"${entry}": no part named ${ref}`);
     return pins.filter((pin) => !declared.has(pin));
   });
 
   return {
-    name: doc.name ?? 'sans titre',
+    name: doc.name ?? 'untitled',
     ...(doc.source === undefined ? {} : { source: doc.source }),
     board,
     rigid,
@@ -164,7 +166,7 @@ export const isNetlistOnly = (doc: NetlistDoc): boolean =>
   (doc.wires === undefined || doc.wires.length === 0);
 
 export const parseNetlistYaml = (text: string): Netlist => {
-  const doc: NetlistDoc = parseYaml(text) ?? fail('Fichier vide ou illisible');
-  if (typeof doc !== 'object') fail('Le fichier ne décrit pas un montage');
+  const doc: NetlistDoc = parseYaml(text) ?? fail('The file is empty or unreadable');
+  if (typeof doc !== 'object') fail('The file does not describe a circuit');
   return docToNetlist(doc);
 };

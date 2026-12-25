@@ -226,7 +226,27 @@ describe('YAML palette — category mappings and DIP catalog', () => {
     const inferred = rigidDef('U2', { type: 'dip', part: '74LS161' });
     expect(inferred.pins).toHaveLength(pinCount(ls161!));
     expect(Object.keys(KNOWN_DIPS)).toContain('TL072CP');
-    expect(() => rigidDef('U3', { type: 'dip', part: 'NE555', pins: 16 })).toThrow(/8 pattes/);
+    expect(() => rigidDef('U3', { type: 'dip', part: 'NE555', pins: 16 })).toThrow(/8 pins/);
+  });
+
+  it('takes odd-pin packages and unplaced jacks in a PCB-only netlist, never on a breadboard', () => {
+    const yaml = (layout: string): string => `
+name: sot
+meta: { layout: ${layout} }
+parts:
+  Q1: { type: dip, part: SOT23-TEST, pins: 3 }
+  J1: { type: jack-6.35mm, terminals: [tip, sleeve] }
+nets:
+  OUT: [Q1.3, J1.tip]
+  GND: [Q1.1, J1.sleeve]
+unconnected: [Q1.2]
+`;
+    const { doc } = compileFromYaml(yaml('netlist'));
+    expect(doc.parts.map((p) => [p.id, p.pins.length])).toEqual([
+      ['Q1', 3],
+      ['J1', 3],
+    ]);
+    expect(() => compileFromYaml(yaml('desk'))).toThrow(/even number/);
   });
 
   it('lists YAML part types and known DIP ids for catalog tooling', () => {

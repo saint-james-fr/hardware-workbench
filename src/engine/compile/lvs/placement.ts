@@ -8,9 +8,30 @@ import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
 
 export type Severity = 'error' | 'warning';
 
+/** Every check has one code. A union, so a comparison with a code that no longer exists does not compile. */
+export type FindingCode =
+  | 'body-over-hole'
+  | 'center-gap'
+  | 'crowded-hole'
+  | 'duplicate-pin'
+  | 'floating-pin'
+  | 'hole-conflict'
+  | 'isolation-bridge'
+  | 'lead-span-long'
+  | 'lead-span-short'
+  | 'nc-connected'
+  | 'off-board'
+  | 'open-net'
+  | 'pin-unplaced'
+  | 'row-spacing'
+  | 'short-circuit'
+  | 'unconnected-in-net'
+  | 'undeclared-pin'
+  | 'unknown-pin';
+
 export type Finding = {
   severity: Severity;
-  code: string;
+  code: FindingCode;
   ref: string;
   message: string;
 };
@@ -37,7 +58,7 @@ const checkWireFlexCrowding = (circuit: Circuit): Finding[] => {
   }
 
   circuit.wires.forEach((wire, wireIndex) => {
-    const wireLabel = `fil #${wireIndex + 1}`;
+    const wireLabel = `wire #${wireIndex + 1}`;
     for (const end of [wire.from, wire.to]) {
       if (!isBoardHole(end)) continue;
       const main = mainFrom(end);
@@ -49,9 +70,9 @@ const checkWireFlexCrowding = (circuit: Circuit): Finding[] => {
         const roomier = `${lead.hole.col}${roomiestRowNear(lead.hole)}`;
         findings.push({
           severity: 'warning',
-          code: 'encombrement',
+          code: 'crowded-hole',
           ref: formatHole(main),
-          message: `${wireLabel} et ${lead.ref} sur la colonne ${main.col} mais rangées voisines — connecteur Dupont et patte se mordent ; écarter le fil dans la même demi-colonne (ex. ${roomier})`,
+          message: `${wireLabel} and ${lead.ref} are in neighbouring rows of column ${main.col}, so the jumper connector touches the lead. Move the wire along the same half column (for example ${roomier})`,
         });
       }
     }
@@ -69,7 +90,7 @@ const checkHorizontalBodyWireCrossing = (circuit: Circuit): Finding[] => {
   }
 
   circuit.wires.forEach((wire, wireIndex) => {
-    const wireLabel = `fil #${wireIndex + 1}`;
+    const wireLabel = `wire #${wireIndex + 1}`;
     for (const end of [wire.from, wire.to]) {
       if (!isBoardHole(end)) continue;
       const main = mainFrom(end);
@@ -79,9 +100,9 @@ const checkHorizontalBodyWireCrossing = (circuit: Circuit): Finding[] => {
       const body = bodies.find((b) => b.row === main.row && main.col > b.colLo && main.col < b.colHi)!;
       findings.push({
         severity: 'error',
-        code: 'corps-souple',
+        code: 'body-over-hole',
         ref: formatHole(main),
-        message: `${wireLabel} sur ${formatHole(main)} : le corps de ${body.ref} occupe ${body.colLo}${body.row}–${body.colHi}${body.row}`,
+        message: `${wireLabel} at ${formatHole(main)}: the body of ${body.ref} covers ${body.colLo}${body.row}–${body.colHi}${body.row}`,
       });
     }
   });
@@ -97,9 +118,9 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
     return [
       {
         severity: 'error',
-        code: 'hors-planche',
+        code: 'off-board',
         ref: placement.ref,
-        message: `pose impossible : ${(error as Error).message}`,
+        message: `cannot be placed: ${(error as Error).message}`,
       },
     ];
   }
@@ -109,9 +130,9 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
   if (round(span) !== round(placement.def.rowSpanMm)) {
     findings.push({
       severity: 'error',
-      code: 'entraxe',
+      code: 'row-spacing',
       ref: placement.ref,
-      message: `entraxe ${round(span)} mm entre les deux rangées de pattes, le boîtier impose ${placement.def.rowSpanMm} mm`,
+      message: `pin rows are ${round(span)} mm apart, the package needs ${placement.def.rowSpanMm} mm`,
     });
   }
 
@@ -120,9 +141,9 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
     if (!straddles) {
       findings.push({
         severity: 'error',
-        code: 'ravine',
+        code: 'center-gap',
         ref: placement.ref,
-        message: 'le boîtier doit enjamber la ravine, ses deux rangées sont du même côté',
+        message: 'the package must straddle the center gap, but both pin rows are on the same side',
       });
     }
   }
@@ -140,17 +161,17 @@ export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Fi
     if (span < item.def.minSpanMm - TOLERANCE) {
       findings.push({
         severity: 'error',
-        code: 'trop-serré',
+        code: 'lead-span-short',
         ref: item.ref,
-        message: `${round(span)} mm entre les deux trous, le corps et ses coudes demandent au moins ${item.def.minSpanMm} mm — à monter debout`,
+        message: `the holes are ${round(span)} mm apart, but the body and lead bends need at least ${item.def.minSpanMm} mm. Mount it upright or use holes further apart`,
       });
     }
     if (span > item.def.maxSpanMm + TOLERANCE) {
       findings.push({
         severity: 'error',
-        code: 'trop-écarté',
+        code: 'lead-span-long',
         ref: item.ref,
-        message: `${round(span)} mm entre les deux trous, les pattes n'atteignent que ${item.def.maxSpanMm} mm`,
+        message: `the holes are ${round(span)} mm apart, but the leads only reach ${item.def.maxSpanMm} mm`,
       });
     }
   }
@@ -183,22 +204,22 @@ export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Fi
   circuit.wires.forEach((wire, i) => {
     // Underside solder bridges / tinned bus traces join copper pads beneath the board and do not occupy through-holes.
     if (wire.solder) return;
-    claim(wire.from, `fil #${i + 1}`);
-    claim(wire.to, `fil #${i + 1}`);
+    claim(wire.from, `wire #${i + 1}`);
+    claim(wire.to, `wire #${i + 1}`);
   });
 
   for (const [key, users] of occupants) {
     if (users.length <= 1) continue;
-    const componentLeads = users.filter((u) => !u.startsWith('fil #'));
-    const wireLabels = users.filter((u) => u.startsWith('fil #'));
+    const componentLeads = users.filter((u) => !u.startsWith('wire #'));
+    const wireLabels = users.filter((u) => u.startsWith('wire #'));
     // Dupont jumpers routinely share a hole with the pin they clamp onto.
     if (componentLeads.length === 1 && wireLabels.length >= 1) continue;
     if (componentLeads.length === 0 && wireLabels.length === 1) continue;
     findings.push({
       severity: 'error',
-      code: 'trou-occupé',
+      code: 'hole-conflict',
       ref: key,
-      message: `${users.length} pattes dans le même trou : ${users.join(', ')}`,
+      message: `${users.length} leads in the same hole: ${users.join(', ')}`,
     });
   }
 

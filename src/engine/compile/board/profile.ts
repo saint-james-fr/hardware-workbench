@@ -57,7 +57,7 @@ export const profileForKind = (kind: string): CompileBoardProfile => {
   if (kind === 'bb830' || kind === 'bb400' || kind === 'perma1609' || kind === 'perma-full' || kind === 'perf-az18') {
     return BY_KIND[kind];
   }
-  throw new Error(`Profil de planche inconnu : « ${kind} » (attendu bb830, bb400, perma1609, perma-full, perf-az18)`);
+  throw new Error(`Unknown board type "${kind}" (use bb830, bb400, perma1609, perma-full or perf-az18)`);
 };
 
 export const deskBoardTypeForProfile = (profile: CompileBoardProfile): BoardType => {

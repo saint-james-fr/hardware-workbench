@@ -55,10 +55,10 @@ describe('LVS', () => {
     const { findings } = runLvs(circuitOf('breadboard-debug-fautes'));
     const summary = findings.map((f) => `${f.code} ${f.ref}`);
 
-    expect(summary).toContain('net-coupé GND');
-    expect(summary).toContain('court-circuit GND ↔ VBUS');
-    expect(summary).toContain('net-coupé CLK1_MCU');
-    expect(summary).toContain('court-circuit CLK1_BUF ↔ CLK1_MCU');
+    expect(summary).toContain('open-net GND');
+    expect(summary).toContain('short-circuit GND ↔ VBUS');
+    expect(summary).toContain('open-net CLK1_MCU');
+    expect(summary).toContain('short-circuit CLK1_BUF ↔ CLK1_MCU');
     expect(findings.find((f) => f.ref === 'GND')!.message).toContain('U1.9');
   });
 });
@@ -85,6 +85,6 @@ unconnected: [R1.1]`;
     const { findings, extraction } = lvsFromYaml(yaml);
     expect(extraction.nets.length).toBeGreaterThan(0);
     const findingsText = findings.map((f) => `${f.code} ${f.ref}`);
-    expect(findingsText).toContain('nc-relié R1.1');
+    expect(findingsText).toContain('nc-connected R1.1');
   });
 });

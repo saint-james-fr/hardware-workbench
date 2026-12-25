@@ -81,7 +81,7 @@ describe('desk pin trace edge cases', () => {
     expect(sleeve?.net).toBe('GND');
   });
 
-  it('reports nc-relié explicitly when a declared NC pin is wired', () => {
+  it('reports nc-connected explicitly when a declared NC pin is wired', () => {
     const doc = debug();
     const u1 = doc.parts.find((p) => p.id === 'U1')!;
     // U1 pin 6 is in `unconnected`; wire its hole to the PICO GND hole.
@@ -90,7 +90,7 @@ describe('desk pin trace edge cases', () => {
     const desk = deskTraceFor(doc)!;
     const view = pinTraceView(doc, 'U1.6', desk);
     expect(view?.status).toBe('nc-wired');
-    expect(view?.message).toContain('nc-relié');
+    expect(view?.message).toContain('nc-connected');
     expect(view?.message).toContain('U1.6');
     expect(view?.message).toContain('U1.7');
   });
@@ -113,7 +113,7 @@ describe('desk pin trace edge cases', () => {
     };
     const view = pinTraceView(doc, 'U1.99', fake);
     expect(view?.status).toBe('unplaced');
-    expect(view?.message).toContain('patte-non-posée');
+    expect(view?.message).toContain('pin-unplaced');
   });
 
   it('degrades gracefully on a doc without compileMeta (v1 / plain desk doc)', () => {
@@ -126,7 +126,7 @@ describe('desk pin trace edge cases', () => {
     const view = pinTraceView(doc, key, desk);
     expect(view).not.toBeNull();
     expect(view?.status).toBe('no-meta');
-    expect(view?.message).toContain('compileMeta');
+    expect(view?.message).toContain('did not come from a netlist');
     expect(view?.net.length).toBeGreaterThan(0);
   });
 });

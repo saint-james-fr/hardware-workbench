@@ -104,7 +104,18 @@ const deskDipRigid = (def: DipDef): RigidPart => {
   return def.wide ? wideDip(def.pins, names, def.label) : dip(def.pins, names, def.label);
 };
 
-export const rigidDef = (ref: string, spec: PartSpec): RigidPart => {
+/** A package that only needs its pin list (SOT-23, SIP…): `type: dip` in a netlist that is never placed. */
+const pinRow = (pinCount: number, label: string): RigidPart => ({
+  kind: 'rigid',
+  type: `pins-${pinCount}`,
+  label,
+  pins: Array.from({ length: pinCount }, (_, i) => ({ id: String(i + 1), name: '', dcol: i, drow: 0 })),
+  rowSpanMm: 0,
+  body: { width: pinCount * 2.54, depth: 2.54, height: 3.4, color: 0x15151a },
+});
+
+/** `symbolic`: the netlist has no breadboard (PCB-only), so a DIP may have an odd number of pins. */
+export const rigidDef = (ref: string, spec: PartSpec, symbolic = false): RigidPart => {
   switch (spec.type) {
     case 'pico-h':
       return PICO_H;
@@ -115,13 +126,18 @@ export const rigidDef = (ref: string, spec: PartSpec): RigidPart => {
         const desk = PARTS[spec.part];
         if (desk?.kind === 'dip') {
           if (spec.pins !== undefined && spec.pins !== desk.pins) {
-            fail(`${ref} : ${spec.part} a ${desk.pins} pattes (pins: ${spec.pins})`);
+            fail(`${ref}: ${spec.part} has ${desk.pins} pins (the YAML says pins: ${spec.pins})`);
           }
-          return deskDipRigid(desk);
+          if (!symbolic || desk.pins % 2 === 0) return deskDipRigid(desk);
         }
       }
-      const pins = spec.pins ?? fail(`${ref} : un DIP générique demande « pins: »`);
-      return dip(pins as number, {}, spec.part ?? `DIP-${pins}`);
+      const pins: number = spec.pins ?? fail(`${ref}: a generic DIP needs "pins:"`);
+      const label = spec.part ?? `DIP-${pins}`;
+      if (pins % 2 !== 0) {
+        if (symbolic) return pinRow(pins, label);
+        fail(`${ref}: ${label} has ${pins} pins, but a DIP on the breadboard needs an even number`);
+      }
+      return dip(pins, {}, label);
     }
     case 'b0505s':
       return B0505S_1WR3;
@@ -159,7 +175,7 @@ export const rigidDef = (ref: string, spec: PartSpec): RigidPart => {
     case 'power':
       return POWER_MODULE;
     default:
-      return fail(`${ref} : type de boîtier rigide inconnu « ${spec.type} »`);
+      return fail(`${ref}: unknown package type "${spec.type}"`);
   }
 };
 
@@ -170,7 +186,7 @@ export const flexibleDef = (ref: string, spec: PartSpec): { def: FlexiblePart; r
         def: RESISTOR_QUARTER_WATT,
         render: {
           kind: 'resistor',
-          ohms: parseOhms(spec.value ?? fail(`${ref} : une résistance demande « value: »`)),
+          ohms: parseOhms(spec.value ?? fail(`${ref}: a resistor needs "value:"`)),
         },
       };
     case 'cap-ceramic':
@@ -194,15 +210,15 @@ export const flexibleDef = (ref: string, spec: PartSpec): { def: FlexiblePart; r
         render: { kind: 'diode' },
       };
     default:
-      return fail(`${ref} : type de composant souple inconnu « ${spec.type} »`);
+      return fail(`${ref}: unknown two-lead part type "${spec.type}"`);
   }
 };
 
-export const offBoardFromSpec = (ref: string, spec: PartSpec): OffBoardPart => ({
+export const offBoardFromSpec = (ref: string, spec: PartSpec, symbolic = false): OffBoardPart => ({
   ref,
   type: spec.type,
-  at: spec.offBoard ?? fail(`${ref} : une pièce hors planche demande « offBoard: »`),
-  terminals: spec.terminals ?? fail(`${ref} : une pièce hors planche demande « terminals: »`),
+  at: spec.offBoard ?? (symbolic ? { x: 0, y: 0, z: 0 } : null) ?? fail(`${ref}: an off-board part needs "offBoard:"`),
+  terminals: spec.terminals ?? fail(`${ref}: an off-board part needs "terminals:"`),
 });
 
 /**

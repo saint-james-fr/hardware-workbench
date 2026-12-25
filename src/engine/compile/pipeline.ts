@@ -11,7 +11,7 @@ import type { ProjectBuildDefaults } from '../../shared/build-config.js';
 
 export const compileFromYaml = (text: string, project: ProjectBuildDefaults = {}) => {
   const doc = parseYaml(text) as NetlistDoc;
-  if (doc === null || typeof doc !== 'object') throw new Error('YAML invalide');
+  if (doc === null || typeof doc !== 'object') throw new Error('Invalid YAML');
   const boardOpts = boardOptionsFromDoc(doc);
   if (isDeskSkipped(doc, project)) {
     const emitted = emitNetlistCircuitDoc(doc);
@@ -31,15 +31,15 @@ const emptyExtraction = (): Extraction => ({
 
 export const lvsFromYaml = (text: string, project: ProjectBuildDefaults = {}) => {
   const doc = parseYaml(text) as NetlistDoc;
-  if (doc === null || typeof doc !== 'object') throw new Error('YAML invalide');
+  if (doc === null || typeof doc !== 'object') throw new Error('Invalid YAML');
   if (isDeskSkipped(doc, project)) {
-    const lint = lintDeclaredNetlist(docToNetlist(doc));
+    const lint = lintDeclaredNetlist(docToNetlist(doc, true));
     const skippedNote = {
       severity: 'warning' as const,
       code: 'LVS_DESK_SKIPPED',
       ref: doc.name ?? 'circuit',
       message:
-        'Bredbord desk geometry LVS skipped (meta.layout: netlist or meta.desk: skip). Use schematic/PCB EDA verification for this variant.',
+        '3D desk wiring check skipped (meta.layout: netlist or meta.desk: skip). Use schematic/PCB EDA verification for this variant.',
     };
     return {
       findings: [...lint.findings, skippedNote],

@@ -75,6 +75,6 @@ export const bredbordDefForYamlType = (type: string, part?: string, extras?: { c
     case 'din5':
       return 'din5-midi';
     default:
-      throw new Error(`Type YAML sans correspondance bredbord : « ${type} »`);
+      throw new Error(`Part type "${type}" has no 3D desk part`);
   }
 };

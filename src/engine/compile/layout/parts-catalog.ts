@@ -80,7 +80,7 @@ const DIP_NARROW_BODY_DEPTH = 6.35;
  * d'ancrage, puis retour sur la rangée d'en face.
  */
 export const dip = (pinCount: number, names: Readonly<Record<number, string>>, label: string): RigidPart => {
-  if (pinCount % 2 !== 0) throw new Error('Un DIP a un nombre pair de pattes');
+  if (pinCount % 2 !== 0) throw new Error(`${label}: a DIP has an even number of pins, not ${pinCount}`);
   const perSide = pinCount / 2;
   const pins: FootprintPin[] = [];
   for (let n = 1; n <= perSide; n++) {
@@ -315,7 +315,7 @@ export const wideDip = (
   label: string,
   body?: RigidPart['body'],
 ): RigidPart => {
-  if (pinCount % 2 !== 0) throw new Error('Un DIP a un nombre pair de pattes');
+  if (pinCount % 2 !== 0) throw new Error(`${label}: a DIP has an even number of pins, not ${pinCount}`);
   const perSide = pinCount / 2;
   const pins: FootprintPin[] = [];
   for (let n = 1; n <= perSide; n++) {

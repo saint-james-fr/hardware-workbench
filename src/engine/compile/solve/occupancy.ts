@@ -15,7 +15,7 @@ export class Occupancy {
   claim(hole: Hole, by: string): void {
     const key = holeKey(hole);
     if (this.#used.has(key)) {
-      throw new Error(`${by} : trou déjà occupé (${key})`);
+      throw new Error(`${by}: hole ${key} is already taken`);
     }
     this.#used.add(key);
   }

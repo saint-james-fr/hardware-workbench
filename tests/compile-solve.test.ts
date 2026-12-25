@@ -14,7 +14,7 @@ const netlistYaml = readFileSync(join(import.meta.dirname, '../circuits/breadboa
 describe('placeur-routeur', () => {
   it('produit un montage sans collision composant/composant', () => {
     const circuit = solveNetlist(parseNetlistYaml(netlistYaml));
-    const errors = checkPlacement(circuit).filter((f) => f.severity === 'error' && f.code !== 'trou-occupé');
+    const errors = checkPlacement(circuit).filter((f) => f.severity === 'error' && f.code !== 'hole-conflict');
     expect(errors).toEqual([]);
   });
 
@@ -26,7 +26,7 @@ describe('placeur-routeur', () => {
   it('ne pose pas une patte souple sur la bande d’une pin rigide non connectée', () => {
     // Regression: on this 4-step sequencer netlist the auto-placer used to land RQ2 on
     // column 45 row j, sharing U2.6's half-column strip (CD4017/74LS161 pin 6, declared
-    // unconnected) — extracted LVS then reported `nc-relié U2.6`.
+    // unconnected) — extracted LVS then reported `nc-connected U2.6`.
     const yaml = `# 4-step analog sequencer — first-pass block netlist (new-agent probe)
 # U1 NE555 clock -> U2 CD4017 one-hot 4-step counter -> Q1..Q4 NMOS step switches
 # RV1..RV4 step voltage pots -> common CV bus -> U3 TL072 buffer -> CV_OUT

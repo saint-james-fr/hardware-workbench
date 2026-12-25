@@ -163,7 +163,7 @@ const fixWiresUnderBodies = (
       if (row === null || row === main.row) continue;
       const moved = moveMain(main, row);
       if (blockedByBoard.get(end.boardId)?.has(formatHole(moved))) continue;
-      fixes.push(`fil : ${formatHole(main)} → ${formatHole(moved)} (sous le corps couché)`);
+      fixes.push(`wire: ${formatHole(main)} → ${formatHole(moved)} (was under a part body)`);
       const nextEnd = boardHole(end.boardId, moved);
       if (end === from) from = nextEnd;
       else to = nextEnd;
@@ -191,7 +191,9 @@ const fixHorizontalBodies = (
     const row = pickBodyRow(colLo, colHi, ma.row, wires);
     if (row === null || row === ma.row) return item;
 
-    fixes.push(`${item.ref} : corps au-dessus de fils sur ${ma.row} → rangée ${row} (${colLo}${row}–${colHi}${row})`);
+    fixes.push(
+      `${item.ref}: body was over wires on row ${ma.row}, moved to row ${row} (${colLo}${row}–${colHi}${row})`,
+    );
     return { ...item, at: [moveMain(ma, row), moveMain(mb, row)] };
   });
 
@@ -263,7 +265,7 @@ const fixDupontCrowding = (
       [wire.to, to],
     ] as const) {
       if (label(before) !== label(after)) {
-        fixes.push(`fil : connecteur ${label(before)} → ${label(after)} (dégagement patte)`);
+        fixes.push(`wire: end ${label(before)} → ${label(after)} (clears a part lead)`);
       }
     }
     return from === wire.from && to === wire.to ? wire : { ...wire, from, to };
@@ -271,7 +273,7 @@ const fixDupontCrowding = (
 };
 
 const trouOccupeCount = (circuit: Circuit): number =>
-  checkPlacement(circuit).filter((f) => f.code === 'trou-occupé').length;
+  checkPlacement(circuit).filter((f) => f.code === 'hole-conflict').length;
 
 const fixRigidOverlap = (circuit: Circuit, fixes: string[]): Circuit => {
   if (trouOccupeCount(circuit) === 0) return circuit;
@@ -282,8 +284,8 @@ const fixRigidOverlap = (circuit: Circuit, fixes: string[]): Circuit => {
       const shifted = shiftRigid(circuit, rigid.ref, delta);
       if (shifted === null) continue;
       const after = trouOccupeCount(shifted);
-      if (after < before && checkPlacement(shifted).every((f) => f.code !== 'ravine' && f.code !== 'entraxe')) {
-        fixes.push(`${rigid.ref} : ancre colonne ${rigid.anchor.col} → ${rigid.anchor.col + delta} (trou occupé)`);
+      if (after < before && checkPlacement(shifted).every((f) => f.code !== 'center-gap' && f.code !== 'row-spacing')) {
+        fixes.push(`${rigid.ref}: anchor column ${rigid.anchor.col} → ${rigid.anchor.col + delta} (hole was taken)`);
         return shifted;
       }
     }

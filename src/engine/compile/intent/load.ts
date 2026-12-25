@@ -46,7 +46,7 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
   const defaultBoardId = defaultBoardIdFromDoc(doc);
   const multiBoard = deskBoardCount(doc) > 1;
 
-  const parts = doc.parts ?? fail('Il manque la section « parts: »');
+  const parts = doc.parts ?? fail('The "parts:" section is missing');
   const placement = doc.placement ?? {};
 
   const rigid: RigidPlacement[] = [];
@@ -59,29 +59,29 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
         ref,
         type: spec.type,
         at: spec.offBoard,
-        terminals: spec.terminals ?? fail(`${ref} : une pièce hors planche demande « terminals: »`),
+        terminals: spec.terminals ?? fail(`${ref}: an off-board part needs "terminals:"`),
       });
       continue;
     }
 
     const where = placement[ref];
     if (where === undefined) {
-      fail(`${ref} : aucun placement — omettez « placement » entièrement pour le calcul automatique`);
+      fail(`${ref}: no placement. Remove the whole "placement" section to place parts automatically`);
     }
 
     const { boardId, at } = unpackPlacement(where, defaultBoardId);
     if (multiBoard && boardId === defaultBoardId && typeof where !== 'object') {
       const scoped = /^[a-z][a-z0-9-]*>/i.test(typeof at === 'string' ? at : (at[0] ?? ''));
       if (!scoped) {
-        fail(`${ref} : plusieurs planches — indiquez « board: card-a » (ou « card-a>30e ») dans le placement`);
+        fail(`${ref}: there are several boards. Add "board: card-a" (or "card-a>30e") to the placement`);
       }
     }
 
     if (RIGID_TYPES.has(spec.type)) {
-      if (typeof at !== 'string') fail(`${ref} : un boîtier rigide se place par une ancre, ex. « 30f »`);
+      if (typeof at !== 'string') fail(`${ref}: place this package with one anchor hole, for example "30f"`);
       const scoped = parseBoardScopedHole(at, boardId, profileOf);
       if (scoped.hole.kind === 'rail') {
-        fail(`${ref} : l'ancre doit être dans la zone principale, pas sur un rail`);
+        fail(`${ref}: the anchor must be in the main area, not on a rail`);
       }
       rigid.push({ ref, def: rigidDef(ref, spec), boardId: scoped.boardId, anchor: scoped.hole });
       continue;
@@ -89,14 +89,14 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
 
     if (FLEXIBLE_TYPES.has(spec.type)) {
       if (!Array.isArray(at) || at.length !== 2) {
-        fail(`${ref} : un composant souple se place par ses deux trous, ex. « [31j, bottom-27] »`);
+        fail(`${ref}: place this part with its two holes, for example "[31j, bottom-27]"`);
       }
       const [first, second] = at;
-      if (first === undefined || second === undefined) fail(`${ref} : il faut exactement deux trous`);
+      if (first === undefined || second === undefined) fail(`${ref}: exactly two holes are needed`);
       const a = parseBoardScopedHole(first, boardId, profileOf);
       const b = parseBoardScopedHole(second, boardId, profileOf);
       if (a.boardId !== b.boardId) {
-        fail(`${ref} : les deux pattes doivent être sur la même planche`);
+        fail(`${ref}: both leads must be on the same board`);
       }
       const { def, render } = flexibleDef(ref, spec);
       flexible.push({
@@ -109,7 +109,7 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
       continue;
     }
 
-    fail(`${ref} : type inconnu « ${spec.type} »`);
+    fail(`${ref}: unknown part type "${spec.type}"`);
   }
 
   const offBoardTerminals = new Set(offBoard.flatMap((part) => part.terminals.map((t) => `${part.ref}.${t}`)));
@@ -120,8 +120,8 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
   };
 
   const wires: WirePlacement[] = (doc.wires ?? []).map(([from, to, mode], i) => {
-    const label = `fil #${i + 1}`;
-    if (from === undefined || to === undefined) fail(`${label} : il faut deux extrémités`);
+    const label = `wire #${i + 1}`;
+    if (from === undefined || to === undefined) fail(`${label}: two ends are needed`);
     return {
       from: endpointOf(label, from),
       to: endpointOf(label, to),
@@ -174,26 +174,28 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
     }
     const where = placement[ref];
     if (where === undefined) {
-      notes.push(`${ref} : nouvelle pièce, placée automatiquement`);
+      notes.push(`${ref}: new part, placed automatically`);
       continue;
     }
     try {
       const { boardId, at } = unpackPlacement(where, defaultBoardId);
       if (RIGID_TYPES.has(spec.type)) {
-        if (typeof at !== 'string') throw new Error('ancre attendue');
+        if (typeof at !== 'string') throw new Error('one anchor hole expected');
         const scoped = parseBoardScopedHole(at, boardId, profileOf);
-        if (scoped.hole.kind === 'rail') throw new Error('ancre sur un rail');
+        if (scoped.hole.kind === 'rail') throw new Error('the anchor is on a rail');
         rigid.push({ ref, def: rigidDef(ref, spec), boardId: swap(scoped.boardId), anchor: scoped.hole });
       } else if (FLEXIBLE_TYPES.has(spec.type)) {
-        if (!Array.isArray(at) || at.length !== 2) throw new Error('deux trous attendus');
+        if (!Array.isArray(at) || at.length !== 2) throw new Error('two holes expected');
         const a = parseBoardScopedHole(at[0]!, boardId, profileOf);
         const b = parseBoardScopedHole(at[1]!, boardId, profileOf);
-        if (a.boardId !== b.boardId) throw new Error('pattes sur deux planches');
+        if (a.boardId !== b.boardId) throw new Error('leads on two boards');
         const { def, render } = flexibleDef(ref, spec);
         flexible.push({ ref, def, boardId: swap(a.boardId), at: [a.hole, b.hole], render });
       }
     } catch (error) {
-      notes.push(`${ref} : placement illisible (${error instanceof Error ? error.message : String(error)}), replacée`);
+      notes.push(
+        `${ref}: placed again, its placement was unreadable (${error instanceof Error ? error.message : String(error)})`,
+      );
     }
   }
 
@@ -203,13 +205,14 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
     try {
       const end = (text: string): Endpoint => {
         if (terminals.has(text)) return { kind: 'off-board', ref: text };
-        if (/^[A-Za-z_][\w-]*\.[\w+-]+$/.test(text) && !/>/.test(text)) throw new Error(`borne ${text} disparue`);
+        if (/^[A-Za-z_][\w-]*\.[\w+-]+$/.test(text) && !/>/.test(text))
+          throw new Error(`terminal ${text} no longer exists`);
         const scoped = parseBoardScopedHole(text, defaultBoardId, profileOf);
         return boardHole(swap(scoped.boardId), scoped.hole);
       };
       wires.push({ from: end(from), to: end(to), role: 'signal', ...(mode === 'solder' ? { solder: true } : {}) });
     } catch (error) {
-      notes.push(`fil #${i + 1} ${from}↔${to} retiré (${error instanceof Error ? error.message : String(error)})`);
+      notes.push(`wire #${i + 1} ${from}↔${to} removed (${error instanceof Error ? error.message : String(error)})`);
     }
   });
 
@@ -259,7 +262,7 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
     const a = single(w.from);
     const b = single(w.to);
     if (a === null || b === null || a === b) return true;
-    notes.push(`fil ${endpointLabel(w.from, true)}↔${endpointLabel(w.to, true)} retiré : il reliait ${a} à ${b}`);
+    notes.push(`wire ${endpointLabel(w.from, true)}↔${endpointLabel(w.to, true)} removed: it joined ${a} to ${b}`);
     return false;
   });
 
@@ -275,14 +278,14 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
 };
 
 export const loadNetlist = (text: string): Circuit => {
-  const doc: NetlistDoc = parseYaml(text) ?? fail('Fichier vide ou illisible');
-  if (typeof doc !== 'object') fail('Le fichier ne décrit pas un montage');
+  const doc: NetlistDoc = parseYaml(text) ?? fail('The file is empty or unreadable');
+  if (typeof doc !== 'object') fail('The file does not describe a circuit');
   return circuitFromDoc(doc);
 };
 
 /** A desk-pinned YAML exactly as laid out: no placing, routing or dropping (desk drift check). */
 export const loadPinnedGeometry = (text: string): Circuit => {
-  const doc: NetlistDoc = parseYaml(text) ?? fail('Fichier vide ou illisible');
-  if (typeof doc !== 'object') fail('Le fichier ne décrit pas un montage');
+  const doc: NetlistDoc = parseYaml(text) ?? fail('The file is empty or unreadable');
+  if (typeof doc !== 'object') fail('The file does not describe a circuit');
   return isDeskPinned(doc) ? reconcileDeskLayout(doc, true) : circuitFromDoc(doc);
 };

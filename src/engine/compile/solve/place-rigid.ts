@@ -77,7 +77,7 @@ const scanAnchor = (
         if (hit !== null) return hit;
       }
     }
-    return fail(`placeur : aucune place pour « ${item.ref} » (colonnes ${colFrom}…${colTo})`);
+    return fail(`auto-placement: no room for ${item.ref} (columns ${colFrom} to ${colTo})`);
   })();
 
 /**

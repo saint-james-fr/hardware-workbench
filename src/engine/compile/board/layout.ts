@@ -30,13 +30,13 @@ export const PERF_ROWS = 18;
 
 export const perfColLetter = (col: number): string => {
   const ch = PERF_COL_LETTERS[col - 1];
-  if (ch === undefined) throw new RangeError(`Colonne perf ${col} hors de 1..${PERF_COLS}`);
+  if (ch === undefined) throw new RangeError(`Perfboard column ${col} is outside 1..${PERF_COLS}`);
   return ch;
 };
 
 export const perfColFromLetter = (letter: string): number => {
   const idx = PERF_COL_LETTERS.indexOf(letter);
-  if (idx < 0) throw new RangeError(`Colonne perf inconnue : « ${letter} »`);
+  if (idx < 0) throw new RangeError(`Unknown perfboard column "${letter}"`);
   return idx + 1;
 };
 
@@ -65,20 +65,20 @@ export const isUpperRow = (row: Row): boolean => (UPPER_ROWS as readonly string[
 
 export const rowZ = (row: Row): number => {
   const i = ROWS.indexOf(row);
-  if (i < 0) throw new Error(`Rangée inconnue : ${row}`);
+  if (i < 0) throw new Error(`Unknown row ${row}`);
   return i < 5 ? MAIN_HALF_SPAN - i * PITCH : -MAIN_HALF_SPAN + (ROWS.length - 1 - i) * PITCH;
 };
 
 export const colX = (col: number, columns: number = COLUMNS): number => {
   if (!Number.isInteger(col) || col < 1 || col > columns) {
-    throw new RangeError(`Colonne ${col} hors de 1..${columns}`);
+    throw new RangeError(`Column ${col} is outside 1..${columns}`);
   }
   return (col - 1 - (columns - 1) / 2) * PITCH;
 };
 
 export const railHoleX = (index: number, railHoles: number = RAIL_HOLES): number => {
   if (!Number.isInteger(index) || index < 1 || index > railHoles) {
-    throw new RangeError(`Trou de rail ${index} hors de 1..${railHoles}`);
+    throw new RangeError(`Rail hole ${index} is outside 1..${railHoles}`);
   }
   const span = railSpan(railHoles);
   const group = Math.floor((index - 1) / RAIL_GROUP_SIZE);

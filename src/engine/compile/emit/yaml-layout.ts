@@ -128,7 +128,7 @@ export const deskToYamlLayout = (desk: CircuitDoc, netlist: NetlistDoc): YamlLay
     if (RIGID_TYPES.has(spec.type)) {
       const found = anchorFor(ref, spec, part);
       if (found === null) {
-        unexpressed.push(`${ref} : posé d'une façon que le YAML ne sait pas dire (retourné ?)`);
+        unexpressed.push(`${ref}: placed in a way the YAML cannot express (turned around?)`);
         continue;
       }
       placement[ref] =
@@ -140,14 +140,14 @@ export const deskToYamlLayout = (desk: CircuitDoc, netlist: NetlistDoc): YamlLay
     if (FLEXIBLE_TYPES.has(spec.type)) {
       const [a, b] = part.pins;
       if (a === undefined || b === undefined || a.board !== b.board) {
-        unexpressed.push(`${ref} : pattes sur deux planches`);
+        unexpressed.push(`${ref}: leads on two boards`);
         continue;
       }
       try {
         const at: [string, string] = [formatHole(deskHole(a)), formatHole(deskHole(b))];
         placement[ref] = a.board === defaultBoardId ? at : { board: a.board, at };
       } catch {
-        unexpressed.push(`${ref} : trou illisible`);
+        unexpressed.push(`${ref}: unreadable hole`);
       }
     }
   }
@@ -170,7 +170,7 @@ export const deskToYamlLayout = (desk: CircuitDoc, netlist: NetlistDoc): YamlLay
     }
     if (a === null || b === null) {
       unexpressed.push(
-        `fil ${w.a.board}:${w.a.hole}↔${w.b.board}:${w.b.hole} (vers un instrument ou une pièce hors netlist)`,
+        `wire ${w.a.board}:${w.a.hole}↔${w.b.board}:${w.b.hole} (to an instrument or a part that is not in the netlist)`,
       );
       continue;
     }
@@ -193,7 +193,7 @@ const flowSeq = (doc: Document, items: unknown[]) => {
  */
 export const patchYamlLayout = (text: string, layout: YamlLayout): string => {
   const doc = parseDocument(text);
-  if (!isMap(doc.contents)) throw new Error('Le YAML ne décrit pas un montage');
+  if (!isMap(doc.contents)) throw new Error('The YAML does not describe a circuit');
   doc.setIn(['meta', 'layout'], 'desk');
   if (layout.boards !== null) {
     const boards = doc.createNode(layout.boards);

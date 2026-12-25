@@ -57,7 +57,7 @@ export type SymbolicEmitResult = {
 
 /** Build a drawable CircuitDoc for a desk-skipped netlist without requiring breadboard placement. */
 export const emitNetlistCircuitDoc = (doc: NetlistDoc): SymbolicEmitResult => {
-  const netlist = docToNetlist(doc);
+  const netlist = docToNetlist(doc, true);
   const out = createDoc();
   out.name = netlist.name;
   out.boards = [];
@@ -112,7 +112,7 @@ export const emitNetlistCircuitDoc = (doc: NetlistDoc): SymbolicEmitResult => {
           code: 'LVS_DESK_SKIPPED',
           ref: doc.name ?? 'circuit',
           message:
-            'Bredbord desk geometry LVS skipped (meta.layout: netlist or meta.desk: skip). Use schematic/PCB EDA verification for this variant.',
+            '3D desk wiring check skipped (meta.layout: netlist or meta.desk: skip). Use schematic/PCB EDA verification for this variant.',
         },
       ],
       extraction: { nets: [], netOfPin: new Map(), netOfNode: new Map(), unplaced: [] },

@@ -101,7 +101,7 @@ const shortCauses = (
     const na = singleNetOfStrip(stripKeyOf(wire.from, options));
     const nb = singleNetOfStrip(stripKeyOf(wire.to, options));
     if (na !== null && nb !== null && na !== nb) {
-      causes.push(`fil ${endpointLabel(wire.from, scoped)}↔${endpointLabel(wire.to, scoped)} (${na}↔${nb})`);
+      causes.push(`wire ${endpointLabel(wire.from, scoped)}↔${endpointLabel(wire.to, scoped)} (${na}↔${nb})`);
     }
   }
   return causes.slice(0, 4);
@@ -116,9 +116,9 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
   for (const pin of extraction.unplaced) {
     findings.push({
       severity: 'error',
-      code: 'patte-non-posée',
+      code: 'pin-unplaced',
       ref: pin,
-      message: 'déclarée par le boîtier mais posée dans aucun trou',
+      message: 'this pin of the part is in no hole',
     });
   }
 
@@ -134,9 +134,9 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
       const islands = [...groups.values()].map((pins) => `{${list(pins)}}`);
       findings.push({
         severity: 'error',
-        code: 'net-coupé',
+        code: 'open-net',
         ref: net.name,
-        message: `${groups.size} îlots non reliés entre eux : ${islands.join(' · ')}`,
+        message: `split into ${groups.size} groups that are not connected to each other: ${islands.join(' · ')}`,
       });
     }
   }
@@ -147,12 +147,12 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
     );
     if (names.size > 1) {
       const causes = shortCauses(circuit, options, declaredOf, names);
-      const causeSuffix = causes.length > 0 ? ` — cause : ${causes.join(' ; ')}` : '';
+      const causeSuffix = causes.length > 0 ? `. Cause: ${causes.join('; ')}` : '';
       findings.push({
         severity: 'error',
-        code: 'court-circuit',
+        code: 'short-circuit',
         ref: [...names].sort().join(' ↔ '),
-        message: `ces nets partagent le même nœud (${list(net.nodes.slice(0, 6))}${net.nodes.length > 6 ? '…' : ''})${causeSuffix}`,
+        message: `these nets are joined at the same holes (${list(net.nodes.slice(0, 6))}${net.nodes.length > 6 ? '…' : ''})${causeSuffix}`,
       });
     }
   }
@@ -167,9 +167,9 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
       if (neighbours.length > 0) {
         findings.push({
           severity: 'error',
-          code: 'nc-relié',
+          code: 'nc-connected',
           ref: pin,
-          message: `déclarée non connectée mais reliée à ${list(neighbours)}`,
+          message: `declared unconnected but wired to ${list(neighbours)}`,
         });
       }
       continue;
@@ -179,12 +179,12 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
 
     findings.push({
       severity: neighbours.length > 0 ? 'error' : 'warning',
-      code: neighbours.length > 0 ? 'patte-non-déclarée' : 'patte-flottante',
+      code: neighbours.length > 0 ? 'undeclared-pin' : 'floating-pin',
       ref: pin,
       message:
         neighbours.length > 0
-          ? `reliée à ${list(neighbours)} sans figurer dans aucun net`
-          : "ne figure dans aucun net et n'est pas déclarée dans « unconnected »",
+          ? `wired to ${list(neighbours)} but listed in no net`
+          : 'listed in no net and not declared under "unconnected"',
     });
   }
 

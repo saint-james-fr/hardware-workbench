@@ -16,13 +16,13 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
     const col = perfColFromLetter(perf[1]!);
     const row = Number(perf[2]);
     if (row < 1 || row > PERF_ROWS) {
-      throw new RangeError(`« ${text} » : rangée perf ${row} hors de 1..${PERF_ROWS}`);
+      throw new RangeError(`"${text}": perfboard row ${row} is outside 1..${PERF_ROWS}`);
     }
     return { kind: 'perf', col, row };
   }
 
   if (profile.kind === 'perf-az18') {
-    throw new SyntaxError(`Trou perf-az18 illisible : « ${text} » (attendu « A1 »..« Z18 »)`);
+    throw new SyntaxError(`Unreadable perf-az18 hole "${text}" (use "A1" to "Z18")`);
   }
 
   const { columns, railHoles } = profile;
@@ -31,10 +31,10 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
     const col = Number(main[1]);
     const row = main[2] as Row;
     if (col < 1 || col > columns) {
-      throw new RangeError(`« ${text} » : colonne ${col} hors de 1..${columns}`);
+      throw new RangeError(`"${text}": column ${col} is outside 1..${columns}`);
     }
     if (!(ROWS as readonly string[]).includes(row)) {
-      throw new RangeError(`« ${text} » : rangée ${row} inconnue`);
+      throw new RangeError(`"${text}": unknown row ${row}`);
     }
     return { kind: 'main', col, row };
   }
@@ -43,7 +43,7 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
   if (rail !== null) {
     const index = Number(rail[3]);
     if (index < 1 || index > railHoles) {
-      throw new RangeError(`« ${text} » : trou de rail ${index} hors de 1..${railHoles}`);
+      throw new RangeError(`"${text}": rail hole ${index} is outside 1..${railHoles}`);
     }
     return {
       kind: 'rail',
@@ -53,7 +53,7 @@ export const parseHole = (text: string, profile: CompileBoardProfile = BB830_PRO
     };
   }
 
-  throw new SyntaxError(`Trou illisible : « ${text} » (attendu « 30e », « top+12 » ou « A1 »..« Z18 »)`);
+  throw new SyntaxError(`Unreadable hole "${text}" (use "30e", "top+12", or "A1" to "Z18")`);
 };
 
 const BOARD_SCOPED = /^([a-z][a-z0-9-]*)>(.+)$/i;
@@ -78,7 +78,7 @@ export const parseBoardScopedHole = (
 export const parsePinRef = (text: string): { part: string; pin: string } => {
   const dot = text.indexOf('.');
   if (dot <= 0 || dot === text.length - 1) {
-    throw new SyntaxError(`Référence de patte illisible : « ${text} » (attendu « U1.14 »)`);
+    throw new SyntaxError(`Unreadable pin reference "${text}" (use "U1.14")`);
   }
   return { part: text.slice(0, dot), pin: text.slice(dot + 1) };
 };
