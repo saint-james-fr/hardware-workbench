@@ -9,7 +9,9 @@ Single vocabulary for agents and humans (product brainstorm + architecture). Nar
 | **Hardware Workbench (HWB)** | Agent-first harness + bredbord visualizer. npm / GitHub: `hardware-workbench`. |
 | **Harness** | Orchestration outside the app: active `hwb` CLI (`npm run hwb`), skills, project tree, validators, JSONL, MCP wrappers. |
 | **Visualizer** | This repo: YAML → layout → LVS, Three.js desk. Not upstream community/cloud. |
-| **bredbord** | Upstream lineage. Say **visualizer** in product talk unless naming code paths. |
+| **bredbord** | Upstream lineage, and the id of the Breadboard page in URLs and files. Never shown in the UI. |
+| **Breadboard** (page) | The application page that shows the 3D desk for the active variant. |
+| **3D desk** | The Three.js breadboard view and simulator at `/desk/`: framed by the Breadboard and Bench pages, or alone. |
 | **Hardware project** | A product repo (e.g. **demo-pedal**): spec, BOM, circuits, EDA, observability — not the visualizer repo. |
 
 ## Project modes

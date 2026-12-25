@@ -334,7 +334,7 @@ export const PAGE_LABELS: Record<PageId, string> = {
   spec: 'Spec & decisions',
   bom: 'BOM & orders',
   schematic: 'Schematic / EDA',
-  bredbord: 'Bredbord',
+  bredbord: 'Breadboard',
   bench: 'Bench',
   pcb: 'PCB & fab',
   renders: 'Renders',
@@ -553,9 +553,10 @@ export const apiUrls = {
     `${API_BASE.desk}/${enc(projectId)}/${enc(variantId)}/versions/${enc(versionId)}/label`,
 } as const;
 
-/** External supplier / manufacturer search links derived from an MPN. */
+/** External supplier search links: LCSC by its own C-number, the others by MPN. */
 export const supplierUrls = {
   digikey: (mpn: string): string => `https://www.digikey.com/en/products/result?keywords=${enc(mpn)}`,
+  lcsc: (code: string): string => `https://www.lcsc.com/search?q=${enc(code)}`,
   mouser: (mpn: string): string => `https://www.mouser.com/c/?q=${enc(mpn)}`,
 } as const;
 
