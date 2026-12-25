@@ -134,9 +134,6 @@ describe('workspaceApi token injection', () => {
     expect(transform.call(plugin, html, { path: '/app/', filename: join(ROOT, 'app/index.html') })).not.toContain(
       'hwb-workspace-token',
     );
-    expect(transform.call(plugin, html, { path: '/embed/', filename: join(ROOT, 'embed/index.html') })).not.toContain(
-      'hwb-workspace-token',
-    );
 
     const extract = (instance: ReturnType<typeof workspaceApi>): string => {
       const hook = instance.transformIndexHtml as unknown as (

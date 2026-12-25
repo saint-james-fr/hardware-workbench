@@ -33,7 +33,7 @@ afterEach(() => {
 const makeDist = (): { dir: string } => {
   const dir = mkdtempSync(join(tmpdir(), 'hwb-dist-'));
   temps.push(dir);
-  for (const surface of ['workspace', 'app', 'embed']) {
+  for (const surface of ['workspace', 'app']) {
     mkdirSync(join(dir, surface), { recursive: true });
     writeFileSync(
       join(dir, surface, 'index.html'),
@@ -96,10 +96,6 @@ describe('standalone production server', () => {
       expect(appHtml).toContain(`<meta name="hwb-human-token" content="${HUMAN_TOKEN}" />`);
       expect(appHtml).toContain(`<meta name="hwb-desk-token" content="${DESK_TOKEN}" />`);
       expect(appHtml).not.toContain('hwb-workspace-token');
-
-      const embed = await fetch(`${baseUrl}/embed/`);
-      expect(embed.status).toBe(200);
-      expect(await embed.text()).toContain('embed');
 
       const asset = await fetch(`${baseUrl}/assets/app.js`);
       expect(asset.status).toBe(200);

@@ -160,11 +160,11 @@ describe('human-only lock/bench channel auth', () => {
     const html = '<html><head><title>x</title></head><body></body></html>';
     const appHtml = transform.call(plugin, html, { path: '/app/', filename: join(ROOT, 'app/index.html') });
     expect(appHtml).toContain(`<meta name="hwb-human-token" content="${TOKEN}" />`);
-    const embedHtml = transform.call(plugin, html, {
-      path: '/embed/',
-      filename: join(ROOT, 'embed/index.html'),
+    const workspaceHtml = transform.call(plugin, html, {
+      path: '/workspace/',
+      filename: join(ROOT, 'workspace/index.html'),
     });
-    expect(embedHtml).not.toContain('hwb-human-token');
+    expect(workspaceHtml).not.toContain('hwb-human-token');
 
     const extract = (instance: ReturnType<typeof projectApi>): string => {
       const hook = instance.transformIndexHtml as unknown as (

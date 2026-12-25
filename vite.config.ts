@@ -27,7 +27,6 @@ export default defineConfig({
       input: {
         main: 'index.html',
         app: 'app/index.html',
-        embed: 'embed/index.html',
         workspace: 'workspace/index.html',
       },
     },
