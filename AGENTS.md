@@ -76,6 +76,12 @@ They bind every hardware design, here and in project repos. The linked file is t
   `refs — footprint — status — required action`.
 - **Datasheet exports** ([datasheets.md](docs/conventions/datasheets.md)) and **renders**
   ([visualization.md](docs/conventions/visualization.md)) are advisory; they replace neither locks nor DRC.
+- **Wiring and netlist changes:** never call a connection right from its pins alone. For each path, list every
+  resistor with its value, including the far end's series resistor (the receiver's, on a MIDI DIN), compute the
+  current or voltage it implies with the assumptions stated, compare with the project's own spec and design notes
+  (`spec/`, `hardware/`), and confirm the real holes or strips against the harness. Then run HEA
+  ([hea.md](docs/conventions/hea.md)) on that variant before calling it fine. A part that "works" is not a
+  spec check.
 
 ## Commands
 
