@@ -4,7 +4,6 @@
 // wires them up and refreshes them all when anything changes.
 
 import { formatClock } from '../app/clock-text';
-import { EXAMPLES } from '../app/example';
 import { DeskSync } from '../app/desk-sync';
 import { DeskSyncUI } from './desk-sync-ui';
 import type { SceneSync } from '../app/scene-sync';
@@ -17,7 +16,6 @@ import { PARTS } from '../engine/parts';
 import type { View } from '../view/view';
 import { earlyLibrary } from './early';
 import { CodePanel } from './codepanel';
-import { SchematicView } from './schematic-view';
 import { DocsDrawer } from './docs-drawer';
 import { localProjectDatasheetUrl } from '../shared/project-links';
 import { apiUrls, canonicalDeskUrl, parseDeskUrl, updateDeskUrl } from '../shared/urls';
@@ -31,8 +29,8 @@ import { HoverCard } from './hover';
 import { Inspector, WIRE_CSS } from './inspector';
 import { Issues } from './issues';
 import type { Library } from './library';
-import { anyMenuOpen, closeMenus, installMenus, openSub } from './menus';
-import { icon, logoSVG, paintIcons, pxSVG, snapPixels, wireIcon, type PixelIcon } from './px';
+import { closeMenus, installMenus, openSub } from './menus';
+import { logoSVG, paintIcons, pxSVG, snapPixels, wireIcon, type PixelIcon } from './px';
 import { SelectionBar } from './selection-bar';
 import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
@@ -50,9 +48,6 @@ import {
 } from './circuit-library';
 
 import { NoteLayer } from './notes';
-
-/** The phone layout is on (see app/index.html). */
-const PHONE = document.documentElement.classList.contains('phone');
 
 /** The biggest real circuit is a few hundred KB; reading something far larger would hang the page. */
 const MAX_FILE_BYTES = 20e6;
@@ -73,7 +68,6 @@ export class UI {
   private readonly selectionBar: SelectionBar;
   private readonly dock: Dock;
   private readonly code: CodePanel;
-  private readonly schematic: SchematicView;
   private readonly docsDrawer: DocsDrawer;
   private readonly benchPanel: BenchPanel;
   private toastTimer = 0;
@@ -114,22 +108,6 @@ export class UI {
       () => this.refresh(),
     );
     this.dock = new Dock(store, sync, sim, tools);
-    let wasPlayOnly = false;
-    this.schematic = new SchematicView(
-      $('#desk'),
-      store,
-      () => $<HTMLInputElement>('#name').value.trim() || 'Untitled circuit',
-      (open) => {
-        // While it's open the desk underneath only plays: no building in a view you can't see.
-        if (open) {
-          closeMenus();
-          this.tools.cancel();
-          wasPlayOnly = this.tools.playOnly;
-          this.tools.playOnly = true;
-        } else this.tools.playOnly = wasPlayOnly;
-        this.syncViewButtons();
-      },
-    );
     this.docsDrawer = new DocsDrawer(
       $('#docs-drawer'),
       (detail) => {
@@ -209,7 +187,6 @@ export class UI {
     this.setWiresHidden(readFlag('hideWires', false));
     sim.setFlowEnabled(readFlag('flow', false));
     this.setGraphics(readSetting('wireQuality') === 'fast' ? 'low' : 'high', false);
-    this.view.lowResWhileMoving = false;
 
     tools.toast = (message) => this.toast(message);
     this.notes.toast = (message) => this.toast(message);
@@ -239,10 +216,9 @@ export class UI {
     // The loader stays until it's on the desk, so the last circuit doesn't show first.
     let here: Promise<void> = Promise.resolve();
     if (fresh) here = this.newCircuit();
-    const askedExample = deskUrl.example !== null ? EXAMPLES[deskUrl.example] : undefined;
-    let opened: Promise<void> = askedExample ? this.openExample(askedExample) : here;
+    let opened: Promise<void> = here;
     const presetSlug = netlistSlug ?? deskPreset;
-    if (presetSlug && /^[\w.-]+$/.test(presetSlug) && !askedExample) {
+    if (presetSlug && /^[\w.-]+$/.test(presetSlug)) {
       opened =
         deskPreset !== null
           ? fetch(apiUrls.circuitDeskJson(deskPreset))
@@ -266,11 +242,11 @@ export class UI {
                 return r.text();
               })
               .then((text) => this.importYamlText(text, `${presetSlug}.yaml`));
-    } else if (circuitQuery && !askedExample) {
+    } else if (circuitQuery) {
       opened = this.openCircuitLibraryPath(circuitQuery).catch((error: unknown) => {
         this.toast(error instanceof Error ? error.message : String(error));
       });
-    } else if (projectParam && !askedExample) {
+    } else if (projectParam) {
       opened = this.openProjectVariant(projectParam, variantParam ?? undefined).catch((error: unknown) => {
         this.toast(error instanceof Error ? error.message : String(error));
       });
@@ -339,7 +315,6 @@ export class UI {
   }
 
   private bindMenu(): void {
-    // Built-in examples stay for `?example=` deep links and tests, not as a gallery in the menu.
     document.querySelectorAll<HTMLElement>('[data-file]').forEach((b) =>
       b.addEventListener('click', () => {
         closeMenus();
@@ -449,18 +424,12 @@ export class UI {
   // ---- the desk ----
 
   private bindDesk(): void {
-    // Fit and zoom act on the schematic while it's open.
-    const sch = this.schematic;
-    $('#fit').addEventListener('click', () => (sch.isOpen ? sch.fit() : this.view.fit(this.sync.boardsBox())));
-    $('#zoom-in').addEventListener('click', () => (sch.isOpen ? sch.zoom(0.7) : this.view.zoom(0.7)));
-    $('#zoom-out').addEventListener('click', () => (sch.isOpen ? sch.zoom(1 / 0.7) : this.view.zoom(1 / 0.7)));
-    document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) =>
-      b.addEventListener('click', () => {
-        sch.close();
-        this.view.setTopView(b.dataset.view === 'top');
-      }),
-    );
-    $('#schematic').addEventListener('click', () => sch.toggle());
+    $('#fit').addEventListener('click', () => this.view.fit(this.sync.boardsBox()));
+    $('#zoom-in').addEventListener('click', () => this.view.zoom(0.7));
+    $('#zoom-out').addEventListener('click', () => this.view.zoom(1 / 0.7));
+    document
+      .querySelectorAll<HTMLButtonElement>('[data-view]')
+      .forEach((b) => b.addEventListener('click', () => this.view.setTopView(b.dataset.view === 'top')));
     $('#hint-x').addEventListener('click', (e) => {
       e.stopPropagation();
       this.tools.cancel();
@@ -474,19 +443,16 @@ export class UI {
       fold.setAttribute('aria-label', fold.dataset.tip);
     };
     if (
-      PHONE ||
       document.documentElement.classList.contains('panel-closed') ||
       document.documentElement.classList.contains('embed')
     )
       work.classList.add('collapsed');
     fold.addEventListener('click', () => {
-      if (PHONE) return;
       const closed = work.classList.toggle('collapsed');
       writeSetting('panel', closed ? 'closed' : 'open');
       syncFold();
     });
     syncFold();
-    if (PHONE) this.bindPhone(work);
 
     // The on-screen keyboard shrinks the page (see the viewport tag in app/index.html): keep the box
     // being typed in on screen once it has.
@@ -500,137 +466,7 @@ export class UI {
     this.view.coveredBottom = () => parseFloat(getComputedStyle(work).getPropertyValue('--dh')) || 0;
     // Only the side panel counts; the selection card is ignored (owner).
     this.view.coveredRight = () =>
-      PHONE ? 0 : this.code.isOpen ? CODE_WIDTH : work.classList.contains('collapsed') ? 0 : PANEL_WIDTH;
-  }
-
-  /** The phone layout: the parts list and the card as sheets from the bottom, and the More menu. */
-  private bindPhone(work: HTMLElement): void {
-    // As in the phone app: while the circuit runs, Pause, Step, the time and the speed in a strip over
-    // the foot of the desk, just above the card.
-    $('#desk').append($('.bar1 .grp.run'));
-    const parts = $('#parts');
-    const setOpen = (open: boolean): void => {
-      work.classList.toggle('collapsed', !open);
-      $('#t-parts').classList.toggle('on', open);
-      $('#t-parts').setAttribute('aria-pressed', String(open));
-    };
-    $('#t-parts').addEventListener('click', () => {
-      if (this.code.isOpen) this.code.close();
-      setOpen(work.classList.contains('collapsed'));
-    });
-    this.library.onPick = () => setOpen(false);
-    // The handle: dragged, it sets the sheet's height; tapped, it closes the sheet.
-    const fold = $('#fold');
-    fold.addEventListener('pointerdown', (e) => {
-      const top = work.getBoundingClientRect();
-      let moved = false;
-      fold.setPointerCapture(e.pointerId);
-      const move = (ev: PointerEvent): void => {
-        if (!moved && Math.abs(ev.clientY - e.clientY) < 6) return;
-        moved = true;
-        const share = (top.bottom - ev.clientY) / top.height;
-        parts.style.setProperty('--sheet', `${Math.round(Math.min(0.95, Math.max(0.25, share)) * 100)}%`);
-      };
-      const up = (): void => {
-        fold.removeEventListener('pointermove', move);
-        fold.removeEventListener('pointerup', up);
-        fold.removeEventListener('pointercancel', up);
-        if (!moved) setOpen(false);
-      };
-      fold.addEventListener('pointermove', move);
-      fold.addEventListener('pointerup', up);
-      fold.addEventListener('pointercancel', up);
-    });
-    // The card starts open, showing what can be set, as in the phone app. Its header is the handle:
-    // dragged up it shows as much as it's pulled to, dragged down it shuts to its header, and from shut
-    // a drag down puts the selection away. A tap opens or shuts it. The state stays as parts are picked
-    // one after another.
-    const card = $('#card');
-    work.dataset.card = 'open';
-    card.addEventListener('pointerdown', (e) => {
-      const hd = (e.target as Element).closest<HTMLElement>('.hd');
-      if (!hd || (e.target as Element).closest('button, input, select, a')) return;
-      const area = work.getBoundingClientRect();
-      const peek = hd.offsetHeight;
-      const from = card.offsetHeight;
-      let moved = false;
-      card.setPointerCapture(e.pointerId);
-      const move = (ev: PointerEvent): void => {
-        if (!moved && Math.abs(ev.clientY - e.clientY) < 6) return;
-        moved = true;
-        const h = Math.min(area.height * 0.85, Math.max(peek, from + e.clientY - ev.clientY));
-        work.dataset.card = 'open';
-        work.style.setProperty('--card-max', `${Math.round(h)}px`);
-      };
-      const up = (ev: PointerEvent): void => {
-        card.removeEventListener('pointermove', move);
-        card.removeEventListener('pointerup', up);
-        card.removeEventListener('pointercancel', up);
-        if (!moved) {
-          work.style.removeProperty('--card-max');
-          work.dataset.card = work.dataset.card === 'peek' ? 'open' : 'peek';
-        } else if (from <= peek + 2 && ev.clientY - e.clientY > 24) {
-          work.dataset.card = 'peek';
-          this.tools.deselect();
-        } else if (card.offsetHeight < peek + 32) work.dataset.card = 'peek';
-      };
-      card.addEventListener('pointermove', move);
-      card.addEventListener('pointerup', up);
-      card.addEventListener('pointercancel', up);
-    });
-    // How much of the desk's foot the card covers, so the hint and the problems button sit above it.
-    const cover = (): void =>
-      work.style.setProperty('--ch', `${card.classList.contains('open') ? card.offsetHeight : 0}px`);
-    new ResizeObserver(cover).observe(card);
-    new MutationObserver(cover).observe(card, { attributes: true, attributeFilter: ['class'] });
-
-    // Back (the phone's button or swipe) shuts what's open, one thing at a time, before it leaves.
-    // One extra step is kept in the history only while something is open, for Back to use up.
-    let guarded = false;
-    let ours = false;
-    const shut = (): boolean => {
-      if (anyMenuOpen()) closeMenus();
-      else if (this.code.isOpen) this.code.close();
-      else if (this.tools.task) this.tools.cancel();
-      else if (!work.classList.contains('collapsed')) setOpen(false);
-      else if (this.tools.hasSelection) this.tools.deselect();
-      else return false;
-      return true;
-    };
-    const somethingOpen = (): boolean =>
-      anyMenuOpen() ||
-      this.code.isOpen ||
-      !!this.tools.task ||
-      !work.classList.contains('collapsed') ||
-      this.tools.hasSelection;
-    const guard = (): void => {
-      const need = somethingOpen();
-      if (need && !guarded) {
-        guarded = true;
-        history.pushState({ bredbord: 'open' }, '');
-      } else if (!need && guarded) {
-        guarded = false;
-        ours = true;
-        history.back();
-      }
-    };
-    window.addEventListener('popstate', () => {
-      if (ours) {
-        ours = false;
-        return;
-      }
-      guarded = false;
-      shut();
-      guard();
-    });
-    this.tools.onChange(() => guard());
-    document.addEventListener('click', () => window.setTimeout(guard), true);
-    $('#menu-more').addEventListener('click', (e) => {
-      const item = (e.target as Element).closest<HTMLElement>('[data-more]');
-      if (!item) return;
-      closeMenus();
-      $<HTMLButtonElement>(`#${item.dataset.more}`).click();
-    });
+      this.code.isOpen ? CODE_WIDTH : work.classList.contains('collapsed') ? 0 : PANEL_WIDTH;
   }
 
   private bindKeys(): void {
@@ -651,11 +487,6 @@ export class UI {
         return;
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (k === 's' && !e.shiftKey) {
-        e.preventDefault();
-        this.schematic.toggle();
-        return;
-      }
       if (e.key === '/') {
         e.preventDefault();
         if (this.code.isOpen) this.code.close();
@@ -746,10 +577,9 @@ export class UI {
       ic.dataset.ic = shut ? 'eyeshut' : 'eye';
       ic.innerHTML = pxSVG(ic.dataset.ic as PixelIcon);
     }
-    $('[data-more="hide-notes"]').setAttribute('aria-checked', String(this.notes.isHidden));
   }
 
-  // ---- files and examples ----
+  // ---- files ----
 
   private hasSomething(doc: CircuitDoc = this.store.doc): boolean {
     return !!(
@@ -855,18 +685,8 @@ export class UI {
       } finally {
         this.swapping--;
       }
-      // A phone starts from straight above, as the app does.
-      this.view.fit(this.sync.boardsBox(), false, PHONE || undefined);
+      this.view.fit(this.sync.boardsBox(), false);
     });
-  }
-
-  /** An example goes on the desk as a scratch circuit, to look at, run and change. */
-  private openExample(example: (typeof EXAMPLES)[number]): Promise<void> {
-    clearCompileLvs();
-    return Promise.resolve(example.make()).then(
-      (doc) => this.swapIn(doc),
-      () => this.toast('Couldn’t load that example. Check the connection and try again'),
-    );
   }
 
   /** Settles once a circuit asked for in the address (if any) is on the desk, so the loader can go. */
@@ -1213,7 +1033,6 @@ export class UI {
     const selectBtn = $('#t-select');
     selectBtn.classList.toggle('on', t.selecting);
     selectBtn.setAttribute('aria-pressed', String(t.selecting));
-    if (PHONE) $('[data-more="snap"]').setAttribute('aria-checked', String(t.snapping));
     const wireBtn = $('#t-wire');
     wireBtn.classList.toggle('on', t.mode === 'wire');
     wireBtn.setAttribute('aria-pressed', String(t.mode === 'wire'));
@@ -1248,13 +1067,8 @@ export class UI {
     const paused = on && sim.isPaused;
     const pause = $<HTMLButtonElement>('#pause');
     pause.disabled = !on;
-    pause.classList.toggle('on', paused && !PHONE);
+    pause.classList.toggle('on', paused);
     pause.dataset.tip = paused ? 'Carry on' : 'Pause';
-    // On a phone the strip says what a tap does, as the app's does.
-    if (PHONE && pause.dataset.paused !== String(paused)) {
-      pause.dataset.paused = String(paused);
-      pause.replaceChildren(icon(paused ? 'play' : 'pause'), paused ? 'Carry on' : 'Pause');
-    }
     $<HTMLButtonElement>('#step').disabled = !paused;
     const scale = sim.timeScale;
     const clock = $('#clock');
@@ -1290,19 +1104,13 @@ export class UI {
     if (matchMedia('(pointer: coarse)').matches) text = text.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap');
     const hint = $('#hint');
     hint.classList.toggle('show', !!text);
-    // On a phone the card steps aside while something is being put down, so the hint and its Cancel show.
-    $('#work').classList.toggle('tasking', !!t.task);
     if (text) setText($('#hint-t'), text);
   }
 
   private syncViewButtons(): void {
     const top = this.view.isTopView();
-    const sch = this.schematic?.isOpen ?? false;
-    const s = $('#schematic');
-    s.classList.toggle('on', sch);
-    s.setAttribute('aria-pressed', String(sch));
     document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => {
-      const on = !sch && (b.dataset.view === 'top') === top;
+      const on = (b.dataset.view === 'top') === top;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });

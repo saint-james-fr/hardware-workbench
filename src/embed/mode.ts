@@ -44,7 +44,6 @@ export const EMBED_HIDDEN_SELECTORS = [
   '#menu-main #workspaces-sub',
   '#menu-main #circuit-library-sub',
   '#menu-main [data-circuit-library]',
-  '#menu-main a.mi[href*="github"]',
   '#menu-main > .msep',
 ] as const;
 

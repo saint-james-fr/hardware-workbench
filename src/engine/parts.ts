@@ -1077,7 +1077,6 @@ export function ensureGenericDip(id: string, pins: number): string {
   return key;
 }
 
-export const RESISTOR_VALUES: readonly number[] = [220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000, 1000000];
 export const CERAMIC_VALUES: readonly number[] = [100e-12, 1e-9, 10e-9, 100e-9, 1e-6];
 export const ELECTROLYTIC_VALUES: readonly number[] = [
   1e-6, 2.2e-6, 4.7e-6, 10e-6, 22e-6, 47e-6, 100e-6, 220e-6, 470e-6, 1000e-6,

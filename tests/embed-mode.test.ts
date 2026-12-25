@@ -78,7 +78,6 @@ describe('embed chrome cleanup', () => {
       '[data-file="save"]',
       '[data-workspaces]',
       '[data-circuit-library]',
-      'href*="github"',
     ]) {
       expect(selectors).toContain(selector);
     }
@@ -102,7 +101,6 @@ describe('embed chrome cleanup', () => {
       "html.embed #menu-main [data-file='save']",
       'html.embed #menu-main [data-workspaces]',
       'html.embed #menu-main [data-circuit-library]',
-      "html.embed #menu-main a.mi[href*='github']",
     ]) {
       expect(css).toContain(token);
     }

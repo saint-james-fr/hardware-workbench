@@ -5,7 +5,7 @@
  *
  * The workbench's own type is Atkinson Hyperlegible Next, with Atkinson Hyperlegible Mono for keys,
  * part names and hex, at 400 and 500. Barlow Semi Condensed and Sometype Mono are what's printed on
- * the 3D parts (chip markings, instrument faces). The landing page uses the same files.
+ * the 3D parts (chip markings, instrument faces).
  */
 @import '@fontsource/atkinson-hyperlegible-next/400.css';
 @import '@fontsource/atkinson-hyperlegible-next/500.css';

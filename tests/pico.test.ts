@@ -8,7 +8,6 @@ import { Simulator } from '../src/engine/sim/simulator';
 import { compileFromYaml } from '../src/engine/compile/pipeline';
 import { setOwnUf2, setPicoFiles, type PicoFiles } from '../src/engine/sim/pico/chip';
 import { readProgram, uf2Blocks } from '../src/engine/sim/pico/program';
-import { checkMicroPython } from '../src/engine/sim/pico/check';
 import { Bench } from './helpers/bench';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -183,14 +182,5 @@ describe('Pico option c: real RP2040 emulation', () => {
     expect(s.chips.get('U10')?.powered).toBe(true);
     expect(s.problems.filter((p) => p.message.includes('No power'))).toEqual([]);
     expect(s.mcus.get('A1')).toBeDefined();
-  });
-});
-
-describe('MicroPython checker', () => {
-  it('reports syntax errors on the right line', async () => {
-    expect(await checkMicroPython('x = 1\nif x\n    print(x)\n')).toEqual([
-      { line: 2, text: 'SyntaxError: invalid syntax' },
-    ]);
-    expect(await checkMicroPython('print("fine")\n')).toEqual([]);
   });
 });

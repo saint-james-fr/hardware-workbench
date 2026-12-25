@@ -62,7 +62,7 @@ function editable(el: HTMLElement, on: boolean): void {
   }
 }
 
-/** Hidden or not, kept for next time where the browser lets it (the phone's desk has no storage). */
+/** Hidden or not, kept for next time where the browser lets it. */
 function remembered(): string | null {
   try {
     return localStorage.getItem(HIDDEN_KEY);

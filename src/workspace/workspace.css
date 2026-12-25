@@ -155,9 +155,6 @@ code,
 .small {
   font-size: var(--fs-meta);
 }
-.nowrap {
-  white-space: nowrap;
-}
 .grow {
   flex: 1;
   min-width: 0;
@@ -169,9 +166,6 @@ code,
 /* --------------------------------------------------------------------------
    Shell: sidebar + top context bar + main
    -------------------------------------------------------------------------- */
-.ws-root {
-  min-height: 100vh;
-}
 .ws-shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
@@ -715,10 +709,6 @@ code,
 .card-b {
   padding: 14px 16px;
 }
-.card-foot {
-  padding: 6px 14px;
-  border-top: 1px solid var(--line);
-}
 .stack {
   display: grid;
   gap: 14px;
@@ -809,12 +799,6 @@ code,
 }
 .cols-2.even {
   grid-template-columns: 1fr 1fr;
-}
-.cols-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
 }
 .row {
   display: flex;
@@ -942,12 +926,6 @@ table.data .num {
 }
 table.data tr.hl td {
   background: var(--accent-bg);
-}
-table.data tr.warn-row td {
-  background: var(--warn-bg);
-}
-table.data tr.bad-row td {
-  background: var(--bad-bg);
 }
 
 /* Tabs */
@@ -1580,29 +1558,6 @@ table.data tr.bad-row td {
   font-size: var(--fs-ui);
   word-break: break-all;
 }
-.doc-editor {
-  width: 100%;
-  min-height: 320px;
-  resize: vertical;
-  padding: 12px 13px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-panel);
-  background: var(--card);
-  color: var(--ink);
-  font: 400 12px/1.6 var(--mono);
-  tab-size: 2;
-  white-space: pre-wrap;
-}
-.doc-editor:focus-visible {
-  outline: 2px solid var(--stage-spec);
-  outline-offset: 1px;
-  border-color: transparent;
-}
-.doc-editor[readonly] {
-  background: var(--bar);
-  color: var(--ink-2);
-  cursor: not-allowed;
-}
 .doc-meta {
   display: flex;
   align-items: center;
@@ -1676,21 +1631,6 @@ table.data tr.bad-row td {
   margin-top: 8px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
-}
-.comment-compose {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-top: 8px;
-}
-.comment-compose input {
-  flex: 1;
-  padding: 6px 8px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-control);
-  font: inherit;
-  font-size: var(--fs-ui);
-  background: var(--card);
 }
 .decision-list {
   display: grid;
@@ -2074,8 +2014,7 @@ table.data tr.bad-row td {
 
 @media (max-width: 1000px) {
   .cols-2,
-  .cols-2.even,
-  .cols-3 {
+  .cols-2.even {
     grid-template-columns: 1fr;
   }
   .home-config-fields {
@@ -2989,22 +2928,6 @@ table.data tr.bad-row td {
 .notes-composer-toolbar .btn {
   margin-left: auto;
 }
-.notes-composer-input {
-  width: 100%;
-  min-height: 56px;
-  resize: vertical;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  padding: 6px 8px;
-  font: 11px/1.5 var(--font);
-  background: var(--card);
-  color: var(--ink);
-  outline: none;
-}
-.notes-composer-input:focus {
-  border-color: var(--ink-3);
-  box-shadow: 0 0 0 2px rgba(31, 29, 26, 0.07);
-}
 .notes-composer-foot {
   display: flex;
   align-items: center;
@@ -3288,13 +3211,6 @@ table.data tr.bad-row td {
 }
 
 /* Spec preview + comment/bench image attachments. */
-.doc-preview {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 12px 13px;
-  background: var(--card);
-  min-height: 180px;
-}
 .doc-mode-toggle {
   display: inline-flex;
   align-items: center;
@@ -3323,7 +3239,6 @@ table.data tr.bad-row td {
   margin-top: 6px;
 }
 .comment-images a,
-.comment-attachment,
 .attach-thumb {
   position: relative;
   display: inline-flex;
@@ -3336,7 +3251,6 @@ table.data tr.bad-row td {
   text-decoration: none;
 }
 .comment-images img,
-.comment-attachment img,
 .attach-thumb img {
   display: block;
   max-width: 150px;
@@ -3346,7 +3260,6 @@ table.data tr.bad-row td {
   border-radius: 5px;
   object-fit: cover;
 }
-.comment-attachment .mono,
 .attach-thumb .mono {
   font-size: 9px;
   color: var(--ink-3);
@@ -3757,10 +3670,6 @@ table.data tr.bad-row td {
   gap: 4px;
   min-width: 0;
   flex: 1;
-}
-.settings-preview {
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
 }
 .settings-status {
   font-size: var(--fs-meta);

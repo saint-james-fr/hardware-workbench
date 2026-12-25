@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { EXAMPLES } from '../src/app/example';
+import { EXAMPLES } from './helpers/examples';
 import { BOARD_HEIGHT as H, boardSpec, PITCH } from '../src/engine/breadboard';
 import { holeKey, type CircuitDoc } from '../src/engine/circuit';
 import { PARTS } from '../src/engine/parts';
@@ -55,8 +55,8 @@ describe('parts sitting inside each other', () => {
   });
 
   for (const ex of EXAMPLES) {
-    it(`has none in the ${ex.title} example, nor anything plugged in under a part`, async () => {
-      const doc = await ex.make();
+    it(`has none in the ${ex.title} example, nor anything plugged in under a part`, () => {
+      const doc = ex.make();
       expect(clashes(doc)).toEqual([]);
       const covered = coveredHoles(doc);
       const under = [

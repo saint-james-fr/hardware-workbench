@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { benchDoc } from '../src/app/bench';
+import { benchDoc } from './helpers/bench-doc';
 import { BOARD_HEIGHT as H, boardSpec, PITCH } from '../src/engine/breadboard';
 import { PARTS } from '../src/engine/parts';
 import { partObstacles } from '../src/view/components';

@@ -559,10 +559,6 @@ export class Network {
     return at;
   }
 
-  get hasCapacitors(): boolean {
-    return this.timed.length > 0;
-  }
-
   /** Handles every event due by `t`: flips the diodes involved and reports every net of those clusters. */
   fire(t: number, touched: (net: number) => void): void {
     for (const c of this.timed) {

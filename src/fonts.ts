@@ -1,5 +1,5 @@
-// The families the app draws with. They are defined once, as CSS variables on :root (styles.css for
-// the workbench, the landing page's own style block for it), and canvas text reads the same variables.
+// The families the app draws with. They are defined once, as CSS variables on :root (styles.css),
+// and canvas text reads the same variables.
 //
 // `ui` and `code` are the workbench's own type (Atkinson Hyperlegible Next and Mono); `label` and
 // `mono` are what's printed on the 3D parts.

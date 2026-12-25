@@ -86,11 +86,6 @@ export function setOwnUf2(id: Id, file: { bytes: Uint8Array; name: string } | nu
 }
 export const ownUf2 = (id: Id): { bytes: Uint8Array; name: string } | null => own.get(id) ?? null;
 
-/** A chip with `uf2` in its flash, or null if it holds nothing for the flash. Not powered yet. */
-export async function startPico(uf2: Uint8Array | PicoFirmware): Promise<{ x: PicoExports; jit: Jit } | null> {
-  return makePico(...(await fetchPico(uf2)));
-}
-
 async function fetchPico(uf2: Uint8Array | PicoFirmware): Promise<[WebAssembly.Module, Uint8Array, Uint8Array]> {
   if (!files) throw new Error('The Pico’s core isn’t available here');
   return Promise.all([files.core(), files.rom(), typeof uf2 === 'string' ? files.firmware(uf2) : uf2]);

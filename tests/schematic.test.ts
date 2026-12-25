@@ -5,9 +5,9 @@ import { drawSchematic, SHEET_H, SHEET_W } from '../src/engine/schematic/schemat
 import { partRef, supplyRef } from '../src/shared/refs';
 import { schematicPdf } from '../src/engine/schematic/pdf';
 import { sheetSvg } from '../src/engine/schematic/svg';
+import { exampleDoc, EXAMPLES } from './helpers/examples';
 
-const files = import.meta.glob('../src/app/examples/*.breadboard.json', { eager: true, import: 'default' });
-const examples = Object.entries(files).map(([path, doc]) => [path.split('/').pop()!, doc as CircuitDoc] as const);
+const examples = EXAMPLES.map((e) => [e.title, e.make()] as const);
 
 const refOf = (doc: CircuitDoc) => {
   const parts = new Set(doc.parts.map((p) => p.id));
@@ -16,10 +16,6 @@ const refOf = (doc: CircuitDoc) => {
 const draw = (doc: CircuitDoc) => drawSchematic(doc, { refOf: refOf(doc), title: 'Test', date: '1 January 2026' });
 
 describe('schematic', () => {
-  it('finds the examples', () => {
-    expect(examples.length).toBeGreaterThanOrEqual(6);
-  });
-
   it.each(examples)('%s: names signal nets once each, supplies by their voltage', (_, doc) => {
     const { nets } = buildNets(doc, refOf(doc));
     // Supply nets may share a name (a power module's two sides are one supply).
@@ -62,13 +58,15 @@ describe('schematic', () => {
     expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true);
   });
 
-  it.each(['sr-latch', 'nand-gate', '4-bit-register'])('%s: wires every pin, loops round a chip included', (name) => {
-    const doc = examples.find(([file]) => file.startsWith(name))![1];
-    const tags = draw(doc)
-      .sheets.flatMap((s) => s.prims)
-      .filter((p) => p.k === 'path' && p.ink === 'flag');
-    expect(tags.length).toBe(0);
-  });
+  it.each(['SR latch', 'NAND gate', 'NAND gate (pull-down)', '4-bit register'] as const)(
+    '%s: wires every pin, loops round a chip included',
+    (title) => {
+      const tags = draw(exampleDoc(title))
+        .sheets.flatMap((s) => s.prims)
+        .filter((p) => p.k === 'path' && p.ink === 'flag');
+      expect(tags.length).toBe(0);
+    },
+  );
 
   it('draws an empty circuit as one empty sheet without failing', () => {
     const doc = { ...examples[0][1], parts: [], wires: [], supplies: [], probes: [] } as CircuitDoc;
@@ -76,7 +74,7 @@ describe('schematic', () => {
   });
 
   it('keeps a bench supply on the same sheet as the board it powers', () => {
-    const base = examples.find(([name]) => name.includes('4-bit-register'))![1];
+    const base = exampleDoc('4-bit register');
     const boardId = base.boards[0].id;
     const doc: CircuitDoc = {
       ...base,

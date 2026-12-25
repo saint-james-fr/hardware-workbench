@@ -18,7 +18,7 @@ export function closeMenus(): void {
   document.querySelectorAll('[data-menu], .dd').forEach((b) => b.setAttribute('aria-expanded', 'false'));
 }
 
-export function anyMenuOpen(): boolean {
+function anyMenuOpen(): boolean {
   return !!document.querySelector('.menu.open');
 }
 

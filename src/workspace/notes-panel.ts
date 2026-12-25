@@ -38,14 +38,6 @@ export class NotesPanel {
     return !this.host.hidden;
   }
 
-  get currentProjectId(): string | null {
-    return this.projectId;
-  }
-
-  get noteCount(): number {
-    return this.notes?.content.trim() ? 1 : 0;
-  }
-
   /** Point the panel at a project (or null on workspace-level pages). */
   setProject(projectId: string | null): void {
     if (projectId === this.projectId) return;

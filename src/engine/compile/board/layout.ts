@@ -60,7 +60,6 @@ const railSpan = (railHoles: number): number => {
 };
 
 const RAIL_GROUP_PITCH = (RAIL_GROUP_SIZE - 1) * PITCH + RAIL_GROUP_GAP;
-const RAIL_SPAN_BB830 = railSpan(RAIL_HOLES);
 
 export const isUpperRow = (row: Row): boolean => (UPPER_ROWS as readonly string[]).includes(row);
 
@@ -171,5 +170,4 @@ export const BOARD_GEOMETRY = {
   MAIN_HALF_SPAN,
   RAIL_INNER_Z,
   RAIL_OUTER_Z,
-  RAIL_SPAN: RAIL_SPAN_BB830,
 } as const;

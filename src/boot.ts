@@ -3,8 +3,6 @@
 import { SceneSync } from './app/scene-sync';
 import { Simulation } from './app/simulation';
 import { Store } from './app/store';
-import { benchDoc } from './app/bench';
-import { runStressTest } from './app/stress';
 import { Tools } from './app/tools/tools';
 import { installDeskBridge } from './embed/bridge';
 import { cleanupEmbedChrome } from './embed/mode';
@@ -23,8 +21,7 @@ const sim = new Simulation(store, sync, view);
 const tools = new Tools(view, store, sync, sim, canvas);
 const ui = new UI(store, tools, view, sync, sim);
 cleanupEmbedChrome();
-// On a phone a circuit opens seen from straight above, as in the app: the easiest view to work in there.
-view.fit(sync.boardsBox(), false, document.documentElement.classList.contains('phone') || undefined);
+view.fit(sync.boardsBox(), false);
 
 /**
  * Settles once a circuit asked for in the address is on the desk (straight away when none is) and the
@@ -49,8 +46,6 @@ Object.assign(window, {
     sim,
     tools,
     ui,
-    stress: () => runStressTest(store, sync, view),
-    benchDoc,
     debugOverlay,
     hwbDesk,
   },

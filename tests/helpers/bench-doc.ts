@@ -2,8 +2,8 @@
 // one 555 clock fanned out over 13 boards, each with a 74LS161 counting, a 74LS86 mixing its bits
 // and a 74LS173 latching them, and LEDs on every output. 40 chips, 104 LEDs, all switching.
 
-import { BOARD_LENGTH, BOARD_WIDTH, boardSpec, RAIL_GRID_ROW, type RailName } from '../engine/breadboard';
-import { createDoc, type CircuitDoc, type HoleRef, type Id, type WireColor } from '../engine/circuit';
+import { BOARD_LENGTH, BOARD_WIDTH, boardSpec, RAIL_GRID_ROW, type RailName } from '../../src/engine/breadboard';
+import { createDoc, type CircuitDoc, type HoleRef, type Id, type WireColor } from '../../src/engine/circuit';
 
 /** Holes of a DIP chip with pin 1 in column `col` (counting from 1), notch to the left. */
 function dip(pins: number, col: number): string[] {

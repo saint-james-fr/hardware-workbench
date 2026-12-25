@@ -39,9 +39,6 @@
       // No transitions until the page is styled and showing (loading.ts takes this off), so menus
       // don't fade out on the way in.
       document.documentElement.classList.add('preload');
-      // A phone (a small touch screen): the phone layout, from the first paint.
-      if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600)
-        document.documentElement.classList.add('phone');
       // Embedded desk (workspace iframe): add embed classes before the first paint so the
       // non-desk chrome never flashes. src/embed/embed.css hides it; src/embed/mode.ts mirrors this.
       // Keep the param/class rules in sync with src/shared/urls.ts (embedModeOf/embedClasses).
@@ -294,19 +291,12 @@
                 </div>
               </div>
             </div>
-            <div class="msep"></div>
-            <a class="mi" role="menuitem" href="https://github.com/qs-1/bredbord" target="_blank" rel="noopener">
-              <span class="ic sm" data-ic="code"></span>Source on GitHub
-            </a>
           </div>
         </div>
       </header>
 
       <!-- Bar 2: the tools -->
       <nav class="bar2" aria-label="Tools">
-        <div class="grp phone-only">
-          <button class="w" id="t-parts" aria-pressed="false"><span class="ic" data-ic="chip"></span>Parts</button>
-        </div>
         <div class="grp">
           <button class="w" id="t-wire" aria-pressed="false" data-tip="Wire" data-key="W">
             <span class="ic" data-ic="wire"></span>Wire
@@ -320,8 +310,7 @@
               aria-label="Wire colours"
               aria-expanded="false"
             >
-              <span class="ic" id="wire-ic"></span><span class="ic sm" data-ic="chev"></span
-              ><span class="phone-only">Colour</span>
+              <span class="ic" id="wire-ic"></span><span class="ic sm" data-ic="chev"></span>
             </button>
             <div class="menu" id="menu-wire" style="min-width: 0">
               <div class="swatches" id="swatches"></div>
@@ -335,7 +324,7 @@
             </div>
           </div>
         </div>
-        <div class="grp no-phone">
+        <div class="grp">
           <button class="w" id="t-note" aria-pressed="false" data-tip="Note: click a hole to label it" data-key="N">
             <span class="ic" data-ic="note"></span>Note
           </button>
@@ -348,7 +337,7 @@
             <span class="ic" data-ic="marquee"></span>Select
           </button>
         </div>
-        <div class="grp no-phone">
+        <div class="grp">
           <button class="w" id="t-rotate" data-tip="Rotate" data-key="R" disabled>
             <span class="ic" data-ic="rotate"></span>Rotate
           </button>
@@ -364,7 +353,7 @@
             <span class="ic" data-ic="redo"></span>Redo
           </button>
         </div>
-        <div class="grp no-phone">
+        <div class="grp">
           <button class="w on" id="snap" aria-pressed="true" data-tip="Enable snapping" data-key="G">
             <span class="ic" data-ic="magnet"></span>Snap
           </button>
@@ -372,45 +361,15 @@
             <span class="ic" data-ic="lock"></span>Lock
           </button>
         </div>
-        <div class="grow no-phone"></div>
-        <div class="grp no-phone">
+        <div class="grow"></div>
+        <div class="grp">
           <button class="w" id="code" data-tip="Code editor"><span class="ic" data-ic="code"></span>Code</button>
-        </div>
-        <div class="grp phone-only">
-          <div class="mw">
-            <button class="w" data-menu="more" aria-haspopup="menu" aria-expanded="false">
-              <span class="ic" data-ic="more"></span>More
-            </button>
-            <div class="menu right" id="menu-more" role="menu">
-              <button class="mi chk" role="menuitemcheckbox" data-more="snap" aria-checked="true">
-                <span class="ic sm" data-ic="check"></span>Snap boards into line
-              </button>
-              <button class="mi chk" role="menuitemcheckbox" data-more="set-magnifier" aria-checked="true">
-                <span class="ic sm" data-ic="check"></span>Magnifier
-              </button>
-              <button class="mi" role="menuitem" data-more="t-note">
-                <span class="ic sm" data-ic="note"></span>Note on a hole
-              </button>
-              <button class="mi chk" role="menuitemcheckbox" data-more="hide-notes" aria-checked="false">
-                <span class="ic sm" data-ic="check"></span>Hide notes
-              </button>
-              <button class="mi" role="menuitem" data-more="schematic">
-                <span class="ic sm" data-ic="schematic"></span>Schematic
-              </button>
-              <button class="mi" role="menuitem" data-more="code">
-                <span class="ic sm" data-ic="code"></span>Code editor
-              </button>
-            </div>
-          </div>
         </div>
       </nav>
 
       <main class="work" id="work">
         <script>
-          if (
-            document.documentElement.classList.contains('phone') ||
-            document.documentElement.classList.contains('panel-closed')
-          )
+          if (document.documentElement.classList.contains('panel-closed'))
             document.getElementById('work').classList.add('collapsed');
         </script>
         <div class="deskcol">
@@ -427,9 +386,6 @@
                 </button>
                 <button data-view="top" data-tip="Top view" data-key="T" aria-label="Top view" aria-pressed="false">
                   <span class="ic" data-ic="topview"></span>
-                </button>
-                <button id="schematic" data-tip="Schematic" data-key="S" aria-label="Schematic" aria-pressed="false">
-                  <span class="ic" data-ic="schematic"></span>
                 </button>
               </div>
               <div class="grp zoom">

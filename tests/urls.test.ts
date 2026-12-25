@@ -5,8 +5,6 @@ import {
   DESK_PAGES,
   DESK_ONE_SHOT_PARAMS,
   DESK_PERSISTENT_PARAMS,
-  EMBED_PATH,
-  EMBED_SCHEMATIC_PATH,
   PAGE_IDS,
   WORKSPACE_PATH,
   apiUrls,
@@ -18,13 +16,11 @@ import {
   deskSearch,
   embedClasses,
   embedModeOf,
-  embedPageHref,
   isAppSurfacePath,
   isWorkspaceRoutePath,
   isWorkspaceSurfacePath,
   normalizeCircuitQueryPath,
   parseDeskUrl,
-  parseEmbedPageUrl,
   parseWorkspaceRoute,
   removeUrlParams,
   searchParamsOf,
@@ -37,8 +33,6 @@ describe('surface paths', () => {
   it('exposes canonical entry paths and path detection helpers', () => {
     expect(APP_PATH).toBe('/app/');
     expect(WORKSPACE_PATH).toBe('/workspace/');
-    expect(EMBED_PATH).toBe('/embed/');
-    expect(EMBED_SCHEMATIC_PATH).toBe('/embed/schematic.html');
 
     expect(isAppSurfacePath('/app')).toBe(true);
     expect(isAppSurfacePath('/app/')).toBe(true);
@@ -72,7 +66,7 @@ describe('query helpers', () => {
 describe('desk app URL contract', () => {
   it('parses every documented desk param and folds the legacy board alias', () => {
     const state = parseDeskUrl(
-      '?project=demo-pedal&board=legacy-variant&embed=breadboard&panel=docs&circuit=demo-pedal/prototype-v1&open=local-1&example=2&netlist=foo&desk=bar&new',
+      '?project=demo-pedal&board=legacy-variant&embed=breadboard&panel=docs&circuit=demo-pedal/prototype-v1&netlist=foo&desk=bar&new',
       '#debug',
     );
     expect(state).toEqual({
@@ -81,9 +75,7 @@ describe('desk app URL contract', () => {
       variant: 'legacy-variant',
       embed: { active: true, kind: 'breadboard', value: 'breadboard' },
       panel: 'docs',
-      open: 'local-1',
       new: true,
-      example: 2,
       netlist: 'foo',
       desk: 'bar',
       debug: true,
@@ -91,11 +83,10 @@ describe('desk app URL contract', () => {
     });
   });
 
-  it('treats blank values as absent and rejects non-integer example indexes', () => {
-    const state = parseDeskUrl('?project=%20%20&variant=&example=abc&embed=%20');
+  it('treats blank values as absent', () => {
+    const state = parseDeskUrl('?project=%20%20&variant=&embed=%20');
     expect(state.project).toBeNull();
     expect(state.variant).toBeNull();
-    expect(state.example).toBeNull();
     expect(state.embed).toEqual({ active: false, kind: 'generic', value: null });
     expect(state.opening).toBe(false);
   });
@@ -103,7 +94,7 @@ describe('desk app URL contract', () => {
   it('flags opening URLs only when a circuit/project is requested', () => {
     expect(parseDeskUrl('').opening).toBe(false);
     expect(parseDeskUrl('?panel=docs').opening).toBe(false);
-    for (const search of ['?circuit=x', '?open=id', '?new', '?example=0', '?netlist=a', '?desk=a', '?project=p']) {
+    for (const search of ['?circuit=x', '?new', '?netlist=a', '?desk=a', '?project=p']) {
       expect(parseDeskUrl(search).opening).toBe(true);
     }
   });
@@ -121,7 +112,6 @@ describe('desk app URL contract', () => {
       }),
     ).toBe('/app/?project=a+b%26c&variant=v%2F1&circuit=circuits%2Ffoo.yaml&embed=bench&panel=docs');
     expect(deskHref({ new: true })).toBe('/app/?new');
-    expect(deskHref({ example: 0 })).toBe('/app/?example=0');
     expect(deskHref({ project: 'p', hash: 'debug' })).toBe('/app/?project=p#debug');
   });
 
@@ -137,7 +127,7 @@ describe('desk app URL contract', () => {
   it('canonicalizes the address: strips one-shot params, unknown params and legacy aliases', () => {
     expect(
       canonicalDeskUrl(
-        'http://localhost:5173/app/?board=legacy&circuit=x&open=1&new&example=0&netlist=a&desk=b&project=p&embed=bench&panel=docs&unknown=1#debug',
+        'http://localhost:5173/app/?board=legacy&circuit=x&new&netlist=a&desk=b&project=p&embed=bench&panel=docs&unknown=1#debug',
       ),
     ).toBe('/app/?project=p&variant=legacy&embed=bench&panel=docs#debug');
     expect(canonicalDeskUrl('/app/?project=p')).toBe('/app/?project=p');
@@ -155,12 +145,12 @@ describe('desk app URL contract', () => {
   });
 
   it('keeps the documented param lists exported for callers/tests', () => {
-    expect(DESK_ONE_SHOT_PARAMS).toEqual(['circuit', 'open', 'new', 'netlist', 'desk', 'example']);
+    expect(DESK_ONE_SHOT_PARAMS).toEqual(['circuit', 'new', 'netlist', 'desk']);
     expect(DESK_PERSISTENT_PARAMS).toEqual(['project', 'variant', 'embed', 'panel']);
   });
 });
 
-describe('embed mode and standalone embed URLs', () => {
+describe('embed mode', () => {
   it('classifies embed values and classes consistently', () => {
     expect(embedModeOf('')).toEqual({ active: false, kind: 'generic', value: null });
     expect(embedModeOf('?project=p')).toEqual({ active: false, kind: 'generic', value: null });
@@ -171,13 +161,6 @@ describe('embed mode and standalone embed URLs', () => {
     expect(embedClasses(embedModeOf('?embed=bench'))).toEqual(['embed', 'embed-bench']);
     expect(embedClasses(embedModeOf('?embed=1'))).toEqual(['embed']);
     expect(embedClasses(embedModeOf(''))).toEqual([]);
-  });
-
-  it('parses and builds the standalone embed page query', () => {
-    expect(parseEmbedPageUrl('')).toEqual({ play: false });
-    expect(parseEmbedPageUrl('?play')).toEqual({ play: true });
-    expect(embedPageHref()).toBe('/embed/');
-    expect(embedPageHref({ play: true })).toBe('/embed/?play');
   });
 });
 

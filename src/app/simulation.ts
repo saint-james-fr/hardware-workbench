@@ -3,7 +3,7 @@
 // charging), and lights up LEDs and displays to match.
 
 import * as THREE from 'three';
-import type { Edge, HoleRef, Id, MeterDoc, PartDoc, ProbeDoc, WireDoc } from '../engine/circuit';
+import type { Edge, HoleRef, Id, MeterDoc, PartDoc, ProbeDoc } from '../engine/circuit';
 import { PARTS, withPowerJumper, type PowerSide } from '../engine/parts';
 import { ownUf2, setOwnUf2 } from '../engine/sim/pico/chip';
 import type { PicoProgram } from '../engine/sim/pico/program';
@@ -27,7 +27,6 @@ import { Glow, type GlowItem } from '../view/glow';
 import { LcdScreens, type ScreenItem } from '../view/lcd-screen';
 import { LED_HEX } from '../view/materials';
 import type { View } from '../view/view';
-import type { WireLevel } from '../view/wires';
 import type { SceneSync } from './scene-sync';
 import type { Store } from './store';
 import type { BusRecord } from '../engine/sim/chips';
@@ -117,8 +116,6 @@ export class Simulation {
   speed = 1;
   /** Slow motion: 1 is real time. */
   timeScale = 1;
-  /** Wires show the level they carry (instead of their own colours) while the circuit runs. */
-  wireLevels = false;
   /** Animate current-flow dots on wires from solved pin currents. */
   flowEnabled = false;
   private readonly flowCache = new FlowCache();
@@ -240,24 +237,6 @@ export class Simulation {
     for (const fn of this.frameListeners) fn();
   }
 
-  setWireLevels(on: boolean): void {
-    this.wireLevels = on;
-    this.refresh(true);
-  }
-
-  /** Sets or clears (null) the breakpoint on a probe. It's saved with the circuit, but isn't an edit to undo. */
-  setBreak(probe: Id, edge: Edge | null): void {
-    this.store.update(
-      (doc) => {
-        const p = doc.probes?.find((x) => x.id === probe);
-        if (!p) return;
-        if (edge) p.break = edge;
-        else delete p.break;
-      },
-      { history: false },
-    );
-  }
-
   /** Circuit time, seconds. */
   get time(): number {
     return this.sim.time;
@@ -317,12 +296,6 @@ export class Simulation {
     return part ? picoProgramOf(part) : null;
   }
 
-  /** Text typed into a microcontroller's serial monitor. */
-  typeSerial(id: Id, text: string): void {
-    this.sim.type(id, text);
-    this.rebuild();
-  }
-
   /** Whether the simulation is started (it only does anything with a power module on the board). */
   get isOn(): boolean {
     return this.started;
@@ -367,10 +340,6 @@ export class Simulation {
     if (this.held.has(id) || !this.pressed.delete(id)) return;
     this.sync.setPressed(this.pressed, this.held);
     this.rebuild();
-  }
-
-  isPressed(id: Id): boolean {
-    return this.pressed.has(id);
   }
 
   /** Keeps a push button down until it's let go with `unhold`. */
@@ -741,13 +710,6 @@ export class Simulation {
     this.rollSwitching(performance.now());
     this.updateGlow();
     this.updateScreens();
-    const result = this.result;
-    const level = (w: WireDoc): WireLevel => {
-      if (this.switching(w.a)) return 'S';
-      const v = result.volts(w.a) ?? result.volts(w.b) ?? NaN;
-      return v >= 2 ? 'H' : v <= 0.8 ? 'L' : 'Z';
-    };
-    if (this.sync.wires.showLevels(this.started && this.wireLevels ? level : null)) this.view.invalidate();
     if (this.flowEnabled) this.updateFlow();
     if (!readouts) return;
     this.lastReadout = performance.now();

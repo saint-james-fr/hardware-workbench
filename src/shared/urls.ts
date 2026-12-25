@@ -3,15 +3,13 @@
 // Surfaces
 //   /app/       — 3D desk + simulator (project/variant bar, circuit library, workspace embed)
 //   /workspace/ — project workspace SPA: /workspace/?page=<id>&project=<id>&variant=<id>
-//   /embed/     — standalone desk page for the phone app; /embed/?play for the website player
-//   /embed/schematic.html — standalone schematic viewer
 //   /api/...    — dev APIs (see apiUrls)
 //
 // Rules
 //   - Parsing and building live here; no other module builds URL strings by hand.
 //   - Query values are built with URLSearchParams and parsed trimmed (blank == absent).
 //   - Persistent app params (project, variant, embed, panel) survive URL rewrites;
-//     one-shot params (circuit, open, new, netlist, desk, example) are consumed once.
+//     one-shot params (circuit, new, netlist, desk) are consumed once.
 //   - Legacy aliases are folded into their canonical name here so callers never need to
 //     know about them (`board` -> `variant`).
 //   - The workspace route is always `/workspace/?page=...` (single SPA entry).
@@ -26,8 +24,6 @@ const enc = (value: string): string => encodeURIComponent(value);
 
 export const APP_PATH = '/app/';
 export const WORKSPACE_PATH = '/workspace/';
-export const EMBED_PATH = '/embed/';
-export const EMBED_SCHEMATIC_PATH = '/embed/schematic.html';
 
 export const API_BASE = {
   projects: '/api/projects',
@@ -136,9 +132,7 @@ export type DeskEmbed = 'breadboard' | 'bench';
 //
 // One-shot params (consumed on load, then stripped from the address):
 //   circuit=<library path>   open a circuit from the repo circuit library
-//   open=<localCircuitId>    switch to a circuit kept in this browser
 //   new                      start a new empty circuit
-//   example=<index>          open a built-in example by index
 //   netlist=<slug>           load /circuits/<slug>.yaml
 //   desk=<slug>              load /circuits/<slug>.breadboard.json
 //
@@ -157,25 +151,16 @@ export type DeskUrlState = {
   variant: string | null;
   embed: EmbedMode;
   panel: DeskPanel | null;
-  open: string | null;
   new: boolean;
-  example: number | null;
   netlist: string | null;
   desk: string | null;
   debug: boolean;
-  /** True when the URL asks the desk to open a circuit/project/example (used for the loading state). */
+  /** True when the URL asks the desk to open a circuit/project (used for the loading state). */
   opening: boolean;
 };
 
-export const DESK_ONE_SHOT_PARAMS = ['circuit', 'open', 'new', 'netlist', 'desk', 'example'] as const;
+export const DESK_ONE_SHOT_PARAMS = ['circuit', 'new', 'netlist', 'desk'] as const;
 export const DESK_PERSISTENT_PARAMS = ['project', 'variant', 'embed', 'panel'] as const;
-
-const parseExampleIndex = (raw: string | null): number | null => {
-  const value = trimToNull(raw);
-  if (!value || !/^\d+$/.test(value)) return null;
-  const index = Number(value);
-  return Number.isSafeInteger(index) ? index : null;
-};
 
 /** True for the `#debug` hash (also accepts `#other&debug`). */
 export const isDeskDebugHash = (hash: string): boolean => hash.replace(/^#/, '').split('&').includes('debug');
@@ -189,9 +174,7 @@ export function parseDeskUrl(search: string, hash = ''): DeskUrlState {
   const variant = trimToNull(params.get('variant')) ?? legacyVariant;
   const embed = embedModeOf(search);
   const panel: DeskPanel | null = trimToNull(params.get('panel')) === 'docs' ? 'docs' : null;
-  const open = trimToNull(params.get('open'));
   const fresh = params.has('new');
-  const example = parseExampleIndex(params.get('example'));
   const netlist = trimToNull(params.get('netlist'));
   const desk = trimToNull(params.get('desk'));
   const debug = isDeskDebugHash(hash);
@@ -201,13 +184,11 @@ export function parseDeskUrl(search: string, hash = ''): DeskUrlState {
     variant,
     embed,
     panel,
-    open,
     new: fresh,
-    example,
     netlist,
     desk,
     debug,
-    opening: Boolean(open || fresh || example !== null || netlist || desk || circuit || project),
+    opening: Boolean(fresh || netlist || desk || circuit || project),
   };
 }
 
@@ -215,9 +196,7 @@ export type DeskHrefOptions = {
   project?: string | null;
   variant?: string | null;
   circuit?: string | null;
-  open?: string | null;
   new?: boolean;
-  example?: number | null;
   netlist?: string | null;
   desk?: string | null;
   embed?: string | null;
@@ -235,9 +214,6 @@ export function deskSearch(options: DeskHrefOptions = {}): string {
   set('project', options.project);
   set('variant', options.variant);
   set('circuit', options.circuit);
-  set('open', options.open);
-  if (options.example !== null && options.example !== undefined && Number.isSafeInteger(options.example))
-    params.set('example', String(options.example));
   set('netlist', options.netlist);
   set('desk', options.desk);
   if (options.new) params.set('new', '');
@@ -289,23 +265,6 @@ export function updateDeskUrl(
     panel: 'panel' in patch ? patch.panel : state.panel,
   });
   return `${url.pathname}${search}${url.hash}`;
-}
-
-// ---------------------------------------------------------------------------
-// Standalone embed pages (`/embed/`, `/embed/schematic.html`)
-// ---------------------------------------------------------------------------
-
-export type EmbedPageQuery = {
-  /** `/embed/?play`: run-only mode for the website's circuit page. */
-  play: boolean;
-};
-
-export function parseEmbedPageUrl(search: string): EmbedPageQuery {
-  return { play: searchParamsOf(search).has('play') };
-}
-
-export function embedPageHref(options: EmbedPageQuery = { play: false }): string {
-  return `${EMBED_PATH}${options.play ? '?play' : ''}`;
 }
 
 // ---------------------------------------------------------------------------

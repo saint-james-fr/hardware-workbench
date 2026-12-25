@@ -280,8 +280,6 @@ const desk = (v: THREE.Vector3): DeskPoint => ({ x: round1(v.x), z: round1(v.z) 
 /** How long (ms) a finger rests on a hole, drawing a wire, to bend the wire there instead of ending it. */
 const BEND_HOLD_MS = 450;
 
-const PLAY_KEYS = new Set([' ', 'p', 'k', '.', 't', 'h', 'home']);
-
 /** How near (mm) a click has to land to a DIP switch's slider slot to flip it rather than select the switch. */
 const DIP_SLOT_REACH = 2.4;
 
@@ -526,11 +524,6 @@ export class Tools {
   }
   /** Whether the last press was a finger rather than a mouse or pen. */
   touching = false;
-  /**
-   * Run only: a circuit played on its own page. Power, buttons, switches, knobs and the view all work;
-   * nothing can be picked, moved, wired, deleted or added.
-   */
-  playOnly = false;
 
   constructor(
     private readonly view: View,
@@ -835,11 +828,6 @@ export class Tools {
     this.refresh();
   }
 
-  /** Sets the value the next part of this kind gets, without picking it up. */
-  rememberValue(def: PartDef, value: number | undefined): void {
-    if (value !== undefined) this.values.set(def.id, value);
-  }
-
   /** Value (ohms, farads) the next part of this kind gets. */
   valueFor(def: PartDef): number | undefined {
     return this.values.get(def.id) ?? defaultValue(def);
@@ -915,13 +903,6 @@ export class Tools {
     else this.sim.setPaused(!this.sim.isPaused);
   }
 
-  /** L: wires show the logic level they carry while the circuit runs. */
-  toggleLevels(): void {
-    const on = !this.sim.wireLevels;
-    this.sim.setWireLevels(on);
-    if (on && !this.sim.isOn) this.toast('Wire levels show while it runs');
-  }
-
   /** Full stop: pauses and runs the circuit on to the next moment anything in it switches. Starts it first if it's off. */
   step(): void {
     if (!this.sim.isOn && !this.sim.setRunning(true)) this.toast('No power: add a power module, bench supply or Nano');
@@ -946,10 +927,6 @@ export class Tools {
     this.store.update((doc) => {
       doc.probes = (doc.probes ?? []).filter((p) => p.id !== id);
     });
-  }
-
-  clearProbes(): void {
-    if (this.store.doc.probes?.length) this.store.update((doc) => void (doc.probes = []));
   }
 
   /** R: flip or turn the part being placed, or flip the selected part in its own holes. */
@@ -1088,22 +1065,9 @@ export class Tools {
     return this.group.length ? this.group : this.selection ? [this.selection] : [];
   }
 
-  get hasSelection(): boolean {
-    return !!this.selection || this.group.length > 0;
-  }
-
   /** How many things are selected. */
   get selectionCount(): number {
     return this.selected.length;
-  }
-
-  /** Whether Rotate would do anything to what's selected: a part (not a power module) or a rail on its own. */
-  get canRotate(): boolean {
-    const board =
-      this.selection?.kind === 'board' ? this.store.doc.boards.find((b) => b.id === this.selection!.id) : undefined;
-    if (board && railStrip(board.type)) return true;
-    const picked = this.group.length ? this.group : this.selection ? [this.selection] : [];
-    return picked.some((g) => g.kind === 'part' && this.fit.partDef(g.id)?.kind !== 'power');
   }
 
   /** Puts the selection away. */
@@ -1804,10 +1768,10 @@ export class Tools {
     this.track(e);
     this.refresh();
     const at = { x: e.clientX, y: e.clientY };
-    const handle = this.playOnly ? null : this.handleUnderPointer();
+    const handle = this.handleUnderPointer();
     if (handle)
       return capture({ kind: 'bend', wire: handle.wire, index: handle.index, pull: handle.mid, moved: false });
-    const leg = this.playOnly ? null : this.legUnderPointer();
+    const leg = this.legUnderPointer();
     if (leg) {
       return capture({
         kind: 'press',
@@ -1825,8 +1789,8 @@ export class Tools {
     const unselectedBoard = item?.kind === 'board' && !selectedBoard;
     // Shift, or Ctrl (Cmd), adds to what's selected: a click toggles one thing in or out, a drag boxes more.
     const adding = e.shiftKey || e.ctrlKey || e.metaKey || this.multiSelect;
-    if (!item || (item.kind === 'board' && (adding || unselectedBoard || this.playOnly))) {
-      if (!adding || this.playOnly) return capture({ kind: 'pan', ...at, last: at, active: false });
+    if (!item || (item.kind === 'board' && (adding || unselectedBoard))) {
+      if (!adding) return capture({ kind: 'pan', ...at, last: at, active: false });
       return capture({ kind: 'box', ...at, add: adding, active: false });
     }
     // A finger only moves what's already selected, and so does a mouse with Lock on:
@@ -1837,7 +1801,7 @@ export class Tools {
       const control =
         !!this.benchTerminal() ||
         (item.kind === 'supply' ? !!item.knob : item.kind === 'meter' ? !!item.dial || !!item.button : !!item.control);
-      if ((looking || this.playOnly) && !control) return capture({ kind: 'pan', ...at, last: at, active: false });
+      if (looking && !control) return capture({ kind: 'pan', ...at, last: at, active: false });
       return this.pressInstrument(item, e, capture);
     }
     const def = item.kind === 'part' ? this.fit.partDef(item.id) : undefined;
@@ -1856,7 +1820,7 @@ export class Tools {
       return capture({ kind: 'knob', ...at, id: item.id, was: this.fit.part(item.id)?.state ?? 500 });
     }
     // Played, a drag anywhere else moves the view; a click still flips a switch (see clickSelect).
-    if (looking || this.playOnly) return capture({ kind: 'pan', ...at, last: at, active: false });
+    if (looking) return capture({ kind: 'pan', ...at, last: at, active: false });
     capture({
       kind: 'press',
       ...at,
@@ -2012,7 +1976,7 @@ export class Tools {
 
   /** Double-click on a wire puts a bend there to drag; on a bend's handle, takes the bend out. */
   private onDoubleClick(e: MouseEvent): void {
-    if (this.mode !== 'select' || e.button !== 0 || this.playOnly) return;
+    if (this.mode !== 'select' || e.button !== 0) return;
     this.track(e);
     this.refresh();
     const handle = this.handleUnderPointer();
@@ -2295,7 +2259,6 @@ export class Tools {
     if (typing) return;
     const key = e.key.toLowerCase();
     // Played: power, pause, step, and the view's keys only.
-    if (this.playOnly && (e.ctrlKey || e.metaKey || e.altKey || !PLAY_KEYS.has(key))) return;
     if (e.ctrlKey || e.metaKey) {
       if (this.onShortcut(key, e.shiftKey)) e.preventDefault();
       return;
@@ -2503,7 +2466,7 @@ export class Tools {
   private clickSelect(shift: boolean): void {
     // A bench instrument's terminal is there to be wired: clicking it picks up the wire tool with
     // the wire already started from it.
-    const terminal = this.playOnly ? null : this.benchTerminal();
+    const terminal = this.benchTerminal();
     if (terminal) {
       this.setMode('wire');
       this.pending = terminal;
@@ -2534,7 +2497,6 @@ export class Tools {
       this.sim.toggleSwitch(item.id, 0);
       return;
     }
-    if (this.playOnly) return;
     if (shift && this.groupable(item)) {
       const target: ItemRef = item.kind === 'board' ? { kind: 'board', id: this.boardClick(item) } : item;
       const now = this.selected.filter((g) => this.groupable(g));

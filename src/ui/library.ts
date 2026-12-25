@@ -138,14 +138,10 @@ export class Library {
     }
   }
 
-  /** Called when a part is picked up from the list. */
-  onPick: () => void = () => {};
-
   /** Picks a tile's part up (or puts it back, if it's already in hand). */
   private pick(e: Entry, again: boolean): void {
     const t = this.tools;
     if (!t) return;
-    if (!again) this.onPick();
     if (again) {
       t.cancel();
       return;

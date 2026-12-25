@@ -135,22 +135,15 @@ ribbonDepthMaterial.onBeforeCompile = (shader) => {
 };
 ribbonDepthMaterial.customProgramCacheKey = () => 'wire-ribbon-depth';
 
-const ribbons = new Map<WireColor | 'levels', THREE.MeshStandardMaterial>();
-const tubes = new Map<WireColor | 'levels', THREE.MeshStandardMaterial>();
+const ribbons = new Map<WireColor, THREE.MeshStandardMaterial>();
+const tubes = new Map<WireColor, THREE.MeshStandardMaterial>();
 
-/**
- * A wire's insulation, as a ribbon (see ribbon in geometry.ts) or a round tube. 'levels' is
- * coloured by its vertices instead: every wire at once, each in the colour of the level it carries.
- */
-export function wireMaterial(color: WireColor | 'levels', ribbon: boolean): THREE.MeshStandardMaterial {
+/** A wire's insulation, as a ribbon (see ribbon in geometry.ts) or a round tube. */
+export function wireMaterial(color: WireColor, ribbon: boolean): THREE.MeshStandardMaterial {
   const cache = ribbon ? ribbons : tubes;
   let m = cache.get(color);
   if (!m) {
-    m = new THREE.MeshStandardMaterial(
-      color === 'levels'
-        ? { vertexColors: true, roughness: 0.42, metalness: 0 }
-        : { color: WIRE_HEX[color], roughness: 0.42, metalness: 0 },
-    );
+    m = new THREE.MeshStandardMaterial({ color: WIRE_HEX[color], roughness: 0.42, metalness: 0 });
     cache.set(color, ribbon ? asRibbon(m) : m);
   }
   return m;

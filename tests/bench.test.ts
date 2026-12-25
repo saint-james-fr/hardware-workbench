@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { benchDoc } from '../src/app/bench';
+import { benchDoc } from './helpers/bench-doc';
 import { Connectivity } from '../src/engine/netlist';
 import { Simulator } from '../src/engine/sim/simulator';
 

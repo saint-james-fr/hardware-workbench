@@ -33,25 +33,7 @@ const SCENE_THEMES: Record<
   dark: { background: 0x132a24, sky: 0xeeeeee, ground: 0x12201c, hemi: 0.28, env: 0.34, key: 1.85 },
 };
 
-/**
- * While the camera moves, a scene too big for the graphics to keep up with is drawn at a lower
- * resolution, down to this fraction of the full one; the frame after it stops is sharp again.
- */
-const MIN_MOTION_SCALE = 0.55;
-/** How long after the camera's last move it counts as still. */
-const STILL_MS = 350;
-/** Frames timed before deciding whether to draw moving frames coarser or finer. */
-const TIMED_FRAMES = 10;
-
-/**
- * How the view is set up. The workbench takes the defaults; the landing page draws the board on a
- * see-through canvas over the page, with no desk under it (only its shadow) and no camera controls.
- */
 export interface ViewOptions {
-  /** Draw on a transparent canvas, with a shadow-catching floor in place of the desk. */
-  transparent?: boolean;
-  /** Orbit, pan and zoom with the mouse and keyboard. */
-  interactive?: boolean;
   /** Low graphics: simpler wires and never more than one pixel drawn per screen pixel. */
   low?: boolean;
 }
@@ -90,29 +72,16 @@ export class View {
   private readonly key = new THREE.DirectionalLight(0xffffff, 2.3);
   private readonly hemi = new THREE.HemisphereLight();
   private readonly background = new THREE.Color();
-  private readonly desk: Desk | null;
+  private readonly desk: Desk;
   private dirty = true;
   private continuous = 0;
   /** Per-frame hooks (current-flow dot animation); return true when they changed something to draw. */
   private readonly tickers = new Set<(now: number) => boolean>();
   private tween: Tween | null = null;
-  /** While a picture is being taken from above: the camera moves, but nothing is told. */
-  private capturing = false;
-  /** While a picture is being framed: the area to frame is the 4:3 middle of the canvas, with no panels over it. */
-  private framing = false;
   private frames = 0;
   private windowStart = performance.now();
-  /** Whether the camera's moves may be drawn coarser when frames are slow (an experimental setting). */
-  lowResWhileMoving = false;
-  /** Fraction of the full resolution drawn while the camera moves, learnt from how long frames take. */
-  private motionScale = 1;
   /** The most pixels drawn per screen pixel: 2 on High, 1 on Low. */
   private maxRatio = 2;
-  private lastMove = -Infinity;
-  private lastFrameAt = 0;
-  private timed: number[] = [];
-  /** No going finer again before this, after having to go coarser. */
-  private holdScaleUntil = 0;
   private readonly cameraListeners = new Set<() => void>();
   private loupe: { canvas: HTMLCanvasElement; at: Point | null } | null = null;
 
@@ -120,14 +89,12 @@ export class View {
     private readonly canvas: HTMLCanvasElement,
     options: ViewOptions = {},
   ) {
-    const transparent = options.transparent ?? false;
     this.maxRatio = options.low ? 1 : 2;
     // Keep edge smoothing on even when Low was saved. A WebGL context cannot enable it later, so otherwise
     // switching back to High leaves the editor jagged until the next reload.
     const r = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: transparent,
       powerPreference: 'high-performance',
     });
     r.setPixelRatio(Math.min(window.devicePixelRatio, this.maxRatio));
@@ -141,15 +108,15 @@ export class View {
     setMaxAnisotropy(r.capabilities.getMaxAnisotropy());
 
     const s = this.scene;
-    if (!transparent) s.background = this.background;
+    s.background = this.background;
     s.fog = new THREE.Fog(this.background, 1500, 4500);
     this.bakeEnvironment();
-    // A phone takes the graphics card's memory back from an app left in the background. three.js
+    // The system can take the graphics card's memory back from a page left in the background. three.js
     // rebuilds what it can on its own; what was drawn on the card itself (the room's reflections, the
     // desk's light and shadows) has to be drawn again, and the view only draws when asked.
     canvas.addEventListener('webglcontextrestored', () => {
       this.bakeEnvironment();
-      this.desk?.redrawAll();
+      this.desk.redrawAll();
       this.invalidateShadows();
     });
 
@@ -160,18 +127,7 @@ export class View {
     s.add(this.hemi, this.key, this.key.target);
     this.setShadowBounds(new THREE.Box3(new THREE.Vector3(-90, 0, -30), new THREE.Vector3(90, 10, 30)));
 
-    if (transparent) {
-      this.desk = null;
-      // Only the shadows land on the page; the floor itself isn't drawn.
-      const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2),
-        new THREE.ShadowMaterial({ opacity: 0.16 }),
-      );
-      floor.receiveShadow = true;
-      s.add(floor);
-    } else {
-      this.desk = new Desk(r, s, this.key, this.hemi);
-    }
+    this.desk = new Desk(r, s, this.key, this.hemi);
     s.add(this.world, this.overlay);
     this.setTheme('light');
 
@@ -187,7 +143,6 @@ export class View {
     // Fingers are read by Tools: one pans or moves things, two pan, pinch and twist (see touchMove).
     c.touches = { ONE: null, TWO: null } as unknown as typeof c.touches;
     // The arrow keys nudge what's selected (see Tools), so they don't pan the camera.
-    if (!(options.interactive ?? true)) c.enabled = false;
     // Zooming to the cursor moves the camera down the line from it through the spot under the cursor.
     // The controls find that line by unprojecting through the camera, which in the flat top view runs
     // straight down instead; take it from the spot on the plane the flat view matches perspective on.
@@ -203,9 +158,7 @@ export class View {
     };
     c.addEventListener('change', () => {
       this.syncProjection();
-      this.lastMove = performance.now();
       this.invalidate();
-      if (this.capturing) return;
       for (const fn of this.cameraListeners) fn();
     });
     this.camera.position.set(0, 240, 170);
@@ -226,7 +179,7 @@ export class View {
     this.hemi.intensity = t.hemi;
     this.key.intensity = t.key;
     this.scene.environmentIntensity = t.env;
-    this.desk?.setTheme(theme);
+    this.desk.setTheme(theme);
     this.invalidate();
   }
 
@@ -237,67 +190,6 @@ export class View {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     old?.dispose();
     pmrem.dispose();
-  }
-
-  /** The view as it is now, drawn afresh so the canvas can be copied from (for a circuit's picture). */
-  snapshot(): HTMLCanvasElement {
-    // Pictures are taken at full detail even on Low graphics, then the view goes back to how it was.
-    const ratio = this.renderer.getPixelRatio();
-    const full = Math.min(window.devicePixelRatio, 2);
-    if (ratio < full) this.renderer.setPixelRatio(full);
-    this.draw();
-    if (ratio < full) {
-      // The canvas keeps the full-size drawing until the next frame; copy it before shrinking back.
-      const copy = document.createElement('canvas');
-      copy.width = this.canvas.width;
-      copy.height = this.canvas.height;
-      copy.getContext('2d')!.drawImage(this.canvas, 0, 0);
-      this.renderer.setPixelRatio(ratio);
-      this.invalidate();
-      return copy;
-    }
-    return this.canvas;
-  }
-
-  /** A small JPEG of the middle of the view (480 by 360), as a circuit's picture. */
-  picture(): string {
-    const from = this.snapshot();
-    const w = 480;
-    const h = 360;
-    const out = document.createElement('canvas');
-    out.width = w;
-    out.height = h;
-    const scale = Math.max(w / from.width, h / from.height);
-    const sw = w / scale;
-    const sh = h / scale;
-    out.getContext('2d')!.drawImage(from, (from.width - sw) / 2, (from.height - sh) / 2, sw, sh, 0, 0, w, h);
-    return out.toDataURL('image/jpeg', 0.8);
-  }
-
-  /**
-   * The same picture, but of `box` (the boards) seen from straight above and as large as fits, whatever
-   * the camera is looking at. The camera goes back to where it was, and nothing else hears of the move.
-   */
-  pictureAbove(box: THREE.Box3): string {
-    if (box.isEmpty()) return this.picture();
-    const position = this.camera.position.clone();
-    const target = this.controls.target.clone();
-    const tween = this.tween;
-    this.tween = null;
-    this.capturing = true;
-    this.framing = true;
-    try {
-      this.fit(box, false, true);
-      return this.picture();
-    } finally {
-      this.framing = false;
-      this.camera.position.copy(position);
-      this.controls.target.copy(target);
-      this.controls.update();
-      this.capturing = false;
-      this.tween = tween;
-      this.invalidateShadows();
-    }
   }
 
   /** Registers a callback run every frame; return true when it moved something on screen. */
@@ -567,7 +459,6 @@ export class View {
     const w = this.canvas.clientWidth || 1;
     const h = this.canvas.clientHeight || 1;
     // A picture keeps the 4:3 middle of the canvas (see `picture`), whatever panels the app has up.
-    if (this.framing) return { aspect: 4 / 3, covered: 0, below: 0, visible: Math.min(1, (w * 3) / 4 / h) };
     const covered = THREE.MathUtils.clamp(this.coveredRight(), 0, w / 2);
     const below = THREE.MathUtils.clamp(this.coveredBottom(), 0, h / 2);
     return { aspect: (w - covered) / (h - below), covered, below, visible: (h - below) / h };
@@ -671,8 +562,7 @@ export class View {
   }
 
   /**
-   * Compiles every shader the scene needs, off the page's own thread where the browser can (as the
-   * landing page does), then lets the desk be drawn. Compiling them on the first frame instead stalls
+   * Compiles every shader the scene needs, off the page's own thread where the browser can, then lets the desk be drawn. Compiling them on the first frame instead stalls
    * the whole browser, the loader's animation included.
    */
   async warmUp(): Promise<void> {
@@ -707,16 +597,12 @@ export class View {
       this.controls.update();
       moving = true;
     }
-    if (moving) this.lastMove = now;
     let ticked = false;
     for (const fn of this.tickers) if (fn(now)) ticked = true;
     if (ticked) this.dirty = true;
-    const inMotion = this.lowResWhileMoving && now - this.lastMove < STILL_MS;
-    if (this.setScale(inMotion ? this.motionScale : 1)) this.dirty = true;
+    if (this.matchScreen()) this.dirty = true;
     if (!moving && !this.dirty && this.continuous === 0) return;
     this.dirty = false;
-    if (inMotion) this.timeMovingFrame(now);
-    this.lastFrameAt = now;
     this.draw();
     this.stats.calls = this.renderer.info.render.calls;
     this.stats.triangles = this.renderer.info.render.triangles;
@@ -729,39 +615,19 @@ export class View {
     }
   };
 
-  /** Low graphics draws one pixel per screen pixel at most (a phone's screen has two or three). */
+  /** Low graphics draws one pixel per screen pixel at most (some screens have two or three). */
   setLow(on: boolean): void {
     this.maxRatio = on ? 1 : 2;
-    if (this.setScale(1)) this.resize();
+    if (this.matchScreen()) this.resize();
     this.invalidate();
   }
 
-  /** Draws at `scale` of the full resolution from now on. Returns whether that changed anything. */
-  private setScale(scale: number): boolean {
-    const ratio = Math.min(window.devicePixelRatio, this.maxRatio) * scale;
+  /** Draws at the screen's resolution (which changes when the window moves to another one). Returns whether that changed anything. */
+  private matchScreen(): boolean {
+    const ratio = Math.min(window.devicePixelRatio, this.maxRatio);
     if (Math.abs(this.renderer.getPixelRatio() - ratio) < 1e-3) return false;
     this.renderer.setPixelRatio(ratio);
     return true;
-  }
-
-  /**
-   * Times frames drawn one after another while the camera moves. When they're slower than the
-   * screen can show, later moving frames are drawn coarser; when there's room, finer again.
-   */
-  private timeMovingFrame(now: number): void {
-    const gap = now - this.lastFrameAt;
-    // A pause in between (nothing changed for a while) says nothing about how long a frame takes.
-    if (gap > 100) return;
-    this.timed.push(gap);
-    if (this.timed.length < TIMED_FRAMES) return;
-    const average = this.timed.reduce((a, b) => a + b, 0) / this.timed.length;
-    this.timed = [];
-    if (average > 26 && this.motionScale > MIN_MOTION_SCALE) {
-      this.motionScale = Math.max(MIN_MOTION_SCALE, this.motionScale * 0.85);
-      this.holdScaleUntil = now + 3000;
-    } else if (average < 18 && this.motionScale < 1 && now > this.holdScaleUntil) {
-      this.motionScale = Math.min(1, this.motionScale / 0.85);
-    }
   }
 
   private resize(): void {
@@ -777,7 +643,7 @@ export class View {
   }
 
   private draw(): void {
-    this.desk?.prepare(this.scene);
+    this.desk.prepare(this.scene);
     this.uploadScreens();
     if (this.loupe?.at) this.drawLoupe(this.loupe.canvas, this.loupe.at);
     this.renderer.render(this.scene, this.camera);
