@@ -11,8 +11,6 @@ builders/parsers from there). Tests: `tests/urls.test.ts` plus the existing embe
 | Root | `/` | redirects to `/workspace/` (preserves query/hash) — current app entry |
 | Workspace SPA | `/workspace/` | project shell and pages (`?page=<id>&project=<id>&variant=<id>`) |
 | Desk app | `/app/` | 3D desk + simulator, project/variant bar, circuit library, workspace embed (not the root entry) |
-| Desk embed | `/embed/` | standalone desk page used by the phone app; `/embed/?play` = run-only player |
-| Schematic embed | `/embed/schematic.html` | standalone schematic viewer |
 | Dev APIs | `/api/projects`, `/api/workspace`, `/api/circuits`, `/api/workspaces` | built through `apiUrls` |
 
 Root `/` and `/workspace` redirect to `/workspace/`; `/app` redirects to `/app/` (dev/preview server
@@ -44,9 +42,7 @@ Built with `deskHref(...)` / `buildDeskUrl(projectId, variantId, embed)` and par
 | Param | Meaning |
 | --- | --- |
 | `circuit=<library path>` | open a circuit from the repo circuit library (`normalizeCircuitQueryPath`) |
-| `open=<localCircuitId>` | switch to a circuit kept in this browser |
 | `new` | start a new empty circuit |
-| `example=<index>` | open a built-in example by index |
 | `netlist=<slug>` | load `/circuits/<slug>.yaml` |
 | `desk=<slug>` | load `/circuits/<slug>.breadboard.json` |
 

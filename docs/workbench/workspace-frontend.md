@@ -216,7 +216,7 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
   Esc/exit button work; `aria-pressed`/labels update.
 - **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/
   project bar/saved marker/docs/bench drawers and all non-desk menu entries (New circuit, Open file,
-  Import netlist YAML, Add from file, Save to file, Workspace, Circuit library, Source on GitHub);
+  Import netlist YAML, Add from file, Save to file, Workspace, Circuit library);
   only Settings and Shortcuts stay in the main menu. Desk tools, parts panel (folded by default,
   open via the right-edge handle), selection/inspector, run/power, probes/notes remain.
 

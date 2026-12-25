@@ -39,12 +39,10 @@ A **desk-pinned variant** has `meta.layout: desk`: a person placed it. Change `p
 | `public/circuits/<slug>.yaml` | `/app/?netlist=<slug>` |
 | `public/circuits/<slug>.breadboard.json` | `/app/?desk=<slug>` |
 | `agent-out/<slug>.breadboard.json` | `/app/`, then Menu → Open workspace → `<slug>` |
-| Desk without chrome, for hosts | `/embed/` |
+| Schematic of a project variant | `/workspace/?page=schematic&project=<project>&variant=<variant>` |
 
 `/` opens the project workspace (`/workspace/`). Linked projects are found under `HWB_PROJECT_ROOTS` or
 the roots in workspace Settings (default `~/hardware-projects`). All URL shapes: `docs/workbench/urls.md`.
-
-The schematic of the open circuit is behind the **Schematic** button or the `S` key.
 
 ## Bench scenarios
 

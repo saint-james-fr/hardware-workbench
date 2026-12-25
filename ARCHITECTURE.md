@@ -1,13 +1,12 @@
 # Hardware Workbench — repository architecture
 
-Fork of [bredbord](https://github.com/qs-1/bredbord) reframed as **harness + visualizer** for agent-led hardware projects. Cloud community, phone, and landing apps are **not** in this repo (see upstream on GitHub).
+Fork of [bredbord](https://github.com/qs-1/bredbord) reframed as **harness + visualizer** for agent-led hardware projects. Only the breadboard desk and simulator come from upstream; its community, phone, landing and embed pages are gone ([trim list](docs/workbench/bredbord-fork-trim-list.md)).
 
 ## Layout
 
 ```text
 hardware-workbench/                    (this repo)
 ├── app/                 Vite entry — 3D desk + simulator
-├── embed/               Minimal desk iframe
 ├── src/
 │   ├── engine/          Circuit + sim + compile pipeline (no Three.js)
 │   │   └── schematic/   Pure schematic drawing, SVG/PDF emit and theme constants
@@ -57,7 +56,7 @@ scripts/  →  CLI/MCP/Vite adapters; may combine harness/ + engine/compile/pipe
 Docker image (built manually): `docker build -t hardware-workbench:local .` — see
 [docs/workbench/docker.md](docs/workbench/docker.md).
 
-Production build: **workbench + embed only** (`vite.config.ts`).
+The Vite build has two pages: the workspace and the desk (`vite.config.ts`).
 
 ## Design docs
 

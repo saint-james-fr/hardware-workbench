@@ -44,8 +44,7 @@ called from `src/boot.ts` (and again after the project loads).
 - `#empty` (app empty-state helper mentioning import/library)
 - Main menu entries: `[data-file="new"]`, `[data-file="open"]`, `[data-file="import-yaml"]`,
   `[data-file="add"]`, `[data-file="save"]`, `[data-file="workspace-save"]`,
-  `[data-workspaces]` / `#workspaces-sub`, `[data-circuit-library]` / `#circuit-library-sub`,
-  `#menu-main a.mi[href*="github"]`
+  `[data-workspaces]` / `#workspaces-sub`, `[data-circuit-library]` / `#circuit-library-sub`
 - Menu separators (`#menu-main > .msep`)
 
 Kept: desk tools (Wire/colour/Note/Snap/Lock/Undo/Redo/Code), parts panel (folded by default in embed

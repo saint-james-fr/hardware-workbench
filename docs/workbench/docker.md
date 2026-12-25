@@ -8,7 +8,7 @@ audience: users + agents
 # Docker appliance — manual image build
 
 Hardware Workbench can run as a single local container: the container serves the built
-`/workspace/`, `/app/` and `/embed/` surfaces plus the same APIs as the dev server, and the browser
+`/workspace/` and `/app/` surfaces plus the same APIs as the dev server, and the browser
 provides the 3D/simulation runtime. Images are built locally — no registry publishing is assumed.
 
 This is the **appliance** path for the web UI, `hwb` CLI and stdio MCP; the external EDA desktop

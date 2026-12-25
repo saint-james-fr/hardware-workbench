@@ -44,7 +44,9 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 > **Latest — 2026-12-25 repository audit (branch `repo-audit-cleanup`):** dead code, broken phone tooling and
 > duplicated helpers removed; dependencies updated (`npm audit` clean); harness writers no longer edit the
 > shared file cache, which could report a lock that was never saved; the dev-server APIs share one token and
-> request helper; agent instructions rewritten with one home per rule. No product behaviour changed.
+> request helper; agent instructions rewritten with one home per rule. Unused bredbord code removed
+> (standalone embed pages, phone layout, in-desk schematic, examples, media, account styles):
+> [trim list](../workbench/bredbord-fork-trim-list.md). The workspace, harness and MCP are unchanged.
 >
 > **Latest — 2026-12-23 fab-check gate and escape analysis landed:** an independent
 > review of a Clocker SMD bundle that had passed ERC, DRC, parity, coverage and HEA found four blockers
