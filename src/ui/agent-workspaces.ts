@@ -64,7 +64,7 @@ const parseDoc = (doc: CircuitDoc): CircuitDoc => {
 };
 
 export const loadWorkspace = async (slug: string): Promise<CircuitDoc> => {
-  if (!SLUG.test(slug)) throw new Error('Invalid workspace name');
+  if (!SLUG.test(slug)) throw new Error('That is not a saved desk name');
   try {
     const r = await fetch(apiUrls.agentWorkspace(slug));
     if (r.ok) return parseDoc((await r.json()) as CircuitDoc);
@@ -72,12 +72,12 @@ export const loadWorkspace = async (slug: string): Promise<CircuitDoc> => {
     /* try mirror */
   }
   const doc = readMirror().docs[slug];
-  if (!doc) throw new Error('Workspace not found');
+  if (!doc) throw new Error('Saved desk not found');
   return parseDoc(doc);
 };
 
 export const saveWorkspace = async (slug: string, doc: CircuitDoc): Promise<'disk' | 'browser'> => {
-  if (!SLUG.test(slug)) throw new Error('Use letters, numbers, dots, dashes only');
+  if (!SLUG.test(slug)) throw new Error('Use only letters, numbers, dots, dashes and underscores');
   const name = doc.name?.trim() || slug;
   const updatedAt = Date.now();
   const stored = withoutBenchLeads(doc);

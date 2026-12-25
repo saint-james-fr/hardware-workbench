@@ -211,7 +211,7 @@ export function startLoading(): Loading {
       const k = Math.max(1, Math.round(3 * d)) / d;
       logo.setAttribute('width', String(45 * k));
       logo.setAttribute('height', String(11 * k));
-      logo.setAttribute('aria-label', 'Bredbord');
+      logo.setAttribute('aria-label', 'Hardware Workbench');
       logoSVG(logo);
       const h = document.createElement('h3');
       h.textContent = f.title;

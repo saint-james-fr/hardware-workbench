@@ -17,9 +17,13 @@ const lvsButtonLabel = (status: LvsStatus): string => {
   return `${status.warnings} warning${status.warnings === 1 ? '' : 's'}`;
 };
 
+/** Only errors say the wiring is wrong; a warning is a difference or something LVS could not check. */
+const lvsLead = (status: LvsStatus): string =>
+  status.ok || status.errors > 0 ? lvsSummaryText(status) : `Worth a look: ${lvsCountText(status)}`;
+
 const lvsButtonTitle = (status: LvsStatus): string => {
   if (status.ok) return 'LVS OK — layout matches YAML netlist (click for details)';
-  return `${lvsCountText(status)} — layout does not match YAML netlist (click for details)`;
+  return `${lvsLead(status)} (click for details)`;
 };
 
 /** The in-desk pill is suppressed only when actually framed by a workspace (which paints its own). */
@@ -80,7 +84,7 @@ export const openLvsModal = (status: LvsStatus, doc: Document = document): (() =
   title.textContent = status.ok ? 'Compile / LVS — OK' : `Compile / LVS — ${lvsCountText(status)}`;
   const lead = doc.createElement('p');
   lead.className = 'lvs-lead';
-  lead.textContent = lvsSummaryText(status);
+  lead.textContent = lvsLead(status);
   head.append(title, lead);
   dialog.append(head);
 
@@ -195,7 +199,7 @@ export const openLvsModal = (status: LvsStatus, doc: Document = document): (() =
         copyBtn.dataset.copied = 'true';
       },
       () => {
-        copyBtn.textContent = 'Copy failed';
+        copyBtn.textContent = 'Blocked: select the text';
         copyBtn.dataset.copied = 'false';
       },
     );

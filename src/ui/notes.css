@@ -91,7 +91,7 @@
 }
 .note-t:empty::before {
   content: 'Note';
-  color: #7b756b;
+  color: var(--ink-3);
 }
 /* × to delete it: on the label while pointed at or being typed in. */
 .note-x {

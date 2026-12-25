@@ -98,7 +98,7 @@ export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): 
         color: WIRE_CSS.white,
         layoutShort: null,
         status: 'unplaced',
-        message: 'patte-non-posée : déclarée par le boîtier mais posée dans aucun trou',
+        message: 'pin-unplaced: this pin of the part is in no hole',
         declared,
         declaredNc,
       };
@@ -111,7 +111,7 @@ export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): 
         color: WIRE_CSS.white,
         layoutShort: null,
         status: 'no-trace',
-        message: 'Trace réseau indisponible : montage sans compileMeta (co-pattes et trous uniquement).',
+        message: 'No net names: this circuit did not come from a netlist (pins and holes only).',
         declared,
         declaredNc,
       };
@@ -124,7 +124,7 @@ export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): 
         color: WIRE_CSS.white,
         layoutShort: null,
         status: 'nc',
-        message: 'Déclarée non connectée (unconnected) — aucune autre patte sur cet îlot.',
+        message: 'Declared unconnected, and no other pin is joined to it.',
         declared,
         declaredNc,
       };
@@ -136,7 +136,7 @@ export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): 
       color: WIRE_CSS.white,
       layoutShort: null,
       status: 'no-copper',
-      message: 'Aucun îlot extrait pour cette patte (trou manquant ou fil absent).',
+      message: 'Not joined to anything (missing hole or wire).',
       declared,
       declaredNc,
     };
@@ -147,25 +147,25 @@ export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): 
   if (declaredNc) {
     if (peers.length > 0) {
       status = 'nc-wired';
-      message = `nc-relié : ${pinKey} déclarée non connectée mais reliée à ${peers.join(', ')}`;
+      message = `nc-connected: ${pinKey} is declared unconnected but wired to ${peers.join(', ')}`;
     } else {
       status = 'nc';
-      message = 'Déclarée non connectée (unconnected) — aucune autre patte sur cet îlot.';
+      message = 'Declared unconnected, and no other pin is joined to it.';
     }
   } else if (!declaredName && hasDeclared) {
     if (peers.length > 0) {
       status = 'undeclared';
-      message = `patte-non-déclarée : ${pinKey} reliée à ${peers.join(', ')} sans figurer dans aucun net`;
+      message = `undeclared-pin: ${pinKey} is wired to ${peers.join(', ')} but listed in no net`;
     } else {
       status = 'floating';
-      message = 'patte-flottante : ne figure dans aucun net et n’est pas déclarée dans « unconnected »';
+      message = 'floating-pin: listed in no net and not declared under “unconnected”';
     }
   } else if (offBoard) {
     status = 'off-board';
-    message = 'Patte hors planche (jack) — fils Dupont vers le connecteur uniquement, pas de bande de trous.';
+    message = 'Off the board: jumper wires go straight to this connector, it has no strip of holes.';
   } else if (meta === undefined) {
     status = 'no-meta';
-    message = 'Îlot sans nom déclaré (document sans compileMeta).';
+    message = 'No declared name: this circuit did not come from a netlist.';
   }
 
   const merged = netNames.get(netId);
@@ -261,7 +261,7 @@ export const renderPinTrace = (
 
   if (view.layoutShort) {
     const short = el('p', 'pin-trace-short');
-    setText(short, `Layout ties ${view.layoutShort} on the same copper (fix wiring or re-import YAML).`);
+    setText(short, `The wiring joins ${view.layoutShort}: fix the wires, or import the netlist again.`);
     root.append(short);
   }
 

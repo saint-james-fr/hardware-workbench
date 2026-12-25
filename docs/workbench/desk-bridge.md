@@ -1,6 +1,6 @@
 # Desk embed + bridge — agent reference
 
-The real 3D Bredbord desk (`/desk/`) can be embedded by the workspace as a same-origin iframe. In
+The 3D desk (`/desk/`) can be embedded by the workspace as a same-origin iframe. In
 embed mode it drops the app's own file/project chrome, exposes `window.hwbDesk`, and talks to the
 parent workspace with a validated `postMessage` protocol. Focus and probe targets are drawn as real
 Three.js scene objects (`DebugOverlay`) — there are no HTML spot circles over the canvas.
@@ -23,7 +23,7 @@ Before first paint, `desk/index.html`'s inline script adds classes to `<html>`:
 | Class | Meaning |
 | --- | --- |
 | `embed` | Embed mode is on; non-desk chrome is hidden. |
-| `embed-breadboard` | Bredbord page surface (pure desk). |
+| `embed-breadboard` | Breadboard page surface (pure desk). |
 | `embed-bench` | Bench / debug page surface. |
 
 URL parsing/builders live in `src/shared/urls.ts` (see [urls.md](./urls.md)); `src/embed/mode.ts`
@@ -35,10 +35,9 @@ re-exports `embedModeOf`/`embedClasses`, owns `applyEmbedClasses`/DOM cleanup, a
 CSS: `src/embed/embed.css` (imported by `src/main.ts`). DOM cleanup + a11y disabling: `cleanupEmbedChrome()`
 called from `src/boot.ts` (and again after the project loads).
 
-- `#home` (New circuit / home button)
+- `#home` (logo, link to the application)
 - `.bar1 .name` (circuit name input block)
 - `#proj-ctx` (app project ▸ variant context bar, Docs and Bench buttons)
-- `#saved` (saved indicator)
 - `#lvs-status` (in-desk Compile / LVS pill: workspace pages render their own next to fullscreen)
 - `#docs-drawer`, `#bench-panel`, `#docs-btn`, `#bench-btn`
 - `#empty` (app empty-state helper mentioning import/library)
@@ -145,13 +144,13 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
 ```
 
 - `hwb:controls` tells the embedded desk where the workspace desk controls end (`right`/`top` in
-  the iframe's viewport). In a framed embed (`html.embed.embed-framed`) the saved/History pill is
-  positioned at the top beside those controls (with its differences popover below), keeping the
-  bottom-left free for the Bench desk status; standalone `/desk` and unframed embed tabs keep the
-  pill at the bottom-left.
+  the iframe's viewport). In a framed embed (`html.embed.embed-framed`) the top bar starts after
+  `right`, or under those controls when the frame is 560px wide or less. The saved/History pill is at
+  the bottom right, keeping the bottom-left free for the Bench desk status; standalone `/desk/` and
+  unframed embed tabs keep it at the bottom-left.
 - `hwb:lvs` carries the latest Compile / LVS outcome (`{ ok, errors, warnings, findings }`; `null`
   when the desk is showing a scratch/desk circuit with no netlist check). It is sent on ready, as a
-  reply to `hwb:ping`, and whenever the desk's status changes. Workspace Bredbord and Bench pages
+  reply to `hwb:ping`, and whenever the desk's status changes. The Breadboard and Bench pages
   show it as a pill next to the Fullscreen control: green check when `ok`, red error count (or
   amber warning count) otherwise; clicking opens a modal listing every finding with a copy-to-
   clipboard action. The standalone desk shows the same pill in bar1 (`#lvs-status`); the

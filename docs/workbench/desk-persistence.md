@@ -27,8 +27,8 @@ YAML and carries those details over by stable keys (part ref, a wire's two holes
   changes `parts` (except `offBoard`), `nets` or `unconnected`. The netlist changes only through
   **Update netlist from desk** (explicit button; rebuilds `nets` from the saved geometry keeping
   names, writes desk values, removes parts deleted on the desk).
-- **Topology drift is shown, not silently applied.** After every save the desk runs LVS on the saved
-  geometry (`loadPinnedGeometry`) and shows “N differences with netlist” (moved-to-another-net wires,
+- **Topology drift is shown, not silently applied.** On open and after every edit the desk runs LVS on the
+  wiring on screen (`checkDesk`) and shows “N differences with netlist” (moved-to-another-net wires,
   removed/desk-only parts, changed values, layout the YAML can't express).
 - **Agents edit the netlist; the human's layout survives.** Loading a `meta.layout: desk` file
   reconciles instead of failing: placed parts never move, new parts are placed around them
@@ -57,7 +57,7 @@ YAML and carries those details over by stable keys (part ref, a wire's two holes
 Desk UI: a pill at the bottom left (Saved to project / Saving… / Offline / differences with netlist)
 and **History**: versions grouped by day with author, summary and name; click to preview read-only
 (the circuit and its undo history are untouched), **Restore this version**, **Name this version**.
-An outside change arrives live as one undoable step: **Ctrl+Z undoes an agent's change**, writing its
+An outside change arrives live as one undoable step: **Ctrl+Z (⌘Z on macOS) undoes an agent's change**, writing its
 previous netlist back.
 
 ## API (dev server, `scripts/vite-desk-api.ts`)

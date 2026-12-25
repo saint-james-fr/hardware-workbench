@@ -11,6 +11,7 @@ export async function copyToClipboard(text: string): Promise<void> {
   if (typeof document === 'undefined') {
     throw new Error('Clipboard unavailable — select the text manually');
   }
+  const back = document.activeElement;
   const area = document.createElement('textarea');
   area.value = text;
   area.setAttribute('readonly', '');
@@ -26,6 +27,7 @@ export async function copyToClipboard(text: string): Promise<void> {
     copied = false;
   } finally {
     area.remove();
+    if (back instanceof HTMLElement) back.focus();
   }
   if (!copied) throw new Error('Copy blocked — select the text manually');
 }

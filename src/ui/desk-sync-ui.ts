@@ -2,7 +2,7 @@
 // with the netlist), a popover listing those differences with "Update netlist from desk", a banner
 // while a past version is shown, and the version history drawer (Google Docs style: every change,
 // whoever made it, grouped by day; preview, restore, name).
-// Lives outside the desk chrome so it also shows in the workspace's embedded Bredbord and Bench.
+// It also shows in the desk that the application's Breadboard and Bench pages embed.
 
 import './desk-sync.css';
 import type { DeskSync, DeskSyncStatus } from '../app/desk-sync';
@@ -43,7 +43,6 @@ export class DeskSyncUI {
   private sync: DeskSync | null = null;
   private drift: DeskDrift | null = null;
   private savedAt = 0;
-  private tick = 0;
 
   constructor(private readonly toast: (message: string, ms?: number) => void) {
     this.driftBtn.type = 'button';
@@ -62,17 +61,19 @@ export class DeskSyncUI {
     const lead = h(
       'p',
       'dsync-lead',
-      'Every change to this variant, whoever made it: your desk edits, agents, edits to the YAML file, restores. Click one to look at it; restoring never deletes anything.',
+      'Every change to this variant, whoever made it. Click one to look at it; restoring never deletes anything.',
     );
     this.drawer.append(head, lead, this.list);
-    this.root.append(this.pill, this.pop, this.banner, this.drawer);
-    this.root.hidden = true;
+    this.root.append(this.banner, this.drawer);
+    // On the desk itself, so they keep clear of the dock and the panels.
+    document.querySelector('#desk')!.append(this.pill, this.pop);
+    this.attach(null);
     document.body.append(this.root);
     this.driftBtn.addEventListener('click', () => this.togglePop());
     this.historyBtn.addEventListener('click', () =>
       this.drawer.hidden ? void this.openHistory() : this.closeHistory(),
     );
-    this.tick = window.setInterval(() => this.renderSavedAgo(), 15_000);
+    window.setInterval(() => this.renderSavedAgo(), 15_000);
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!this.pop.hidden) this.pop.hidden = true;
@@ -85,14 +86,10 @@ export class DeskSyncUI {
   attach(sync: DeskSync | null): void {
     this.sync = sync;
     this.root.hidden = sync === null;
+    this.pill.hidden = sync === null;
     this.pop.hidden = true;
     this.banner.hidden = true;
     if (!sync) this.closeHistory();
-  }
-
-  dispose(): void {
-    window.clearInterval(this.tick);
-    this.root.remove();
   }
 
   status(status: DeskSyncStatus): void {

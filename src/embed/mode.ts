@@ -28,7 +28,6 @@ export const EMBED_HIDDEN_SELECTORS = [
   '#home',
   '.bar1 .name',
   '#proj-ctx',
-  '#saved',
   '#docs-drawer',
   '#bench-panel',
   '#docs-btn',

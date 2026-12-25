@@ -643,7 +643,7 @@ export class Dock {
       const x = Math.round(xOf(t)) + 0.5;
       g.fillStyle = 'rgba(31,29,26,.06)';
       g.fillRect(x - 0.5, 16, 1, h - 16);
-      g.fillStyle = '#7b756b';
+      g.fillStyle = '#6a645b';
       if (t >= 0) g.fillText(formatSpan(+t.toPrecision(6)), x + 4, 15);
     }
     g.fillStyle = 'rgba(31,29,26,.10)';
@@ -658,7 +658,7 @@ export class Dock {
     });
     if (!this.sim.isOn && !probes.some((p) => this.sim.traces.get(p.id)?.t.length)) {
       g.font = canvasFont('ui', 400, 12.5);
-      g.fillStyle = '#7b756b';
+      g.fillStyle = '#6a645b';
       g.textAlign = 'center';
       g.fillText('Turn the power on to see what each probe sees', w / 2, RULER + (probes.length * LANE) / 2 + 4);
       g.textAlign = 'start';
@@ -688,7 +688,7 @@ export class Dock {
     const at = this.cursorTime();
     if (at === null) return;
     const x = Math.round(xOf(at)) + 0.5;
-    g.fillStyle = '#7b756b';
+    g.fillStyle = '#6a645b';
     g.fillRect(x - 0.5, 0, 1, h);
     const label = formatSpan(at) + (this.marker !== null ? `, ${formatSpan(at - this.marker)} from M` : '');
     g.font = canvasFont('ui', 400, 11);
@@ -752,7 +752,7 @@ export class Dock {
     }
     g.stroke();
     if (!loose.length) return;
-    g.strokeStyle = '#7b756b';
+    g.strokeStyle = '#6a645b';
     g.setLineDash([3, 3]);
     g.beginPath();
     for (const [a, b] of loose) {

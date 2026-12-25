@@ -1,6 +1,6 @@
 /*
  * Embed mode for the workspace iframe (`/desk/?embed=breadboard|bench`).
- * The inline pre-paint script in app/index.html adds html.embed (+ embed-breadboard/embed-bench);
+ * The inline pre-paint script in desk/index.html adds html.embed (+ embed-breadboard/embed-bench);
  * this file removes non-desk chrome while keeping desk tools, parts, inspector, probes/run/power,
  * notes, settings and shortcuts. See docs/workbench/desk-bridge.md.
  */
@@ -8,7 +8,6 @@
 html.embed #home,
 html.embed .bar1 .name,
 html.embed #proj-ctx,
-html.embed #saved,
 html.embed #empty,
 html.embed #docs-drawer,
 html.embed #bench-panel,
@@ -50,20 +49,37 @@ html.embed .work {
   min-width: 0;
 }
 
-/* In the workspace frame the saved/History pill joins the workspace desk controls at the top
-   (positioned by hwb:controls) so it never collides with the Bench status at the bottom-left. */
-html.embed.embed-framed .dsync-pill {
-  left: calc(var(--hwb-controls-right, 12px) + 8px);
-  top: var(--hwb-controls-top, 10px);
-  bottom: auto;
+/* Links out of the desk are the application's job here. */
+html.embed .deskmsg-b {
+  display: none;
 }
+
+/* The page around lays its own controls over the left of the top bar (hwb:controls says how far they
+   reach): nothing of the desk goes under them. */
+html.embed.embed-framed .bar1 {
+  padding-left: calc(var(--hwb-controls-right, 12px) + 8px);
+}
+/* The bottom-left is the page's too (the Bench status), so the saved/History pill takes the right. */
+html.embed.embed-framed .dsync-pill,
 html.embed.embed-framed .dsync-pop {
-  left: calc(var(--hwb-controls-right, 12px) + 8px);
-  top: calc(var(--hwb-controls-top, 10px) + 42px);
-  bottom: auto;
+  left: auto;
+  right: calc(var(--pw) + 12px);
 }
-@media (max-width: 680px) {
-  html.embed.embed-framed .dsync-pill .dsync-label {
-    display: none;
+@media (max-width: 700px) {
+  html.embed.embed-framed .dsync-pill {
+    bottom: calc(var(--dh) + 48px);
+  }
+  html.embed.embed-framed .dsync-pop {
+    bottom: calc(var(--dh) + 88px);
+  }
+}
+/* No room beside the page's controls: they keep the first row and the desk's own go under them. */
+@media (max-width: 560px) {
+  html.embed.embed-framed .bar1 {
+    padding: 48px 12px 7px;
+  }
+  html.embed.embed-framed .bar1 > .mw:last-child {
+    order: 3;
+    margin-left: auto;
   }
 }

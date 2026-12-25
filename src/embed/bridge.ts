@@ -651,9 +651,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
     else if (message.type === 'hwb:frame') api.frame(message.ref);
     else if (message.type === 'hwb:frame-instrument') api.frameInstrument();
     else if (message.type === 'hwb:controls') {
-      const root = document.documentElement;
-      root.style.setProperty('--hwb-controls-right', `${message.right}px`);
-      root.style.setProperty('--hwb-controls-top', `${message.top}px`);
+      document.documentElement.style.setProperty('--hwb-controls-right', `${message.right}px`);
     } else if (message.type === 'hwb:ping') {
       sendReady();
       sendLvs();

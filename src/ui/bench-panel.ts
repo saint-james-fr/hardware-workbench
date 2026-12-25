@@ -2,6 +2,7 @@
 // (`reports/debug-scenarios/*.yaml`) and human-entered outcomes appended to
 // events/bench.jsonl through the dev project API.
 
+import { copyToClipboard } from './clipboard';
 import type { ProjectDetail } from '../shared/project-types';
 import { appendBenchEvent, fetchProjectBench } from './project-client';
 import {
@@ -155,10 +156,10 @@ export class BenchPanel {
       ...(scenario ? [`scenario: ${scenario.id} — ${scenario.title}`] : []),
     ].join('\n');
     try {
-      await navigator.clipboard.writeText(text);
+      await copyToClipboard(text);
       this.toast('Copied selection context for agent');
     } catch {
-      this.toast('Clipboard blocked — selection: ' + s.summary);
+      this.toast('The browser blocked copying. Select the text in the panel instead');
     }
   }
 

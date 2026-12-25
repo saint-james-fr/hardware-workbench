@@ -19,7 +19,7 @@ describe('LVS status model', () => {
     expect(lvsStatusOf([])).toEqual({ ok: true, errors: 0, warnings: 0, findings: [] });
     const status = lvsStatusOf([
       { severity: 'error', code: 'MISSING_WIRE', ref: 'U1.2', message: 'Net GND is open' },
-      { severity: 'warning', code: 'encombrement', ref: 'f12', message: 'cramped' },
+      { severity: 'warning', code: 'crowded-hole', ref: 'f12', message: 'cramped' },
       { severity: 'error', code: 'SHORT', ref: 'f3', message: 'shorted' },
     ]);
     expect(status.ok).toBe(false);
@@ -92,7 +92,7 @@ describe('LVS UI contract', () => {
     expect(css).toContain(".lvs-ctl[data-tone='error']");
   });
 
-  it('places the saved/History pill beside the workspace controls at the top when framed', () => {
+  it('keeps the top bar of the desk clear of the workspace controls, and the saved/History pill off the bar, when framed', () => {
     expect(controlsOffsetInFrame({ left: 10, right: 262.4, top: 13.6 }, { left: 0, top: 0 })).toEqual({
       right: 262,
       top: 14,

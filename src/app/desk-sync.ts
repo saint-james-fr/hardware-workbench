@@ -15,9 +15,11 @@ import {
   patchYamlLayout,
   type DeskDrift,
 } from '../engine/compile/emit/yaml-layout';
-import type { NetlistDoc } from '../engine/compile/intent/parse-doc';
-import type { Finding } from '../engine/compile/lvs/placement';
+import { loadPinnedGeometry } from '../engine/compile/intent/load';
+import { boardOptionsFromDoc, type NetlistDoc } from '../engine/compile/intent/parse-doc';
+import { runLvs } from '../engine/compile/lvs/lvs';
 import { apiUrls } from '../shared/urls';
+import type { LvsFinding } from '../shared/lvs';
 import {
   DESK_TOKEN_HEADER,
   DESK_TOKEN_META,
@@ -41,21 +43,58 @@ export type DeskSyncStatus =
 
 export type DeskSyncHooks = {
   onStatus: (status: DeskSyncStatus) => void;
-  onDrift: (drift: DeskDrift | null) => void;
+  /** The declared netlist may have changed: what's on the desk has to be checked against it again. */
+  onNetlist: () => void;
   /** Something changed the circuit from outside this desk (already taken in as an undoable step). */
   onExternal: (version: DeskVersion | null, notes: readonly string[]) => void;
   /** The version list may have changed (a save, a restore, a label). */
   onVersions: () => void;
 };
 
-export type DeskLoad = { doc: CircuitDoc; findings: Finding[]; notes: readonly string[] };
+export type DeskLoad = { doc: CircuitDoc; notes: readonly string[] };
 
 const SAVE_DELAY = 700;
 const RETRY_DELAY = 3000;
 
+/** Desk content, without the id counter: it moves on its own (temporary Bench leads, a cancelled part). */
+const content = (doc: CircuitDoc): string => JSON.stringify({ ...doc, nextId: 0 });
+
 /** Desk content without what the circuit itself changes as it runs (switches, EEPROMs). */
-const shape = (doc: CircuitDoc): string =>
-  JSON.stringify({ ...doc, parts: doc.parts.map(({ state: _s, data: _d, ...rest }) => rest) });
+export const shape = (doc: CircuitDoc): string =>
+  content({ ...doc, parts: doc.parts.map(({ state: _s, data: _d, ...rest }) => rest) });
+
+/**
+ * LVS of the wiring as it is on the desk against a declared netlist, however the desk was loaded:
+ * a saved desk is never taken as checked. What LVS can't see (parts that are only on the desk,
+ * changed values) comes as warnings, so no findings means everything really was checked.
+ */
+export const checkDesk = (doc: CircuitDoc, netlist: string): { drift: DeskDrift | null; findings: LvsFinding[] } => {
+  try {
+    const layout = deskToYamlLayout(doc, (parseYaml(netlist) ?? {}) as NetlistDoc);
+    const yaml = patchYamlLayout(netlist, layout);
+    const drift = deskDrift(doc, yaml, layout);
+    const { findings } = runLvs(loadPinnedGeometry(yaml), boardOptionsFromDoc(parseYaml(yaml) as NetlistDoc));
+    const warn = (code: string, ref: string, message: string): LvsFinding => ({
+      severity: 'warning',
+      code,
+      ref,
+      message,
+    });
+    return {
+      drift,
+      findings: [
+        ...findings,
+        ...drift.deskOnlyParts.map((ref) =>
+          warn('desk-only', ref, 'Only on the desk, not in the netlist: LVS does not check it or its wires'),
+        ),
+        ...drift.values.map((v) => warn('value-changed', v.ref, `${v.desk} on the desk, ${v.yaml} in the netlist`)),
+      ],
+    };
+  } catch (error) {
+    const message = `LVS could not run on this wiring: ${error instanceof Error ? error.message : String(error)}`;
+    return { drift: null, findings: [{ severity: 'warning', code: 'not-run', ref: '', message }] };
+  }
+};
 
 /** The netlist part of a YAML (what an agent edits): parts minus positions, nets, unconnected. */
 const intentKey = (yaml: string): string => {
@@ -112,10 +151,12 @@ export class DeskSync {
   private baseHash = '';
   private sidecarHash: string | null = null;
   /** Desk content as last saved (or loaded): an equal desk needs no save. */
-  private savedJson = '';
+  private saved = '';
   private timer = 0;
   private running: Promise<void> | null = null;
   private again = false;
+  /** The last save failed, or is too big for the browser to finish once the page is gone. */
+  private risky = false;
   private unsubscribe: (() => void) | null = null;
   private events: EventSource | null = null;
   private steps: ExternalStep[] = [];
@@ -145,7 +186,7 @@ export class DeskSync {
 
   /** Begins autosaving and listening; call once the loaded document is on the desk. */
   start(): void {
-    this.savedJson = JSON.stringify(this.doc());
+    this.saved = content(this.doc());
     this.unsubscribe = this.store.subscribe(() => this.changed());
     try {
       this.events = new EventSource(apiUrls.deskEvents(this.projectId, this.variantId));
@@ -165,8 +206,10 @@ export class DeskSync {
     }
     window.addEventListener('pagehide', this.flushOnHide);
     document.addEventListener('visibilitychange', this.flushOnHide);
+    // Embedded, the page around can take this frame away at the next click outside it.
+    window.addEventListener('blur', this.flushOnHide);
     this.hooks.onStatus({ kind: 'saved', at: Date.now() });
-    this.computeDrift();
+    this.hooks.onNetlist();
   }
 
   stop(): void {
@@ -176,22 +219,40 @@ export class DeskSync {
     this.events?.close();
     window.removeEventListener('pagehide', this.flushOnHide);
     document.removeEventListener('visibilitychange', this.flushOnHide);
+    window.removeEventListener('blur', this.flushOnHide);
     if (this.store.peeking) this.store.unpeek();
   }
 
-  private readonly flushOnHide = (): void => {
-    if (document.visibilityState === 'hidden' || !document.hidden) void this.flush();
-  };
+  private readonly flushOnHide = (): void => void this.flush();
 
-  /** Saves now if anything is waiting. */
-  flush(): Promise<void> {
+  /** The declared netlist (the variant YAML) as last loaded or saved. */
+  get netlist(): string {
+    return this.yaml;
+  }
+
+  /** Whether the desk has anything the project files don't have yet. */
+  get unsaved(): boolean {
+    return !this.store.peeking && content(this.doc()) !== this.saved;
+  }
+
+  /** Saves now if anything is waiting, and settles once no save is under way any more. */
+  async flush(): Promise<void> {
     window.clearTimeout(this.timer);
-    return this.run();
+    while (this.running) await this.running;
+    await this.run();
+  }
+
+  /** The page is closing: saves what's waiting. True if that may not get through, so ask before leaving. */
+  leaving(): boolean {
+    if (!this.unsaved) return false;
+    const busy = this.running !== null;
+    void this.flush();
+    return busy || this.risky;
   }
 
   private changed(): void {
     if (this.stopped || this.store.peeking) return;
-    if (JSON.stringify(this.doc()) === this.savedJson) return;
+    if (!this.unsaved) return;
     this.hooks.onStatus({ kind: 'pending' });
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => void this.run(), SAVE_DELAY);
@@ -216,6 +277,7 @@ export class DeskSync {
   }
 
   private failed(error: unknown): void {
+    this.risky = true;
     if (error instanceof HttpError) {
       this.hooks.onStatus({ kind: 'error', message: error.message });
       return;
@@ -228,8 +290,8 @@ export class DeskSync {
   private async save(retry = true): Promise<void> {
     if (this.stopped || this.store.peeking) return;
     const doc = this.doc();
-    const json = JSON.stringify(doc);
-    if (json === this.savedJson) {
+    const json = content(doc);
+    if (json === this.saved) {
       this.hooks.onStatus({ kind: 'saved', at: Date.now() });
       return;
     }
@@ -251,18 +313,23 @@ export class DeskSync {
     }
     const yaml = patchYamlLayout(base, deskToYamlLayout(doc, (parseYaml(base) ?? {}) as NetlistDoc));
     try {
+      const body = JSON.stringify({ yaml, doc, baseHash: this.baseHash, allowIntent, clientId: this.clientId });
+      // Outlives the page, so leaving right after an edit still saves it; browsers allow that up to 64 KB.
+      const keepalive = new Blob([body]).size < 60_000;
+      this.risky = !keepalive;
       const result = await call<DeskSaveResult>(apiUrls.deskState(this.projectId, this.variantId), {
         method: 'PUT',
-        body: JSON.stringify({ yaml, doc, baseHash: this.baseHash, allowIntent, clientId: this.clientId }),
+        body,
+        keepalive,
       });
       this.yaml = yaml;
       this.baseHash = result.yamlHash;
       this.sidecarHash = result.version.sidecarHash;
-      this.savedJson = json;
+      this.saved = json;
       this.store.markSaved();
       this.hooks.onStatus({ kind: 'saved', at: Date.now() });
       this.hooks.onVersions();
-      this.computeDrift();
+      if (allowIntent) this.hooks.onNetlist();
     } catch (error) {
       if (error instanceof HttpError && error.status === 409 && retry) {
         // Someone else wrote the YAML meanwhile: take their netlist, keep this desk's layout.
@@ -270,6 +337,7 @@ export class DeskSync {
         return this.save(false);
       }
       if (error instanceof HttpError && error.status === 409) {
+        this.risky = true;
         this.hooks.onStatus({ kind: 'conflict', message: 'The circuit keeps changing elsewhere; reload to continue' });
         return;
       }
@@ -285,7 +353,7 @@ export class DeskSync {
     const desk = this.store.peeking ? null : this.doc();
     if (this.store.peeking) this.store.unpeek();
     const current = this.doc();
-    const unsaved = JSON.stringify(current) !== this.savedJson;
+    const unsaved = content(current) !== this.saved;
     let loaded: DeskLoad;
     if (unsaved && desk) {
       // Edits here not saved yet: this desk's layout over their netlist.
@@ -305,48 +373,37 @@ export class DeskSync {
     this.takeState(state, this.doc());
     if (unsaved) {
       // The merged desk (their netlist, this layout) still has to be written.
-      this.savedJson = '';
+      this.saved = '';
       this.changed();
     }
     this.hooks.onExternal(version ?? state.head, loaded.notes);
     this.hooks.onVersions();
-    this.computeDrift();
+    this.hooks.onNetlist();
   }
 
   private takeState(state: DeskState, doc: CircuitDoc): void {
     this.yaml = state.yaml;
     this.baseHash = state.yamlHash;
     this.sidecarHash = state.head?.sidecarHash ?? null;
-    this.savedJson = JSON.stringify(doc);
+    this.saved = content(doc);
   }
 
   private compile(yaml: string): DeskLoad {
     const compiled = compileFromYaml(yaml);
     const read = readDoc(compiled.doc);
     if ('error' in read) throw new Error(read.error);
-    return { doc: read.doc, findings: compiled.lvs.findings, notes: compiled.layout.reconciled ?? [] };
+    return { doc: read.doc, notes: compiled.layout.reconciled ?? [] };
   }
 
   private docFromState(state: DeskState, previous: CircuitDoc | null, previousParts: ReadonlySet<string>): DeskLoad {
     if (state.sidecar) {
       const read = readDoc(state.sidecar.doc);
-      if (!('error' in read)) return { doc: read.doc, findings: [], notes: [] };
+      if (!('error' in read)) return { doc: read.doc, notes: [] };
     }
     const compiled = this.compile(state.yaml);
     const old = state.staleSidecar?.doc ?? previous;
     const parts = state.staleSidecar ? new Set(state.staleSidecar.yamlParts ?? []) : previousParts;
     return { ...compiled, doc: overlayDesk(compiled.doc, old, parts) };
-  }
-
-  private computeDrift(): void {
-    try {
-      const doc = this.doc();
-      const layout = deskToYamlLayout(doc, (parseYaml(this.yaml) ?? {}) as NetlistDoc);
-      const yaml = patchYamlLayout(this.yaml, layout);
-      this.hooks.onDrift(deskDrift(doc, yaml, layout));
-    } catch {
-      this.hooks.onDrift(null);
-    }
   }
 
   /** "Update netlist from desk": the desk's wiring, parts and values become the declared netlist. */
@@ -362,9 +419,9 @@ export class DeskSync {
     this.yaml = yaml;
     this.baseHash = result.yamlHash;
     this.sidecarHash = result.version.sidecarHash;
-    this.savedJson = JSON.stringify(doc);
+    this.saved = content(doc);
     this.hooks.onVersions();
-    this.computeDrift();
+    this.hooks.onNetlist();
   }
 
   listVersions(): Promise<{ versions: DeskVersion[] }> {

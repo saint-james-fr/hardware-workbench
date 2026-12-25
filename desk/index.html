@@ -67,9 +67,10 @@
     <div class="app" id="app">
       <!-- Bar 1: the design and running it -->
       <header class="bar1">
-        <button type="button" class="home" id="home" data-tip="New circuit">
-          <svg class="logo" id="logo" role="img" aria-label="Hardware Workbench"></svg>
-        </button>
+        <!-- Back to the application: the open project's home, or Projects (ui.ts keeps it up to date) -->
+        <a class="home" id="home" href="/app/" data-tip="Go to Projects" aria-label="Go to Projects">
+          <svg class="logo" id="logo" aria-hidden="true"></svg>
+        </a>
         <div class="name">
           <input id="name" aria-label="Circuit name" spellcheck="false" autocomplete="off" data-tip="Rename" />
         </div>
@@ -81,20 +82,19 @@
             id="proj-btn"
             aria-haspopup="menu"
             aria-expanded="false"
-            data-tip="Linked hardware project — switch variant"
+            data-tip="Switch project or variant"
           >
             <span id="proj-label"></span><span class="ic sm" data-ic="chev"></span>
           </button>
-          <button type="button" class="proj-chip" id="docs-btn" data-tip="Project docs, locks, datasheets">Docs</button>
-          <button type="button" class="proj-chip" id="bench-btn" data-tip="Bench checklist + selection context">
-            Bench
+          <button type="button" class="proj-chip" id="docs-btn" data-tip="Project files, locks and datasheets">
+            Docs
           </button>
+          <button type="button" class="proj-chip" id="bench-btn" data-tip="Bench checklist">Bench</button>
           <div class="menu right" id="menu-proj" role="menu">
-            <div class="mlabel">Hardware project ▸ variant</div>
+            <div class="mlabel">Projects and variants</div>
             <div id="menu-proj-list"></div>
           </div>
         </div>
-        <span class="saved" id="saved" hidden></span>
         <div class="grow"></div>
         <div class="grp run" role="group" aria-label="Running">
           <div class="mw">
@@ -122,15 +122,15 @@
               </button>
             </div>
           </div>
-          <button class="w" id="pause" data-tip="Pause" data-key="K" disabled>
-            <span class="ic" data-ic="pause"></span>Pause
+          <button class="w" id="pause" data-tip="Pause" data-key="K" disabled aria-label="Pause">
+            <span class="ic" data-ic="pause"></span><span class="l">Pause</span>
           </button>
-          <button class="w" id="step" data-tip="Step forward while paused" data-key="." disabled>
-            <span class="ic" data-ic="step"></span>Step
+          <button class="w" id="step" data-tip="Step forward while paused" data-key="." disabled aria-label="Step">
+            <span class="ic" data-ic="step"></span><span class="l">Step</span>
           </button>
         </div>
         <button class="power" id="power" data-tip="Turn the circuit on" data-key="P">
-          <span class="ic" data-ic="power"></span><span id="power-l">Power on</span>
+          <span class="ic" data-ic="power"></span><span class="l" id="power-l">Power on</span>
         </button>
         <button type="button" class="lvs-chip" id="lvs-status" hidden></button>
         <span class="vsep"></span>
@@ -163,16 +163,16 @@
             </button>
             <div class="msep" data-workspaces hidden></div>
             <button class="mi" role="menuitem" data-file="workspace-save" data-workspaces hidden>
-              <span class="ic sm" data-ic="save"></span>Export to workspace…
+              <span class="ic sm" data-ic="save"></span>Save to Saved desks…
             </button>
             <div class="sub" data-workspaces hidden id="workspaces-sub">
-              <button type="button" class="mi" role="menuitem" aria-haspopup="menu">
-                <span class="ic sm" data-ic="list"></span>Open workspace<span class="ic sm end" data-ic="chevl"></span>
+              <button type="button" class="mi" role="menuitem" aria-haspopup="menu" id="workspaces-btn">
+                <span class="ic sm" data-ic="list"></span>Saved desks<span class="ic sm end" data-ic="chevl"></span>
               </button>
               <div class="menu pop" id="menu-workspaces-list" role="menu"></div>
             </div>
             <div class="sub" data-circuit-library hidden id="circuit-library-sub">
-              <button type="button" class="mi" role="menuitem" aria-haspopup="menu">
+              <button type="button" class="mi" role="menuitem" aria-haspopup="menu" id="circuit-library-btn">
                 <span class="ic sm" data-ic="list"></span>Circuit library<span class="ic sm end" data-ic="chevl"></span>
               </button>
               <div class="menu pop" id="menu-circuit-library" role="menu"></div>
@@ -298,8 +298,8 @@
       <!-- Bar 2: the tools -->
       <nav class="bar2" aria-label="Tools">
         <div class="grp">
-          <button class="w" id="t-wire" aria-pressed="false" data-tip="Wire" data-key="W">
-            <span class="ic" data-ic="wire"></span>Wire
+          <button class="w" id="t-wire" aria-pressed="false" data-tip="Wire" data-key="W" aria-label="Wire">
+            <span class="ic" data-ic="wire"></span><span class="l">Wire</span>
           </button>
           <div class="mw">
             <button
@@ -325,45 +325,61 @@
           </div>
         </div>
         <div class="grp">
-          <button class="w" id="t-note" aria-pressed="false" data-tip="Note: click a hole to label it" data-key="N">
-            <span class="ic" data-ic="note"></span>Note
+          <button
+            class="w"
+            id="t-note"
+            aria-pressed="false"
+            data-tip="Note: click a hole to label it"
+            data-key="N"
+            aria-label="Note"
+          >
+            <span class="ic" data-ic="note"></span><span class="l">Note</span>
           </button>
           <button id="hide-notes" data-tip="Hide notes" data-key="Shift N" aria-label="Hide notes" aria-pressed="false">
             <span class="ic" data-ic="eye"></span>
           </button>
         </div>
         <div class="grp touch-only">
-          <button class="w" id="t-select" aria-pressed="false" data-tip="Select several">
-            <span class="ic" data-ic="marquee"></span>Select
+          <button class="w" id="t-select" aria-pressed="false" data-tip="Select several" aria-label="Select">
+            <span class="ic" data-ic="marquee"></span><span class="l">Select</span>
           </button>
         </div>
         <div class="grp">
-          <button class="w" id="t-rotate" data-tip="Rotate" data-key="R" disabled>
-            <span class="ic" data-ic="rotate"></span>Rotate
+          <button class="w" id="t-rotate" data-tip="Rotate" data-key="R" disabled aria-label="Rotate">
+            <span class="ic" data-ic="rotate"></span><span class="l">Rotate</span>
           </button>
-          <button class="w" id="t-delete" data-tip="Delete" data-key="Del" disabled>
-            <span class="ic" data-ic="trash"></span>Delete
-          </button>
-        </div>
-        <div class="grp">
-          <button class="w" id="t-undo" data-tip="Undo" data-key="Ctrl Z" disabled>
-            <span class="ic" data-ic="undo"></span>Undo
-          </button>
-          <button class="w" id="t-redo" data-tip="Redo" data-key="Ctrl Y" disabled>
-            <span class="ic" data-ic="redo"></span>Redo
+          <button class="w" id="t-delete" data-tip="Delete" data-key="Del" disabled aria-label="Delete">
+            <span class="ic" data-ic="trash"></span><span class="l">Delete</span>
           </button>
         </div>
         <div class="grp">
-          <button class="w on" id="snap" aria-pressed="true" data-tip="Enable snapping" data-key="G">
-            <span class="ic" data-ic="magnet"></span>Snap
+          <button class="w" id="t-undo" data-tip="Undo" data-key="Ctrl Z" disabled aria-label="Undo">
+            <span class="ic" data-ic="undo"></span><span class="l">Undo</span>
           </button>
-          <button class="w mouse-only" id="lock" aria-pressed="false" data-tip="Only move what's selected" data-key="L">
-            <span class="ic" data-ic="lock"></span>Lock
+          <button class="w" id="t-redo" data-tip="Redo" data-key="Ctrl Y" disabled aria-label="Redo">
+            <span class="ic" data-ic="redo"></span><span class="l">Redo</span>
+          </button>
+        </div>
+        <div class="grp">
+          <button class="w on" id="snap" aria-pressed="true" data-tip="Enable snapping" data-key="G" aria-label="Snap">
+            <span class="ic" data-ic="magnet"></span><span class="l">Snap</span>
+          </button>
+          <button
+            class="w mouse-only"
+            id="lock"
+            aria-pressed="false"
+            data-tip="Only move what's selected"
+            data-key="L"
+            aria-label="Lock"
+          >
+            <span class="ic" data-ic="lock"></span><span class="l">Lock</span>
           </button>
         </div>
         <div class="grow"></div>
         <div class="grp">
-          <button class="w" id="code" data-tip="Code editor"><span class="ic" data-ic="code"></span>Code</button>
+          <button class="w" id="code" data-tip="Code editor" aria-label="Code">
+            <span class="ic" data-ic="code"></span><span class="l">Code</span>
+          </button>
         </div>
       </nav>
 
@@ -378,6 +394,14 @@
             <p class="empty" id="empty" hidden>
               Pick a breadboard from the parts list, import a netlist YAML, or open the circuit library.
             </p>
+            <div class="deskmsg" id="deskmsg" role="alert" hidden>
+              <h2 id="deskmsg-t"></h2>
+              <p id="deskmsg-p"></p>
+              <div class="deskmsg-b">
+                <a class="primary" id="deskmsg-a"></a>
+                <button type="button" class="btn" id="deskmsg-new">Start an empty circuit</button>
+              </div>
+            </div>
 
             <div class="camera">
               <div class="grp zoom" role="group" aria-label="View">
@@ -466,7 +490,7 @@
       <header class="drawer-head">
         <div>
           <h4 data-docs-title>Project docs</h4>
-          <p class="mut">read-only · git files are the source of truth</p>
+          <p class="mut">Read only. Edit the files themselves, or use the application.</p>
         </div>
         <button type="button" class="btn" data-docs-close>Close</button>
       </header>

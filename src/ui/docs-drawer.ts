@@ -5,6 +5,7 @@ import { el, setText } from './dom';
 import { renderMarkdownHtml } from './markdown';
 import { projectContentUrl, resolveProjectDocTarget } from '../shared/project-links';
 import { fetchProject, fetchProjectFile, saveProjectLock } from './project-client';
+import { apiUrls } from '../shared/urls';
 import type { ProjectDetail, ProjectDocEntry, ProjectLock } from '../shared/project-types';
 
 const GROUPS: { id: ProjectDocEntry['group']; label: string }[] = [
@@ -34,6 +35,7 @@ export class DocsDrawer {
     private readonly host: HTMLElement,
     private readonly onProjectChanged: (detail: ProjectDetail) => void,
     private readonly toast: (message: string) => void,
+    private readonly variantId: () => string | null,
   ) {
     this.host.addEventListener('click', (e) => {
       const t = e.target as Element;
@@ -88,7 +90,8 @@ export class DocsDrawer {
     if (!detail) return;
     const title = this.host.querySelector<HTMLElement>('[data-docs-title]');
     if (title) {
-      setText(title, `${detail.id} · ${detail.bomRevision ? `BOM ${detail.bomRevision}` : 'no BOM rev'}`);
+      setText(title, `${detail.id} · ${this.variantId() ?? 'no variant'}`);
+      void this.showRevision(title, detail.id);
     }
     const tabs = this.host.querySelector<HTMLElement>('[data-docs-tabs]');
     const list = this.host.querySelector<HTMLElement>('[data-docs-list]');
@@ -159,7 +162,11 @@ export class DocsDrawer {
       list.append(el('p', 'drawer-notice', this.notice));
       this.notice = null;
     }
-    const docs = entriesByGroup.get(this.activeGroup as ProjectDocEntry['group']) ?? [];
+    // This variant's own files first.
+    const own = (doc: ProjectDocEntry): number => (doc.path.includes(`/${this.variantId()}/`) ? 0 : 1);
+    const docs = [...(entriesByGroup.get(this.activeGroup as ProjectDocEntry['group']) ?? [])].sort(
+      (a, b) => own(a) - own(b),
+    );
     if (!docs.length) list.append(el('p', 'drawer-empty', 'No files in this group yet.'));
     for (const doc of docs) {
       const b = el('button', `drawer-doc${doc.path === this.openedDoc ? ' on' : ''}`);
@@ -182,6 +189,17 @@ export class DocsDrawer {
     } else {
       preview.append(el('p', 'drawer-empty', 'Pick a file to preview it. PDFs open in a new tab.'));
     }
+  }
+
+  /** The variant's own current BOM revision: `detail.bomRevision` is the project's latest, of any variant. */
+  private async showRevision(title: HTMLElement, projectId: string): Promise<void> {
+    const variant = this.variantId();
+    if (!variant) return;
+    const bom = (await fetch(apiUrls.workspaceBom(projectId, null, variant))
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)) as { currentRevision?: string | null } | null;
+    if (!bom || this.detail?.id !== projectId || this.variantId() !== variant) return;
+    setText(title, `${projectId} · ${variant} · ${bom.currentRevision ? `BOM ${bom.currentRevision}` : 'no BOM yet'}`);
   }
 
   private lockPanel(locks: ProjectLock[]): HTMLElement {

@@ -21,16 +21,16 @@ export const listCircuitLibrary = async (): Promise<CircuitLibraryItem[]> => {
   }
 };
 
-export const fetchCircuitLibraryNetlist = async (path: string): Promise<string> => {
+const fetchCircuit = async (path: string): Promise<Response> => {
   const r = await fetch(apiUrls.circuitContent(path));
-  if (!r.ok) throw new Error(await r.text().catch(() => `Netlist not found (${path})`));
-  return r.text();
+  if (!r.ok) throw new Error(`The circuit library has no “${path.replace(/^circuits\//, '')}”`);
+  return r;
 };
 
+export const fetchCircuitLibraryNetlist = async (path: string): Promise<string> => (await fetchCircuit(path)).text();
+
 export const fetchCircuitLibraryDesk = async (path: string): Promise<CircuitDoc> => {
-  const r = await fetch(apiUrls.circuitContent(path));
-  if (!r.ok) throw new Error(await r.text().catch(() => `Desk JSON not found (${path})`));
-  const read = readDoc((await r.json()) as CircuitDoc);
+  const read = readDoc((await (await fetchCircuit(path)).json()) as CircuitDoc);
   if ('error' in read) throw new Error(read.error);
   return read.doc;
 };

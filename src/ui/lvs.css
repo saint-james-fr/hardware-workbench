@@ -114,7 +114,7 @@
   align-self: start;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -175,7 +175,7 @@
   border-top: 1px solid var(--line, rgba(31, 29, 26, 0.1));
 }
 .lvs-foot-note {
-  color: var(--ink-3, #7b756b);
+  color: var(--ink-3, #6a645b);
   font-size: 12px;
 }
 .lvs-actions {

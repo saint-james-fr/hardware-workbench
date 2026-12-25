@@ -65,3 +65,15 @@ export function download(name: string, blob: Blob): void {
 /** A file name made from what the user called something, or `fallback` if nothing usable is left. */
 export const safeFileName = (name: string | undefined, fallback: string): string =>
   (name ?? fallback).replace(/[^\w\- ]+/g, '').trim() || fallback;
+
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Words that name a Ctrl shortcut, with the keys a Mac has: Ctrl+Z → ⌘Z, Ctrl Y → ⇧⌘Z. */
+export const keyText = (text: string, mac = MAC): string =>
+  mac ? text.replace(/\bCtrl[+ ]Y\b/g, '⇧⌘Z').replace(/\bCtrl(?:[+ ](?=\S)|$)/g, '⌘') : text;
+
+/** The shortcuts written in the page's markup, with the keys of this computer. */
+export function paintKeys(): void {
+  document.querySelectorAll<HTMLElement>('[data-key]').forEach((n) => (n.dataset.key = keyText(n.dataset.key!)));
+  document.querySelectorAll<HTMLElement>('kbd, .keycap').forEach((n) => setText(n, keyText(n.textContent ?? '')));
+}

@@ -4,7 +4,7 @@
 // wires them up and refreshes them all when anything changes.
 
 import { formatClock } from '../app/clock-text';
-import { DeskSync } from '../app/desk-sync';
+import { checkDesk, DeskSync, shape } from '../app/desk-sync';
 import { DeskSyncUI } from './desk-sync-ui';
 import type { SceneSync } from '../app/scene-sync';
 import type { Simulation } from '../app/simulation';
@@ -18,12 +18,20 @@ import { earlyLibrary } from './early';
 import { CodePanel } from './codepanel';
 import { DocsDrawer } from './docs-drawer';
 import { localProjectDatasheetUrl } from '../shared/project-links';
-import { apiUrls, canonicalDeskUrl, parseDeskUrl, updateDeskUrl } from '../shared/urls';
+import {
+  apiUrls,
+  buildWorkspaceHref,
+  canonicalDeskUrl,
+  PAGE_LABELS,
+  parseDeskUrl,
+  updateDeskUrl,
+  type DeskUrlState,
+} from '../shared/urls';
 import { BenchPanel } from './bench-panel';
 import { benchSelectionContext } from './bench-context';
 import { Dock } from './dock';
 import { whileBusy } from '../loading';
-import { $, capitalise, download, el, safeFileName, setText } from './dom';
+import { $, capitalise, download, el, keyText, paintKeys, safeFileName, setText } from './dom';
 import { HoldChips } from './hold-chips';
 import { HoverCard } from './hover';
 import { Inspector, WIRE_CSS } from './inspector';
@@ -74,8 +82,8 @@ export class UI {
   private wiresHidden = false;
   /** The circuit can't keep up with the speed asked for. */
   private behind = false;
-  /** What to do once the "save first?" popup is answered. */
-  private asked: (() => void) | null = null;
+  /** Settles the popup's question: whether to go ahead. */
+  private answer: ((go: boolean) => void) | null = null;
   /** The popup's main button saves first (`save`), or only goes ahead (`go`). */
   private askKind: 'save' | 'go' = 'save';
 
@@ -91,6 +99,7 @@ export class UI {
     installCompileLvs();
     logoSVG($('#logo') as unknown as SVGSVGElement);
     paintIcons();
+    paintKeys();
     this.graphicsPreviews();
 
     tools.snapping = readFlag('snapping', true);
@@ -115,15 +124,22 @@ export class UI {
         this.updateProjectContext();
       },
       (m) => this.toast(m),
+      () => this.projectVariantId,
     );
-    $('#docs-btn').addEventListener('click', () => this.docsDrawer.toggle(this.projectDetail));
+    $('#docs-btn').addEventListener('click', () => {
+      this.benchPanel.close();
+      this.docsDrawer.toggle(this.projectDetail);
+    });
     this.benchPanel = new BenchPanel(
       $('#bench-panel'),
       { store, tools, variantId: () => this.projectVariantId },
       () => undefined,
       (m) => this.toast(m),
     );
-    $('#bench-btn').addEventListener('click', () => this.benchPanel.toggle(this.projectDetail));
+    $('#bench-btn').addEventListener('click', () => {
+      this.docsDrawer.close();
+      this.benchPanel.toggle(this.projectDetail);
+    });
     this.inspector = new Inspector(
       {
         store,
@@ -155,7 +171,10 @@ export class UI {
           const picks = this.tools.group.length ? this.tools.group : this.tools.selection ? [this.tools.selection] : [];
           return benchSelectionContext(this.store.doc, picks);
         },
-        openBench: () => this.benchPanel.open(this.projectDetail),
+        openBench: () => {
+          this.docsDrawer.close();
+          this.benchPanel.open(this.projectDetail);
+        },
         datasheetUrl: (defId) => {
           const detail = this.projectDetail;
           if (!detail) return null;
@@ -179,10 +198,11 @@ export class UI {
     this.bindDesk();
     this.bindKeys();
     this.bindAsk();
-    $('#home').addEventListener('click', (e) => {
-      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      this.saveFirst(() => void this.newCircuit());
+    $('#deskmsg-new').addEventListener('click', () => void this.newCircuit());
+    // The page is going away: a project desk saves what's waiting, and the browser asks before a
+    // scratch circuit with changes (or a project desk that can't be saved) is lost.
+    window.addEventListener('beforeunload', (e) => {
+      if (this.deskSync ? this.deskSync.leaving() : this.scratchUnsaved()) e.preventDefault();
     });
     this.setWiresHidden(readFlag('hideWires', false));
     sim.setFlowEnabled(readFlag('flow', false));
@@ -194,7 +214,10 @@ export class UI {
     tools.onToggleNotes = () => this.notes.toggle();
     this.notes.onHiddenChange = () => this.syncChecks();
     tools.onChange(() => this.refresh());
-    store.subscribe(() => this.refresh());
+    store.subscribe(() => {
+      this.refresh();
+      this.recheck();
+    });
     sim.onChange(() => this.refresh());
     sim.onFrame(() => this.refreshClock());
     view.onCameraChange(() => this.syncViewButtons());
@@ -207,58 +230,35 @@ export class UI {
     const canonical = canonicalDeskUrl(location.href);
     const current = `${location.pathname}${location.search}${location.hash}`;
     if (canonical !== current) history.replaceState(null, '', canonical);
-    const fresh = deskUrl.new;
-    const netlistSlug = deskUrl.netlist;
-    const deskPreset = deskUrl.desk;
-    const circuitQuery = deskUrl.circuit;
-    const projectParam = deskUrl.project;
-    const variantParam = deskUrl.variant;
     // The loader stays until it's on the desk, so the last circuit doesn't show first.
-    let here: Promise<void> = Promise.resolve();
-    if (fresh) here = this.newCircuit();
-    let opened: Promise<void> = here;
-    const presetSlug = netlistSlug ?? deskPreset;
-    if (presetSlug && /^[\w.-]+$/.test(presetSlug)) {
-      opened =
-        deskPreset !== null
-          ? fetch(apiUrls.circuitDeskJson(deskPreset))
-              .then((r) => {
-                if (!r.ok) throw new Error(`Circuit not found: ${deskPreset}`);
-                return r.json();
-              })
-              .then((doc) => {
-                const read = readDoc(doc);
-                if ('error' in read) throw new Error(read.error);
-                const go = (): void => {
-                  clearCompileLvs();
-                  void this.swapIn(read.doc).then(() => this.toast(`Loaded ${deskPreset}`));
-                };
-                if (read.notes.length) this.confirmPartial(`${deskPreset}.breadboard.json`, read.notes, go);
-                else go();
-              })
-          : fetch(apiUrls.circuitNetlist(presetSlug))
-              .then((r) => {
-                if (!r.ok) throw new Error(`Netlist not found: ${presetSlug}`);
-                return r.text();
-              })
-              .then((text) => this.importYamlText(text, `${presetSlug}.yaml`));
-    } else if (circuitQuery) {
-      opened = this.openCircuitLibraryPath(circuitQuery).catch((error: unknown) => {
-        this.toast(error instanceof Error ? error.message : String(error));
-      });
-    } else if (projectParam) {
-      opened = this.openProjectVariant(projectParam, variantParam ?? undefined).catch((error: unknown) => {
-        this.toast(error instanceof Error ? error.message : String(error));
-      });
-    }
-    const panelDocs = deskUrl.panel === 'docs';
-    this.opened = opened
+    this.opened = this.openFromUrl(deskUrl)
       .catch((error: unknown) => {
-        this.toast(error instanceof Error ? error.message : String(error));
+        this.showMessage('This link does not open', errorText(error), {
+          href: buildWorkspaceHref('projects'),
+          label: `Go to ${PAGE_LABELS.projects}`,
+        });
       })
       .then(() => {
-        if (panelDocs && this.projectDetail) this.docsDrawer.open(this.projectDetail);
+        if (deskUrl.panel === 'docs' && this.projectDetail) this.docsDrawer.open(this.projectDetail);
       });
+  }
+
+  /** The circuit or project variant the address asks for, if any. */
+  private async openFromUrl(url: DeskUrlState): Promise<void> {
+    if (url.new) await this.newCircuit();
+    const slug = url.netlist ?? url.desk;
+    if (slug) {
+      if (!/^[\w.-]+$/.test(slug)) throw new Error(`“${slug}” is not a circuit name`);
+      const r = await fetch(url.desk !== null ? apiUrls.circuitDeskJson(slug) : apiUrls.circuitNetlist(slug));
+      // The dev server answers a missing file with a page.
+      if (!r.ok || r.headers.get('content-type')?.includes('html')) throw new Error(`There is no circuit “${slug}”`);
+      if (url.desk === null) return this.importYamlText(await r.text(), `${slug}.yaml`);
+      const read = readDoc(await r.json());
+      if ('error' in read) throw new Error(read.error);
+      if (read.notes.length && !(await this.confirmPartial(`${slug}.breadboard.json`, read.notes))) return;
+      if (await this.swapIn(read.doc)) this.toast(`Loaded ${slug}`);
+    } else if (url.circuit) await this.openCircuitLibraryPath(url.circuit);
+    else if (url.project) await this.openProjectVariant(url.project, url.variant ?? undefined);
   }
 
   // ---- Project autosave: a project desk is its files (src/app/desk-sync.ts) ----
@@ -267,18 +267,43 @@ export class UI {
   // the variant YAML, the whole desk in its sidecar, every change a version); any other circuit is a
   // scratch desk that lives until it's saved to a file.
 
-  /** Circuits on their way onto the desk (the loader shows for a frame first). */
-  private swapping = 0;
   private deskSync: DeskSync | null = null;
   private readonly deskSyncUI = new DeskSyncUI((message, ms) => this.toast(message, ms));
 
-  /** Stops autosaving to the project: whatever goes on the desk next is a scratch circuit. */
-  private leaveProject(): void {
+  /**
+   * Saves what's waiting and stops autosaving to the project. Await it before anything else goes on
+   * the desk: a save still under way would write that into the project.
+   */
+  private async leaveProject(): Promise<void> {
     const sync = this.deskSync;
     if (!sync) return;
     this.deskSync = null;
-    void sync.flush().finally(() => sync.stop());
     this.deskSyncUI.attach(null);
+    await sync.flush();
+    sync.stop();
+  }
+
+  // ---- LVS: the wiring on the desk against its netlist ----
+
+  /** The netlist of an imported scratch circuit; a project desk has its own (DeskSync). */
+  private scratchNetlist: string | null = null;
+  private checkTimer = 0;
+  private checkedShape = '';
+
+  /** Checks the desk again if its content (not only a switch) changed, or (`force`) the netlist did. */
+  private recheck(force = false): void {
+    if (this.deskSync === null && this.scratchNetlist === null) return clearCompileLvs();
+    if (!force && shape(this.store.doc) === this.checkedShape) return;
+    window.clearTimeout(this.checkTimer);
+    this.checkTimer = window.setTimeout(() => {
+      const netlist = this.deskSync?.netlist ?? this.scratchNetlist;
+      this.checkedShape = shape(this.store.doc);
+      // A past version being looked at has its own netlist: it isn't checked.
+      if (netlist === null || this.store.peeking) return clearCompileLvs();
+      const { drift, findings } = checkDesk(withoutBenchLeads(this.store.doc), netlist);
+      showCompileLvs(findings);
+      this.deskSyncUI.setDrift(this.deskSync ? drift : null);
+    });
   }
 
   // ---- bar 1: the name, running, the menu ----
@@ -338,19 +363,19 @@ export class UI {
       if (!hasFiles(e)) return;
       e.preventDefault();
       const file = e.dataTransfer!.files[0];
-      if (file) this.openFile(file);
+      if (file) void this.openFile(file);
     });
     const picker = $<HTMLInputElement>('#import-file');
     picker.addEventListener('change', () => {
       const file = picker.files?.[0];
       picker.value = '';
-      if (file) this.openFile(file);
+      if (file) void this.openFile(file);
     });
     const adder = $<HTMLInputElement>('#add-file');
     adder.addEventListener('change', () => {
       const file = adder.files?.[0];
       adder.value = '';
-      if (file) this.openFile(file, true);
+      if (file) void this.openFile(file, true);
     });
     const yamlPicker = $<HTMLInputElement>('#import-yaml');
     yamlPicker.addEventListener('change', () => {
@@ -591,55 +616,73 @@ export class UI {
     );
   }
 
-  /** Offers to save to a file before leaving a scratch circuit (a project desk is always saved). */
-  private saveFirst(then: () => void): void {
-    if (this.deskSync || !this.hasSomething() || !this.store.changed) return then();
-    const n = this.store.doc.name?.trim() || 'Untitled circuit';
-    setText($('#ask-t'), `Save “${n}” first?`);
-    setText($('#ask-p'), 'It isn’t saved anywhere yet. A file keeps it safe.');
-    this.openAsk('save', then);
+  /** A circuit that isn't in a project, with changes that aren't in any file. */
+  private scratchUnsaved(): boolean {
+    return !this.deskSync && this.hasSomething() && this.store.changed;
   }
 
   /**
-   * A file with things in it Bredbord can't load: says what will be left out before opening it, so
-   * nobody saves over the original without noticing they're gone.
+   * Before the circuit on the desk is replaced: a project desk is saved, and for anything that isn't
+   * saved the user is asked. False if they'd rather stay.
    */
-  private confirmPartial(file: string, notes: readonly string[], then: () => void): void {
-    setText($('#ask-t'), `Some of “${file}” can’t be opened`);
-    setText(
-      $('#ask-p'),
-      `${notes.join('. ')}. Bredbord leaves those out. To keep the original file as it is, save under a new name afterwards.`,
-    );
-    this.openAsk('go', then);
+  private async saveFirst(): Promise<boolean> {
+    const n = this.store.doc.name?.trim() || 'Untitled circuit';
+    if (this.deskSync) {
+      await this.deskSync.flush();
+      if (!this.deskSync?.unsaved) return true;
+      return this.ask(
+        'save',
+        `Save “${n}” first?`,
+        'The last changes could not be saved to the project. A file keeps them.',
+      );
+    }
+    if (!this.scratchUnsaved()) return true;
+    return this.ask('save', `Save “${n}” first?`, 'Its changes are not in a file yet, and will be lost otherwise.');
   }
 
-  private openAsk(kind: 'save' | 'go', then: () => void): void {
+  /**
+   * A file with things in it the desk can't load: says what will be left out before opening it, so
+   * nobody saves over the original without noticing they're gone.
+   */
+  private confirmPartial(file: string, notes: readonly string[]): Promise<boolean> {
+    return this.ask(
+      'go',
+      `Some of “${file}” can’t be opened`,
+      `${notes.join('. ')}. The desk leaves those out. To keep the original file as it is, save under a new name afterwards.`,
+    );
+  }
+
+  /** Asks in the popup; settles with whether to go ahead (saved first, if that was the choice). */
+  private ask(kind: 'save' | 'go', title: string, text: string): Promise<boolean> {
+    this.answer?.(false);
     this.askKind = kind;
-    this.asked = then;
+    setText($('#ask-t'), title);
+    setText($('#ask-p'), text);
     $<HTMLButtonElement>('#ask [data-ask=drop]').hidden = kind === 'go';
     setText($('#ask [data-ask=save]'), kind === 'go' ? 'Open without them' : 'Save to file');
     $('#ask').classList.add('open');
+    const back = document.activeElement;
     $<HTMLButtonElement>('#ask [data-ask=save]').focus();
+    return new Promise((resolve) => {
+      this.answer = (go) => {
+        this.answer = null;
+        $('#ask').classList.remove('open');
+        if (back instanceof HTMLElement) back.focus();
+        resolve(go);
+      };
+    });
   }
 
   private bindAsk(): void {
     const ask = $('#ask');
-    const close = (): void => {
-      this.asked = null;
-      ask.classList.remove('open');
-    };
     ask.addEventListener('click', (e) => {
-      const b = (e.target as Element).closest<HTMLElement>('[data-ask]');
-      if (!b) {
-        if (e.target === ask) close();
+      const what = (e.target as Element).closest<HTMLElement>('[data-ask]')?.dataset.ask;
+      if (!what) {
+        if (e.target === ask) this.answer?.(false);
         return;
       }
-      const then = this.asked;
-      close();
-      if (b.dataset.ask === 'save') {
-        if (this.askKind === 'save') this.saveToFile();
-        then?.();
-      } else if (b.dataset.ask === 'drop') then?.();
+      if (what === 'save' && this.askKind === 'save') this.saveToFile();
+      this.answer?.(what !== 'cancel');
     });
     window.addEventListener(
       'keydown',
@@ -648,9 +691,9 @@ export class UI {
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopImmediatePropagation();
-          close();
+          this.answer?.(false);
         } else if (e.key === 'Tab') {
-          const f = [...ask.querySelectorAll<HTMLButtonElement>('button')];
+          const f = [...ask.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
           const i = f.indexOf(document.activeElement as HTMLButtonElement);
           e.preventDefault();
           f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
@@ -661,64 +704,97 @@ export class UI {
   }
 
   /** A new, empty scratch circuit. Settles once it's on the desk. */
-  private newCircuit(): Promise<void> {
+  private async newCircuit(): Promise<void> {
     const project = this.deskSync !== null;
-    clearCompileLvs();
-    return this.swapIn(emptyDoc()).then(() =>
-      this.toast(project ? 'New scratch circuit. The project desk is saved in its files' : 'New circuit'),
-    );
+    if (await this.swapIn(emptyDoc()))
+      this.toast(project ? 'New scratch circuit. The project desk is saved in its files' : 'New circuit');
   }
 
   /**
    * Puts another circuit on the desk; a big one takes a moment to build, so the loader covers the desk.
-   * Anything but the project's own desk (`project`) is a scratch circuit: autosave to the project stops.
+   * Every way of opening something comes through here, so what's on the desk is saved (or given up by
+   * the user) first; false if they'd rather keep it. Anything but the project's own desk (`project`)
+   * is a scratch circuit: the project is left. `netlist` is the YAML it came from, to check it against.
    */
-  private swapIn(doc: CircuitDoc, options: { project?: boolean } = {}): Promise<void> {
-    if (!options.project) this.leaveProject();
+  private async swapIn(
+    doc: CircuitDoc,
+    options: { project?: boolean; netlist?: string; asked?: boolean } = {},
+  ): Promise<boolean> {
+    if (!options.asked && !(await this.saveFirst())) return false;
+    await this.leaveProject();
+    if (!options.project) this.setProject(null, null);
+    this.hideMessage();
     this.tools.powerOff();
     this.tools.dropUnfinished();
-    this.swapping++;
-    return whileBusy($('#desk'), 'Opening the circuit', () => {
-      try {
-        this.store.replace(doc);
-      } finally {
-        this.swapping--;
-      }
+    await whileBusy($('#desk'), 'Opening the circuit', () => {
+      this.scratchNetlist = options.netlist ?? null;
+      this.store.replace(doc);
+      this.recheck(true);
       this.view.fit(this.sync.boardsBox(), false);
     });
+    return true;
+  }
+
+  /** Something to say in place of the desk, with a way on: a link that doesn't open, a PCB-only variant. */
+  private showMessage(title: string, text: string, link: { href: string; label: string }): void {
+    setText($('#deskmsg-t'), title);
+    setText($('#deskmsg-p'), text);
+    const a = $<HTMLAnchorElement>('#deskmsg-a');
+    a.href = link.href;
+    setText(a, link.label);
+    $('#deskmsg').hidden = false;
+    $('#app').classList.add('no-desk');
+  }
+
+  private hideMessage(): void {
+    $('#deskmsg').hidden = true;
+    $('#app').classList.remove('no-desk');
   }
 
   /** Settles once a circuit asked for in the address (if any) is on the desk, so the loader can go. */
   readonly opened: Promise<void>;
 
-  private bindCircuitLibrary(): void {
-    const list = $('#menu-circuit-library');
-    const refresh = async (): Promise<void> => {
-      list.replaceChildren();
-      const items = await listCircuitLibrary();
-      if (!items.length) {
-        const hint = el('p', 'mi-note', 'Start npm run dev to browse circuits/*.yaml');
-        hint.style.padding = '8px 12px';
-        list.append(hint);
-        return;
-      }
-      for (const item of items) {
-        const b = el('button', 'mi');
-        b.setAttribute('role', 'menuitem');
-        const label = el('span', '', item.name);
-        const sub = el('span', 'mi-sub', item.path.replace(/^circuits\//, ''));
-        b.append(label, sub);
-        b.title = item.kind === 'desk' ? 'Prebuilt desk JSON' : 'Compile netlist on open';
-        b.addEventListener('click', () => {
-          closeMenus();
-          void this.openCircuitLibraryPath(item.path);
-        });
-        list.append(b);
-      }
+  /**
+   * Fills a menu's list each time its button is pointed at or clicked. Both happen for one click, so
+   * the list is replaced whole, and only by the latest answer.
+   */
+  private fillOnOpen(button: string, list: string, items: () => Promise<Node[]>): void {
+    let turn = 0;
+    const fill = async (): Promise<void> => {
+      const mine = ++turn;
+      const nodes = await items();
+      if (mine === turn) $(list).replaceChildren(...nodes);
     };
-    const sub = $('#circuit-library-sub');
-    sub?.querySelector('button')?.addEventListener('pointerenter', () => void refresh());
-    sub?.querySelector('button')?.addEventListener('click', () => void refresh());
+    $(button).addEventListener('pointerenter', () => void fill());
+    $(button).addEventListener('click', () => void fill());
+  }
+
+  private menuItem(label: string, sub: string, title: string, open: () => Promise<unknown>): HTMLButtonElement {
+    const b = el('button', 'mi');
+    b.setAttribute('role', 'menuitem');
+    b.append(el('span', '', label));
+    if (sub) b.append(el('span', 'mi-sub', sub));
+    b.title = title;
+    b.addEventListener('click', () => {
+      closeMenus();
+      void open().catch((error: unknown) => this.toast(errorText(error), 6000));
+    });
+    return b;
+  }
+
+  private bindCircuitLibrary(): void {
+    this.fillOnOpen('#circuit-library-btn', '#menu-circuit-library', async () => {
+      const items = await listCircuitLibrary();
+      if (!items.length) return [el('p', 'mi-note', 'Start npm run dev to browse circuits/*.yaml')];
+      return items.map((item) =>
+        this.menuItem(
+          item.name,
+          item.path.replace(/^circuits\//, ''),
+          item.kind === 'desk' ? 'A saved desk layout' : 'A netlist, laid out when it opens',
+          () => this.openCircuitLibraryPath(item.path),
+        ),
+      );
+    });
   }
 
   // ---- Linked hardware projects (files-first context bar) ----
@@ -726,47 +802,62 @@ export class UI {
   private projectDetail: ProjectDetail | null = null;
   private projectVariantId: string | null = null;
 
-  /** Resolves `?project=&variant=` from the dev project API and compiles the project netlist. */
+  /** The project the desk shows, or none: the chip, the drawers, the way back to the application, the address. */
+  private setProject(detail: ProjectDetail | null, variantId: string | null): void {
+    this.projectDetail = detail;
+    this.projectVariantId = variantId;
+    if (!detail) {
+      this.docsDrawer.close();
+      this.benchPanel.close();
+    }
+    this.docsDrawer.setProject(detail);
+    this.benchPanel.setProject(detail);
+    const at = updateDeskUrl(location.href, {
+      project: detail?.id ?? null,
+      variant: variantId,
+      ...(detail ? {} : { panel: null }),
+    });
+    history.replaceState(null, '', at);
+    this.updateProjectContext();
+  }
+
+  /** Opens a variant's desk from the project files; `?project=&variant=` and the project menu. */
   private async openProjectVariant(projectId: string, variantId?: string): Promise<void> {
+    if (!(await this.saveFirst())) return;
     const detail = await fetchProject(projectId);
     const variants = detail.variants;
-    if (!variants.length) {
+    const variant = variantId ? variants.find((v) => v.id === variantId) : variants[0];
+    if (!variant) {
+      if (!variants.length) throw new Error(`The project ${detail.id} has no variants yet`);
       throw new Error(
-        `No circuit variants in ${detail.id} (${detail.circuitsDir}/). Known projects: (see ${apiUrls.projects()})`,
+        `The project ${detail.id} has no variant “${variantId}”. It has: ${variants.map((v) => v.id).join(', ')}`,
       );
     }
-    const variant = (variantId ? variants.find((v) => v.id === variantId) : undefined) ?? variants[0]!;
-    if (variantId && variant.id !== variantId) {
-      throw new Error(
-        `No variant \`${variantId}\` in ${detail.id}. Known variants: ${variants.map((v) => v.id).join(', ')}`,
-      );
-    }
-    clearCompileLvs();
-    this.leaveProject();
     if (variant.deskLayoutMode === 'skip') {
-      await this.swapIn(emptyDoc(), { project: true });
-      this.projectDetail = detail;
-      this.projectVariantId = variant.id;
-      this.docsDrawer.setProject(detail);
-      this.benchPanel.setProject(detail);
-      history.replaceState(null, '', updateDeskUrl(location.href, { project: detail.id, variant: variant.id }));
-      this.updateProjectContext();
+      await this.swapIn(emptyDoc(), { project: true, asked: true });
+      this.setProject(detail, variant.id);
       showCompileLvs([
         {
           severity: 'warning',
           code: 'LVS_DESK_SKIPPED',
           ref: variant.id,
-          message:
-            'Bredbord desk skipped for this PCB-only variant — use workspace Schematic/PCB and EDA verification.',
+          message: 'This variant is PCB only: it has no 3D desk, so its wiring is not checked here.',
         },
       ]);
-      this.toast(`${variant.id} is PCB-only: bredbord desk and geometry LVS are not used for this variant.`, 10_000);
+      this.showMessage(
+        `${variant.id} is PCB only`,
+        `This variant has no 3D desk. Its schematic and board are on its pages in the application.`,
+        {
+          href: buildWorkspaceHref('pcb', { project: detail.id, variant: variant.id }),
+          label: `Open ${PAGE_LABELS.pcb}`,
+        },
+      );
       return;
     }
     // The desk is the project's files: loaded from them, autosaved to them, versioned.
     const sync = new DeskSync(this.store, detail.id, variant.id, {
       onStatus: (status) => this.deskSyncUI.status(status),
-      onDrift: (drift) => this.deskSyncUI.setDrift(drift),
+      onNetlist: () => this.recheck(true),
       onExternal: (version, notes) => {
         this.tools.dropUnfinished();
         this.deskSyncUI.external(version, notes);
@@ -774,94 +865,67 @@ export class UI {
       onVersions: () => this.deskSyncUI.versionsChanged(),
     });
     const loaded = await sync.load();
-    showCompileLvs(loaded.findings);
-    await this.swapIn(loaded.doc, { project: true });
+    await this.swapIn(loaded.doc, { project: true, asked: true });
     this.deskSync = sync;
     this.deskSyncUI.attach(sync);
     sync.start();
     if (loaded.notes.length) this.toast(`Netlist changed since the desk was saved: ${loaded.notes.join('; ')}`, 9000);
-    this.projectDetail = detail;
-    this.projectVariantId = variant.id;
-    this.docsDrawer.setProject(detail);
-    this.benchPanel.setProject(detail);
-    history.replaceState(null, '', updateDeskUrl(location.href, { project: detail.id, variant: variant.id }));
-    this.updateProjectContext();
+    this.setProject(detail, variant.id);
   }
 
   private updateProjectContext(): void {
-    const host = document.getElementById('proj-ctx');
-    const label = document.getElementById('proj-label');
-    const docsBtn = document.getElementById('docs-btn');
-    const benchBtn = document.getElementById('bench-btn');
-    if (!host || !label) return;
-    if (!this.projectDetail) {
-      host.hidden = true;
-      if (docsBtn) docsBtn.hidden = true;
-      if (benchBtn) benchBtn.hidden = true;
-      return;
-    }
-    host.hidden = false;
-    if (docsBtn) docsBtn.hidden = false;
-    if (benchBtn) benchBtn.hidden = false;
-    label.replaceChildren();
-    const project = el('span', '', this.projectDetail.id);
-    const sep = el('span', 'sep', '▸');
-    const variant = el('span', '', this.projectVariantId ?? '');
-    label.append(project, document.createTextNode(' '), sep, document.createTextNode(' '), variant);
+    const detail = this.projectDetail;
+    const home = $<HTMLAnchorElement>('#home');
+    home.href = buildWorkspaceHref(detail ? 'home' : 'projects', {
+      project: detail?.id,
+      variant: this.projectVariantId,
+    });
+    home.dataset.tip = detail ? `Back to ${detail.id}` : `Go to ${PAGE_LABELS.projects}`;
+    home.setAttribute('aria-label', home.dataset.tip);
+    $('#proj-ctx').hidden = !detail;
+    if (!detail) return;
+    $('#proj-label').replaceChildren(
+      el('span', '', detail.id),
+      ' ',
+      el('span', 'sep', '▸'),
+      ' ',
+      el('span', '', this.projectVariantId ?? ''),
+    );
   }
 
   private bindProjects(): void {
-    const list = document.getElementById('menu-proj-list');
-    if (!list) return;
-    const refresh = async (): Promise<void> => {
-      list.replaceChildren();
+    this.fillOnOpen('#proj-btn', '#menu-proj-list', async () => {
       const { items, roots } = await listProjects();
       if (!items.length) {
-        const hint = el('p', 'mi-note');
-        hint.textContent = roots.length
+        const why = roots.length
           ? `No hardware projects with hwb.yaml in ${roots.join(', ')}. Set HWB_PROJECT_ROOTS.`
           : 'Start npm run dev to read linked hardware projects.';
-        list.append(hint);
-        return;
+        return [el('p', 'mi-note', why)];
       }
-      for (const project of items) {
-        const head = el('div', 'mi-note');
-        head.textContent = `${project.id} · ${project.dir}`;
-        list.append(head);
-        for (const variant of project.variants) {
-          const b = el('button', 'mi');
-          b.setAttribute('role', 'menuitem');
-          const label = el('span', '', variant.id);
-          const sub = el('span', 'mi-sub', '');
-          const active = this.projectDetail?.id === project.id && this.projectVariantId === variant.id;
-          if (active) b.classList.add('on');
-          b.append(label);
-          if (variant.mirrorPath) sub.textContent = 'mirror';
-          else sub.textContent = '';
-          if (sub.textContent) b.append(sub);
-          b.title = `${project.id}/${variant.path}`;
-          b.addEventListener('click', () => {
-            closeMenus();
-            void this.openProjectVariant(project.id, variant.id).catch((error: unknown) =>
-              this.toast(error instanceof Error ? error.message : String(error)),
+      return items.flatMap((project) => {
+        const head = el('div', 'mi-note', project.id);
+        head.title = project.dir;
+        return [
+          head,
+          ...project.variants.map((variant) => {
+            const b = this.menuItem(
+              variant.id,
+              variant.deskLayoutMode === 'skip' ? 'PCB only' : '',
+              `${project.id}/${variant.path}`,
+              () => this.openProjectVariant(project.id, variant.id),
             );
-          });
-          list.append(b);
-        }
-      }
-    };
-    const trigger = document.getElementById('proj-btn');
-    trigger?.addEventListener('pointerenter', () => void refresh());
-    trigger?.addEventListener('click', () => void refresh());
+            if (this.projectDetail?.id === project.id && this.projectVariantId === variant.id) b.classList.add('cur');
+            return b;
+          }),
+        ];
+      });
+    });
   }
 
   private async openCircuitLibraryPath(raw: string): Promise<void> {
     const path = normalizeCircuitQueryPath(raw);
     if (/\.breadboard\.json$/i.test(path)) {
-      const doc = await fetchCircuitLibraryDesk(path);
-      clearCompileLvs();
-      await this.swapIn(doc);
-      this.toast(`Loaded ${path}`);
+      if (await this.swapIn(await fetchCircuitLibraryDesk(path))) this.toast(`Loaded ${path}`);
       return;
     }
     const text = await fetchCircuitLibraryNetlist(path);
@@ -870,49 +934,29 @@ export class UI {
   }
 
   private bindWorkspaces(): void {
-    const list = $('#menu-workspaces-list');
-    const refresh = async (): Promise<void> => {
-      list.replaceChildren();
+    this.fillOnOpen('#workspaces-btn', '#menu-workspaces-list', async () => {
       const items = await listWorkspaces();
-      if (!items.length) {
-        const hint = el('p', 'mi-note', 'Nothing saved yet — use “Save to workspace…”');
-        hint.style.padding = '8px 12px';
-        list.append(hint);
-        return;
-      }
-      for (const w of items) {
-        const b = el('button', 'mi');
-        b.setAttribute('role', 'menuitem');
-        const label = el('span', '', w.name);
-        const sub = el('span', 'mi-sub', w.slug);
-        b.append(label, sub);
-        b.title = new Date(w.updatedAt).toLocaleString();
-        b.addEventListener('click', () => {
-          closeMenus();
-          void loadWorkspace(w.slug)
-            .then((doc) => {
-              clearCompileLvs();
-              return this.swapIn(doc).then(() => this.toast(`Opened workspace “${w.name}”`));
-            })
-            .catch((err: unknown) => this.toast(err instanceof Error ? err.message : String(err)));
-        });
-        list.append(b);
-      }
-    };
-    const sub = $('#workspaces-sub');
-    sub?.querySelector('button')?.addEventListener('pointerenter', () => void refresh());
-    sub?.querySelector('button')?.addEventListener('click', () => void refresh());
+      if (!items.length) return [el('p', 'mi-note', 'None yet. “Save to Saved desks…” puts this one here.')];
+      return items.map((w) =>
+        this.menuItem(w.name, w.slug, new Date(w.updatedAt).toLocaleString(), async () => {
+          if (await this.swapIn(await loadWorkspace(w.slug))) this.toast(`Opened “${w.name}”`);
+        }),
+      );
+    });
   }
 
   private async saveWorkspaceSlot(): Promise<void> {
     const guess = slugFromName(this.store.doc.name);
-    const slug = window.prompt('Workspace name (file in agent-out/)', guess)?.trim();
+    const slug = window.prompt('Name in Saved desks', guess)?.trim();
     if (!slug) return;
     try {
+      const taken = (await listWorkspaces()).some((w) => w.slug === slug);
+      if (taken && !window.confirm(`Saved desks already has “${slug}”. Replace it?`)) return;
       const where = await saveWorkspace(slug, this.store.doc);
+      this.store.markSaved();
       this.toast(where === 'disk' ? `Saved agent-out/${slug}.breadboard.json` : `Saved “${slug}” in this browser`);
     } catch (err: unknown) {
-      this.toast(err instanceof Error ? err.message : String(err));
+      this.toast(errorText(err));
     }
   }
 
@@ -925,20 +969,10 @@ export class UI {
 
   /** Import a YAML netlist (compile + LVS) then load the resulting desk document. */
   private async importYamlText(text: string, label: string): Promise<void> {
-    clearCompileLvs();
-    const result = compileFromYaml(text);
-    showCompileLvs(result.lvs.findings);
-    const read = readDoc(result.doc);
-    if ('error' in read) {
-      this.toast(read.error);
-      return;
-    }
-    const go = (): Promise<void> =>
-      this.swapIn(read.doc).then(() => {
-        this.toast(`Imported ${label}`);
-      });
-    if (read.notes.length) this.confirmPartial(label, read.notes, go);
-    else await go();
+    const read = readDoc(compileFromYaml(text).doc);
+    if ('error' in read) throw new Error(read.error);
+    if (read.notes.length && !(await this.confirmPartial(label, read.notes))) return;
+    if (await this.swapIn(read.doc, { netlist: text })) this.toast(`Imported ${label}`);
   }
 
   private async openYamlFile(file: File): Promise<void> {
@@ -949,37 +983,25 @@ export class UI {
     try {
       await this.importYamlText(await file.text(), file.name);
     } catch (error) {
-      this.toast(error instanceof Error ? error.message : String(error));
+      this.toast(errorText(error), 6000);
     }
   }
 
   /** Opens a saved circuit in place of this one, or (`add`) puts it on the desk beside this one. */
-  private openFile(file: File, add = false): void {
-    if (file.size > MAX_FILE_BYTES) {
-      this.toast('That file is too big to be a breadboard circuit');
-      return;
+  private async openFile(file: File, add = false): Promise<void> {
+    if (file.size > MAX_FILE_BYTES) return this.toast('That file is too big to be a breadboard circuit');
+    let read: ReturnType<typeof readDoc>;
+    try {
+      read = readDoc(JSON.parse(await file.text()));
+    } catch {
+      return this.toast('That file isn’t a breadboard circuit');
     }
-    file
-      .text()
-      .then((text) => {
-        const read = readDoc(JSON.parse(text));
-        if ('error' in read) {
-          this.toast(read.error);
-          return;
-        }
-        const go = (): void => {
-          if (add) {
-            this.tools.addCircuit(read.doc, 'right');
-            this.toast(`Added ${file.name}. Drag it into place`);
-          } else {
-            clearCompileLvs();
-            void this.swapIn(read.doc).then(() => this.toast(`Opened ${file.name}`));
-          }
-        };
-        if (read.notes.length) this.confirmPartial(file.name, read.notes, go);
-        else go();
-      })
-      .catch(() => this.toast('That file isn’t a breadboard circuit'));
+    if ('error' in read) return this.toast(read.error);
+    if (read.notes.length && !(await this.confirmPartial(file.name, read.notes))) return;
+    if (add) {
+      this.tools.addCircuit(read.doc, 'right');
+      this.toast(`Added ${file.name}. Drag it into place`);
+    } else if (await this.swapIn(read.doc)) this.toast(`Opened ${file.name}`);
   }
 
   // ---- refresh ----
@@ -1062,6 +1084,7 @@ export class UI {
     $('#app').classList.toggle('running', on);
     const power = $('#power');
     setText($('#power-l'), on ? 'Power off' : 'Power on');
+    power.setAttribute('aria-label', on ? 'Power off' : 'Power on');
     power.dataset.tip = on ? 'Turn the circuit off' : 'Turn the circuit on';
     const paused = on && sim.isPaused;
     const pause = $<HTMLButtonElement>('#pause');
@@ -1117,7 +1140,7 @@ export class UI {
 
   toast(message: string, ms = 2400): void {
     const node = $('#toast');
-    node.textContent = message;
+    node.textContent = keyText(message);
     node.classList.add('show');
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => node.classList.remove('show'), ms);
@@ -1137,6 +1160,8 @@ export class UI {
     }, 500);
   }
 }
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 let measure: CanvasRenderingContext2D | null = null;
 /** The name box as wide as its text (and its padding), so "Saved" sits right after it. */

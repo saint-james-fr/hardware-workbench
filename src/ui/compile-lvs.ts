@@ -2,8 +2,7 @@
 // clean, red error count otherwise) and notifies the embed bridge so workspace pages can show the
 // same status near their fullscreen control.
 
-import type { Finding } from '../engine/compile/lvs/placement.js';
-import { lvsStatusOf, type LvsStatus } from '../shared/lvs';
+import { lvsStatusOf, type LvsFinding, type LvsStatus } from '../shared/lvs';
 import { openLvsModal, paintLvsStatusButton } from './lvs-ui';
 
 let current: LvsStatus | null = null;
@@ -38,7 +37,7 @@ export const installCompileLvs = (): void => {
 };
 
 /** Shows the LVS outcome of the last compiled/loaded netlist. */
-export const showCompileLvs = (findings: readonly Finding[]): void => {
+export const showCompileLvs = (findings: readonly LvsFinding[]): void => {
   current = lvsStatusOf(findings);
   paint();
   notify();

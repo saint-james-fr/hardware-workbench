@@ -8,7 +8,7 @@
 :root {
   --ink: #1f1d1a;
   --ink-2: #57524a;
-  --ink-3: #7b756b;
+  --ink-3: #6a645b;
   --line: rgba(31, 29, 26, 0.1);
   --line-2: rgba(31, 29, 26, 0.2);
   --bar: #fbfaf7;
@@ -147,9 +147,8 @@ kbd {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-rows: 48px 44px minmax(0, 1fr);
-  /* An iPad held upright is 768 wide. */
-  min-width: 760px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(48px, auto) minmax(44px, auto) minmax(0, 1fr);
   /* Clear of a notch, rounded corners and the system bars (all zero on a computer). */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -180,6 +179,7 @@ kbd {
 }
 .name {
   margin-left: 12px;
+  min-width: 60px;
 }
 .name input {
   border: 1px solid transparent;
@@ -189,7 +189,7 @@ kbd {
   font-weight: 500;
   background: none;
   outline: none;
-  max-width: 320px;
+  max-width: min(320px, 100%);
   transition: border-color 0.15s var(--ease);
 }
 .name input:hover {
@@ -202,6 +202,27 @@ kbd {
 /* Context bar: linked hardware project ▸ variant (replaces workspace-as-SoT chrome). */
 .proj-ctx {
   margin-left: 4px;
+  gap: 4px;
+  min-width: 0;
+}
+#proj-btn {
+  min-width: 0;
+}
+#proj-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Long lists scroll inside their menu. */
+#menu-proj {
+  left: 0;
+  right: auto;
+}
+#menu-proj-list,
+#menu-workspaces-list,
+#menu-circuit-library {
+  max-height: min(60vh, 480px);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .proj-chip {
   display: inline-flex;
@@ -237,29 +258,6 @@ kbd {
   font-size: 11px;
 }
 
-/* After the name: Saving…, Saved, Offline. Quiet, and it fades when done; the tooltip says where. */
-.saved {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  transition: opacity 0.4s var(--ease);
-}
-.saved.gone {
-  opacity: 0;
-  /* Faded: no tooltip from an empty spot. */
-  pointer-events: none;
-}
-.saved .ic {
-  width: calc(9 * var(--us));
-  height: calc(9 * var(--us));
-}
-.saved .ic svg {
-  width: 100%;
-  height: 100%;
-}
 .grow {
   flex: 1;
 }
@@ -493,6 +491,11 @@ kbd {
 .mi .end {
   margin-left: auto;
 }
+#menu-workspaces-list .mi-note,
+#menu-circuit-library .mi-note {
+  margin: 0;
+  padding: 8px 12px;
+}
 #menu-workspaces-list .mi {
   height: auto;
   min-height: 32px;
@@ -503,7 +506,7 @@ kbd {
   white-space: normal;
 }
 .mi-sub {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-3);
   font-family: var(--mono);
 }
@@ -534,9 +537,14 @@ kbd {
 .sub.open > .mi {
   background: var(--raised);
 }
-/* big flyouts line up with the item that opens them */
+/* Settings and Shortcuts start level with the top of the menu, so there's room for all of them. */
 .sub.big {
-  position: relative;
+  position: static;
+}
+.sub.big > .menu {
+  top: -1px;
+  max-height: calc(100dvh - 72px);
+  overflow: auto;
 }
 .mi kbd + .end {
   margin-left: 0;
@@ -569,7 +577,7 @@ kbd {
   position: absolute;
   right: 3px;
   bottom: 2px;
-  font: 400 10px/1 var(--mono);
+  font: 400 11px/1 var(--mono);
   color: var(--ink-3);
 }
 .swb.on {
@@ -637,9 +645,7 @@ kbd {
   vertical-align: middle;
 }
 .help {
-  width: 560px;
-  max-height: calc(100vh - 120px);
-  overflow: auto;
+  width: min(560px, calc(100vw - 24px));
 }
 .help .cols {
   display: grid;
@@ -799,6 +805,42 @@ kbd {
   transition:
     opacity 0.15s,
     right 0.25s var(--ease);
+}
+/* In place of the desk: a link that doesn't open, a variant that has no desk. */
+.deskmsg {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--desk);
+  text-align: center;
+}
+.deskmsg h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.deskmsg p {
+  margin: 0;
+  max-width: 460px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.deskmsg-b {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+/* Nothing to edit or run then. */
+.no-desk :is(.bar2 > *, .run, .power, .parts, .dock) {
+  visibility: hidden;
 }
 /* Fades in when it first shows. Only at the start, so it never overrides .faded below. */
 .empty:not([hidden]) {
@@ -1571,7 +1613,7 @@ select[data-dd] {
   align-items: center;
   gap: 4px;
   padding: 4px 0 3px;
-  font: 400 10.5px/12px var(--mono);
+  font: 400 11px/12px var(--mono);
   color: var(--ink-3);
 }
 .dipb:hover {
@@ -1634,7 +1676,7 @@ select[data-dd] {
   font: 500 12px var(--mono);
 }
 .segs small {
-  font: 400 10.5px var(--mono);
+  font: 400 11px var(--mono);
   color: var(--ink-3);
 }
 .segs .lit {
@@ -1834,6 +1876,7 @@ a.primary {
   display: grid;
   place-items: center;
   color: var(--ink-3);
+  overflow: hidden;
   z-index: 10;
 }
 .fold:hover {
@@ -1977,7 +2020,7 @@ a.primary {
   border: 1px solid var(--line-2);
   border-radius: 3px;
   background: var(--card);
-  font: 400 10.5px/14px var(--mono);
+  font: 400 11px/14px var(--mono);
   color: var(--ink);
   white-space: nowrap;
   transform-origin: 0 50%;
@@ -2385,7 +2428,7 @@ a.primary {
   top: 0;
   right: 0;
   bottom: 0;
-  width: 480px;
+  width: min(480px, 100%);
   z-index: 25;
   display: none;
   flex-direction: column;
@@ -2779,13 +2822,11 @@ a.primary {
   }
 }
 
-/* What's inside a button while it turns to something else (motion.ts's copied). */
-
 .pinl .pin-click {
   cursor: pointer;
 }
 .pinl .trace-on {
-  outline: 2px solid var(--accent, #4a8);
+  outline: 2px solid var(--ink);
   outline-offset: 1px;
   border-radius: 2px;
 }
@@ -2820,14 +2861,14 @@ a.primary {
 .pin-trace-peers code,
 .pin-trace-wires code {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 .pin-trace-sec {
   margin-top: 8px;
 }
 .pin-trace-title {
   margin: 0 0 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -2854,7 +2895,7 @@ a.primary {
   justify-content: center;
   width: 14px;
   height: 14px;
-  font-size: 9px;
+  font-size: 11px;
   font-family: var(--mono);
   border-radius: 2px;
   background: var(--bar);
@@ -2865,10 +2906,6 @@ a.primary {
   color: var(--ink);
   font-weight: 700;
 }
-.pin-trace-peer.active {
-  font-weight: 600;
-  background: color-mix(in srgb, var(--net) 16%, transparent);
-}
 .pin-trace-empty {
   margin: 4px 0 0;
   color: var(--ink-3);
@@ -2877,7 +2914,7 @@ a.primary {
   margin: 0 0 6px;
   padding: 6px 8px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.35;
   color: var(--bad, #c44);
   background: color-mix(in srgb, var(--bad, #e55) 12%, transparent);
@@ -2885,7 +2922,7 @@ a.primary {
 }
 .pin-trace-hint {
   margin: 0 0 6px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-3);
 }
 .pinl.on-desk:has(.trace-on) .lv {
@@ -2997,7 +3034,7 @@ a.primary {
 }
 .drawer-doc .m {
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: 11px;
 }
 .drawer-doc:hover,
 .drawer-doc.on {
@@ -3135,7 +3172,7 @@ a.primary {
   align-items: center;
   border-radius: 999px;
   padding: 2px 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -3157,7 +3194,7 @@ a.primary {
   padding: 8px;
   border-radius: 6px;
   background: var(--raised);
-  font: 10px/1.5 var(--mono);
+  font: 11px/1.5 var(--mono);
   white-space: pre-wrap;
 }
 .lock-card .mut {
@@ -3273,7 +3310,7 @@ a.primary {
 .bench-chip {
   border-radius: 999px;
   padding: 2px 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   background: var(--raised);
@@ -3298,7 +3335,7 @@ a.primary {
 }
 .bench-step-last {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
   font-family: var(--mono);
 }
 .bench-measure-input {
@@ -3316,7 +3353,7 @@ a.primary {
 }
 .bench-result {
   padding: 4px 8px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .bench-empty {
   margin: 8px 4px;
@@ -3346,7 +3383,7 @@ a.primary {
   margin: 0 0 6px;
   padding: 6px 8px;
   border-radius: 6px;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
   background: var(--raised);
   color: var(--ink-2);
@@ -3366,4 +3403,75 @@ a.primary {
 .pin-trace-msg.pin-trace-nc {
   background: var(--warn-bg);
   color: var(--warn);
+}
+
+/* ---------- narrow: a frame beside the Bench checklist, a tablet, a phone ---------- */
+/* The bars keep their icons; the words are in the tooltips and the accessible names. */
+@media (max-width: 1100px) {
+  .bar1:has(.proj-ctx:not([hidden])) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+  /* Shrinks before the row wraps. */
+  .name {
+    flex: 4 1 120px;
+  }
+  .proj-ctx {
+    order: 3;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
+@media (max-width: 980px) {
+  :is(.bar1, .bar2) .l {
+    display: none;
+  }
+  .grp .w {
+    padding: 0 8px;
+  }
+  .power {
+    width: 40px;
+    justify-content: center;
+  }
+  /* Settings and Shortcuts lie over the menu: there's no room beside it. */
+  .menu.right .sub.big > .menu {
+    right: -1px;
+  }
+}
+@media (max-width: 700px) {
+  .bar1,
+  .bar2 {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+  /* The name and the menu on the first row, running it on the second. */
+  .name {
+    margin-left: 0;
+    flex: 1 1 200px;
+  }
+  .bar1 > .mw:last-child {
+    order: 1;
+  }
+  .bar1 > :is(.run, .power, .lvs-chip) {
+    order: 2;
+  }
+  .bar1 > :is(.vsep, .grow) {
+    display: none;
+  }
+  .help .cols {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .toast {
+    max-width: calc(100% - 120px);
+  }
+  .hint {
+    white-space: normal;
+    width: max-content;
+    max-width: calc(100% - 24px);
+  }
 }

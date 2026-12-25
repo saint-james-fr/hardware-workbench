@@ -18,10 +18,13 @@ export const listProjects = async (): Promise<ProjectListResult> => {
 };
 
 export const fetchProject = async (id: string): Promise<ProjectDetail> => {
-  const r = await fetch(apiUrls.project(id));
+  const r = await fetch(apiUrls.project(id)).catch(() => {
+    throw new Error('The server is not answering. Check that it is running, then reload.');
+  });
+  if (r.status === 404) throw new Error(`There is no project “${id}”`);
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? `Project not found: ${id}`);
+    throw new Error(body?.error ?? `The project ${id} could not be read`);
   }
   return (await r.json()) as ProjectDetail;
 };
