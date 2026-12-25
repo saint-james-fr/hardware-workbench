@@ -11,6 +11,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+import { sendJson as json } from './http-util.ts';
 import { agentOutApi } from './vite-agent-out-api.ts';
 import { circuitsLibraryApi } from './vite-circuits-api.ts';
 import { deskApi } from './vite-desk-api.ts';
@@ -58,12 +59,6 @@ const CONTENT_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const json = (res: ServerResponse, status: number, body: unknown): void => {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(body));
-};
-
 const handleError = (error: unknown, res: ServerResponse): void => {
   if (res.headersSent) {
     res.end();
@@ -88,37 +83,12 @@ const collectPluginRuntime = (
   ];
   const middlewares: Middleware[] = [];
   const htmlTransforms: HtmlTransform[] = [];
+  // These are our own plugins: both hooks are always plain functions, never Vite's `{ handler }` form.
   for (const plugin of plugins) {
-    const transform = plugin.transformIndexHtml as unknown;
-    if (typeof transform === 'function') {
-      htmlTransforms.push(transform as HtmlTransform);
-    } else if (
-      transform !== null &&
-      typeof transform === 'object' &&
-      'handler' in transform &&
-      typeof (transform as { handler?: unknown }).handler === 'function'
-    ) {
-      htmlTransforms.push((transform as { handler: HtmlTransform }).handler);
-    }
-    const configure = plugin.configureServer as unknown;
-    const handler =
-      typeof configure === 'function'
-        ? configure
-        : configure !== null &&
-            typeof configure === 'object' &&
-            'handler' in configure &&
-            typeof (configure as { handler?: unknown }).handler === 'function'
-          ? (configure as { handler: (...args: unknown[]) => unknown }).handler
-          : null;
-    if (handler !== null) {
-      handler.call(plugin, {
-        middlewares: {
-          use(fn: unknown) {
-            if (typeof fn === 'function') middlewares.push(fn as Middleware);
-          },
-        },
-      });
-    }
+    if (plugin.transformIndexHtml) htmlTransforms.push(plugin.transformIndexHtml as unknown as HtmlTransform);
+    (plugin.configureServer as unknown as (server: unknown) => void)({
+      middlewares: { use: (fn: Middleware) => middlewares.push(fn) },
+    });
   }
   return { middlewares, htmlTransforms };
 };

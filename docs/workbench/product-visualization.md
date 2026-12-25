@@ -47,7 +47,7 @@ object/material slot, not only by material name (name suffixes change with impor
 - Use `hwb visualization sync` to hash outputs into `visualization/versions/<variant>/<revision>/`
   and record them in `visualization/manifest.yaml` → `variants.<variant>` (`--variant` must match
   an existing circuit variant; revisions are immutable — use a new `--revision` for changes).
-- Review renders in the workspace **Renders** page (`/workspace/?page=renders`): synced manifest
+- Review renders in the workspace **Renders** page (`/app/?page=renders`): synced manifest
   exports, hash mismatches/missing files and unsynced drafts under `visualization/renders/` appear
   in one gallery with a lightbox; **This variant** filters strictly to that variant while
   project-wide renders/drafts appear under **All variants**.

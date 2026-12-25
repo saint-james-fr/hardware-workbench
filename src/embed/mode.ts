@@ -1,4 +1,4 @@
-// Embed mode detection + chrome cleanup for the workspace iframe (`/app/?embed=breadboard|bench`).
+// Embed mode detection + chrome cleanup for the workspace iframe (`/desk/?embed=breadboard|bench`).
 // Kept free of Three.js/UI imports so it can be called before the app boots and tested in node.
 
 import {

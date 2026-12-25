@@ -107,7 +107,7 @@ See [agent-loop.md](./agent-loop.md): write YAML or edit project files (`hwb fil
 
 - **One operation module:** CLI and MCP call the same handlers, zod schemas, path guards, result formatting and log writer. CLI-only flags (`--strict`, `--json`, `--mode`, etc.) are parsed by the CLI adapter; MCP exposes typed equivalents.
 - **Intentionally not writable via MCP:** physical-fact lock/unlock (`locks/*.yaml` human lock UI/API only; agents must never set `locked_by: human`), validation/gate verdicts (read-only checks), and human gates (G2 lock, first power).
-- **Human-channel token for lock/bench mutations:** the Vite dev server generates a fresh token per process and injects `<meta name="hwb-human-token">` only into `/app/`. `src/ui/project-client.ts` sends `X-HWB-Human-Token` on lock/bench writes; forged local requests get `403`. Dev-session guard, not multi-user auth.
+- **Human-channel token for lock/bench mutations:** the Vite dev server generates a fresh token per process and injects `<meta name="hwb-human-token">` only into `/desk/`. `src/ui/project-client.ts` sends `X-HWB-Human-Token` on lock/bench writes; forged local requests get `403`. Dev-session guard, not multi-user auth.
 - **No silent side effects:** explicit `projectDir`; outputs constrained inside the project/intended dirs; circuit writes stay under `circuits/`/`agent-out/`; audit refuses overwrite without `--force`/`force: true`; revision ids validated before path interpolation.
 
 ## What is not proved / still user-side

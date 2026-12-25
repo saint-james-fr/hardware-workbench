@@ -36,9 +36,21 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173/** — the workspace. Stop the server with `Ctrl+C`.
+Open **http://localhost:5173/**: it goes to the application at `/app/`. Stop the server with `Ctrl+C`.
 
-The fullscreen 3D desk lives at **http://localhost:5173/app/**.
+The application shows the 3D breadboard desk inside each project. The same desk also opens alone, full
+screen, at **http://localhost:5173/desk/**, for circuits that belong to no project.
+
+### Without the dev server, or on another computer
+
+```bash
+npm run build
+HWB_PROJECT_ROOTS="$HOME/hardware-projects" npm run serve   # http://127.0.0.1:5173/
+```
+
+`npm run serve` is the same application and APIs without Vite. Run it on the machine that has the project
+files and open it from elsewhere through an SSH tunnel; it has no login, so do not put it on an open port.
+See [Run it on another computer](docs/workbench/docker.md#run-it-on-another-computer).
 
 ### Docker (build the image manually)
 

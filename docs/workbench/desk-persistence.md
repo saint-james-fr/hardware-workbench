@@ -62,8 +62,8 @@ previous netlist back.
 
 ## API (dev server, `scripts/vite-desk-api.ts`)
 
-Reads are public; writes need `X-HWB-Desk-Token` (meta `hwb-desk-token`, injected into `/app/` and
-`/workspace/`). URL builders: `apiUrls.desk*` in `src/shared/urls.ts`.
+Reads are public; writes need `X-HWB-Desk-Token` (meta `hwb-desk-token`, injected into `/desk/` and
+`/app/`). URL builders: `apiUrls.desk*` in `src/shared/urls.ts`.
 
 | Method | Path | Does |
 | --- | --- | --- |

@@ -136,16 +136,15 @@ export function extractApiError(bodyText: string | null | undefined): string {
   return trimmed;
 }
 
-/** Turn an HTTP error response into a clear, human-friendly message (403 = missing token). */
+/** Turn an HTTP error response into a clear, human-friendly message (403 = the page holds an old token). */
 export function humanizeApiError(
   status: number,
   bodyText: string | null | undefined,
   fallback = 'Request failed',
 ): string {
   const detail = extractApiError(bodyText);
-  if (status === 403) {
-    const suffix = detail ? ` Server said: ${detail}` : '';
-    return `Write blocked (403): the workspace write token is missing or invalid.${suffix} Open /workspace/ directly from the dev server so it injects a fresh token, then retry.`;
+  if (status === 403 && (!detail || /token/i.test(detail))) {
+    return 'Not saved (403): this page was opened before the server restarted. Copy anything unsaved, reload the page and try again.';
   }
   if (detail) return detail;
   return `${fallback} (HTTP ${status})`;

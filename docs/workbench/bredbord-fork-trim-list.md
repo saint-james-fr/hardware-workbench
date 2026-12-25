@@ -16,7 +16,7 @@ remove it with its styles, tests and docs.
 | --- | --- | --- |
 | Circuit engine and simulator | `src/engine/` (without `compile/`, which is ours) | Runs the desk and the headless sim |
 | 3D view | `src/view/` | The breadboard |
-| Desk app and tools | `src/app/`, `src/ui/`, `app/index.html` | The desk, alone at `/app/` or framed in the workspace |
+| Desk app and tools | `src/app/`, `src/ui/`, `desk/index.html` | The desk, alone at `/desk/` or framed in the workspace |
 | Schematic drawing | `src/engine/schematic/` | Draws the workspace Schematic page and its PDF |
 | Touch input | `src/app/tools/`, `src/ui/selection-bar.ts` | The desk on a tablet or touch laptop |
 | Simulated 6502, bus trace, code editor, Nano | `src/engine/sim/`, `src/engine/busview.ts`, `src/ui/codepanel.ts`, `src/ui/busfollow.ts` | Parts of the desk's catalogue; removing them removes parts that saved circuits may use |

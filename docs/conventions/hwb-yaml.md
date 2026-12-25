@@ -61,7 +61,7 @@ meta:
 
 Effective config for a variant = `hwb.yaml` defaults merged with `meta.eda`. `hwb schematic emit
 --variant <id>`, `hwb pcb emit --variant <id>` and `hwb pcb export-sync --variant <id>` (plus the
-workspace overview and `/workspace/?variant=<id>` pages) use that effective config.
+workspace overview and `/app/?variant=<id>` pages) use that effective config.
 
 `eda/manifest.yaml` keeps the legacy top-level fields for single-EDA projects and adds a
 `variants:` map keyed by variant id for multi-EDA projects:

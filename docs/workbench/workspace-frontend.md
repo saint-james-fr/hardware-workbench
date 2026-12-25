@@ -6,8 +6,8 @@ audience: agents + PO
 
 # Workspace frontend — implementation map (agents)
 
-The multi-page workspace is real now: `/workspace/` is a plain TypeScript/DOM SPA around the
-project tree, and `/app/` remains the single 3D engine embedded by the pure **Bredbord** page and
+The multi-page workspace is real now: `/app/` is a plain TypeScript/DOM SPA around the
+project tree, and `/desk/` remains the single 3D engine embedded by the pure **Bredbord** page and
 the **Bench** debug page.
 
 Plan: [docs/plans/2026-12-19-frontend-workspace-implementation.md](../plans/2026-12-19-frontend-workspace-implementation.md).
@@ -16,12 +16,11 @@ Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
 
 ## Routes
 
-Root `/` opens `/workspace/`. The old-fork root redirect to `/app/` (desk) is gone; `/app/` remains
-the 3D engine/embed surface. Design-lab mock URLs (`/docs/workbench/mock/*.html`) redirect to the
-real workspace routes in dev.
+Root `/` opens `/app/`, the application. `/desk/` is the 3D desk: framed by the Bredbord and Bench pages,
+or alone. Old links and design-lab mock URLs redirect ([urls.md](./urls.md)).
 
 ```
-/workspace/?page=<id>&project=<projectId>&variant=<variantId>
+/app/?page=<id>&project=<projectId>&variant=<variantId>
 ```
 
 | Page id | Page |
@@ -110,7 +109,7 @@ Everything the UI writes is a plain project file documented in
 Server-side aggregation and safe writes live in `src/harness/workspace/` behind the
 `src/harness/workspace-data.ts` facade; the dev API plugin
 is `scripts/vite-workspace-api.ts` (`/api/workspace/*`, token meta `hwb-workspace-token` injected
-into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspace-Token`.
+into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Token`.
 
 ### Loading & caches (performance)
 
@@ -132,7 +131,7 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
 ## Bredbord vs Bench
 
 - **Bredbord** (`page=bredbord`) is the desk only: same-origin iframe
-  `/app/?project=<id>&variant=<id>&embed=breadboard`, full-bleed, minimal overlay controls
+  `/desk/?project=<id>&variant=<id>&embed=breadboard`, full-bleed, minimal overlay controls
   (fullscreen + LVS status + open-in-new-tab) placed top-left in the embed's blank header strip so
   they never overlap the app's run/power/menu/tools/parts controls; the saved/History pill moves up
   beside them via `hwb:controls` so it doesn't collide with the Bench desk status bottom-left. No
@@ -163,7 +162,7 @@ into `/workspace/` only). Reads are public; all mutations require `X-HWB-Workspa
   - **Desk selection & recent events** are collapsed `<details>` disclosures at the bottom (selection
     updates in place with counts in the summary, copy button inside; recent events count + compact
     rows), keeping the default scroll focused on the active step.
-  - Right pane is the live 3D desk `/app/?...&embed=bench` driven by the bridge so the real scene
+  - Right pane is the live 3D desk `/desk/?...&embed=bench` driven by the bridge so the real scene
     selects/frames parts and shows big red/black target markers centered in view. The bridge
     auto-adds/sets the real multimeter, highlights its jacks, auto-wires real temporary test leads to
     the accessible probe holes (replacing the guide tubes), drives power/running per test kind and
@@ -262,7 +261,7 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
 - `tests/project-file-ops.test.ts` covers the agent project-file read/write seam (safe paths,
   desk-pinned layout preservation, CLI parity); `tests/architecture-boundaries.test.ts` enforces
   the layer rules and a cycle-free `src/` import graph.
-- `npx vite build` emits `workspace/index.html` + chunks.
-- Browser smoke: `/workspace/` pages render with real demo-pedal data; Bredbord embed hides
+- `npx vite build` emits `app/index.html` + chunks.
+- Browser smoke: `/app/` pages render with real demo-pedal data; Bredbord embed hides
   workspace/docs/bench/menu-file chrome; `window.hwbDesk.focus` selects/frames parts and places
   real probe markers; Bench sends probes (`J2 tip`/`GND`) to the desk and shows fullscreen control.

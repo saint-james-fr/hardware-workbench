@@ -20,7 +20,7 @@ import {
   variantFiles,
 } from '../src/harness/desk-state.js';
 import { readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/workspace-data.js';
-import { isAppSurfacePath, isWorkspaceSurfacePath } from '../src/shared/urls.js';
+import { isDeskSurfacePath, isWorkspaceSurfacePath } from '../src/shared/urls.js';
 import { DESK_TOKEN_META, type DeskEvent } from '../src/shared/desk-types.js';
 import type { CircuitDoc } from '../src/engine/circuit.js';
 import { injectTokenMeta, readBody, sendJson as json, tokenMatches } from './http-util.ts';
@@ -53,14 +53,16 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
 
   return {
     name: 'hardware-desk-api',
+    // Tokens belong to a running server; a build must not bake one into dist/.
+    apply: 'serve',
     transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
       const pathname = (ctx.path ?? '').split('?')[0] ?? '';
       const filename = (ctx.filename ?? '').replaceAll('\\', '/');
       const surface =
-        isAppSurfacePath(pathname) ||
+        isDeskSurfacePath(pathname) ||
         isWorkspaceSurfacePath(pathname) ||
-        filename.endsWith('/app/index.html') ||
-        filename.endsWith('/workspace/index.html');
+        filename.endsWith('/desk/index.html') ||
+        filename.endsWith('/app/index.html');
       if (!surface) return html;
       return injectTokenMeta(html, DESK_TOKEN_META, token);
     },
@@ -92,7 +94,7 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
           const requireToken = (): boolean => {
             if (tokenMatches(token, req.headers[DESK_TOKEN_HEADER])) return true;
             json(res, 403, {
-              error: 'Desk token required — open the desk from the dev server',
+              error: 'Desk token required — reload the desk page to get a fresh one',
               code: 'DESK_TOKEN_REQUIRED',
             });
             return false;

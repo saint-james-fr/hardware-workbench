@@ -158,11 +158,11 @@ describe('human-only lock/bench channel auth', () => {
       ctx: { path: string; filename: string },
     ) => string;
     const html = '<html><head><title>x</title></head><body></body></html>';
-    const appHtml = transform.call(plugin, html, { path: '/app/', filename: join(ROOT, 'app/index.html') });
+    const appHtml = transform.call(plugin, html, { path: '/desk/', filename: join(ROOT, 'desk/index.html') });
     expect(appHtml).toContain(`<meta name="hwb-human-token" content="${TOKEN}" />`);
     const workspaceHtml = transform.call(plugin, html, {
-      path: '/workspace/',
-      filename: join(ROOT, 'workspace/index.html'),
+      path: '/app/',
+      filename: join(ROOT, 'app/index.html'),
     });
     expect(workspaceHtml).not.toContain('hwb-human-token');
 
@@ -172,7 +172,7 @@ describe('human-only lock/bench channel auth', () => {
         html: string,
         ctx: { path: string; filename: string },
       ) => string;
-      const out = hook.call(instance, html, { path: '/app/', filename: join(ROOT, 'app/index.html') });
+      const out = hook.call(instance, html, { path: '/desk/', filename: join(ROOT, 'desk/index.html') });
       return /content="([^"]+)"/.exec(out)?.[1] ?? '';
     };
     const tokenA = extract(projectApi(ROOT));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   API_BASE,
-  APP_PATH,
+  DESK_PATH,
   DESK_PAGES,
   DESK_ONE_SHOT_PARAMS,
   DESK_PERSISTENT_PARAMS,
@@ -16,7 +16,7 @@ import {
   deskSearch,
   embedClasses,
   embedModeOf,
-  isAppSurfacePath,
+  isDeskSurfacePath,
   isWorkspaceRoutePath,
   isWorkspaceSurfacePath,
   normalizeCircuitQueryPath,
@@ -31,22 +31,22 @@ import {
 
 describe('surface paths', () => {
   it('exposes canonical entry paths and path detection helpers', () => {
-    expect(APP_PATH).toBe('/app/');
-    expect(WORKSPACE_PATH).toBe('/workspace/');
+    expect(DESK_PATH).toBe('/desk/');
+    expect(WORKSPACE_PATH).toBe('/app/');
 
-    expect(isAppSurfacePath('/app')).toBe(true);
-    expect(isAppSurfacePath('/app/')).toBe(true);
-    expect(isAppSurfacePath('/app/index.html')).toBe(true);
-    expect(isAppSurfacePath('/application')).toBe(false);
+    expect(isDeskSurfacePath('/desk')).toBe(true);
+    expect(isDeskSurfacePath('/desk/')).toBe(true);
+    expect(isDeskSurfacePath('/desk/index.html')).toBe(true);
+    expect(isDeskSurfacePath('/application')).toBe(false);
 
-    expect(isWorkspaceSurfacePath('/workspace')).toBe(true);
-    expect(isWorkspaceSurfacePath('/workspace/')).toBe(true);
-    expect(isWorkspaceSurfacePath('/workspace/index.html')).toBe(true);
+    expect(isWorkspaceSurfacePath('/app')).toBe(true);
+    expect(isWorkspaceSurfacePath('/app/')).toBe(true);
+    expect(isWorkspaceSurfacePath('/app/index.html')).toBe(true);
     expect(isWorkspaceSurfacePath('/other')).toBe(false);
 
-    expect(isWorkspaceRoutePath('/workspace')).toBe(true);
-    expect(isWorkspaceRoutePath('/workspace/')).toBe(true);
-    expect(isWorkspaceRoutePath('/workspace/index.html')).toBe(false);
+    expect(isWorkspaceRoutePath('/app')).toBe(true);
+    expect(isWorkspaceRoutePath('/app/')).toBe(true);
+    expect(isWorkspaceRoutePath('/app/index.html')).toBe(false);
   });
 });
 
@@ -54,11 +54,11 @@ describe('query helpers', () => {
   it('extracts a query from bare values, paths and full URLs and trims blanks', () => {
     expect(searchParamsOf('?page=spec&project=demo-pedal').get('project')).toBe('demo-pedal');
     expect(searchParamsOf('page=spec').get('page')).toBe('spec');
-    expect(searchParamsOf('/workspace/?page=spec#needs').get('page')).toBe('spec');
-    expect(searchParamsOf('http://localhost:5173/app/?embed=bench').get('embed')).toBe('bench');
+    expect(searchParamsOf('/app/?page=spec#needs').get('page')).toBe('spec');
+    expect(searchParamsOf('http://localhost:5173/desk/?embed=bench').get('embed')).toBe('bench');
 
-    expect(removeUrlParams('http://localhost:5173/app/?embed=bench&panel=docs&project=p#debug', ['panel'])).toBe(
-      'http://localhost:5173/app/?embed=bench&project=p#debug',
+    expect(removeUrlParams('http://localhost:5173/desk/?embed=bench&panel=docs&project=p#debug', ['panel'])).toBe(
+      'http://localhost:5173/desk/?embed=bench&project=p#debug',
     );
   });
 });
@@ -101,7 +101,7 @@ describe('desk app URL contract', () => {
 
   it('builds canonical desk hrefs in a fixed param order with URLSearchParams encoding', () => {
     expect(deskSearch()).toBe('');
-    expect(deskHref()).toBe('/app/');
+    expect(deskHref()).toBe('/desk/');
     expect(
       deskHref({
         project: 'a b&c',
@@ -110,38 +110,38 @@ describe('desk app URL contract', () => {
         embed: 'bench',
         panel: 'docs',
       }),
-    ).toBe('/app/?project=a+b%26c&variant=v%2F1&circuit=circuits%2Ffoo.yaml&embed=bench&panel=docs');
-    expect(deskHref({ new: true })).toBe('/app/?new');
-    expect(deskHref({ project: 'p', hash: 'debug' })).toBe('/app/?project=p#debug');
+    ).toBe('/desk/?project=a+b%26c&variant=v%2F1&circuit=circuits%2Ffoo.yaml&embed=bench&panel=docs');
+    expect(deskHref({ new: true })).toBe('/desk/?new');
+    expect(deskHref({ project: 'p', hash: 'debug' })).toBe('/desk/?project=p#debug');
   });
 
   it('builds workspace embed URLs with buildDeskUrl', () => {
     expect(buildDeskUrl('demo-pedal', 'prototype-v1', 'breadboard')).toBe(
-      '/app/?project=demo-pedal&variant=prototype-v1&embed=breadboard',
+      '/desk/?project=demo-pedal&variant=prototype-v1&embed=breadboard',
     );
-    expect(buildDeskUrl('demo-pedal', null, 'bench')).toBe('/app/?project=demo-pedal&embed=bench');
-    expect(buildDeskUrl('demo-pedal', '  ', 'bench')).toBe('/app/?project=demo-pedal&embed=bench');
-    expect(buildDeskUrl('a b&c', 'v/1', 'bench')).toBe('/app/?project=a+b%26c&variant=v%2F1&embed=bench');
+    expect(buildDeskUrl('demo-pedal', null, 'bench')).toBe('/desk/?project=demo-pedal&embed=bench');
+    expect(buildDeskUrl('demo-pedal', '  ', 'bench')).toBe('/desk/?project=demo-pedal&embed=bench');
+    expect(buildDeskUrl('a b&c', 'v/1', 'bench')).toBe('/desk/?project=a+b%26c&variant=v%2F1&embed=bench');
   });
 
   it('canonicalizes the address: strips one-shot params, unknown params and legacy aliases', () => {
     expect(
       canonicalDeskUrl(
-        'http://localhost:5173/app/?board=legacy&circuit=x&new&netlist=a&desk=b&project=p&embed=bench&panel=docs&unknown=1#debug',
+        'http://localhost:5173/desk/?board=legacy&circuit=x&new&netlist=a&desk=b&project=p&embed=bench&panel=docs&unknown=1#debug',
       ),
-    ).toBe('/app/?project=p&variant=legacy&embed=bench&panel=docs#debug');
-    expect(canonicalDeskUrl('/app/?project=p')).toBe('/app/?project=p');
-    expect(canonicalDeskUrl('/app/?circuit=demo-pedal/prototype-v1')).toBe('/app/');
+    ).toBe('/desk/?project=p&variant=legacy&embed=bench&panel=docs#debug');
+    expect(canonicalDeskUrl('/desk/?project=p')).toBe('/desk/?project=p');
+    expect(canonicalDeskUrl('/desk/?circuit=demo-pedal/prototype-v1')).toBe('/desk/');
   });
 
   it('updates persistent desk state without losing embed/panel/hash', () => {
     expect(
-      updateDeskUrl('/app/?embed=breadboard&panel=docs&board=old#debug', {
+      updateDeskUrl('/desk/?embed=breadboard&panel=docs&board=old#debug', {
         project: 'demo-pedal',
         variant: 'prototype-v1',
       }),
-    ).toBe('/app/?project=demo-pedal&variant=prototype-v1&embed=breadboard&panel=docs#debug');
-    expect(updateDeskUrl('/app/?project=old', { project: null, variant: null })).toBe('/app/');
+    ).toBe('/desk/?project=demo-pedal&variant=prototype-v1&embed=breadboard&panel=docs#debug');
+    expect(updateDeskUrl('/desk/?project=old', { project: null, variant: null })).toBe('/desk/');
   });
 
   it('keeps the documented param lists exported for callers/tests', () => {
@@ -183,10 +183,10 @@ describe('workspace route contract', () => {
 
   it('builds canonical workspace hrefs with optional hashes', () => {
     expect(workspaceRouteHref({ page: 'home', project: 'p', variant: 'v' }, { hash: 'needs' })).toBe(
-      '/workspace/?page=home&project=p&variant=v#needs',
+      '/app/?page=home&project=p&variant=v#needs',
     );
     expect(buildWorkspaceHref('spec', { project: 'a b', variant: 'v/1', hash: '#top' })).toBe(
-      '/workspace/?page=spec&project=a+b&variant=v%2F1#top',
+      '/app/?page=spec&project=a+b&variant=v%2F1#top',
     );
   });
 });

@@ -38,8 +38,12 @@ export const tokenMatches = (expected: string, actual: string | string[] | undef
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-/** Expose a per-server token to the served page as `<meta name="…">`. */
-export const injectTokenMeta = (html: string, name: string, token: string): string => {
+/**
+ * Expose a per-server token to the served page as `<meta name="…">`. The page reads the first match,
+ * so a token left in the HTML by an older build is replaced, not joined.
+ */
+export const injectTokenMeta = (source: string, name: string, token: string): string => {
+  const html = source.replace(new RegExp(`\\s*<meta name="${name}"[^>]*>`, 'g'), '');
   const meta = `<meta name="${name}" content="${token}" />`;
   return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
 };

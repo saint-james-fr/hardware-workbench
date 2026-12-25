@@ -1,8 +1,8 @@
 // Single source of truth for every URL the app parses or builds.
 //
 // Surfaces
-//   /app/       — 3D desk + simulator (project/variant bar, circuit library, workspace embed)
-//   /workspace/ — project workspace SPA: /workspace/?page=<id>&project=<id>&variant=<id>
+//   /app/       — the application (workspace SPA): /app/?page=<id>&project=<id>&variant=<id>
+//   /desk/      — 3D breadboard desk + simulator: standalone, and embedded by the Bredbord and Bench pages
 //   /api/...    — dev APIs (see apiUrls)
 //
 // Rules
@@ -12,7 +12,7 @@
 //     one-shot params (circuit, new, netlist, desk) are consumed once.
 //   - Legacy aliases are folded into their canonical name here so callers never need to
 //     know about them (`board` -> `variant`).
-//   - The workspace route is always `/workspace/?page=...` (single SPA entry).
+//   - The workspace route is always `/app/?page=...` (single SPA entry).
 
 import type { StageId } from './workspace-types';
 
@@ -22,8 +22,8 @@ const enc = (value: string): string => encodeURIComponent(value);
 // Path constants + surface detection
 // ---------------------------------------------------------------------------
 
-export const APP_PATH = '/app/';
-export const WORKSPACE_PATH = '/workspace/';
+export const DESK_PATH = '/desk/';
+export const WORKSPACE_PATH = '/app/';
 
 export const API_BASE = {
   projects: '/api/projects',
@@ -33,16 +33,15 @@ export const API_BASE = {
   desk: '/api/desk',
 } as const;
 
-/** True for the desk app entry and any asset/page below it (`/app`, `/app/`, `/app/...`). */
-export const isAppSurfacePath = (pathname: string): boolean => pathname === '/app' || pathname.startsWith('/app/');
+/** True for the desk app entry and any asset/page below it (`/desk`, `/desk/`, `/desk/...`). */
+export const isDeskSurfacePath = (pathname: string): boolean => pathname === '/desk' || pathname.startsWith('/desk/');
 
-/** True for the workspace entry and anything below it (`/workspace`, `/workspace/`, `/workspace/...`). */
+/** True for the workspace entry and anything below it (`/app`, `/app/`, `/app/...`). */
 export const isWorkspaceSurfacePath = (pathname: string): boolean =>
-  pathname === '/workspace' || pathname.startsWith('/workspace/');
+  pathname === '/app' || pathname.startsWith('/app/');
 
-/** True only for the single workspace SPA entry (`/workspace` or `/workspace/`). */
-export const isWorkspaceRoutePath = (pathname: string): boolean =>
-  pathname === '/workspace' || pathname === '/workspace/';
+/** True only for the single workspace SPA entry (`/app` or `/app/`). */
+export const isWorkspaceRoutePath = (pathname: string): boolean => pathname === '/app' || pathname === '/app/';
 
 // ---------------------------------------------------------------------------
 // Query helpers
@@ -62,7 +61,7 @@ const variantQuery = (variant?: string | null): string => {
 };
 
 /**
- * Extract the query part from any accepted input: `?a=1`, `a=1`, `/app/?a=1`, a full URL,
+ * Extract the query part from any accepted input: `?a=1`, `a=1`, `/desk/?a=1`, a full URL,
  * or a URL with a hash. The returned string starts with `?` when a query exists.
  */
 export function searchOf(input: string): string {
@@ -91,7 +90,7 @@ export function removeUrlParams(href: string, keys: readonly string[]): string {
 }
 
 // ---------------------------------------------------------------------------
-// Embed mode (`/app/?embed=breadboard|bench|<anything>`)
+// Embed mode (`/desk/?embed=breadboard|bench|<anything>`)
 // ---------------------------------------------------------------------------
 
 export type EmbedKind = 'breadboard' | 'bench' | 'generic';
@@ -122,7 +121,7 @@ export function embedClasses(mode: EmbedMode): string[] {
 export type DeskEmbed = 'breadboard' | 'bench';
 
 // ---------------------------------------------------------------------------
-// Desk app URL contract (`/app/`)
+// Desk app URL contract (`/desk/`)
 //
 // Persistent params:
 //   project=<projectId>   linked hardware project
@@ -165,7 +164,16 @@ export const DESK_PERSISTENT_PARAMS = ['project', 'variant', 'embed', 'panel'] a
 /** True for the `#debug` hash (also accepts `#other&debug`). */
 export const isDeskDebugHash = (hash: string): boolean => hash.replace(/^#/, '').split('&').includes('debug');
 
-/** Parse any `/app/` address into a safe, typed state (legacy aliases already normalized). */
+/** Query params that only ever addressed the desk, from when it was served at `/app/`. */
+const LEGACY_DESK_PARAMS = [...DESK_ONE_SHOT_PARAMS, 'embed', 'panel', 'board'] as const;
+
+/** True when a query can only come from an old `/app/` desk link (the desk now lives at `/desk/`). */
+export const isLegacyDeskSearch = (search: string): boolean => {
+  const params = searchParamsOf(search);
+  return LEGACY_DESK_PARAMS.some((key) => params.has(key));
+};
+
+/** Parse any `/desk/` address into a safe, typed state (legacy aliases already normalized). */
 export function parseDeskUrl(search: string, hash = ''): DeskUrlState {
   const params = searchParamsOf(search);
   const circuit = trimToNull(params.get('circuit'));
@@ -223,13 +231,13 @@ export function deskSearch(options: DeskHrefOptions = {}): string {
   return query ? `?${query}` : '';
 }
 
-/** Canonical `/app/` href for the given options. */
+/** Canonical `/desk/` href for the given options. */
 export function deskHref(options: DeskHrefOptions = {}): string {
   const hash = options.hash ? (options.hash.startsWith('#') ? options.hash : `#${options.hash}`) : '';
-  return `${APP_PATH}${deskSearch(options)}${hash}`;
+  return `${DESK_PATH}${deskSearch(options)}${hash}`;
 }
 
-/** Same-origin embed URL for a workspace iframe (`/app/?project=...&variant=...&embed=...`). */
+/** Same-origin embed URL for a workspace iframe (`/desk/?project=...&variant=...&embed=...`). */
 export function buildDeskUrl(projectId: string, variantId: string | null | undefined, embed: DeskEmbed): string {
   return deskHref({ project: projectId, variant: trimToNull(variantId), embed });
 }
@@ -250,7 +258,7 @@ export function canonicalDeskUrl(href: string, base = 'http://local'): string {
   return `${url.pathname}${search}${url.hash}`;
 }
 
-/** Patch the persistent project/variant/embed/panel state of an `/app/` href. */
+/** Patch the persistent project/variant/embed/panel state of a `/desk/` href. */
 export function updateDeskUrl(
   href: string,
   patch: { project?: string | null; variant?: string | null; embed?: string | null; panel?: DeskPanel | null },
@@ -268,9 +276,9 @@ export function updateDeskUrl(
 }
 
 // ---------------------------------------------------------------------------
-// Workspace route contract (`/workspace/`)
+// Workspace route contract (`/app/`)
 //
-// /workspace/?page=<id>&project=<projectId>&variant=<variantId>
+// /app/?page=<id>&project=<projectId>&variant=<variantId>
 // - Projects, Kickoff and Settings are workspace-level pages (no project/variant scope).
 // - Project pages require a project; a missing/invalid page defaults to Home when a project
 //   is set, otherwise Projects.
@@ -382,13 +390,13 @@ export function routeToSearch(route: WorkspaceRouteInput): string {
   return `?${params.toString()}`;
 }
 
-/** Canonical `/workspace/?...` href for a route, with optional hash. */
+/** Canonical `/app/?...` href for a route, with optional hash. */
 export function workspaceRouteHref(route: WorkspaceRouteInput, options: { hash?: string | null } = {}): string {
   const hash = options.hash ? (options.hash.startsWith('#') ? options.hash : `#${options.hash}`) : '';
   return `${WORKSPACE_PATH}${routeToSearch(route)}${hash}`;
 }
 
-/** Deep-linkable workspace href; keeps `/workspace/` as the single SPA entry. */
+/** Deep-linkable workspace href; keeps `/app/` as the single SPA entry. */
 export function buildWorkspaceHref(
   page: PageId,
   options: { project?: string | null; variant?: string | null; hash?: string | null } = {},
@@ -426,7 +434,7 @@ export function stagePage(stage: StageId): PageId {
   return STAGE_PAGE[stage] ?? 'spec';
 }
 
-/** Parse a workspace href into a route, or null when it is not a /workspace/ link. */
+/** Parse a workspace href into a route, or null when it is not an `/app/` link. */
 export function routeFromHref(href: string, base = 'http://workspace.local'): WorkspaceRoute | null {
   let url: URL;
   try {

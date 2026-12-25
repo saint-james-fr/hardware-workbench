@@ -6,62 +6,79 @@ import { mockWorkspaceHref, surfaceRedirect } from '../scripts/vite-surface-rout
 const ROOT = join(import.meta.dirname, '..');
 
 describe('dev surface routing', () => {
-  it('sends the root to the workspace app, not the legacy desk', () => {
-    expect(surfaceRedirect('/')).toEqual({ status: 308, location: '/workspace/' });
-    expect(surfaceRedirect('/?page=projects')).toEqual({ status: 308, location: '/workspace/?page=projects' });
+  it('sends the root to the application, not the desk', () => {
+    expect(surfaceRedirect('/')).toEqual({ status: 302, location: '/app/' });
+    expect(surfaceRedirect('/?page=projects')).toEqual({ status: 302, location: '/app/?page=projects' });
     expect(surfaceRedirect('/?project=demo-pedal&variant=prototype-v1')).toEqual({
-      status: 308,
-      location: '/workspace/?project=demo-pedal&variant=prototype-v1',
+      status: 302,
+      location: '/app/?project=demo-pedal&variant=prototype-v1',
     });
 
     const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
-    expect(html).toContain('url=/workspace/');
-    expect(html).toContain("location.replace('/workspace/'");
-    expect(html).not.toContain('url=/app/');
-    expect(html).not.toContain("location.replace('/app/'");
+    expect(html).toContain('url=/app/');
+    expect(html).toContain("location.replace('/app/'");
+    expect(html).not.toContain('url=/desk/');
+    expect(html).not.toContain("location.replace('/desk/'");
   });
 
-  it('normalizes workspace/app trailing slashes and preserves queries', () => {
-    expect(surfaceRedirect('/workspace?page=bom&project=demo-pedal')).toEqual({
-      status: 308,
-      location: '/workspace/?page=bom&project=demo-pedal',
+  it('normalizes trailing slashes and preserves queries', () => {
+    expect(surfaceRedirect('/app?page=bom&project=demo-pedal')).toEqual({
+      status: 302,
+      location: '/app/?page=bom&project=demo-pedal',
     });
-    expect(surfaceRedirect('/app?project=demo-pedal&embed=breadboard')).toEqual({
-      status: 308,
-      location: '/app/?project=demo-pedal&embed=breadboard',
+    expect(surfaceRedirect('/desk?project=demo-pedal&embed=breadboard')).toEqual({
+      status: 302,
+      location: '/desk/?project=demo-pedal&embed=breadboard',
     });
+  });
+
+  it('keeps links from before the routes moved working', () => {
+    const to = (from: string): string | undefined => surfaceRedirect(from)?.location;
+    expect(to('/workspace/?page=bom&project=p&variant=v')).toBe('/app/?page=bom&project=p&variant=v');
+    expect(to('/workspace?page=bom&project=p')).toBe('/app/?page=bom&project=p');
+    for (const query of [
+      'project=p&embed=bench',
+      'circuit=a/b',
+      'netlist=x',
+      'desk=x',
+      'new',
+      'project=p&panel=docs',
+    ]) {
+      expect(to(`/app/?${query}`)).toBe(`/desk/?${query}`);
+    }
+    // A project without a page is the application's own URL: it opens the project home.
+    expect(to('/app/?project=p&variant=v')).toBeUndefined();
+    expect(to('/app/?page=bench&project=p')).toBeUndefined();
   });
 
   it('redirects design-lab mock pages to real workspace routes', () => {
     expect(surfaceRedirect('/docs/workbench/mock/projects.html')).toEqual({
-      status: 308,
-      location: '/workspace/?page=projects',
+      status: 302,
+      location: '/app/?page=projects',
     });
     expect(surfaceRedirect('/docs/workbench/mock/kickoff.html')).toEqual({
-      status: 308,
-      location: '/workspace/?page=kickoff',
+      status: 302,
+      location: '/app/?page=kickoff',
     });
     expect(surfaceRedirect('/docs/workbench/mock/project-home.html')).toEqual({
-      status: 308,
-      location: '/workspace/?page=home&project=demo-pedal&variant=prototype-v1',
+      status: 302,
+      location: '/app/?page=home&project=demo-pedal&variant=prototype-v1',
     });
     expect(surfaceRedirect('/docs/workbench/mock/bredbord.html')).toEqual({
-      status: 308,
-      location: '/workspace/?page=bredbord&project=demo-pedal&variant=prototype-v1',
+      status: 302,
+      location: '/app/?page=bredbord&project=demo-pedal&variant=prototype-v1',
     });
     expect(surfaceRedirect('/docs/workbench/mock/')).toEqual({
-      status: 308,
-      location: '/workspace/?page=projects',
+      status: 302,
+      location: '/app/?page=projects',
     });
-    expect(mockWorkspaceHref('bench-multimeter.html')).toBe(
-      '/workspace/?page=bench&project=demo-pedal&variant=prototype-v1',
-    );
-    expect(mockWorkspaceHref('unknown.html')).toBe('/workspace/?page=projects');
+    expect(mockWorkspaceHref('bench-multimeter.html')).toBe('/app/?page=bench&project=demo-pedal&variant=prototype-v1');
+    expect(mockWorkspaceHref('unknown.html')).toBe('/app/?page=projects');
   });
 
   it('leaves real app assets and APIs untouched', () => {
-    expect(surfaceRedirect('/workspace/index.html')).toBeNull();
     expect(surfaceRedirect('/app/index.html')).toBeNull();
+    expect(surfaceRedirect('/desk/index.html')).toBeNull();
     expect(surfaceRedirect('/api/projects')).toBeNull();
     expect(surfaceRedirect('/docs/workbench/mock/mock.css')).toBeNull();
     expect(surfaceRedirect('/src/main.ts')).toBeNull();

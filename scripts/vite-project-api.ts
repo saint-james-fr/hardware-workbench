@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
-import { isAppSurfacePath } from '../src/shared/urls.js';
+import { isDeskSurfacePath } from '../src/shared/urls.js';
 import {
   appendBenchEvent,
   discoverProjects,
@@ -30,18 +30,19 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
   const requireHumanToken = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (tokenMatches(humanToken, req.headers[HUMAN_TOKEN_HEADER])) return true;
     json(res, 403, {
-      error:
-        'Human-channel token required for lock/bench mutations — open the app page from the dev server so it can send the per-session token',
+      error: 'Human-channel token required for lock/bench mutations — reload the desk page to get a fresh one',
     });
     return false;
   };
 
   return {
     name: 'hardware-project-api',
+    // Tokens belong to a running server; a build must not bake one into dist/.
+    apply: 'serve',
     transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
       const path = (ctx.path ?? '').split('?')[0] ?? '';
       const filename = (ctx.filename ?? '').replaceAll('\\', '/');
-      if (!isAppSurfacePath(path) && !filename.endsWith('/app/index.html')) return html;
+      if (!isDeskSurfacePath(path) && !filename.endsWith('/desk/index.html')) return html;
       return injectTokenMeta(html, 'hwb-human-token', humanToken);
     },
     configureServer(server) {

@@ -39,7 +39,7 @@ agent can resume. See [product-definition.md](./product-definition.md),
 [PROOF-then-PRODUCT roadmap](../plans/2026-12-18-proof-then-product-roadmap.md) before choosing work,
 and update that snapshot when the state changes. In short (historical anchor): HWB v1 PROOF
 (demo-pedal) is validated, Phase 2 P2.1/P2.2/P2.3/P2.5/P2.6 landed, P2.4 workspace frontend is
-implemented in `/workspace/`, and the 2026-12-19 audit remediation is recorded in the roadmap
+implemented in `/app/`, and the 2026-12-19 audit remediation is recorded in the roadmap
 snapshot. Do not copy live status into this brief.
 
 ## Canonical docs (read in this order)
@@ -101,5 +101,5 @@ npm run lvs -- circuits/breadboard-debug.yaml
 npm run compile -- circuits/foo.yaml -o agent-out/foo.breadboard.json
 npm run hwb -- validate ~/hardware-projects/demo-pedal
 npm run hwb -- context ~/hardware-projects/demo-pedal
-npm run dev            # http://localhost:5173/ → /workspace/ (dev APIs; desk at /app/)
+npm run dev            # http://localhost:5173/ → /app/ (dev APIs; desk at /desk/)
 ```

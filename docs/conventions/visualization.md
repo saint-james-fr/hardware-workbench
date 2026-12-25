@@ -102,7 +102,7 @@ mirroring EDA export-manifest checks.
   matching circuit variant warn (`VISUALIZATION_MANIFEST_UNKNOWN_VARIANT`), and `visualization
   status --variant <missing>` warns (`VISUALIZATION_VARIANT_UNKNOWN`).
 
-## Workspace render gallery (`/workspace/?page=renders`)
+## Workspace render gallery (`/app/?page=renders`)
 
 The workspace **Renders** page is a read-only gallery over the same files (no new render truth, no
 writes): `overview.renders` scans `visualization/manifest.yaml` (root exports and `variants.<id>`

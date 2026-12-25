@@ -29,7 +29,7 @@ function start(): void {
 begin();
 
 function begin(): void {
-  // Embedded workspace desk: classes are already added by app/index.html before first paint; this
+  // Embedded workspace desk: classes are already added by desk/index.html before first paint; this
   // keeps direct/early calls consistent, strips ?panel=docs and disables file save/open shortcuts.
   applyEmbedClasses();
   sanitizeEmbedUrl();

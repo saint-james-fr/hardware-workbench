@@ -284,7 +284,7 @@ describe('workspace overview aggregation', () => {
     expect(byId.pcb!.state).toBe('done');
     expect(byId.release!.state).toBe('needs');
     for (const stage of overview.stages) {
-      expect(stage.href).toMatch(/^\/workspace\/\?/);
+      expect(stage.href).toMatch(/^\/app\/\?/);
       expect(stage.href).toContain('project=ws-overview');
     }
 

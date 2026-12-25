@@ -11,6 +11,9 @@ const WORKSPACE_TOKEN = 'workspace-test-token';
 const HUMAN_TOKEN = 'human-test-token';
 const DESK_TOKEN = 'desk-test-token';
 
+/** What a build used to leave in the HTML; the live server must replace it or every write gets a 403. */
+const STALE_META = '<meta name="hwb-workspace-token" content="stale" /><meta name="hwb-desk-token" content="stale" />';
+
 const temps: string[] = [];
 const originalEnv = {
   HWB_PROJECT_ROOTS: process.env.HWB_PROJECT_ROOTS,
@@ -33,11 +36,11 @@ afterEach(() => {
 const makeDist = (): { dir: string } => {
   const dir = mkdtempSync(join(tmpdir(), 'hwb-dist-'));
   temps.push(dir);
-  for (const surface of ['workspace', 'app']) {
+  for (const surface of ['app', 'desk']) {
     mkdirSync(join(dir, surface), { recursive: true });
     writeFileSync(
       join(dir, surface, 'index.html'),
-      `<!doctype html><html><head><title>${surface}</title></head><body>${surface}</body></html>`,
+      `<!doctype html><html><head><title>${surface}</title>${surface === 'app' ? STALE_META : ''}</head><body>${surface}</body></html>`,
     );
   }
   mkdirSync(join(dir, 'assets'), { recursive: true });
@@ -80,22 +83,23 @@ describe('standalone production server', () => {
       await expect(health.json()).resolves.toMatchObject({ ok: true });
 
       const rootRedirect = await fetch(`${baseUrl}/`, { redirect: 'manual' });
-      expect(rootRedirect.status).toBe(308);
-      expect(rootRedirect.headers.get('location')).toBe('/workspace/');
+      expect(rootRedirect.status).toBe(302);
+      expect(rootRedirect.headers.get('location')).toBe('/app/');
 
-      const workspace = await fetch(`${baseUrl}/workspace/`);
+      const workspace = await fetch(`${baseUrl}/app/`);
       expect(workspace.status).toBe(200);
       expect(workspace.headers.get('content-type')).toContain('text/html');
       const workspaceHtml = await workspace.text();
       expect(workspaceHtml).toContain(`<meta name="hwb-workspace-token" content="${WORKSPACE_TOKEN}" />`);
       expect(workspaceHtml).toContain(`<meta name="hwb-desk-token" content="${DESK_TOKEN}" />`);
       expect(workspaceHtml).not.toContain('hwb-human-token');
+      expect(workspaceHtml).not.toContain('stale');
 
-      const app = await fetch(`${baseUrl}/app/`);
-      const appHtml = await app.text();
-      expect(appHtml).toContain(`<meta name="hwb-human-token" content="${HUMAN_TOKEN}" />`);
-      expect(appHtml).toContain(`<meta name="hwb-desk-token" content="${DESK_TOKEN}" />`);
-      expect(appHtml).not.toContain('hwb-workspace-token');
+      const desk = await fetch(`${baseUrl}/desk/`);
+      const deskHtml = await desk.text();
+      expect(deskHtml).toContain(`<meta name="hwb-human-token" content="${HUMAN_TOKEN}" />`);
+      expect(deskHtml).toContain(`<meta name="hwb-desk-token" content="${DESK_TOKEN}" />`);
+      expect(deskHtml).not.toContain('hwb-workspace-token');
 
       const asset = await fetch(`${baseUrl}/assets/app.js`);
       expect(asset.status).toBe(200);

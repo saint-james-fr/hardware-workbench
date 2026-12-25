@@ -100,7 +100,7 @@ Start by **listing what we remove** from upstream — [bredbord-fork-trim-list.m
 - **Imported docs**: datasheet PDF, BOM, order recap in a drawer.
 - **External agent + copied selection context**: selection context is copied for an external agent that generates a checklist; the human answers in the bench panel and results append to `events/bench.jsonl`. **No in-app agent chat or pipeline.**
 
-Shell UX: design-lab mocks validated **direction A-refined** (project spine, stage tokens, real 3D desk embed; see `docs/workbench/mock/DESIGN-BRIEF.md`); the real workspace shell is implemented in `/workspace/` (P2.4).
+Shell UX: design-lab mocks validated **direction A-refined** (project spine, stage tokens, real 3D desk embed; see `docs/workbench/mock/DESIGN-BRIEF.md`); the real workspace shell is implemented in `/app/` (P2.4).
 
 ## EDA adapters (pluggable — user picks the tool)
 

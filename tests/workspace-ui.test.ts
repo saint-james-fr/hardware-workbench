@@ -129,23 +129,23 @@ describe('workspace router', () => {
 
   it('builds canonical deep-linkable hrefs', () => {
     expect(buildWorkspaceHref('home', { project: 'demo-pedal', variant: 'prototype-v1' })).toBe(
-      '/workspace/?page=home&project=demo-pedal&variant=prototype-v1',
+      '/app/?page=home&project=demo-pedal&variant=prototype-v1',
     );
-    expect(buildWorkspaceHref('projects')).toBe('/workspace/?page=projects');
+    expect(buildWorkspaceHref('projects')).toBe('/app/?page=projects');
     expect(buildWorkspaceHref('spec', { project: 'a b', variant: 'v/1' })).toBe(
-      '/workspace/?page=spec&project=a+b&variant=v%2F1',
+      '/app/?page=spec&project=a+b&variant=v%2F1',
     );
     expect(routeToSearch({ page: 'bom', project: 'p', variant: null })).toBe('?page=bom&project=p');
   });
 
   it('parses workspace hrefs and rejects other links', () => {
-    expect(routeFromHref('/workspace/?page=bench&project=demo-pedal&variant=prototype-v1')).toEqual({
+    expect(routeFromHref('/app/?page=bench&project=demo-pedal&variant=prototype-v1')).toEqual({
       page: 'bench',
       project: 'demo-pedal',
       variant: 'prototype-v1',
     });
     expect(routeFromHref('https://example.com/workspace/?page=spec')).toBeNull();
-    expect(routeFromHref('/app/?project=demo-pedal')).toBeNull();
+    expect(routeFromHref('/desk/?project=demo-pedal')).toBeNull();
   });
 
   it('resolves the global variant scope to a valid id or the project default', () => {
@@ -206,9 +206,8 @@ describe('workspace API client', () => {
     expect(extractApiError('{"ok":false}')).toBe('{"ok":false}');
     expect(extractApiError(' plain failure ')).toBe('plain failure');
     const forbidden = humanizeApiError(403, '{"error":"Workspace token required"}', 'fail');
-    expect(forbidden).toMatch(/Write blocked \(403\)/);
-    expect(forbidden).toMatch(/workspace write token/i);
-    expect(forbidden).toMatch(/Workspace token required/);
+    expect(forbidden).toMatch(/Not saved \(403\)/);
+    expect(forbidden).toMatch(/reload the page/);
     expect(humanizeApiError(500, '{"error":"Boom"}')).toBe('Boom');
     expect(humanizeApiError(500, '', 'Could not save')).toBe('Could not save (HTTP 500)');
   });
@@ -247,7 +246,7 @@ describe('workspace API client', () => {
     expect(calls[1]!.url).toBe('/api/workspace/projects/demo-pedal/comments');
     expect(calls[1]!.init?.method).toBe('POST');
 
-    await expect(api.fetchText('demo-pedal', 'denied')).rejects.toThrow(/Write blocked \(403\)/);
+    await expect(api.fetchText('demo-pedal', 'denied')).rejects.toThrow(/Not saved \(403\)/);
 
     await api.deleteProject('demo-pedal');
     expect(calls[3]!.url).toBe('/api/workspace/projects/demo-pedal');
@@ -377,7 +376,7 @@ describe('workspace API client', () => {
       }) as unknown as Response) as typeof fetch;
     const api = createWorkspaceApi({ token: () => '', fetcher });
     await expect(api.addDecision('demo-pedal', { topic: 't', decision: 'd' })).rejects.toThrow(
-      /Write blocked \(403\).*workspace write token/i,
+      /Not saved \(403\).*reload the page/i,
     );
   });
 
@@ -442,7 +441,7 @@ describe('formatting and prompts', () => {
       opensInNewTab({ path: 'spec/goals.md', kind: 'markdown', url: '/api/projects/p/content?path=spec%2Fgoals.md' }),
     ).toBe(false);
     expect(isExternalUrl('https://easyeda.com')).toBe(true);
-    expect(isExternalUrl('/workspace/?page=spec')).toBe(false);
+    expect(isExternalUrl('/app/?page=spec')).toBe(false);
   });
 
   it('summarizes locks and open questions defensively', () => {
@@ -467,7 +466,7 @@ describe('formatting and prompts', () => {
     });
     expect(resume).toContain('/home/me/hardware-projects/demo-pedal');
     expect(resume).toContain('spec/goals.md');
-    expect(resume).toContain('/workspace/?page=home&project=demo-pedal&variant=prototype-v1');
+    expect(resume).toContain('/app/?page=home&project=demo-pedal&variant=prototype-v1');
     expect(resume).toContain('/api/workspace/projects/demo-pedal/overview');
     expect(resume).toContain('Lock U2 pinout');
 
@@ -826,7 +825,7 @@ describe('render gallery view model', () => {
 });
 
 describe('workspace entry HTML', () => {
-  const html = readFileSync(join(ROOT, 'workspace/index.html'), 'utf8');
+  const html = readFileSync(join(ROOT, 'app/index.html'), 'utf8');
 
   it('loads the workspace module entry and provides accessible containers', () => {
     expect(html).toContain('<script type="module" src="/src/workspace/main.ts"></script>');

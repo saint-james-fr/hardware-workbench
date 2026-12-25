@@ -1,13 +1,13 @@
 # Workspace files, routes & dev API (agents)
 
-The `/workspace/` frontend is a files-first project shell. Every panel reads the real project
+The `/app/` frontend is a files-first project shell. Every panel reads the real project
 tree, and every human edit mirrors an **agent-editable file** in the project repo. This page is the
 machine/agent contract: routes, `/api/workspace/*` endpoints, auth, path safety and file schemas.
 
 ## Routes
 
 ```
-/workspace/?page=<id>&project=<projectId>&variant=<variantId>
+/app/?page=<id>&project=<projectId>&variant=<variantId>
 ```
 
 Pages: `projects`, `kickoff`, `settings`, `home`, `spec`, `bom`, `schematic`, `bredbord`, `bench`, `pcb`,
@@ -21,7 +21,7 @@ Existing read APIs still serve project summaries/details/content:
 ## Auth & path safety
 
 - Dev server generates a random per-instance workspace token and injects
-  `<meta name="hwb-workspace-token" content="…" />` into served `/workspace/` HTML only.
+  `<meta name="hwb-workspace-token" content="…" />` into served `/app/` HTML only.
 - **Read endpoints are public.** **Every mutation** requires header:
   `X-HWB-Workspace-Token: <token>` (constant `WORKSPACE_TOKEN_HEADER` in
   `scripts/vite-workspace-api.ts`).
@@ -366,7 +366,7 @@ Optional fields: `scenario` (non-empty string — required for a result to belon
 paths under `assets/`, raster only, max 12; shown in Bench step history and included in diagnosis
 briefs). `hwb validate` and
 `docs/conventions/jsonl-events.md` tolerate the extra `scenario`/`probes` keys (schemas do not set
-`additionalProperties: false`). Both the `/workspace` Bench page and the desk Bench panel keep
+`additionalProperties: false`). Both the `/app` Bench page and the desk Bench panel keep
 string step IDs intact and scope results by `scenario`.
 
 ## Agent edit recipes

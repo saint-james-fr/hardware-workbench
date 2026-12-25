@@ -94,11 +94,11 @@ describe('workspace page module contracts', () => {
 describe('desk embed URLs and labels', () => {
   it('builds same-origin embed URLs and omits a missing variant', () => {
     expect(buildDeskUrl('demo-pedal', 'prototype-v1', 'breadboard')).toBe(
-      '/app/?project=demo-pedal&variant=prototype-v1&embed=breadboard',
+      '/desk/?project=demo-pedal&variant=prototype-v1&embed=breadboard',
     );
-    expect(buildDeskUrl('demo-pedal', null, 'bench')).toBe('/app/?project=demo-pedal&embed=bench');
-    expect(buildDeskUrl('demo-pedal', '', 'bench')).toBe('/app/?project=demo-pedal&embed=bench');
-    expect(buildDeskUrl('a b&c', 'v/1', 'bench')).toBe('/app/?project=a+b%26c&variant=v%2F1&embed=bench');
+    expect(buildDeskUrl('demo-pedal', null, 'bench')).toBe('/desk/?project=demo-pedal&embed=bench');
+    expect(buildDeskUrl('demo-pedal', '', 'bench')).toBe('/desk/?project=demo-pedal&embed=bench');
+    expect(buildDeskUrl('a b&c', 'v/1', 'bench')).toBe('/desk/?project=a+b%26c&variant=v%2F1&embed=bench');
   });
 
   it('names project and variant in the iframe title', () => {

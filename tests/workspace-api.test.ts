@@ -109,7 +109,7 @@ const setupProject = (): {
 const parse = <T = Record<string, unknown>>(body: string): T => JSON.parse(body) as T;
 
 describe('workspaceApi token injection', () => {
-  it('injects the workspace token into /workspace/ HTML only and generates fresh tokens per instance', () => {
+  it('injects the workspace token into the application HTML only and generates fresh tokens per instance', () => {
     const plugin = workspaceApi(ROOT, { humanToken: TOKEN });
     const transform = plugin.transformIndexHtml as unknown as (
       this: unknown,
@@ -119,19 +119,15 @@ describe('workspaceApi token injection', () => {
     const html = '<html><head><title>x</title></head><body></body></html>';
     const expected = `<meta name="hwb-workspace-token" content="${TOKEN}" />`;
 
-    expect(
-      transform.call(plugin, html, { path: '/workspace/', filename: join(ROOT, 'workspace/index.html') }),
-    ).toContain(expected);
-    expect(
-      transform.call(plugin, html, { path: '/workspace', filename: join(ROOT, 'workspace/index.html') }),
-    ).toContain(expected);
-    expect(
-      transform.call(plugin, html, { path: '/workspace/index.html', filename: join(ROOT, 'workspace/index.html') }),
-    ).toContain(expected);
-    expect(transform.call(plugin, html, { path: '/other', filename: join(ROOT, 'workspace/index.html') })).toContain(
+    expect(transform.call(plugin, html, { path: '/app/', filename: join(ROOT, 'app/index.html') })).toContain(expected);
+    expect(transform.call(plugin, html, { path: '/app', filename: join(ROOT, 'app/index.html') })).toContain(expected);
+    expect(transform.call(plugin, html, { path: '/app/index.html', filename: join(ROOT, 'app/index.html') })).toContain(
       expected,
     );
-    expect(transform.call(plugin, html, { path: '/app/', filename: join(ROOT, 'app/index.html') })).not.toContain(
+    expect(transform.call(plugin, html, { path: '/other', filename: join(ROOT, 'app/index.html') })).toContain(
+      expected,
+    );
+    expect(transform.call(plugin, html, { path: '/desk/', filename: join(ROOT, 'desk/index.html') })).not.toContain(
       'hwb-workspace-token',
     );
 
@@ -142,8 +138,8 @@ describe('workspaceApi token injection', () => {
         ctx: { path: string; filename: string },
       ) => string;
       const out = hook.call(instance, html, {
-        path: '/workspace/',
-        filename: join(ROOT, 'workspace/index.html'),
+        path: '/app/',
+        filename: join(ROOT, 'app/index.html'),
       });
       return /content="([^"]+)"/.exec(out)?.[1] ?? '';
     };

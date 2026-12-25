@@ -1,6 +1,6 @@
 // Small DOM helpers shared by the panels.
 
-/** The element matching `selector`; the page's markup (index.html) always has it. */
+/** The element matching `selector`; the page's markup (desk/index.html) always has it: tests/desk-markup.test.ts checks. */
 export const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {

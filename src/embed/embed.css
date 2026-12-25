@@ -1,5 +1,5 @@
 /*
- * Embed mode for the workspace iframe (`/app/?embed=breadboard|bench`).
+ * Embed mode for the workspace iframe (`/desk/?embed=breadboard|bench`).
  * The inline pre-paint script in app/index.html adds html.embed (+ embed-breadboard/embed-bench);
  * this file removes non-desk chrome while keeping desk tools, parts, inspector, probes/run/power,
  * notes, settings and shortcuts. See docs/workbench/desk-bridge.md.

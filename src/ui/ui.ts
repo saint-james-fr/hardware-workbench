@@ -454,7 +454,7 @@ export class UI {
     });
     syncFold();
 
-    // The on-screen keyboard shrinks the page (see the viewport tag in app/index.html): keep the box
+    // The on-screen keyboard shrinks the page (see the viewport tag in desk/index.html): keep the box
     // being typed in on screen once it has.
     window.visualViewport?.addEventListener('resize', () => {
       const f = document.activeElement;
@@ -566,7 +566,6 @@ export class UI {
     $('[data-check="flow"]').setAttribute('aria-checked', String(this.sim.flowEnabled));
     $('[data-check="names"]').setAttribute('aria-checked', String(!this.tools.pinNames));
     $('#set-magnifier').setAttribute('aria-checked', String(this.tools.magnifier));
-    $('[data-more="set-magnifier"]').setAttribute('aria-checked', String(this.tools.magnifier));
     const eye = $('#hide-notes');
     const shut = this.notes.isHidden;
     eye.setAttribute('aria-pressed', String(shut));

@@ -1,7 +1,7 @@
 // Preferences remembered in the browser. Reads and writes never throw: with storage blocked or full,
 // the defaults are used and nothing is remembered.
 //
-// The keys keep their old `breadboard-sim/` prefix so existing preferences carry over. index.html
+// The keys keep their old `breadboard-sim/` prefix so existing preferences carry over. desk/index.html
 // reads `panel` itself before the app loads, so the page doesn't jump.
 
 const KEYS = {

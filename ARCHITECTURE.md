@@ -6,14 +6,15 @@ Fork of [bredbord](https://github.com/qs-1/bredbord) reframed as **harness + vis
 
 ```text
 hardware-workbench/                    (this repo)
-├── app/                 Vite entry — 3D desk + simulator
+├── app/                 Page entry of the application, served at `/app/` (code: `src/workspace/`)
+├── desk/                Page entry of the 3D desk, served at `/desk/` (code: `src/app/`, `src/ui/`, `src/embed/`)
 ├── src/
 │   ├── engine/          Circuit + sim + compile pipeline (no Three.js)
 │   │   └── schematic/   Pure schematic drawing, SVG/PDF emit and theme constants
 │   ├── view/            Three.js scene
-│   ├── app/             Document store, tools, simulation driver
+│   ├── app/             Desk internals: document store, tools, simulation driver
 │   ├── ui/              Desk chrome (project bar, docs drawer, bench panel, local circuits, import, dev workspaces)
-│   ├── workspace/       /workspace SPA (project shell/pages, notes, bench, dense-view, DOM helpers)
+│   ├── workspace/       The application (project shell/pages, notes, bench, dense-view, DOM helpers)
 │   ├── harness/         Node-only hwb harness core (project validate/context/status, BOM, orders, audit, datasheets, schematic, adapters, project registry)
 │   │   ├── operations/  One operation registry (schemas, annotations, handlers, structured results) for CLI + MCP
 │   │   └── workspace/   Workspace server split by concern (common helpers, read models, settings/projects, UI commands) behind workspace-data.ts
@@ -47,7 +48,7 @@ scripts/  →  CLI/MCP/Vite adapters; may combine harness/ + engine/compile/pipe
 
 | Command | Output |
 | --- | --- |
-| `npm run dev` | `http://localhost:5173/` → `/workspace/` project workspace (dev APIs); standalone desk at `/app/` |
+| `npm run dev` | `http://localhost:5173/` → `/app/`, the application (dev APIs); 3D desk at `/desk/` |
 | `npm run serve` | Standalone production server for `dist/` + APIs (`HOST`/`PORT`; container `CMD`) |
 | `npm run compile` / `lvs` | Headless YAML → JSON / LVS |
 | `npm run mcp` | stdio MCP for agents (generated inventory: `docs/workbench/mcp-tools.md`) |
@@ -56,7 +57,8 @@ scripts/  →  CLI/MCP/Vite adapters; may combine harness/ + engine/compile/pipe
 Docker image (built manually): `docker build -t hardware-workbench:local .` — see
 [docs/workbench/docker.md](docs/workbench/docker.md).
 
-The Vite build has two pages: the workspace and the desk (`vite.config.ts`).
+The Vite build has two pages: the application (`/app/`) and the desk (`/desk/`); `/` redirects to the application
+([urls.md](docs/workbench/urls.md)).
 
 ## Design docs
 

@@ -8,7 +8,7 @@ audience: users + agents
 # Docker appliance — manual image build
 
 Hardware Workbench can run as a single local container: the container serves the built
-`/workspace/` and `/app/` surfaces plus the same APIs as the dev server, and the browser
+`/app/` and `/desk/` surfaces plus the same APIs as the dev server, and the browser
 provides the 3D/simulation runtime. Images are built locally — no registry publishing is assumed.
 
 This is the **appliance** path for the web UI, `hwb` CLI and stdio MCP; the external EDA desktop
@@ -119,18 +119,46 @@ Host-side installation and MCP registration for EasyEDA Pro (official CLI/MCP an
 KiCad/SKiDL (+ optional `kicad-mcp-pro`) are covered in
 [agent-setup.md](./agent-setup.md).
 
+## Run it on another computer
+
+The production server is how you use the workbench on a machine you are not sitting at (a lab mini-PC,
+a home server, a cloud VM). There is no separate remote protocol: **everything runs on the machine that
+has the project files**, and your browser is only the screen.
+
+| Part | Runs on | How you reach it |
+| --- | --- | --- |
+| Application, 3D desk, `/api/…` | the remote machine, `npm run serve` or the container | browser, over HTTP |
+| 3D rendering and circuit simulation | your browser | — |
+| `hwb` CLI and MCP server (stdio) | the remote machine | an agent running there, or `ssh host 'cd hardware-workbench && npm run hwb -- …'` |
+| Project files, settings, locks | the remote machine | git, or the application |
+
+The server has **no login**: whoever can reach the port can read and change the projects. Its write
+tokens only stop other web pages from writing; they are not passwords. So leave it on `127.0.0.1` and open
+an SSH tunnel:
+
+```bash
+# on the remote machine
+npm run build && HWB_PROJECT_ROOTS="$HOME/hardware-projects" npm run serve
+# on your computer, then open http://localhost:5173/
+ssh -N -L 5173:127.0.0.1:5173 user@remote
+```
+
+Set `HOST=0.0.0.0` only behind a VPN or a reverse proxy that asks for a login. "Reveal folder", "Open in
+KiCad" and "Open in EasyEDA" act on the remote machine, so they do nothing useful through a browser.
+
 ## Production server
 
 `npm run serve` (also the container `CMD`) starts `scripts/serve.ts` on `HOST`/`PORT` (defaults
 `127.0.0.1:5173`; the image sets `0.0.0.0:5173` inside the container):
 
 - serves `dist/` with per-surface HTML token injection (same token contract as the dev server);
+- redirects `/`, `/workspace/` and old desk links like the dev server ([urls.md](./urls.md));
 - mounts the existing `/api/workspace`, `/api/projects`, `/api/desk`, `/api/workspaces`,
   `/api/circuits` middleware once in Node — no HTTP-only compatibility shim;
 - exposes `GET /healthz` for the Docker healthcheck;
 - supports `HWB_DIST_DIR`, `HWB_CONFIG_DIR`, `HWB_PROJECT_ROOTS`, `HOST`, `PORT`.
 
-Run it outside Docker for a local production preview:
+Run it without Docker:
 
 ```bash
 npm run build
@@ -140,8 +168,8 @@ HWB_PROJECT_ROOTS="$HOME/hardware-projects" npm run serve
 ## Limitations and conventions
 
 - **Local single-user only:** the server inherits the dev API's per-process human-channel tokens
-  (injected into served pages) and public project reads. Bind to `127.0.0.1`; do not expose it on a
-  LAN/public interface without adding real auth/reverse proxy.
+  (injected into served pages) and public project reads. See
+  [Run it on another computer](#run-it-on-another-computer) before you bind it to anything but `127.0.0.1`.
 - **EasyEDA Pro desktop** stays host-side (Electron GUI + user-data directories + CLI quirks);
   KiCad/SKiDL adapters remain import-only and optional. Baked-in `pdftotext` and Python cover
   datasheet extraction and HEA calculators.

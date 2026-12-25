@@ -40,7 +40,7 @@ describe('embed mode detection', () => {
     };
     sanitizeEmbedUrl(
       {
-        href: 'http://localhost:5173/app/?embed=bench&panel=docs&project=demo-pedal',
+        href: 'http://localhost:5173/desk/?embed=bench&panel=docs&project=demo-pedal',
         search: '?embed=bench&panel=docs&project=demo-pedal',
       },
       history,
@@ -52,7 +52,7 @@ describe('embed mode detection', () => {
 
     replaced = null;
     sanitizeEmbedUrl(
-      { href: 'http://localhost:5173/app/?panel=docs&project=demo-pedal', search: '?panel=docs&project=demo-pedal' },
+      { href: 'http://localhost:5173/desk/?panel=docs&project=demo-pedal', search: '?panel=docs&project=demo-pedal' },
       history,
     );
     expect(replaced).toBeNull();
@@ -108,13 +108,13 @@ describe('embed chrome cleanup', () => {
     expect(cssRules).not.toContain('#sub-keys');
     expect(cssRules).not.toContain('sliders');
     expect(cssRules).not.toContain('role="dialog"');
-    const html = read('app/index.html');
+    const html = read('desk/index.html');
     expect(html).toContain('>Settings<');
     expect(html).toContain('>Shortcuts<');
   });
 
-  it('adds embed classes before first paint in app/index.html', () => {
-    const html = read('app/index.html');
+  it('adds embed classes before first paint in desk/index.html', () => {
+    const html = read('desk/index.html');
     const head = html.slice(0, html.indexOf('</head>'));
     expect(head).toContain("URLSearchParams(location.search).get('embed')");
     expect(head).toContain("classes.add('embed')");
@@ -125,7 +125,7 @@ describe('embed chrome cleanup', () => {
   });
 
   it('starts the parts panel folded by default and always on embedded desk pages', () => {
-    const html = read('app/index.html');
+    const html = read('desk/index.html');
     const head = html.slice(0, html.indexOf('</head>'));
     expect(head).toContain("localStorage.getItem('breadboard-sim/panel') === 'open'");
     expect(head).toContain('if (!embed)');
@@ -178,7 +178,7 @@ describe('embed chrome cleanup', () => {
     expect(overlay).not.toContain('desk-spot');
     expect(overlay).not.toContain('spot-ring');
 
-    const html = read('app/index.html');
+    const html = read('desk/index.html');
     expect(html).not.toContain('desk-spot');
     expect(html).not.toContain('spot-ring');
   });

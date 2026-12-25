@@ -1,8 +1,8 @@
 # Hardware Workbench — agent notes
 
 Fork of [bredbord](https://github.com/qs-1/bredbord): a **YAML netlist → layout → LVS** pipeline
-(`src/engine/compile/`), a files-first harness (`hwb` CLI + stdio MCP), a 3D breadboard desk (`/app/`) and a
-project shell (`/workspace/`).
+(`src/engine/compile/`), a files-first harness (`hwb` CLI + stdio MCP), a 3D breadboard desk (`/desk/`) and a
+project shell (`/app/`).
 
 ## Read first
 
@@ -82,7 +82,7 @@ They bind every hardware design, here and in project repos. The linked file is t
 `npm run hwb -- --help` prints the CLI; `npm run --silent ops` prints every CLI/MCP operation.
 
 ```bash
-npm run dev                 # http://localhost:5173/ → /workspace/ (desk at /app/)
+npm run dev                 # http://localhost:5173/ → /app/ (desk at /desk/)
 npm test                    # vitest; test:all adds the long 6502 suite
 npm run typecheck           # src + scripts + tests
 npm run format              # prettier; format:check in CI

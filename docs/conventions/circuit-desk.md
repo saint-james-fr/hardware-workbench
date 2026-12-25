@@ -8,7 +8,7 @@ Hardware variants fall into three desk modes. Declare the mode in `circuits/<var
 | --- | --- | --- | --- |
 | **Auto** (default) | No `placement`/`wires` (netlist-only) | Auto-place on open/compile | Required — solver + real LVS |
 | **Desk-pinned** | `meta.layout: desk` + `placement`/`wires` | Human layout preserved; agents edit `parts`/`nets` only | Required on reconciled geometry |
-| **Skipped** (PCB-only) | Project `desk: skip` / `build_medium: pcb`, or variant `meta.layout: netlist` / `meta.desk: skip` | Bredbord empty state; Bench checklist-only (no desk pane); `/app/` does not auto-place | Skipped (`LVS_DESK_SKIPPED` warning); declaration lint still runs |
+| **Skipped** (PCB-only) | Project `desk: skip` / `build_medium: pcb`, or variant `meta.layout: netlist` / `meta.desk: skip` | Bredbord empty state; Bench checklist-only (no desk pane); `/desk/` does not auto-place | Skipped (`LVS_DESK_SKIPPED` warning); declaration lint still runs |
 
 Effective resolution: variant `meta.layout`/`meta.desk` override project `desk`, which overrides the
 medium derivation (`build_medium: pcb` → skip; `breadboard`/`perfboard` → auto; unset → auto).

@@ -114,7 +114,7 @@ Optional: `.hwb/index.sqlite` — derived index, rebuild from files ( **LATER** 
 
 ## Bredbord / compile (this repo)
 
-**Intent** YAML → **Layout IR** → **Emit** desk JSON (`f30` holes). **MCP:** circuit tools `circuits_*`, `netlist_lvs`, `netlist_compile` + writable project workflow tools (`hwb_validate` stays read-only; human-only locks/gates not exposed). Dev URL: `http://localhost:5173/app/?circuit=…` or `?project=<id>&variant=<id>`.
+**Intent** YAML → **Layout IR** → **Emit** desk JSON (`f30` holes). **MCP:** circuit tools `circuits_*`, `netlist_lvs`, `netlist_compile` + writable project workflow tools (`hwb_validate` stays read-only; human-only locks/gates not exposed). Dev URL: `http://localhost:5173/desk/?circuit=…` or `?project=<id>&variant=<id>`.
 
 ## Visualizer (product / research)
 

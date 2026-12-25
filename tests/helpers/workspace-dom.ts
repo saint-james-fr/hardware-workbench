@@ -58,7 +58,7 @@ export type DomTeardown = () => void;
 
 /** Install happy-dom globals manually so Node harness modules keep real file:// import.meta.url. */
 export const installWorkspaceDom = (): DomTeardown => {
-  const win = new Window({ url: 'http://localhost:5173/workspace/' });
+  const win = new Window({ url: 'http://localhost:5173/app/' });
   const skipped = new Set([
     'URL',
     'URLSearchParams',
@@ -412,7 +412,7 @@ export const createWorkspaceDomFixture = (
       params.set('page', page);
       if (opts?.project ?? id) params.set('project', String(opts?.project ?? id));
       if (opts?.variant ?? ctx.variantId) params.set('variant', String(opts?.variant ?? ctx.variantId));
-      return `/workspace/?${params.toString()}`;
+      return `/app/?${params.toString()}`;
     },
   };
 

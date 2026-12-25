@@ -70,7 +70,7 @@ describe('LVS status model', () => {
 
 describe('LVS UI contract', () => {
   it('removes the bottom-right Compile / LVS panel from the desk', () => {
-    const html = src('app/index.html');
+    const html = src('desk/index.html');
     expect(html).not.toContain('compile-lvs');
     expect(html).not.toContain('Compile / LVS');
     expect(html).toContain('id="lvs-status"');

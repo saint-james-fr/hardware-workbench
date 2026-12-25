@@ -8,22 +8,34 @@ builders/parsers from there). Tests: `tests/urls.test.ts` plus the existing embe
 
 | Surface | Entry | Purpose |
 | --- | --- | --- |
-| Root | `/` | redirects to `/workspace/` (preserves query/hash) — current app entry |
-| Workspace SPA | `/workspace/` | project shell and pages (`?page=<id>&project=<id>&variant=<id>`) |
-| Desk app | `/app/` | 3D desk + simulator, project/variant bar, circuit library, workspace embed (not the root entry) |
-| Dev APIs | `/api/projects`, `/api/workspace`, `/api/circuits`, `/api/workspaces` | built through `apiUrls` |
+| Root | `/` | redirects to `/app/` |
+| Application | `/app/` | the harness web app: every project page (`?page=<id>&project=<id>&variant=<id>`) |
+| 3D desk | `/desk/` | breadboard desk + simulator: standalone for circuit files, and framed by the Bredbord and Bench pages |
+| Dev APIs | `/api/projects`, `/api/workspace`, `/api/desk`, `/api/circuits`, `/api/workspaces` | built through `apiUrls` |
 
-Root `/` and `/workspace` redirect to `/workspace/`; `/app` redirects to `/app/` (dev/preview server
-via `scripts/vite-surface-routing.ts`, and `index.html` static fallback). The old-fork root
-redirect to the bredbord desk is gone. Path matching for the Vite plugins uses `isAppSurfacePath` /
-`isWorkspaceSurfacePath` from `src/shared/urls.ts`.
+The application frames the desk instead of containing it because the desk is a full-screen 3D page with
+its own keyboard shortcuts, and it also opens circuits that belong to no project (`circuits/`, imports).
+
+`scripts/vite-surface-routing.ts` does the redirects for the dev server, `vite preview` and
+`npm run serve`; `index.html` is the fallback when no server runs. They are temporary (302) on purpose:
+browsers cache a permanent one even after the routes change.
+
+### Old links
+
+Until 2026-12-25 the application was at `/workspace/` and the desk at `/app/`. Those links still work:
+
+| Old link | Goes to |
+| --- | --- |
+| `/workspace/?…` | `/app/?…` |
+| `/app/?…` with a desk-only param (`embed`, `panel`, `circuit`, `netlist`, `desk`, `new`, `board`) | `/desk/?…` |
+| `/app/?project=…&variant=…` (no desk-only param) | the project home, which links to the desk |
 
 Design-lab mocks under `docs/workbench/mock/*.html` are historical documentation, not app routes:
-the dev server 308-redirects them to the matching real `/workspace/` page (e.g.
-`project-home.html` → `/workspace/?page=home&project=demo-pedal&variant=prototype-v1`,
-`projects.html` → `/workspace/?page=projects`). Tests: `tests/surface-routing.test.ts`.
+the server redirects them to the matching real `/app/` page (e.g.
+`project-home.html` → `/app/?page=home&project=demo-pedal&variant=prototype-v1`,
+`projects.html` → `/app/?page=projects`). Tests: `tests/surface-routing.test.ts`.
 
-## Desk app — `/app/`
+## Desk app — `/desk/`
 
 Built with `deskHref(...)` / `buildDeskUrl(projectId, variantId, embed)` and parsed with
 `parseDeskUrl(search, hash)`.
@@ -61,14 +73,14 @@ project/variant/embed/panel state (used when a project variant loads).
 
 `embedModeOf(search)` classifies `embed`; `embedClasses(mode)` returns the `<html>` classes
 (`embed`, plus `embed-breadboard` / `embed-bench`). `src/embed/mode.ts` re-exports them and owns
-the DOM cleanup; `app/index.html` mirrors the same class rules in its pre-paint inline script (keep
+the DOM cleanup; `desk/index.html` mirrors the same class rules in its pre-paint inline script (keep
 in sync with `src/shared/urls.ts`). In embed mode `panel=docs` is stripped by `sanitizeEmbedUrl`
 because the workspace owns the chrome.
 
-## Workspace — `/workspace/`
+## Workspace — `/app/`
 
 ```
-/workspace/?page=<id>&project=<projectId>&variant=<variantId>
+/app/?page=<id>&project=<projectId>&variant=<variantId>
 ```
 
 - Pages (`PageId`): `projects`, `kickoff`, `settings`, `home`, `spec`, `bom`, `schematic`,

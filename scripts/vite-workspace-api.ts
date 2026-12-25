@@ -52,7 +52,7 @@ import type {
 } from '../src/shared/workspace-types.js';
 import { etagMatches, injectTokenMeta, readJsonObject, sendJson as json, tokenMatches } from './http-util.ts';
 
-/** Header carrying the per-dev-server workspace human-channel token (injected into /workspace/ HTML). */
+/** Header carrying the per-dev-server workspace human-channel token (injected into /app/ HTML). */
 export const WORKSPACE_TOKEN_HEADER = 'x-hwb-workspace-token';
 
 export type WorkspaceApiOptions = {
@@ -104,8 +104,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
   const requireWorkspaceToken = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (tokenMatches(humanToken, req.headers[WORKSPACE_TOKEN_HEADER])) return true;
     json(res, 403, {
-      error:
-        'Workspace token required for mutations — open /workspace/ from the dev server so it can send the per-session token',
+      error: 'Workspace token required for mutations — reload the /app/ page to get a fresh one',
       code: 'WORKSPACE_TOKEN_REQUIRED',
     });
     return false;
@@ -121,10 +120,12 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
 
   return {
     name: 'hardware-workspace-api',
+    // Tokens belong to a running server; a build must not bake one into dist/.
+    apply: 'serve',
     transformIndexHtml(html: string, ctx: IndexHtmlTransformContext): string {
       const pathname = (ctx.path ?? '').split('?')[0] ?? '';
       const filename = (ctx.filename ?? '').replaceAll('\\', '/');
-      if (!isWorkspaceSurfacePath(pathname) && !filename.endsWith('/workspace/index.html')) return html;
+      if (!isWorkspaceSurfacePath(pathname) && !filename.endsWith('/app/index.html')) return html;
       return injectTokenMeta(html, 'hwb-workspace-token', humanToken);
     },
     configureServer(server) {

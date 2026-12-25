@@ -1,6 +1,6 @@
 # Desk embed + bridge — agent reference
 
-The real 3D Bredbord desk (`/app/`) can be embedded by the workspace as a same-origin iframe. In
+The real 3D Bredbord desk (`/desk/`) can be embedded by the workspace as a same-origin iframe. In
 embed mode it drops the app's own file/project chrome, exposes `window.hwbDesk`, and talks to the
 parent workspace with a validated `postMessage` protocol. Focus and probe targets are drawn as real
 Three.js scene objects (`DebugOverlay`) — there are no HTML spot circles over the canvas.
@@ -10,15 +10,15 @@ Three.js scene objects (`DebugOverlay`) — there are no HTML spot circles over 
 ## 1. Embed URL + classes
 
 ```
-/app/?project=<projectId>&variant=<variantId>&embed=breadboard
-/app/?project=<projectId>&variant=<variantId>&embed=bench
+/desk/?project=<projectId>&variant=<variantId>&embed=breadboard
+/desk/?project=<projectId>&variant=<variantId>&embed=bench
 ```
 
 - `embed=breadboard` / `embed=bench`: embed mode with a surface sub-class.
 - Any other non-empty `embed` value (e.g. `embed=1`): embed mode, no surface sub-class.
 - No `embed` param: normal app behaviour (unchanged).
 
-Before first paint, `app/index.html`'s inline script adds classes to `<html>`:
+Before first paint, `desk/index.html`'s inline script adds classes to `<html>`:
 
 | Class | Meaning |
 | --- | --- |
@@ -147,7 +147,7 @@ sent to `window.parent` with `location.origin` as target origin. No message writ
 - `hwb:controls` tells the embedded desk where the workspace desk controls end (`right`/`top` in
   the iframe's viewport). In a framed embed (`html.embed.embed-framed`) the saved/History pill is
   positioned at the top beside those controls (with its differences popover below), keeping the
-  bottom-left free for the Bench desk status; standalone `/app` and unframed embed tabs keep the
+  bottom-left free for the Bench desk status; standalone `/desk` and unframed embed tabs keep the
   pill at the bottom-left.
 - `hwb:lvs` carries the latest Compile / LVS outcome (`{ ok, errors, warnings, findings }`; `null`
   when the desk is showing a scratch/desk circuit with no netlist check). It is sent on ready, as a

@@ -19,12 +19,12 @@ const SPARKS = 14;
 
 const FAILURES = {
   '3d': {
-    title: 'Bredbord needs 3D graphics',
+    title: 'The 3D desk needs 3D graphics',
     text: 'This browser has them turned off. Turning on hardware acceleration in its settings usually fixes it. Chrome, Edge and Firefox all work.',
   },
   load: {
-    title: 'Bredbord didn’t finish loading',
-    text: 'Part of it couldn’t be downloaded. Check your connection and try again. Your circuit is safe; it’s kept in this browser.',
+    title: 'The 3D desk didn’t start',
+    text: 'Reload the page. If that doesn’t help, the browser console shows the error. Saved circuits and projects are not affected.',
   },
 } as const;
 
