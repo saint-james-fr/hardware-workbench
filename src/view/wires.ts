@@ -728,7 +728,7 @@ export class WireLayer {
     this.tickFlow(performance.now());
   }
 
-  /** Redraws the highlight sleeves in the current theme colour. */
+  /** Redraws the highlight sleeves. */
   restyle(): void {
     this.refreshSleeves();
   }

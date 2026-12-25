@@ -1,11 +1,10 @@
 // The desk: a cutting mat under everything, covering most of the screen. It's flat and the light
 // never moves, so how a point of it is lit depends only on which way it's seen from and whether
 // it's in shadow. Both are worked out ahead of time with three's own lighting (the shadows each
-// time the shadow map is redrawn, the light from every direction it can be seen from when the
-// theme changes) and each pixel looks them up: little more work than drawing the texture alone.
+// time the shadow map is redrawn, the light from every direction it can be seen from once)
+// and each pixel looks them up: little more work than drawing the texture alone.
 
 import * as THREE from 'three';
-import type { Theme } from './materials';
 import { deskTexture } from './textures';
 
 const SIZE = 6000;
@@ -79,7 +78,7 @@ const LIGHT_LAYER = 30;
 
 export class Desk {
   readonly mesh: THREE.Mesh;
-  private readonly material = new THREE.MeshBasicMaterial();
+  private readonly material = new THREE.MeshBasicMaterial({ map: deskTexture() });
   // No mipmaps, like the shadow map itself: they'd fade thin shadows (along a board's foot) seen at a glancing angle.
   private readonly shadowTarget = new THREE.WebGLRenderTarget(1, 1, {
     format: THREE.RedFormat,
@@ -199,12 +198,6 @@ export class Desk {
     // Drawn after the boards and parts on it, so the depth test skips what they hide instead of shading it twice.
     this.mesh.renderOrder = 1;
     scene.add(this.mesh, table);
-  }
-
-  setTheme(theme: Theme): void {
-    this.material.map = deskTexture(theme);
-    this.material.needsUpdate = true;
-    this.lightStale = true;
   }
 
   /** The graphics card lost what was drawn into the light and shadow pictures: draw them again. */

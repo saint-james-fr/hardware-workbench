@@ -168,7 +168,7 @@ export async function whileBusy(over: HTMLElement, words: string, work: () => vo
 
 /**
  * The bars and the parts panel are already on the page: show them as they are, with their icons and
- * the logo, before anything else (the Android notice included) so no button sits blank.
+ * the logo before anything else, so no button sits blank.
  */
 export function paintChrome(): void {
   snapPixels();

@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Desk } from './desk';
 import { FlatCamera } from './flat-camera';
-import { LIGHT_DIRECTION, type Theme } from './materials';
+import { LIGHT_DIRECTION } from './materials';
 import { setMaxAnisotropy } from './textures';
 
 const ANGLED = new THREE.Vector3(0, 0.82, 0.57).normalize();
@@ -23,15 +23,9 @@ const FIT_FILL = 0.88;
 const FLAT_AT = Math.cos(THREE.MathUtils.degToRad(4));
 const FLAT_FROM = Math.cos(THREE.MathUtils.degToRad(18));
 
-const SCENE_THEMES: Record<
-  Theme,
-  { background: number; sky: number; ground: number; hemi: number; env: number; key: number }
-> = {
-  // Mostly one strong light from above, little fill: shapes get shading and shadows, and lit LEDs
-  // and segments stand out against a scene that isn't evenly bright all over.
-  light: { background: 0xe9e7e1, sky: 0xffffff, ground: 0xcfcac0, hemi: 0.28, env: 0.32, key: 1.6 },
-  dark: { background: 0x132a24, sky: 0xeeeeee, ground: 0x12201c, hemi: 0.28, env: 0.34, key: 1.85 },
-};
+// Mostly one strong light from above, little fill: shapes get shading and shadows, and lit LEDs
+// and segments stand out against a scene that isn't evenly bright all over.
+const SCENE = { background: 0xe9e7e1, sky: 0xffffff, ground: 0xcfcac0, hemi: 0.28, env: 0.32, key: 1.6 };
 
 export interface ViewOptions {
   /** Low graphics: simpler wires and never more than one pixel drawn per screen pixel. */
@@ -43,10 +37,10 @@ interface Point {
   y: number;
 }
 
-/** The magnifier shown over a finger: its width in CSS pixels, how much it magnifies, and how far above the finger it sits. */
 /** Fingers closer than this many pixels are taken as this far apart, so a wobble doesn't zoom a long way. */
 const MIN_SPAN = 60;
 
+/** The magnifier shown over a finger: its width in CSS pixels, how much it magnifies, and how far above the finger it sits. */
 const LOUPE = { size: 150, zoom: 1.7, lift: 124 };
 
 interface Tween {
@@ -129,7 +123,7 @@ export class View {
 
     this.desk = new Desk(r, s, this.key, this.hemi);
     s.add(this.world, this.overlay);
-    this.setTheme('light');
+    this.lightScene();
 
     const c = (this.controls = new OrbitControls(this.camera, canvas));
     c.enableDamping = true;
@@ -170,8 +164,8 @@ export class View {
     requestAnimationFrame(this.frame);
   }
 
-  setTheme(theme: Theme): void {
-    const t = SCENE_THEMES[theme];
+  private lightScene(): void {
+    const t = SCENE;
     this.background.setHex(t.background);
     (this.scene.fog as THREE.Fog).color.setHex(t.background);
     this.hemi.color.setHex(t.sky);
@@ -179,7 +173,6 @@ export class View {
     this.hemi.intensity = t.hemi;
     this.key.intensity = t.key;
     this.scene.environmentIntensity = t.env;
-    this.desk.setTheme(theme);
     this.invalidate();
   }
 

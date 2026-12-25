@@ -72,7 +72,7 @@ export class Highlights {
     private readonly sync: SceneSync,
   ) {}
 
-  /** Rebuilds everything next time, in the theme's new colours. */
+  /** Rebuilds everything next time. */
   restyle(): void {
     this.selected.key = this.hovered.key = this.group.key = '\0';
   }

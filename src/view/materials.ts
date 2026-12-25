@@ -1,28 +1,19 @@
-// Shared materials, colours and the light/dark palette used inside the 3D view.
+// Shared materials, colours and the highlight palette used inside the 3D view.
 
 import * as THREE from 'three';
 import type { WireColor } from '../engine/circuit';
 import type { LedColor } from '../engine/parts';
 import { WIRE_RADIUS } from './routing';
 
-export type Theme = 'light' | 'dark';
 /** `accent` tints what's selected or being placed (a warm grey, like the chrome); `mark` is the ink for its edges and hole markers. */
 type Role = 'accent' | 'mark' | 'danger';
 
-const PALETTES: Record<Theme, Record<Role, number>> = {
-  light: { accent: 0x57524a, mark: 0x1f1d1a, danger: 0xd2402f },
-  dark: { accent: 0xc8f169, mark: 0x16201b, danger: 0xf0846f },
-};
+/** Highlight colours. */
+export const palette: Record<Role, number> = { accent: 0x57524a, mark: 0x1f1d1a, danger: 0xd2402f };
 
-/** Current highlight colours. Short-lived materials read these when they are made. */
-export const palette: Record<Role, number> = { ...PALETTES.light };
-
-const themedMaterials: { material: { color: THREE.Color }; role: Role }[] = [];
-
-/** Registers a long-lived material whose colour follows the theme. */
+/** Gives a long-lived highlight material its colour. */
 export function themed<M extends { color: THREE.Color }>(material: M, role: Role): M {
   material.color.setHex(palette[role]);
-  themedMaterials.push({ material, role });
   return material;
 }
 

@@ -376,31 +376,18 @@ export function chipTopTexture(label: string, lengthMm: number, widthMm: number)
   return tex;
 }
 
-/** A green self-healing cutting mat with white rules: sage in light mode, deep green in dark. */
-const DESK_STYLES = {
-  // A warm grey bench with a faint square grid, like a cutting mat: the workbench's own desk colour.
-  light: {
-    base: '#e2dfd8',
-    minor: 'rgba(31,29,26,0.05)',
-    major: 'rgba(31,29,26,0.08)',
-    dark: 'rgba(31,29,26,0.025)',
-    light: 'rgba(255,255,255,0.05)',
-  },
-  dark: {
-    base: '#1e3d34',
-    minor: 'rgba(200,255,220,0.05)',
-    major: 'rgba(200,255,220,0.12)',
-    dark: 'rgba(0,0,0,0.10)',
-    light: 'rgba(255,255,255,0.025)',
-  },
+/** A warm grey bench with a faint square grid: the workbench's own desk colour. */
+const DESK_STYLE = {
+  base: '#e2dfd8',
+  minor: 'rgba(31,29,26,0.05)',
+  major: 'rgba(31,29,26,0.08)',
+  dark: 'rgba(31,29,26,0.025)',
+  light: 'rgba(255,255,255,0.05)',
 };
-const deskTextures = new Map<string, THREE.CanvasTexture>();
 
 /** A cutting-mat style desk: 10 mm grid with heavier lines every 50 mm. One tile = 100 mm. */
-export function deskTexture(theme: 'light' | 'dark'): THREE.CanvasTexture {
-  const cached = deskTextures.get(theme);
-  if (cached) return cached;
-  const style = DESK_STYLES[theme];
+export function deskTexture(): THREE.CanvasTexture {
+  const style = DESK_STYLE;
   const S = 1024;
   const [canvas, g] = canvas2d(S, S);
   g.fillStyle = style.base;
@@ -418,7 +405,6 @@ export function deskTexture(theme: 'light' | 'dark'): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(60, 60);
-  deskTextures.set(theme, tex);
   return tex;
 }
 

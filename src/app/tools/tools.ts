@@ -1099,7 +1099,7 @@ export class Tools {
     this.refresh();
   }
 
-  /** Rebuilds highlight boxes and sleeves after the theme's colours changed. */
+  /** Rebuilds highlight boxes and sleeves after a display setting changed. */
   restyle(): void {
     this.highlights.restyle();
     this.sync.wires.restyle();
