@@ -41,6 +41,14 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-25 routes, production server and UX pass (branch `repo-audit-cleanup`):** the application
+> is at `/app/` and the 3D desk at `/desk/`; old `/workspace/` and desk links redirect
+> ([urls.md](../workbench/urls.md)). `npm run serve` stays: it runs the built app and its file APIs without a dev
+> server; it has no login, so other computers reach it through a tunnel, a VPN or a proxy with a login
+> ([docker.md](../workbench/docker.md)). The desk now checks the wiring on screen, not only the saved file, and
+> asks before it drops unsaved work. All pages share one navigation, dialog, focus style and long-text rule.
+> Open: bench instrument steps add "Desk details" versions to History; the server does not check the Host header.
+>
 > **Latest — 2026-12-25 repository audit (branch `repo-audit-cleanup`):** dead code, broken phone tooling and
 > duplicated helpers removed; dependencies updated (`npm audit` clean); harness writers no longer edit the
 > shared file cache, which could report a lock that was never saved; the dev-server APIs share one token and

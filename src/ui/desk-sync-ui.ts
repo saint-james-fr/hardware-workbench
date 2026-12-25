@@ -122,10 +122,10 @@ export class DeskSyncUI {
   }
 
   private renderSavedAgo(): void {
-    if (this.pill.dataset.state !== 'saved' || !this.savedAt) return;
+    if (this.pill.dataset.state !== 'saved') return;
     const s = Math.round((Date.now() - this.savedAt) / 1000);
     const ago = s < 20 ? 'just now' : s < 90 ? `${Math.round(s / 10) * 10}s ago` : `${Math.round(s / 60)} min ago`;
-    this.label.textContent = `Saved to project · ${ago}`;
+    this.label.textContent = this.savedAt ? `Saved to project · ${ago}` : 'Saved to project';
     this.pill.title = 'Every change is saved to the variant YAML (layout) and its desk sidecar, and kept as a version';
   }
 

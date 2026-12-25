@@ -38,7 +38,7 @@ A **desk-pinned variant** has `meta.layout: desk`: a person placed it. Change `p
 | Linked project variant | `/desk/?project=<project>&variant=<variant>` (`&panel=docs` opens the docs drawer) |
 | `public/circuits/<slug>.yaml` | `/desk/?netlist=<slug>` |
 | `public/circuits/<slug>.breadboard.json` | `/desk/?desk=<slug>` |
-| `agent-out/<slug>.breadboard.json` | `/desk/`, then Menu → Open workspace → `<slug>` |
+| `agent-out/<slug>.breadboard.json` | `/desk/`, then Menu → Saved desks → `<slug>` |
 | Schematic of a project variant | `/app/?page=schematic&project=<project>&variant=<variant>` |
 
 `/` opens the project workspace (`/app/`). Linked projects are found under `HWB_PROJECT_ROOTS` or

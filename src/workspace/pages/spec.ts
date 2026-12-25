@@ -8,6 +8,7 @@ import { canonicalMarkdown, createMarkdownEditor, type MarkdownEditorHandle } fr
 import { bindImageAttach, pickImage } from '../attachments';
 import { PAGE_LABELS } from '../router';
 import {
+  clampText,
   copyWithToast,
   el,
   errorBlock,
@@ -876,14 +877,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       const questionList = el('div', { class: 'list' });
       for (const question of openQuestions) {
         const info = openQuestionInfo(question);
-        const row = el('div', { class: 'list-row' });
-        const grow = el('span', { class: 'grow' });
-        grow.appendChild(el('span', { class: 'title' }, info.title));
-        if (info.detail) grow.appendChild(el('span', { class: 'sub' }, info.detail));
-        row.appendChild(grow);
-        if (info.needsYou === true) row.appendChild(statusChip('Needs you', 'warn', true));
-        else if (info.needsYou === false) row.appendChild(statusChip('Resolved', 'ok', true));
-        questionList.appendChild(row);
+        // The rail is narrow: the state goes above the text, never beside it.
+        const grow = el('div', { class: 'grow' });
+        if (info.needsYou === true) grow.appendChild(statusChip('Needs you', 'warn', true));
+        else if (info.needsYou === false) grow.appendChild(statusChip('Resolved', 'ok', true));
+        grow.appendChild(el('div', { class: 'title' }, clampText(info.title)));
+        if (info.detail) grow.appendChild(el('div', { class: 'sub' }, clampText(info.detail)));
+        questionList.appendChild(el('div', { class: 'list-row' }, grow));
       }
       questionsCard.appendChild(questionList);
       const copyQuestions = el('button', { type: 'button', class: 'btn sm' }, 'Copy questions prompt');

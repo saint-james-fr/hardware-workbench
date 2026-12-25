@@ -33,6 +33,7 @@ import { overlayDesk } from './desk-overlay';
 import type { Store } from './store';
 
 export type DeskSyncStatus =
+  /** `at` is 0 when the desk was only opened, not saved here yet. */
   | { kind: 'saved'; at: number }
   | { kind: 'pending' }
   | { kind: 'saving' }
@@ -208,7 +209,7 @@ export class DeskSync {
     document.addEventListener('visibilitychange', this.flushOnHide);
     // Embedded, the page around can take this frame away at the next click outside it.
     window.addEventListener('blur', this.flushOnHide);
-    this.hooks.onStatus({ kind: 'saved', at: Date.now() });
+    this.hooks.onStatus({ kind: 'saved', at: 0 });
     this.hooks.onNetlist();
   }
 

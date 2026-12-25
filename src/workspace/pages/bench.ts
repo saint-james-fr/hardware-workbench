@@ -1145,13 +1145,16 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     updateProbePlacementDisplay();
     updateMeterDisplays();
 
+    const buttons = Array.from(guide.querySelectorAll<HTMLButtonElement>('[data-step-key]'));
+    const active = buttons.find((b) => b.dataset.stepKey === activeKey);
     if (focusTarget === 'step') {
-      const buttons = Array.from(guide.querySelectorAll<HTMLButtonElement>('[data-step-key]'));
-      const active = buttons.find((b) => b.dataset.stepKey === activeKey);
       active?.focus({ preventScroll: true });
       active?.closest('li')?.scrollIntoView({ block: 'nearest' });
     } else if (focusTarget === 'diagnosis') {
       guide.querySelector<HTMLTextAreaElement>('#bench-diagnosis-text')?.focus();
+    } else if (guide.scrollHeight > guide.clientHeight) {
+      // The guide scrolls on its own beside the desk: open it on the step to do next.
+      active?.closest('li')?.scrollIntoView({ block: 'nearest' });
     }
   }
 
