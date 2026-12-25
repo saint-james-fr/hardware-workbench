@@ -6,8 +6,14 @@ import type { PcbReadiness, WorkspaceOverview } from '../../shared/workspace-typ
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { resolvePcbEdaTarget, type PcbEdaTarget } from '../eda-target';
 import { edaOpenButton, openEdaFileWithToast } from '../eda-open';
-import { buildPcbChecklist, buildPcbHandoffPrompt, detectPcbHandoffMode } from '../pcb-handoff-prompt';
-import { buildPcbFilesView, pcbDrcStatus, selectPcbPreviews, type PcbFileRow, type PcbFilesView } from '../pcb-model';
+import {
+  buildPcbChecklist,
+  buildPcbHandoffPrompt,
+  detectPcbHandoffMode,
+  type PcbChecklistStep,
+} from '../pcb-handoff-prompt';
+import { PAGE_LABELS } from '../router';
+import { buildPcbFilesView, pcbDrcOf, type PcbFileRow, type PcbFilesView } from '../pcb-model';
 import { buildPreviewCard } from '../preview-card';
 import {
   asRecord,
@@ -31,7 +37,7 @@ let alive = false;
 let mountSeq = 0;
 
 const PAGE_LEAD =
-  'Layout and DRC via the agent (EasyEDA Pro MCP/CLI or KiCad); versioned files and exports live in the project.';
+  'See what is checked on the board of this variant, open its files, and hand the layout work to your agent.';
 
 function pcbAdapter(overview: WorkspaceOverview): string | null {
   const manifestAdapter = overview.pcb?.manifest?.adapter;
@@ -57,23 +63,29 @@ function schematicSourceNetlist(overview: WorkspaceOverview): string | null {
   return value || null;
 }
 
-function hasJlcFabExport(overview: WorkspaceOverview): boolean {
-  for (const artifact of overview.artifacts ?? []) {
-    if (/jlcpcb-pcb-fab/i.test(artifact.path)) return true;
-  }
-  for (const path of Object.values(overview.pcb?.exports ?? {})) {
-    if (/jlcpcb-pcb-fab/i.test(path)) return true;
-  }
-  for (const row of overview.pcb?.exportRows ?? []) {
-    if (/jlcpcb-pcb-fab/i.test(row.path) || /pcb-fab/i.test(row.kind)) return true;
-  }
-  return false;
+/** BOM revision the board was made for (`pcb.bom_revision`), else the active one. */
+const boardBomRevision = (overview: WorkspaceOverview): string | null =>
+  overview.pcb?.bomRevision ?? overview.bom?.revision ?? null;
+
+/** JLCPCB board spec exported for this variant and the BOM revision of its board. */
+function jlcExportOf(overview: WorkspaceOverview): string | null {
+  const revision = boardBomRevision(overview);
+  if (!revision) return null;
+  return overview.bom?.exports.find((path) => path.includes(`jlcpcb-pcb-fab-only-${revision}-`)) ?? null;
 }
 
 function pcbDrcChip(overview: WorkspaceOverview): HTMLElement | null {
-  const info = pcbDrcStatus(overview.pcb?.drc ?? overview.pcbReadiness?.drc ?? null);
+  const info = pcbDrcOf(overview);
   if (!info) return null;
   return statusChip(info.label, info.ok ? 'ok' : 'warn', true);
+}
+
+function fabCheckChip(readiness: PcbReadiness | null): HTMLElement | null {
+  const fab = readiness?.fabCheck;
+  if (!fab) return null;
+  return fab.status === 'pass'
+    ? statusChip('Fab check passes', 'ok', true)
+    : statusChip(`Fab check: ${fab.errors} error${fab.errors === 1 ? '' : 's'}`, 'warn', true);
 }
 
 function pcbStatusMetaLine(overview: WorkspaceOverview, files: PcbFilesView): string {
@@ -82,20 +94,16 @@ function pcbStatusMetaLine(overview: WorkspaceOverview, files: PcbFilesView): st
   const parts: string[] = [];
   const rev = files.revision ?? summary?.revision ?? readiness?.revision;
   if (rev) parts.push(`rev ${rev}`);
-  if (files.totalCount > 0) {
-    parts.push(`${files.totalCount} file${files.totalCount === 1 ? '' : 's'}`);
-  }
+  parts.push(`${files.primary.length} file${files.primary.length === 1 ? '' : 's'}`);
   if (files.latestUpdatedAt) parts.push(`updated ${formatTimestamp(files.latestUpdatedAt)}`);
-  return parts.join(' · ') || 'No PCB revision yet';
+  return parts.join(' · ');
 }
 
-function handoffPrimaryChip(readiness: PcbReadiness | null): HTMLElement {
-  if (!readiness) return statusChip('needs handoff', 'warn', true);
-  if (readiness.status === 'ready') return statusChip('ready', 'ok', true);
-  if (readiness.status === 'adapter-mismatch') return statusChip('adapter mismatch', 'warn', true);
-  if (readiness.status === 'unconfigured') return statusChip('unconfigured', 'warn', true);
-  if (readiness.pcbExists) return statusChip('existing PCB', 'ok', true);
-  return statusChip('needs handoff', 'warn', true);
+function boardChip(readiness: PcbReadiness | null): HTMLElement {
+  if (readiness?.status === 'adapter-mismatch') return statusChip('PCB tool mismatch', 'warn', true);
+  if (readiness?.status === 'unconfigured') return statusChip('No PCB tool set', 'warn', true);
+  if (!readiness?.pcbExists) return statusChip('No board file', 'warn', true);
+  return statusChip(readiness.gerberPresent ? 'Board and exports' : 'Board, no exports yet', '', true);
 }
 
 function handoffStatusLine(overview: WorkspaceOverview, circuitPath: string | null, adapter: string | null): string {
@@ -104,13 +112,11 @@ function handoffStatusLine(overview: WorkspaceOverview, circuitPath: string | nu
   if (readiness?.message?.trim()) return readiness.message.trim();
   const manifestStatus = overview.pcb?.status?.trim();
   if (manifestStatus) return manifestStatus;
-  if (!adapter) return 'No PCB adapter configured in hwb.yaml (adapters.pcb).';
+  if (!adapter) return 'No PCB tool is set for this project (adapters.pcb in hwb.yaml).';
   if (mode === 'existing-pcb' && readiness?.pcbPath) {
-    return `${readiness.pcbPath} is tracked in eda/manifest.yaml. Parity and DRC live in the manifest and Files & exports below.`;
+    return `${readiness.pcbPath} exists. Its check results are in eda/manifest.yaml.`;
   }
-  return `No routed PCB for ${circuitPath ?? 'this variant'} yet. Hand the prompt below to the agent${
-    adapter === 'easyeda-mcp' ? ' via EasyEDA Pro MCP/CLI' : adapter === 'kicad' ? ' using KiCad' : ''
-  }.`;
+  return `No board for ${circuitPath ?? 'this variant'} yet. Give the prompt below to your agent.`;
 }
 
 const dirnameOf = (rel: string): string => {
@@ -150,7 +156,7 @@ function handoffPromptFor(
     readiness,
     mode: detectPcbHandoffMode(readiness),
     bomRevision: overview.bom?.revision ?? overview.project.bomRevision ?? null,
-    hasJlcExport: hasJlcFabExport(overview),
+    hasJlcExport: jlcExportOf(overview) !== null,
     edaGitPolicy,
     locks: overview.project.locks,
     needsYou: overview.needsYou ?? overview.project.needsYou,
@@ -222,12 +228,12 @@ function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null, _ci
         }),
       );
     }
-    actionNodes.push(el('a', { class: 'btn', href: ctx.hrefFor('schematic') }, 'Schematic'));
-    actionNodes.push(el('a', { class: 'btn', href: ctx.hrefFor('bom') }, 'BOM & exports'));
+    actionNodes.push(el('a', { class: 'btn', href: ctx.hrefFor('schematic') }, PAGE_LABELS.schematic));
+    actionNodes.push(el('a', { class: 'btn', href: ctx.hrefFor('bom') }, PAGE_LABELS.bom));
   }
   return pageHead({
     eyebrow: 'PROJECT',
-    title: 'PCB & fab',
+    title: PAGE_LABELS.pcb,
     lead: PAGE_LEAD,
     actions: actionNodes,
   });
@@ -239,10 +245,11 @@ function statusStrip(overview: WorkspaceOverview, circuitPath: string | null, fi
   const left = el('div', { class: 'row wrap' });
   left.appendChild(el('span', { class: 'mono' }, circuitPath ?? 'No circuit netlist'));
   left.appendChild(el('span', { class: 'mut small' }, pcbStatusMetaLine(overview, files)));
-  left.appendChild(handoffPrimaryChip(readiness));
+  left.appendChild(boardChip(readiness));
   const drc = pcbDrcChip(overview);
   if (drc) left.appendChild(drc);
-  if (readiness?.schematicReady) left.appendChild(statusChip('schematic ready', 'ok', true));
+  const fab = fabCheckChip(readiness);
+  if (fab) left.appendChild(fab);
   strip.appendChild(left);
   return strip;
 }
@@ -328,7 +335,7 @@ function filesCard(
   const titleRow = el('div', { class: 'row wrap' });
   if (files.revision) titleRow.appendChild(el('span', { class: 'mut small mono' }, files.revision));
   titleRow.appendChild(
-    el('span', { class: 'mut small' }, `${files.totalCount} file${files.totalCount === 1 ? '' : 's'}`),
+    el('span', { class: 'mut small' }, `${files.primary.length} file${files.primary.length === 1 ? '' : 's'}`),
   );
   card.appendChild(sectionTitle('Files & exports', titleRow));
 
@@ -340,7 +347,7 @@ function filesCard(
   copyBtn.addEventListener('click', () => {
     const lines = [overview.project.dir];
     const seen = new Set<string>();
-    for (const row of [...files.primary, ...files.other]) {
+    for (const row of files.primary) {
       if (seen.has(row.path)) continue;
       seen.add(row.path);
       lines.push(row.path);
@@ -373,13 +380,13 @@ function filesCard(
     return undefined;
   };
   if (files.primary.length === 0) {
-    card.appendChild(el('p', { class: 'meta-line' }, 'No PCB files or exports recorded for this variant yet.'));
+    card.appendChild(el('p', { class: 'meta-line' }, 'No PCB files or exports are recorded for this variant.'));
   } else {
     card.appendChild(fileList(files.primary, 'pcb-files-list', rowOpen));
   }
   if (files.other.length > 0) {
     const other = el('details', { class: 'ws-schem-prompt', 'data-testid': 'pcb-other-files' });
-    other.appendChild(el('summary', {}, `Other PCB files on disk (${files.other.length})`));
+    other.appendChild(el('summary', {}, `PCB files of other variants and revisions (${files.other.length})`));
     other.appendChild(fileList(files.other, 'pcb-other-files-list', rowOpen));
     card.appendChild(other);
   }
@@ -400,10 +407,11 @@ function handoffCard(
   const card = el('section', { class: 'card pad stack-sm ws-schem-handoff', 'data-testid': 'pcb-handoff' });
   const titleRow = el('div', { class: 'row wrap' });
   if (adapter) titleRow.appendChild(el('span', { class: 'mut small mono' }, adapter));
-  titleRow.appendChild(handoffPrimaryChip(readiness));
+  titleRow.appendChild(boardChip(readiness));
   const drc = pcbDrcChip(overview);
   if (drc) titleRow.appendChild(drc);
-  const title = adapter === 'easyeda-mcp' ? 'EasyEDA PCB handoff' : isKicad ? 'KiCad PCB handoff' : 'PCB handoff';
+  const title =
+    adapter === 'easyeda-mcp' ? 'Hand over to EasyEDA' : isKicad ? 'Hand over to KiCad' : 'Hand over to your agent';
   card.appendChild(sectionTitle(title, titleRow));
 
   card.appendChild(el('p', { class: 'meta-line' }, handoffStatusLine(overview, circuitPath, adapter)));
@@ -411,7 +419,7 @@ function handoffCard(
     el(
       'p',
       { class: 'meta-line' },
-      'The agent runs the adapter (EasyEDA Pro MCP/CLI or KiCad); this page never drives layout from the browser.',
+      `Your agent does the layout work in ${isKicad ? 'KiCad' : adapter === 'easyeda-mcp' ? 'EasyEDA Pro' : 'the PCB tool'}. This page only shows the result.`,
     ),
   );
 
@@ -429,41 +437,47 @@ function handoffCard(
 
   const details = el('details', { class: 'ws-schem-prompt', 'data-testid': 'pcb-handoff-prompt' });
   details.appendChild(el('summary', {}, 'Agent handoff prompt'));
-  details.appendChild(
-    el(
-      'p',
-      { class: 'small mut' },
-      'Paste this into your agent. It uses the adapter CLI/MCP and records artifacts/events.',
-    ),
-  );
+  details.appendChild(el('p', { class: 'small mut' }, 'Paste this into your agent.'));
   details.appendChild(el('pre', { class: 'ws-schem-prompt-text' }, prompt));
   card.appendChild(details);
   return card;
 }
 
-function fabChecklistCard(overview: WorkspaceOverview): HTMLElement {
+const STEP_BADGE: Record<PcbChecklistStep['state'], () => HTMLElement> = {
+  ok: () => statusChip('Done', 'ok', true),
+  fail: () => statusChip('Failed', 'warn', true),
+  unknown: () => el('span', { class: 'mut small' }, 'Not checked'),
+  optional: () => el('span', { class: 'mut small' }, 'Optional'),
+};
+
+function fabChecklistCard(
+  ctx: WorkspacePageContext,
+  overview: WorkspaceOverview,
+  circuitPath: string | null,
+  files: PcbFilesView,
+): HTMLElement {
   const card = el('section', { class: 'card pad stack-sm', 'data-testid': 'pcb-fab-checklist' });
   card.appendChild(sectionTitle('Fab checklist'));
 
   const steps = buildPcbChecklist({
     readiness: overview.pcbReadiness ?? null,
+    variantId: ctx.variantId ?? overview.variantId,
+    circuitPath,
     schematicSourceNetlist: schematicSourceNetlist(overview),
-    bomRevision: overview.bom?.revision ?? null,
-    hasJlcExport: hasJlcFabExport(overview),
+    drc: pcbDrcOf(overview),
+    gerbers: files.primary
+      .filter((row) => row.role === 'export' && /gerber/i.test(row.kind + row.label) && row.exists)
+      .map((row) => row.path),
+    bomRevision: boardBomRevision(overview),
+    jlcExport: jlcExportOf(overview),
   });
   const list = el('div', { class: 'list' });
   for (const step of steps) {
-    const row = el('div', { class: 'list-row' });
-    const grow = el('span', { class: 'grow' });
-    grow.appendChild(el('span', { class: 'title' }, step.title));
+    const grow = el('span', { class: 'grow' }, el('span', { class: 'title' }, step.title));
     if (step.sub) grow.appendChild(el('span', { class: 'sub' }, step.sub));
-    const badge = el(
-      'span',
-      { class: 'mut small' },
-      step.state === 'ok' ? 'Done' : step.state === 'warn' ? 'Open' : '—',
+    list.appendChild(
+      el('div', { class: 'list-row', dataset: { step: step.id, state: step.state } }, grow, STEP_BADGE[step.state]()),
     );
-    row.append(grow, badge);
-    list.appendChild(row);
   }
   card.appendChild(list);
   return card;
@@ -483,10 +497,10 @@ function detailsCard(
     class: 'card pad stack-sm ws-schem-details',
     'data-testid': 'pcb-handoff-details',
   });
-  details.appendChild(el('summary', {}, 'Handoff details'));
+  details.appendChild(el('summary', {}, 'Project files'));
 
   const kv = el('div', { class: 'kv' });
-  kv.appendChild(kvRow('Adapter', adapter ?? '—'));
+  kv.appendChild(kvRow('PCB tool', adapter ?? '—', { mono: true }));
   kv.appendChild(kvRow('Readiness', readiness?.status ?? '—'));
   kv.appendChild(kvRow('Netlist', circuitPath ?? '—', { mono: true }));
   const pcbPath = target.pcbPath ?? target.missingSource ?? readiness?.pcbPath ?? summary?.source ?? null;
@@ -567,22 +581,17 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
 
   const stack = el('div', { class: 'stack' });
   stack.appendChild(statusStrip(overview, circuitPath, files));
+  stack.appendChild(fabChecklistCard(ctx, overview, circuitPath, files));
   stack.appendChild(filesCard(ctx, overview, files, target));
-  const preview = buildPreviewCard(
-    ctx,
-    projectId,
-    selectPcbPreviews(
-      overview.artifacts ?? [],
-      variantId,
-      overview.pcb?.revision ?? overview.pcbReadiness?.revision ?? null,
-    ),
-    { title: 'Board preview', testId: 'pcb-preview', openLabel: 'Open ↗' },
-  );
+  const preview = buildPreviewCard(ctx, projectId, files.previews, {
+    title: 'Board preview',
+    testId: 'pcb-preview',
+    openLabel: 'Open ↗',
+  });
   if (preview) stack.appendChild(preview);
   if (pcbAdapter(overview) || overview.pcb || overview.pcbReadiness) {
     stack.appendChild(handoffCard(ctx, overview, circuitPath, target));
   }
-  stack.appendChild(fabChecklistCard(overview));
   stack.appendChild(detailsCard(ctx, overview, circuitPath, target));
   stack.appendChild(
     el(
@@ -591,9 +600,9 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
       'All files, datasheets and reports are indexed in ',
       el('a', { href: ctx.hrefFor('artifacts') }, 'Artifacts'),
       '. The circuit is on ',
-      el('a', { href: ctx.hrefFor('schematic') }, 'Schematic'),
+      el('a', { href: ctx.hrefFor('schematic') }, PAGE_LABELS.schematic),
       ' and the 3D desk on ',
-      el('a', { href: ctx.hrefFor('bredbord') }, 'Bredbord'),
+      el('a', { href: ctx.hrefFor('bredbord') }, PAGE_LABELS.bredbord),
       '.',
     ),
   );

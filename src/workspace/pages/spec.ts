@@ -6,6 +6,7 @@ import type { SpecDocView, SpecWorkspaceView } from '../../shared/workspace-type
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { canonicalMarkdown, createMarkdownEditor, type MarkdownEditorHandle } from '../markdown-editor';
 import { bindImageAttach, pickImage } from '../attachments';
+import { PAGE_LABELS } from '../router';
 import {
   copyWithToast,
   el,
@@ -28,6 +29,20 @@ import {
   splitCsv,
 } from './spec-model';
 
+/** Unsaved documents by project and path: they survive page changes, and leaving the app asks first. */
+const allDrafts = new Map<string, Map<string, SpecDraft>>();
+type SpecDraft = {
+  content: string;
+  /** The saved text the edit started from. */
+  base: string;
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', (event) => {
+    if ([...allDrafts.values()].some((drafts) => drafts.size > 0)) event.preventDefault();
+  });
+}
+
 let alive = false;
 let mountSeq = 0;
 let unmountCleanup: (() => void) | null = null;
@@ -37,7 +52,7 @@ type SpecState = {
   loading: boolean;
   loadError: string | null;
   selectedPath: string | null;
-  drafts: Map<string, string>;
+  drafts: Map<string, SpecDraft>;
   busy: 'save' | 'lock' | null;
   docError: string | null;
 };
@@ -45,7 +60,7 @@ type SpecState = {
 async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   if (!ctx.projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: 'Spec & decisions', lead: SPEC_PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: PAGE_LABELS.spec, lead: SPEC_PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
@@ -57,12 +72,14 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
   const token = ++mountSeq;
   alive = true;
+  const drafts = allDrafts.get(projectId) ?? new Map<string, SpecDraft>();
+  allDrafts.set(projectId, drafts);
   const state: SpecState = {
     view: null,
     loading: true,
     loadError: null,
     selectedPath: null,
-    drafts: new Map(),
+    drafts,
     busy: null,
     docError: null,
   };
@@ -83,7 +100,11 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   function reconcileSelection(view: SpecWorkspaceView): void {
     const docs = view.docs ?? [];
     if (!state.selectedPath || !docs.some((doc) => doc.path === state.selectedPath)) {
-      const preferred = docs.find((doc) => doc.path === 'spec/goals.md') ?? docs[0] ?? null;
+      const preferred =
+        docs.find((doc) => state.drafts.has(doc.path)) ??
+        docs.find((doc) => doc.path === 'spec/goals.md') ??
+        docs[0] ??
+        null;
       state.selectedPath = preferred?.path ?? null;
     }
     for (const path of Array.from(state.drafts.keys())) {
@@ -134,7 +155,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   function buildHead(): HTMLElement {
     return pageHead({
       eyebrow: 'PROJECT',
-      title: 'Spec & decisions',
+      title: PAGE_LABELS.spec,
       lead: SPEC_PAGE_LEAD,
     });
   }
@@ -183,7 +204,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     for (const doc of docs) {
       const selected = doc.path === selectedDoc?.path;
       const docLocked = doc.locked === true || lockedMap[doc.path]?.locked === true;
-      const docEdited = !docLocked && (doc.edited === true || state.drafts.has(doc.path));
+      const docEdited = !docLocked && doc.edited === true;
       const button = el(
         'button',
         {
@@ -195,7 +216,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         },
         el('span', {}, doc.path.replace(/^spec\//, '') || doc.title || doc.path),
       );
-      if (docEdited) button.appendChild(el('span', { class: 'doc-nav-state' }, 'edited'));
+      if (state.drafts.has(doc.path)) button.appendChild(el('span', { class: 'doc-nav-state' }, 'unsaved'));
+      else if (docEdited) button.appendChild(el('span', { class: 'doc-nav-state' }, 'edited'));
       if (docLocked) button.appendChild(el('span', { class: 'doc-nav-state' }, 'frozen'));
       button.addEventListener('click', () => {
         state.selectedPath = doc.path;
@@ -208,15 +230,15 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     if (!view.decisions.length) {
       nav.appendChild(el('span', { class: 'mut small doc-nav-empty' }, 'None yet'));
     }
-    for (const decision of view.decisions) {
+    view.decisions.forEach((decision, index) => {
       const topic = decisionTopic(decision);
       const states = decisionStates(decision, lockedMap);
-      const link = el('a', { href: '#decisions', title: `Jump to decision ${topic}` });
+      const link = el('a', { href: `#decision-${index + 1}`, title: `Jump to decision ${topic}` });
       link.appendChild(el('span', {}, topic));
       if (states.locked) link.appendChild(el('span', { class: 'doc-nav-state' }, 'frozen'));
       else if (states.edited) link.appendChild(el('span', { class: 'doc-nav-state' }, 'edited'));
       nav.appendChild(link);
-    }
+    });
     nav.appendChild(el('div', { class: 'dn-label dn-label-gap' }, 'Other'));
     const questionsLink = el('a', { href: '#questions' });
     questionsLink.append('Open questions ', el('span', { class: 'mut' }, String(unresolvedQuestions)));
@@ -245,7 +267,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       const doc = selectedDoc;
       const docLock = doc.lock ?? lockedMap[doc.path] ?? null;
       const locked = doc.locked === true || lockedMap[doc.path]?.locked === true;
-      const draftValue = state.drafts.has(doc.path) ? state.drafts.get(doc.path)! : doc.content;
+      const draft = state.drafts.get(doc.path) ?? null;
+      const draftValue = draft?.content ?? doc.content;
 
       const docHead = el('div', { class: 'card-h' });
       const leftHead = el('div', { class: 'row wrap' });
@@ -297,6 +320,15 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         );
         body.appendChild(lockMsg);
       }
+      if (draft && draft.base !== doc.content) {
+        body.appendChild(
+          el(
+            'div',
+            { class: 'callout warn', role: 'status' },
+            'This file changed while you were editing it. Save replaces that version with yours; Cancel shows it.',
+          ),
+        );
+      }
 
       const saveBtn = el(
         'button',
@@ -323,9 +355,10 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         if (!editorHandle) return;
         const current = editorHandle.getMarkdown();
         dirty = current !== savedCanonical;
-        if (dirty) state.drafts.set(doc.path, current);
+        if (dirty) state.drafts.set(doc.path, { content: current, base: draft?.base ?? doc.content });
         else state.drafts.delete(doc.path);
         editedChip.hidden = !(dirty || (doc.edited && !locked));
+        editedChip.textContent = dirty ? 'Unsaved changes' : 'Edited';
         saveBtn.disabled = locked || !dirty || state.busy !== null;
         cancelBtn.disabled = locked || !dirty || state.busy !== null;
         docAttachBtn.disabled = locked || state.busy !== null;
@@ -347,9 +380,12 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         lockBtn.disabled = true;
         saveBtn.textContent = 'Saving…';
         try {
-          await ctx.api.saveSpec(projectId, { path: doc.path, content });
+          const saved = await ctx.api.saveSpec(projectId, { path: doc.path, content });
+          // Keep what was typed while the save was running.
+          const latest = state.drafts.get(doc.path);
+          if (latest && latest.content !== content) latest.base = saved.doc.content;
+          else state.drafts.delete(doc.path);
           if (!isCurrent()) return;
-          state.drafts.delete(doc.path);
           state.busy = null;
           ctx.toast('Document saved', 'ok');
           await reloadAfterMutation();
@@ -485,7 +521,11 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       body.appendChild(thread);
 
       // Inline comment composer.
-      const commentForm = el('form', { class: 'comment-form stack-sm', novalidate: 'true' });
+      const commentForm = el('form', {
+        class: 'comment-form stack-sm',
+        novalidate: 'true',
+        dataset: { doc: doc.path },
+      });
       const quoteId = 'spec-comment-quote';
       const quoteField = el('div', { class: 'field' });
       const quoteInput = el('input', {
@@ -600,6 +640,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
             });
             if (!isCurrent()) return;
             pendingImages.length = 0;
+            bodyInput.value = '';
+            quoteInput.value = '';
             commenting = false;
             addCommentBtn.disabled = false;
             addCommentBtn.textContent = 'Add comment';
@@ -643,8 +685,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         ),
       );
     }
-    for (const decision of view.decisions) {
-      const item = el('div', { class: 'decision-item' });
+    view.decisions.forEach((decision, index) => {
+      const item = el('div', { class: 'decision-item', id: `decision-${index + 1}` });
       const dHead = el('div', { class: 'decision-head' });
       dHead.appendChild(el('span', { class: 'decision-id' }, decisionTopic(decision)));
       const states = decisionStates(decision, lockedMap);
@@ -683,7 +725,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         );
       }
       decisionList.appendChild(item);
-    }
+    });
     decisionsCard.appendChild(decisionList);
     center.appendChild(decisionsCard);
 
@@ -878,6 +920,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
     const layout = el('div', { class: 'doc-shell' });
     layout.append(nav, center, rail);
+    // A render rebuilds the forms: carry over a comment or a decision that is still being written.
+    for (const old of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      '[id^="spec-comment-"], [id^="spec-decision-"]',
+    )) {
+      const next = layout.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${old.id}`);
+      if (next && next.form?.dataset.doc === old.form?.dataset.doc) next.value = old.value;
+    }
     root.replaceChildren(head, layout);
   }
 

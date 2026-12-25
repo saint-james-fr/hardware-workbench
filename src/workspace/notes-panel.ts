@@ -12,6 +12,14 @@ export type NotesPanelToast = (message: string, tone?: ToastTone) => void;
 
 type NotesMode = 'preview' | 'edit';
 
+/** Unsaved notes of the projects that are not open, so switching projects loses nothing. */
+const unsaved = new Map<string, { base: string; draft: string; composer: string }>();
+
+const appendNote = (content: string, block: string): string => {
+  const base = content.replace(/\s+$/, '');
+  return base ? `${base}\n\n${block}` : block;
+};
+
 export class NotesPanel {
   private projectId: string | null = null;
   private notes: ProjectNotes | null = null;
@@ -21,6 +29,8 @@ export class NotesPanel {
   private draft = '';
   private composer = '';
   private saving = false;
+  /** Updates the "Saved" label in the header; set by render(). */
+  private syncSaved: () => void = () => {};
   private loadSeq = 0;
   private cleanups: Array<() => void> = [];
 
@@ -32,6 +42,9 @@ export class NotesPanel {
   ) {
     host.hidden = true;
     host.setAttribute('data-testid', 'notes-panel');
+    window.addEventListener('beforeunload', (event) => {
+      if (this.dirty || this.composer.trim() || unsaved.size) event.preventDefault();
+    });
   }
 
   get isOpen(): boolean {
@@ -41,12 +54,16 @@ export class NotesPanel {
   /** Point the panel at a project (or null on workspace-level pages). */
   setProject(projectId: string | null): void {
     if (projectId === this.projectId) return;
+    if (this.projectId && this.notes && (this.dirty || this.composer.trim())) {
+      unsaved.set(this.projectId, { base: this.notes.content, draft: this.draft, composer: this.composer });
+    }
     this.projectId = projectId;
     this.notes = null;
     this.error = null;
     this.draft = '';
     this.composer = '';
     this.loading = false;
+    this.saving = false;
     this.mode = 'preview';
     this.loadSeq += 1;
     if (!projectId) {
@@ -116,6 +133,18 @@ export class NotesPanel {
       if (seq !== this.loadSeq || projectId !== this.projectId) return;
       this.notes = notes;
       this.draft = notes.content;
+      const kept = unsaved.get(projectId);
+      if (kept) {
+        unsaved.delete(projectId);
+        this.composer = kept.composer;
+        if (kept.draft !== kept.base) {
+          this.draft = kept.draft;
+          this.mode = 'edit';
+          if (kept.base !== notes.content) {
+            this.toast('notes/notes.md changed since your unsaved edit. Reload shows the new version.', 'warn');
+          }
+        }
+      }
       this.loading = false;
       if (this.isOpen) this.render();
     } catch (error) {
@@ -126,10 +155,19 @@ export class NotesPanel {
     }
   }
 
-  private async saveNotes(nextContent: string, summary: string, mode: NotesMode): Promise<boolean> {
+  /** True while the edited notebook differs from the file. */
+  private get dirty(): boolean {
+    return this.notes !== null && this.draft !== this.notes.content;
+  }
+
+  /** `added` is the note block to append: an unsaved edit of the notebook then stays in the editor. */
+  private async saveNotes(nextContent: string, summary: string, added?: string): Promise<boolean> {
     const projectId = this.projectId;
     if (!projectId || this.saving) return false;
     const seq = this.loadSeq;
+    const draftSent = this.draft;
+    const composerSent = this.composer;
+    const editPending = added !== undefined && this.dirty;
     this.saving = true;
     this.error = null;
     if (this.isOpen) this.render();
@@ -137,9 +175,11 @@ export class NotesPanel {
       const saved = await this.api.saveNotes(projectId, { content: nextContent, summary });
       if (projectId !== this.projectId || seq !== this.loadSeq) return false;
       this.notes = saved;
-      this.draft = saved.content;
+      // Keep what was typed while the save was running.
+      if (editPending) this.draft = appendNote(this.draft, added);
+      else if (this.draft === draftSent) this.draft = saved.content;
       this.saving = false;
-      if (mode === 'preview') this.composer = '';
+      if (added !== undefined && this.composer === composerSent) this.composer = '';
       this.render();
       this.toast('Notes saved to notes/notes.md', 'ok');
       return true;
@@ -188,8 +228,14 @@ export class NotesPanel {
 
     const sub = el('div', { class: 'notes-panel-sub' });
     sub.append(el('span', { class: 'mono' }, docPath));
-    const saved = el('span', { class: `notes-panel-saved${this.saving ? ' is-saving' : ''}` });
-    saved.append(el('i', { 'aria-hidden': 'true' }), el('span', {}, this.saving ? 'Saving…' : 'Saved'));
+    const savedText = el('span', {});
+    const saved = el('span', { class: 'notes-panel-saved' }, el('i', { 'aria-hidden': 'true' }), savedText);
+    this.syncSaved = (): void => {
+      const pending = this.saving || this.dirty || this.composer.trim() !== '';
+      saved.classList.toggle('is-saving', pending);
+      savedText.textContent = this.saving ? 'Saving…' : pending ? 'Unsaved changes' : 'Saved';
+    };
+    this.syncSaved();
     sub.append(saved);
     const previewBtn = el(
       'button',
@@ -318,6 +364,7 @@ export class NotesPanel {
         className: 'notes-composer-editor',
         onChange: (markdown) => {
           this.composer = markdown;
+          this.syncSaved();
           addBtn.disabled = this.saving || !this.composer.trim();
         },
       });
@@ -333,11 +380,9 @@ export class NotesPanel {
           composerHandle?.focus();
           return;
         }
-        const base = (this.notes?.content ?? '').replace(/\s+$/, '');
         const stamp = formatTimestamp(new Date().toISOString());
         const block = `## ${stamp} · human\n\n${text}\n`;
-        const next = base ? `${base}\n\n${block}` : block;
-        void this.saveNotes(next, 'Added note', 'preview');
+        void this.saveNotes(appendNote(this.notes?.content ?? '', block), 'Added note', block);
       });
       attachBtn.addEventListener('click', () => {
         if (this.saving || !composerHandle) return;
@@ -382,8 +427,10 @@ export class NotesPanel {
       testId: 'notes-editor',
       className: 'notes-editor',
       onChange: (markdown) => {
-        this.draft = markdown;
+        // Rich-text round trips can reformat the file: only a real edit counts as a draft.
+        this.draft = markdown === savedCanonical ? (this.notes?.content ?? '') : markdown;
         syncDirty();
+        this.syncSaved();
       },
       onSaveShortcut: () => {
         if (!saveBtn.disabled) saveBtn.click();
@@ -410,11 +457,12 @@ export class NotesPanel {
       editorHandle?.setMarkdown(this.draft);
       this.error = null;
       syncDirty();
+      this.syncSaved();
     });
     saveBtn.addEventListener('click', () => {
       const next = editorHandle?.getMarkdown() ?? '';
       if (next === savedCanonical) return;
-      void this.saveNotes(next, 'Edited notes', 'edit');
+      void this.saveNotes(next, 'Edited notes');
     });
   }
 }

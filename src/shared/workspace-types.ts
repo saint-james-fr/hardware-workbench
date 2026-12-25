@@ -361,6 +361,8 @@ export type PcbReadiness = {
   bomRevision?: string | null;
   /** DRC result text from `pcb.drc` or the versioned DRC report export. */
   drc?: string | null;
+  /** Result of `hwb pcb fab-check` on the variant's board; null when it does not apply (no KiCad board). */
+  fabCheck?: { status: 'pass' | 'fail'; errors: number; warnings: number } | null;
 };
 
 export type DocComment = {

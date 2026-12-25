@@ -26,20 +26,23 @@ describe('PDF page count + schematic PDF selection', () => {
     expect(countPdfPages('not a pdf')).toBe(0);
   });
 
-  it('selects schematic PDFs and prefers the active variant', () => {
+  it('selects only the schematic PDFs of the active variant', () => {
     const artifacts = [
       artifact('reports/schematic/clocker-pcb-v2-kicad/clocker-pcb-v2-kicad.pdf'),
       artifact('reports/schematic/clocker-pcb-v2-easyeda/clocker-pcb-v2-easyeda.pdf'),
       artifact('pcb/versions/v1/board.pdf'),
       artifact('reports/hea/clocker-pcb-v2-advisory-audit.md', { kind: 'markdown' }),
     ];
-    const easy = selectSchematicPdfs(artifacts, 'clocker-pcb-v2-easyeda');
+    const ids = ['clocker-pcb-v2-easyeda', 'clocker-pcb-v2-kicad', 'clocker-perma'];
+    const easy = selectSchematicPdfs(artifacts, 'clocker-pcb-v2-easyeda', ids);
     expect(easy.map((entry) => entry.path)).toEqual([
       'reports/schematic/clocker-pcb-v2-easyeda/clocker-pcb-v2-easyeda.pdf',
+    ]);
+    const kicad = selectSchematicPdfs(artifacts, 'clocker-pcb-v2-kicad', ids);
+    expect(kicad.map((entry) => entry.path)).toEqual([
       'reports/schematic/clocker-pcb-v2-kicad/clocker-pcb-v2-kicad.pdf',
     ]);
-    const kicad = selectSchematicPdfs(artifacts, 'clocker-pcb-v2-kicad');
-    expect(kicad[0]!.path).toBe('reports/schematic/clocker-pcb-v2-kicad/clocker-pcb-v2-kicad.pdf');
+    expect(selectSchematicPdfs(artifacts, 'clocker-perma', ids)).toEqual([]);
   });
 
   it('builds page-anchor URLs for multipage PDFs', () => {

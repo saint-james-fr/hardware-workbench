@@ -47,7 +47,7 @@ describe('workspace page module contracts', () => {
     const css = src('src/workspace/debug.css');
     expect(css).toContain('.page-root:has(> .desk-page)');
     expect(css).toContain(':fullscreen');
-    expect(css).toContain('@media (max-width: 900px)');
+    expect(css).toContain('@container (max-width: 1199px)'); // guide above the desk
   });
 
   it('uses safe DOM APIs and no fake HTML spot overlays', () => {
@@ -63,6 +63,7 @@ describe('workspace page module contracts', () => {
     const bredbord = src('src/workspace/pages/bredbord.ts');
     expect(bredbord).toContain("buildDeskUrl(projectId, variantId, 'breadboard')");
     expect(bredbord).toContain('createFullscreenController');
+    expect(bredbord).toContain('openLink.href = deskHref({ project: projectId, variant: variantId })');
     expect(bredbord).toContain('aria-pressed');
     expect(bredbord).not.toContain('demo-pedal');
     expect(bredbord).not.toMatch(/guide-card|explore-grid|validate-card/);
@@ -85,8 +86,9 @@ describe('workspace page module contracts', () => {
     half('parseMeasurementInput');
     half('reports/debug-scenarios/*.yaml');
     half('docs/conventions/workspace-files.md');
-    half("buildDeskUrl(projectId, variantId, 'bench')");
+    half("buildDeskUrl(project, variantId, 'bench')");
     half('createFullscreenController');
+    half('openLink.href = deskHref({ project: projectId, variant: variantId })');
     expect(bench).not.toContain('demo-pedal');
   });
 });

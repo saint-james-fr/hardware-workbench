@@ -9,12 +9,14 @@ import {
   DEFAULT_PROJECT_ROOT,
   EDA_GIT_POLICY_OPTIONS,
   GATE_STRICTNESS_OPTIONS,
+  RETENTION_LIMITS,
   TOOL_OPTIONS,
   VERIFICATION_MODE_OPTIONS,
   adapterOption,
   defaultWorkspaceSettings,
   gateStrictnessOption,
   gitPolicyOption,
+  isValidVariantName,
   normalizeProjectRoots,
   normalizeWorkspaceSettings,
   type EdaGitPolicy,
@@ -25,7 +27,7 @@ import {
   type WorkspaceSettings,
   type WorkspaceToolStatus,
 } from '../../shared/workspace-settings';
-import { el, errorBlock, icon, loadingBlock, pageHead, statusChip } from '../ui';
+import { el, errorBlock, icon, loadingBlock, pageHead, setFieldError, statusChip } from '../ui';
 import { cardHead, choiceCards, closeFolderPicker, openFolderPicker, optionSelect } from '../settings-controls';
 import {
   ASSEMBLY_SMD_LABELS,
@@ -102,8 +104,9 @@ function textInput(attrs: {
   value?: string;
   placeholder?: string;
   type?: string;
-  min?: string;
-  step?: string;
+  /** Whole number from 0 to `max`. */
+  max?: number;
+  maxLength?: number;
 }): HTMLInputElement {
   const input = el('input', {
     id: attrs.id,
@@ -112,8 +115,8 @@ function textInput(attrs: {
     autocomplete: 'off',
     spellcheck: 'false',
     placeholder: attrs.placeholder ?? '',
-    ...(attrs.min !== undefined ? { min: attrs.min } : {}),
-    ...(attrs.step !== undefined ? { step: attrs.step } : {}),
+    ...(attrs.max !== undefined ? { min: '0', max: String(attrs.max), step: '1', required: true } : {}),
+    ...(attrs.maxLength !== undefined ? { maxlength: String(attrs.maxLength) } : {}),
     'data-testid': attrs.testId,
   }) as HTMLInputElement;
   input.value = attrs.value ?? '';
@@ -164,7 +167,7 @@ function statusForTool(status: WorkspaceToolStatus | undefined): {
   text: string;
 } {
   if (!status) {
-    return { state: 'unknown', tone: '', chip: 'Unchecked', text: 'Save settings to detect this tool.' };
+    return { state: 'unknown', tone: '', chip: 'Unchecked', text: 'Change a setting to check this tool.' };
   }
   if (!status.available) {
     return {
@@ -176,7 +179,7 @@ function statusForTool(status: WorkspaceToolStatus | undefined): {
   }
   const meta: string[] = [];
   if (status.version) meta.push(status.version);
-  if (!status.configured) meta.push('auto-detected');
+  if (!status.configured) meta.push(status.resolved ? `found at ${status.resolved}` : 'found automatically');
   if (status.detail) meta.push(status.detail);
   return {
     state: 'available',
@@ -190,13 +193,12 @@ function renderSettings(
   root: HTMLElement,
   ctx: WorkspacePageContext,
   initial: WorkspaceSettings,
-  loadError: string | null,
   envOverride = false,
   effectiveRoots: string[] = [],
   initialToolsStatus: WorkspaceToolStatus[] = [],
-  token = 0,
 ): void {
-  let latestToolsStatus = initialToolsStatus;
+  /** What the server has: a field that is not valid keeps this value until it is fixed. */
+  let savedSettings = initial;
   let saving = false;
   let dirty = false;
   let changeSeq = 0;
@@ -305,6 +307,7 @@ function renderSettings(
     testId: 'settings-author-name',
     value: initial.authorName,
     placeholder: 'Your name (optional)',
+    maxLength: 80,
   });
 
   // ---- Gate strictness ----
@@ -323,11 +326,6 @@ function renderSettings(
   });
 
   // ---- Local toolchain ----
-  const initialStatusMap = new Map(initialToolsStatus.map((status) => [status.key, status]));
-  const detectedPathFor = (key: ToolKey): string => {
-    const status = latestToolsStatus.find((entry) => entry.key === key);
-    return status?.resolved ?? initialStatusMap.get(key)?.resolved ?? '';
-  };
   const toolInputs = {} as Record<ToolKey, HTMLInputElement>;
   const toolStatusEls = {} as Record<ToolKey, HTMLElement>;
   for (const option of TOOL_OPTIONS) {
@@ -335,7 +333,7 @@ function renderSettings(
       id: `settings-tool-${option.key}`,
       name: `tool-${option.key}`,
       testId: `settings-tool-${option.key}`,
-      value: initial.tools[option.key] || detectedPathFor(option.key) || '',
+      value: initial.tools[option.key],
       placeholder: option.placeholder,
     });
     toolStatusEls[option.key] = el('p', {
@@ -353,8 +351,7 @@ function renderSettings(
     name: 'deskHistoryMaxVersions',
     testId: 'settings-retention-max-versions',
     type: 'number',
-    min: '0',
-    step: '1',
+    max: RETENTION_LIMITS.deskHistoryMaxVersions,
     value: String(initial.retention.deskHistoryMaxVersions),
     placeholder: '100',
   });
@@ -363,8 +360,7 @@ function renderSettings(
     name: 'deskHistoryMaxAgeDays',
     testId: 'settings-retention-max-age-days',
     type: 'number',
-    min: '0',
-    step: '1',
+    max: RETENTION_LIMITS.deskHistoryMaxAgeDays,
     value: String(initial.retention.deskHistoryMaxAgeDays),
     placeholder: '90',
   });
@@ -414,6 +410,29 @@ function renderSettings(
     return out;
   };
 
+  const checkedFields: ReadonlyArray<{ input: HTMLInputElement; label: string; error: () => string }> = [
+    {
+      input: variantInput,
+      label: 'Default variant name',
+      error: () =>
+        isValidVariantName(variantInput.value.trim())
+          ? ''
+          : 'Start with a letter or digit, then use letters, digits, dots, hyphens or underscores (64 at most).',
+    },
+    ...[
+      { input: maxVersionsInput, label: 'Max versions per variant', max: RETENTION_LIMITS.deskHistoryMaxVersions },
+      { input: maxAgeInput, label: 'Max age', max: RETENTION_LIMITS.deskHistoryMaxAgeDays },
+    ].map(({ input, label, max }) => ({
+      input,
+      label,
+      error: () => (input.validity.valid ? '' : `Enter a whole number from 0 to ${max}.`),
+    })),
+  ];
+  const invalidLabels = (): string[] => checkedFields.filter((item) => item.error()).map((item) => item.label);
+  const showFieldErrors = (): void => {
+    for (const item of checkedFields) setFieldError(item.input, item.error());
+  };
+
   const currentPayload = (): WorkspaceSettings =>
     settingsPayloadFromValues({
       schematic: schematicSelect.value,
@@ -431,19 +450,26 @@ function renderSettings(
         : initial.assembly?.breakouts?.length
           ? { breakouts: initial.assembly.breakouts }
           : {},
-      defaultVariantName: variantInput.value,
+      defaultVariantName: isValidVariantName(variantInput.value.trim())
+        ? variantInput.value
+        : savedSettings.defaultVariantName,
       authorName: authorInput.value,
       gateStrictness: strictnessChoice.getValue(),
       tools: currentTools(),
-      retentionMaxVersions: maxVersionsInput.value.trim(),
-      retentionMaxAgeDays: maxAgeInput.value.trim(),
+      retentionMaxVersions: maxVersionsInput.validity.valid
+        ? maxVersionsInput.value
+        : savedSettings.retention.deskHistoryMaxVersions,
+      retentionMaxAgeDays: maxAgeInput.validity.valid
+        ? maxAgeInput.value
+        : savedSettings.retention.deskHistoryMaxAgeDays,
     });
 
   const applyToolStatuses = (statuses: WorkspaceToolStatus[]): void => {
-    latestToolsStatus = statuses;
     const map = new Map(statuses.map((status) => [status.key, status]));
     for (const option of TOOL_OPTIONS) {
-      const line = statusForTool(map.get(option.key));
+      const status = map.get(option.key);
+      const line = statusForTool(status);
+      toolInputs[option.key].placeholder = status?.resolved ?? option.placeholder;
       const node = toolStatusEls[option.key];
       node.replaceChildren(
         statusChip(line.chip, line.tone, true),
@@ -514,6 +540,7 @@ function renderSettings(
   addRootBtn.addEventListener('click', () => {
     openFolderPicker({
       ctx,
+      title: 'Add a folder to scan for projects',
       onPick: (picked) => {
         const clean = picked.trim();
         if (!clean) return;
@@ -530,14 +557,13 @@ function renderSettings(
     schematicHint.textContent = adapterOption(payload.adapters.schematic).hint;
     pcbHint.textContent = adapterOption(payload.adapters.pcb).hint;
     gitHint.textContent = gitPolicyOption(payload.edaGitPolicy).hint;
-    verificationHint.textContent =
-      'Controls which gates a new project requires. Recorded as the initial verification.mode decision in decisions/log.jsonl.';
+    verificationHint.textContent = 'Which checks a new project needs. Recorded as its first decision.';
     buildMediumHint.textContent =
-      'Default build_medium written to new project hwb.yaml (PCB derives desk-skip unless overridden). Unset lets the kickoff agent ask.';
+      'What new projects are built on. PCB hides the breadboard unless you choose otherwise. Unset lets the agent ask.';
     deskModeHint.textContent =
-      'Default desk mode for new projects: auto derives from build medium (PCB = skipped); skip declares PCB-only even when medium is unset.';
+      'Whether new projects get a 3D breadboard. Auto follows the build medium: no breadboard for a PCB.';
     assemblySmdHint.textContent =
-      'Default meta.assembly.smd strategy for new variants: direct SMD footprints on PCB, SMD on breakout adapters, or mixed.';
+      'How new variants mount surface-mount parts: directly on the PCB, on breakout adapters, or both.';
     strictnessHint.textContent = gateStrictnessOption(payload.gateStrictness).hint;
   };
 
@@ -561,14 +587,12 @@ function renderSettings(
     'button',
     {
       type: 'button',
-      class: 'btn danger settings-reset',
+      class: 'btn ghost settings-reset',
       'data-testid': 'reset-workspace-settings',
     },
     icon('warn'),
     el('span', {}, 'Reset to template defaults'),
   ) as HTMLButtonElement;
-
-  let saveNow: () => Promise<void>;
 
   const queueSave = (delay = 450): void => {
     dirty = true;
@@ -587,8 +611,8 @@ function renderSettings(
     queueSave();
   }
 
-  saveNow = async (): Promise<void> => {
-    if (!alive || token !== mountSeq) return;
+  // Also runs once the page is left: the last change must still reach the server.
+  async function saveNow(): Promise<void> {
     if (saving) return;
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -599,11 +623,12 @@ function renderSettings(
     const savedSeq = changeSeq;
     setStatus('Saving…', 'saving');
     showError('');
+    showFieldErrors();
     const payload = currentPayload();
     try {
       const saved = await ctx.api.saveSettings(payload);
       saving = false;
-      if (!alive || token !== mountSeq) return;
+      savedSettings = saved?.settings ?? payload;
       if (changeSeq !== savedSeq) {
         dirty = true;
         void saveNow();
@@ -612,24 +637,27 @@ function renderSettings(
       dirty = false;
       if (Array.isArray(saved?.toolsStatus)) applyToolStatuses(saved.toolsStatus);
       updateHints();
-      setStatus('All changes saved to .hwb/workspace-settings.json.', 'saved');
+      const invalid = invalidLabels();
+      if (invalid.length) setStatus(`Not saved: ${invalid.join(', ')}. Everything else is saved.`, 'error');
+      else setStatus('All changes saved.', 'saved');
     } catch (error) {
       saving = false;
-      if (!alive || token !== mountSeq) return;
       dirty = true;
       const message = error instanceof Error ? error.message : String(error);
       showError(`Could not save workspace settings: ${message}`);
-      setStatus('Not saved — fix the error and change a value to retry.', 'error');
+      setStatus('Not saved. Change a value to try again.', 'error');
       ctx.toast(`Could not save settings: ${message}`, 'bad');
     }
-  };
+  }
 
   flushPendingSave = (): void => {
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    if (dirty && !saving) void saveNow();
+    if (dirty) void saveNow();
+    const invalid = invalidLabels();
+    if (invalid.length) ctx.toast(`Not saved, the value is not valid: ${invalid.join(', ')}`, 'warn');
   };
 
   schematicSelect.addEventListener('change', () => {
@@ -654,6 +682,13 @@ function renderSettings(
   authorInput.addEventListener('input', () => queueSave());
   maxVersionsInput.addEventListener('input', () => queueSave());
   maxAgeInput.addEventListener('input', () => queueSave());
+  for (const item of checkedFields) {
+    // Clear an error as soon as it is fixed, report a new one when the field is left.
+    item.input.addEventListener('input', () => {
+      if (!item.error()) setFieldError(item.input, '');
+    });
+    item.input.addEventListener('blur', () => setFieldError(item.input, item.error()));
+  }
   for (const option of TOOL_OPTIONS) {
     toolInputs[option.key].addEventListener('input', () => queueSave());
   }
@@ -682,7 +717,7 @@ function renderSettings(
     authorInput.value = defaults.authorName;
     strictnessChoice.setValue(defaults.gateStrictness);
     for (const option of TOOL_OPTIONS) {
-      toolInputs[option.key].value = defaults.tools[option.key] || detectedPathFor(option.key) || '';
+      toolInputs[option.key].value = defaults.tools[option.key];
     }
     maxVersionsInput.value = String(defaults.retention.deskHistoryMaxVersions);
     maxAgeInput.value = String(defaults.retention.deskHistoryMaxAgeDays);
@@ -733,20 +768,13 @@ function renderSettings(
   defaultsBody.appendChild(
     el('p', { class: 'settings-desc' }, 'Applied when scaffolding a new project; existing projects are unchanged.'),
   );
-  if (loadError) {
-    const warn = el('div', { class: 'callout warn', role: 'status', 'data-testid': 'settings-load-warning' });
-    warn.appendChild(
-      el('div', {}, `Could not load saved workspace settings (${loadError}). Showing template defaults.`),
-    );
-    defaultsBody.appendChild(warn);
-  }
   const schematicField = field('Schematic adapter', schematicSelect, schematicHint);
   const pcbField = field('PCB adapter', pcbSelect, pcbHint);
   const gitField = field('EDA git policy', gitSelect, gitHint, 'field full');
   defaultsBody.appendChild(el('div', { class: 'form-grid' }, schematicField, pcbField));
   defaultsBody.appendChild(gitField);
   const buildMediumField = field('Default build medium', buildMediumSelect, buildMediumHint);
-  const deskModeField = field('Default bredbord desk', deskModeSelect, deskModeHint);
+  const deskModeField = field('Breadboard for new projects', deskModeSelect, deskModeHint);
   const assemblySmdField = field('Default SMD assembly', assemblySmdSelect, assemblySmdHint);
   defaultsBody.appendChild(el('div', { class: 'form-grid' }, buildMediumField, deskModeField, assemblySmdField));
 
@@ -764,12 +792,12 @@ function renderSettings(
     ),
   );
   const authorField = field(
-    'Author name (human events)',
+    'Author name',
     authorInput,
     el(
       'p',
       { class: 'settings-hint', id: 'settings-author-name-hint' },
-      'Attached as `actor` (name) beside `by: human` on decisions, bench, notes, comments, locks and tool runs. Leave empty for the generic human role only.',
+      'Shown next to the decisions, notes, comments, locks and bench results you record. Leave empty to record them as "human".',
     ),
   );
   defaultsBody.appendChild(el('div', { class: 'form-grid' }, variantField, authorField));
@@ -797,7 +825,7 @@ function renderSettings(
     el(
       'p',
       { class: 'settings-desc' },
-      'Machine-local executable paths. Empty fields auto-detect on PATH or the platform default; detected paths are pre-filled. Save to re-check the tools below.',
+      'Paths to programs on this computer. Leave a field empty to find the program automatically; the path in grey is the one in use.',
     ),
   );
   for (const option of TOOL_OPTIONS) {
@@ -913,25 +941,31 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   alive = true;
   root.replaceChildren(head(ctx), loadingBlock('Loading workspace settings…'));
   let settings = defaultWorkspaceSettings();
-  let loadError: string | null = null;
   let envOverride = false;
   let effectiveRoots: string[] = [];
   let toolsStatus: WorkspaceToolStatus[] = [];
   try {
-    if (typeof ctx.api.getSettings === 'function') {
-      const response = await ctx.api.getSettings();
-      if (!alive || token !== mountSeq) return;
-      settings = normalizeWorkspaceSettings(response?.settings);
-      envOverride = response?.envOverride === true;
-      effectiveRoots = Array.isArray(response?.effectiveRoots) ? response.effectiveRoots : [];
-      toolsStatus = Array.isArray(response?.toolsStatus) ? response.toolsStatus : [];
-    }
+    const response = await ctx.api.getSettings();
+    if (!alive || token !== mountSeq) return;
+    settings = normalizeWorkspaceSettings(response?.settings);
+    envOverride = response?.envOverride === true;
+    effectiveRoots = Array.isArray(response?.effectiveRoots) ? response.effectiveRoots : [];
+    toolsStatus = Array.isArray(response?.toolsStatus) ? response.toolsStatus : [];
   } catch (error) {
-    loadError = error instanceof Error ? error.message : String(error);
+    if (!alive || token !== mountSeq) return;
+    // No form on a failed load: saving it would replace the stored settings with the defaults.
+    root.replaceChildren(
+      head(ctx),
+      errorBlock(error instanceof Error ? error.message : String(error), {
+        title: 'Could not load the settings',
+        retry: () => void mount(root, ctx),
+      }),
+    );
+    return;
   }
   if (!alive || token !== mountSeq) return;
   try {
-    renderSettings(root, ctx, settings, loadError, envOverride, effectiveRoots, toolsStatus, token);
+    renderSettings(root, ctx, settings, envOverride, effectiveRoots, toolsStatus);
   } catch (error) {
     if (!alive || token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);

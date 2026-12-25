@@ -3,7 +3,18 @@
 
 import type { ProjectSummary } from '../../shared/project-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
-import { el, emptyBlock, errorBlock, loadingBlock, pageHead, sectionTitle, statusChip, summarizeLocks } from '../ui';
+import {
+  el,
+  emptyBlock,
+  errorBlock,
+  icon,
+  loadingBlock,
+  needsYouLabel,
+  pageHead,
+  sectionTitle,
+  statusChip,
+  summarizeLocks,
+} from '../ui';
 
 let alive = false;
 let mountSeq = 0;
@@ -40,7 +51,7 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
   const needsCount = project.needsYou?.length ?? 0;
   if (needsCount > 0) {
     const badges = el('div', { class: 'row wrap' });
-    badges.appendChild(statusChip(`${needsCount} needs you`, 'warn', true));
+    badges.appendChild(statusChip(needsYouLabel(needsCount), 'warn', true));
     top.appendChild(badges);
   }
   card.appendChild(top);
@@ -67,7 +78,6 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
     cell('Variants', variantFirst, variantExtra),
     cell('BOM', project.bomRevision ?? '—', project.bomRevision ? 'current revision' : 'no revision yet', true),
     cell('Adapters', adapterText),
-    cell('Folder', project.dir || '—', '', true),
   );
   card.appendChild(grid);
 
@@ -87,11 +97,12 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
     'button',
     {
       type: 'button',
-      class: 'btn sm danger',
+      class: 'icon-btn',
       'data-testid': 'delete-project',
+      title: 'Delete project',
       'aria-label': `Delete project ${name}`,
     },
-    'Delete project',
+    icon('trash'),
   ) as HTMLButtonElement;
   actions.append(openLink, deleteBtn);
   foot.appendChild(actions);
@@ -103,7 +114,9 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
     role: 'group',
     'aria-label': `Confirm deleting ${name}`,
   });
-  confirm.appendChild(el('span', { class: 'small' }, `Move "${name}" to .hwb-trash? Files stay recoverable on disk.`));
+  confirm.appendChild(
+    el('span', { class: 'small' }, `Delete "${name}"? Its folder moves to .hwb-trash, where you can still recover it.`),
+  );
   const confirmActions = el('div', { class: 'actions' });
   const cancelBtn = el('button', { type: 'button', class: 'btn sm' }, 'Cancel') as HTMLButtonElement;
   const confirmBtn = el(
@@ -120,7 +133,7 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
     if (busy) return;
     confirm.hidden = false;
     deleteBtn.hidden = true;
-    confirmBtn.focus();
+    cancelBtn.focus();
   });
   cancelBtn.addEventListener('click', () => {
     if (busy) return;
@@ -179,8 +192,8 @@ function renderProjects(
       emptyBlock(
         'No projects found',
         data.roots.length
-          ? `No hwb.yaml projects were discovered under ${data.roots.join(', ')}. Start a new project to scaffold one.`
-          : 'No hwb.yaml projects were discovered in the configured project roots. Start a new project to scaffold one.',
+          ? `There is no project under ${data.roots.join(', ')} yet. Create one to get started.`
+          : 'There is no project in your project folders yet. Create one to get started.',
         el('a', { class: 'btn primary sm', href: ctx.hrefFor('kickoff') }, 'New project'),
       ),
     );

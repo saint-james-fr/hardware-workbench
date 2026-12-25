@@ -414,9 +414,12 @@ describe('workspace API client', () => {
 });
 
 describe('formatting and prompts', () => {
-  it('formats timestamps consistently in UTC', () => {
-    expect(formatTimestamp('2026-12-18T13:27:03Z')).toBe('2026-12-18 13:27:03');
-    expect(formatTimestamp('2026-12-18T13:27:03.512Z')).toBe('2026-12-18 13:27:03');
+  it('formats timestamps in local time', () => {
+    // No offset means local time, so these hold in every timezone.
+    expect(formatTimestamp('2026-12-18T13:27:03')).toBe('2026-12-18 13:27:03');
+    const instant = new Date(2026, 11, 18, 13, 27, 3, 512);
+    expect(formatTimestamp(instant.toISOString())).toBe('2026-12-18 13:27:03');
+    expect(formatTimestamp('2026-12-18')).toBe('2026-12-18');
     expect(formatTimestamp(null)).toBe('—');
     expect(formatTimestamp('')).toBe('—');
     expect(formatTimestamp('not-a-date')).toBe('not-a-date');
@@ -625,6 +628,10 @@ describe('history filters', () => {
     expect(historyEventsForTab(events, 'decisions').map((e) => e.id)).toEqual(['1']);
     expect(historyEventsForTab(events, 'tools').map((e) => e.id)).toEqual(['4', '2']);
     expect(historyEventsForTab(events, 'bench').map((e) => e.id)).toEqual(['5', '3']);
+    // The words in the text do not move an event to another tab.
+    const wordy = events.map((event) => ({ ...event, detail: 'tool selected, bench step, lock revision' }));
+    expect(historyEventsForTab(wordy, 'decisions').map((e) => e.id)).toEqual(['1']);
+    expect(historyEventsForTab(wordy, 'bench').map((e) => e.id)).toEqual(['5', '3']);
   });
 
   it('filters observability artifacts to events/decisions/locks/reports and sorts newest first', () => {

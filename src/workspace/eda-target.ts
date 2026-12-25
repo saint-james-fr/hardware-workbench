@@ -32,6 +32,19 @@ const dirnameOf = (rel: string): string => {
   return idx > 0 ? clean.slice(0, idx) : clean;
 };
 
+const stemOf = (rel: string): string => (rel.split('/').pop() ?? rel).replace(/\.[^.]+$/, '');
+
+/**
+ * The document with one of these extensions that belongs to the main board: the one named like
+ * `main` (the declared board or schematic) first, and never a faceplate project.
+ */
+const mainDoc = <T extends { path: string }>(docs: T[], exts: string[], main: string | null): T | null => {
+  const hits = docs.filter(
+    (doc) => exts.some((ext) => doc.path.toLowerCase().endsWith(ext)) && !/faceplate/i.test(stemOf(doc.path)),
+  );
+  return hits.find((doc) => main !== null && stemOf(doc.path) === stemOf(main)) ?? hits[0] ?? null;
+};
+
 /** Resolve a real local EDA project entry (file + folder), never the generic easyeda.com website. */
 export function resolveEdaProjectTarget(
   overview: WorkspaceOverview,
@@ -44,8 +57,8 @@ export function resolveEdaProjectTarget(
     (doc) => doc.group === 'eda' && doc.path !== 'eda/manifest.yaml',
   );
   const scoped = folder ? edaDocs.filter((doc) => doc.path === folder || doc.path.startsWith(`${folder}/`)) : edaDocs;
-  const pick = (...exts: string[]) =>
-    scoped.find((doc) => exts.some((ext) => doc.path.toLowerCase().endsWith(ext))) ?? null;
+  const declared = isRecord(summary?.manifest?.schematic) ? nonEmpty(summary.manifest.schematic.source) : null;
+  const pick = (...exts: string[]) => mainDoc(scoped, exts, declared);
   const eprj = pick('.eprj3', '.eproj3', '.epro', '.eprj');
   const kicadPro = pick('.kicad_pro');
   const kicadSch = pick('.kicad_sch');
@@ -91,6 +104,8 @@ export function resolveEdaProjectTarget(
   };
 }
 
+const nonEmpty = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
 export type PcbEdaTarget = {
   kind: 'easyeda' | 'kicad' | 'none';
   folder: string | null;
@@ -105,8 +120,6 @@ export type PcbEdaTarget = {
   /** Declared PCB source that is missing on disk, when one exists. */
   missingSource: string | null;
 };
-
-const nonEmpty = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 const manifestPcbSource = (manifest: Record<string, unknown> | null | undefined): string | null => {
   if (!isRecord(manifest)) return null;
@@ -123,7 +136,7 @@ const folderScoped = <T extends { path: string }>(docs: T[], folder: string | nu
 /**
  * Resolve the real local PCB/EDA files for the selected variant: the EDA project
  * index (`.eprj3` / `.kicad_pro`) and the PCB document (`.epcb2` / `.kicad_pcb`).
- * Never falls back to the generic easyeda.com website.
+ * Never falls back to another variant's board or to the generic easyeda.com website.
  */
 export function resolvePcbEdaTarget(
   overview: WorkspaceOverview,
@@ -183,18 +196,11 @@ export function resolvePcbEdaTarget(
   if (!pcbPath) {
     const exts = family === 'easyeda' ? ['.epcb2'] : family === 'kicad' ? ['.kicad_pcb'] : ['.epcb2', '.kicad_pcb'];
     for (const folder of projectDirCandidates) {
-      const hit = folderScoped(edaDocs, folder).find((doc) => exts.some((ext) => doc.path.toLowerCase().endsWith(ext)));
+      const hit = mainDoc(folderScoped(edaDocs, folder), exts, null);
       if (hit) {
         pcbPath = hit.path;
         missingSource = null;
         break;
-      }
-    }
-    if (!pcbPath) {
-      const hit = edaDocs.find((doc) => exts.some((ext) => doc.path.toLowerCase().endsWith(ext)));
-      if (hit) {
-        pcbPath = hit.path;
-        missingSource = null;
       }
     }
   }
@@ -214,9 +220,7 @@ export function resolvePcbEdaTarget(
         : ['.eprj3', '.kicad_pro'];
   let projectDoc: { path: string } | null = null;
   for (const folder of searchFolders) {
-    projectDoc =
-      folderScoped(edaDocs, folder).find((doc) => projectExts.some((ext) => doc.path.toLowerCase().endsWith(ext))) ??
-      null;
+    projectDoc = mainDoc(folderScoped(edaDocs, folder), projectExts, pcbPath);
     if (projectDoc) break;
   }
 

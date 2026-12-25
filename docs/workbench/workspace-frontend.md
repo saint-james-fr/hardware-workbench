@@ -7,7 +7,7 @@ audience: agents + PO
 # Workspace frontend — implementation map (agents)
 
 The multi-page workspace is real now: `/app/` is a plain TypeScript/DOM SPA around the
-project tree, and `/desk/` remains the single 3D engine embedded by the pure **Bredbord** page and
+project tree, and `/desk/` remains the single 3D engine embedded by the pure **Breadboard** page and
 the **Bench** debug page.
 
 Plan: [docs/plans/2026-12-19-frontend-workspace-implementation.md](../plans/2026-12-19-frontend-workspace-implementation.md).
@@ -16,7 +16,7 @@ Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
 
 ## Routes
 
-Root `/` opens `/app/`, the application. `/desk/` is the 3D desk: framed by the Bredbord and Bench pages,
+Root `/` opens `/app/`, the application. `/desk/` is the 3D desk: framed by the Breadboard and Bench pages,
 or alone. Old links and design-lab mock URLs redirect ([urls.md](./urls.md)).
 
 ```
@@ -26,17 +26,17 @@ or alone. Old links and design-lab mock URLs redirect ([urls.md](./urls.md)).
 | Page id | Page |
 | --- | --- |
 | `projects` | project cards / New project CTA (no palette, no experiments/library) |
-| `kickoff` | directory path with folder-picker Browse (shared modal), optional name, project options prefilled from Settings (schematic/PCB adapters, EDA git policy, verification mode, build medium, bredbord desk mode) + scaffold "Will create" preview + agent kickoff prompt (asks build medium/desk/SMD assembly too) + create project; same card/typography styling as Settings |
-| `settings` | workspace defaults stored in `.hwb/workspace-settings.json` (autosaved via token-protected PUT after changes; **Reset to template defaults** is a danger action with a second-click confirmation): project roots as removable rows added via a folder-picker modal (`GET /api/workspace/fs`; default `~/hardware-projects`, env `HWB_PROJECT_ROOTS` overrides), adapters (`easyeda-mcp`/`kicad`/`skidl`/`import-only`), EDA git policy (`track`/`ignore`/`manifest_only`), verification mode (`full-bench`/`desk-analysis`) and gate strictness (`standard`/`strict`) as selectable option cards with gate details, default build medium / desk mode / SMD assembly, default variant name (`prototype-v1`), author name (`actor` on human events), local toolchain paths pre-filled from detection with status + install help (`pdftotext`, EasyEDA Pro executable, `kicad-cli`, SKiDL Python — auto-discovers SKiDL venvs under project roots and KiCad under `/Applications`), and desk history retention (max versions / max age days, defaults 100 / 90, `0` = unlimited) |
-| `home` | seven-stage status table, Needs you, project card, **Project configuration card** (project `build_medium`/`desk` + variant `meta` overrides via `POST /api/workspace/projects/:id/config`), compact activity; PCB-only variants show a Skipped Bredbord row and **Open PCB & fab** primary CTA |
+| `kickoff` | directory path with folder-picker Browse (shared modal), optional name, project options prefilled from Settings (schematic/PCB adapters, EDA git policy, verification mode, build medium, breadboard) + scaffold "Will create" preview + agent kickoff prompt (asks build medium/desk/SMD assembly too) + create project, then the prompt stays with **Copy kickoff prompt** and **Open project**; same card/typography styling as Settings |
+| `settings` | workspace defaults stored in `.hwb/workspace-settings.json` (autosaved via token-protected PUT after changes; **Reset to template defaults** asks for a second click): project roots as removable rows added via a folder-picker modal (`GET /api/workspace/fs`; default `~/hardware-projects`, env `HWB_PROJECT_ROOTS` overrides), adapters (`easyeda-mcp`/`kicad`/`skidl`/`import-only`), EDA git policy (`track`/`ignore`/`manifest_only`), verification mode (`full-bench`/`desk-analysis`) and gate strictness (`standard`/`strict`) as selectable option cards with gate details, default build medium / desk mode / SMD assembly, default variant name (`prototype-v1`), author name (`actor` on human events), local toolchain paths (empty = detected automatically, shown as a placeholder) with status + install help (`pdftotext`, EasyEDA Pro executable, `kicad-cli`, SKiDL Python — auto-discovers SKiDL venvs under project roots and KiCad under `/Applications`), and desk history retention (max versions / max age days, defaults 100 / 90, `0` = unlimited) |
+| `home` | Needs you, project card, seven-stage status table, **Project settings** (closed) (project `build_medium`/`desk` + variant `meta` overrides via `POST /api/workspace/projects/:id/config`), compact activity; PCB-only variants show a Skipped Breadboard & bench row and **Open PCB & fab** primary CTA |
 | `spec` | spec file editor + comments + Edited/locked doc freeze + central decisions |
-| `bom` | Spec-style revisions sidebar + main column (selected revision, diff vs previous, stable-width items table with photos (hover or keyboard-focus a thumbnail for a larger preview tooltip) + datasheet/manufacturer/DigiKey/Mouser links and a Compact/Expanded toggle — Expanded shows one row per ref, Compact merges identical components ignoring ref and sums qty with a ref-count hover; choice persists in localStorage); separate Exports & orders tab; direct header actions (New revision, Import supplier BOM…, Upload order…, Export DigiKey CSV, Exports ▾ menu with previous exports); BOM revisions are scoped to the active variant and the page header names it |
-| `schematic` | interactive schematic viewer drawn live from the variant netlist (including desk-skipped/PCB-only netlists via the symbolic doc path; generic SMD/DIP packages supported) + `Emit` (saves `reports/schematic/<variant>-schematic.pdf`) + `Download PDF` + agent-driven EDA handoff prompt; details collapsed |
-| `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards). **PCB-only variants** (effective desk skip from project `desk`/`build_medium` or variant `meta.layout`/`meta.desk`) show an intentional empty state with links to Schematic/PCB/Project configuration instead of a failing auto-place embed — see [circuit-desk.md](../conventions/circuit-desk.md). Bredbord is hidden from project nav for skip variants. |
+| `bom` | Spec-style revisions sidebar + main column (selected revision, diff vs previous, stable-width items table with photos (hover or keyboard-focus a thumbnail for a larger preview tooltip) + datasheet/manufacturer/DigiKey/Mouser links (LCSC only for C-numbers) and a Grouped (default) / One per line toggle — Grouped merges identical components, sums qty and lists every ref; choice persists in localStorage); separate Exports & orders tab; direct header actions (New revision, Import supplier BOM…, Attach order…, Exports ▾ menu with DigiKey CSV, JLCPCB board spec (no parts) and previous exports); BOM revisions are scoped to the active variant and the page header names it |
+| `schematic` | interactive schematic viewer drawn live from the variant netlist (including desk-skipped/PCB-only netlists via the symbolic doc path; generic SMD/DIP packages supported) + `Save PDF to project` (saves `reports/schematic/<variant>-schematic.pdf`) + `Download PDF` + agent-driven EDA handoff prompt; details collapsed |
+| `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards). **PCB-only variants** (effective desk skip from project `desk`/`build_medium` or variant `meta.layout`/`meta.desk`) show an intentional empty state with links to Schematic/PCB/Project configuration instead of a failing auto-place embed — see [circuit-desk.md](../conventions/circuit-desk.md). The Breadboard page is hidden from project nav for skip variants. |
 | `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk; **checklist-only** (no desk pane/iframe, no Show on desk/desk selection) for PCB-only variants |
-| `pcb` | PCB & fab: `Open EasyEDA/KiCad project` + `Open EasyEDA/KiCad PCB` links and folder reveal, variant-scoped `Files & exports` list (PCB source, manifest, versioned exports with sha256/timestamps, other-revision files), board preview PDF/image viewer, DRC chip, collapsed agent handoff prompt, fab checklist and collapsed handoff details |
-| `renders` | **render gallery**: card grid of product renders from `visualization/manifest.yaml` (variant-keyed or root exports; synced, unverified, missing-file and hash-mismatch states) plus unsynced working drafts under `visualization.output_dir`; drafts associate to a variant when under a variant-scoped output dir/`renders/<variant>/...`; strict variant scope (**This variant** only matching-variant entries; project-wide entries under **All variants**), kind chips, manifest/drafts source filter and search; variant-association/manifest warnings; click opens a keyboard-navigable lightbox (←/→/Escape) with media, revision, timestamp, size, path and sha256 copy actions; unconfigured/empty state shows the `hwb visualization sync` command; read-only page over `overview.renders` |
-| `history` | compact timeline + Copy resume prompt + Observability files tab |
+| `pcb` | PCB & fab: `Open EasyEDA/KiCad project` + `Open EasyEDA/KiCad PCB` links and folder reveal, variant-scoped `Files & exports` list (PCB source, manifest, versioned exports with sha256/timestamps, other-revision files), board preview PDF/image viewer, DRC chip, collapsed agent handoff prompt, and a fab checklist where “Done” needs evidence for this variant. Order: status, checklist, files, preview, handoff |
+| `renders` | **render gallery**: card grid of product renders from `visualization/manifest.yaml` (variant-keyed or root exports; synced, unverified, missing-file and hash-mismatch states) plus unsynced working drafts under `visualization.output_dir`; drafts associate to a variant when under a variant-scoped output dir/`renders/<variant>/...`; strict variant scope (**This variant** only matching-variant entries; project-wide entries under **All variants**; a variant without renders says so and shows all; counts follow the scope), kind chips, manifest/drafts source filter and search; variant-association/manifest warnings; click opens a keyboard-navigable lightbox (←/→/Escape) with media, revision, timestamp, size, path and sha256 copy actions; unconfigured/empty state shows the `hwb visualization sync` command; read-only page over `overview.renders` |
+| `history` | compact timeline + Copy resume prompt + Log files tab |
 | `artifacts` | file index with search/stage filter/sort and open links (includes the `visualization/` group) |
 
 All other pages share the standard bounded content width; `bredbord`/`bench` use full-width desk
@@ -51,7 +51,7 @@ Shell context:
 - A project page still shows the **Workspace** nav section below the project nav (`All projects`,
   `New project`, `Settings`) so global pages like Settings stay one click away.
 - Project pages expose the **Active variant** selector in the topbar with `+ New variant`; it scopes BOM,
-  Schematic, Bredbord, Bench, overview and the handoff prompt and is kept in the URL as `variant=...`.
+  Schematic, Breadboard, Bench, overview and the handoff prompt and is kept in the URL as `variant=...`.
   Specs, the EDA/PCB manifest and events stay project-wide.
 - The project card on the Projects page has an inline confirm to delete a project: the dev API moves
   the folder to `<root>/.hwb-trash/<id>-<timestamp>` (recoverable on disk; token-protected
@@ -66,7 +66,7 @@ Everything the UI writes is a plain project file documented in
   a `doc.edit` event to `events/session.jsonl`).
 - **Project notes**: one notebook `notes/notes.md` with images in `assets/notes/<sha256-16>.<png|jpg|webp|gif>`;
   topbar **Notes** button (or `N`) opens a persistent side panel available on every project page
-  (docked on wide normal pages, overlay on Bredbord/Bench and below 1180px). The panel has a
+  (docked on wide normal pages, overlay on Breadboard/Bench and below 1180px). The panel has a
   rendered markdown preview + "Add note" composer and an **Edit** mode. Both the composer and the
   full-file editor render markdown as editable rich text (Tiptap/ProseMirror) with a formatting
   toolbar, typing shortcuts (`# `, `- `, `**bold**`, `` ``` ``) and markdown round-tripping on save;
@@ -128,9 +128,9 @@ into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Tok
 - `notes-panel` (with the Tiptap markdown editor) is dynamically imported on first notes use, and
   the spec page's editor is a separate chunk, keeping the workspace main bundle small.
 
-## Bredbord vs Bench
+## Breadboard vs Bench
 
-- **Bredbord** (`page=bredbord`) is the desk only: same-origin iframe
+- **Breadboard** (`page=bredbord`) is the desk only: same-origin iframe
   `/desk/?project=<id>&variant=<id>&embed=breadboard`, full-bleed, minimal overlay controls
   (fullscreen + LVS status + open-in-new-tab) placed top-left in the embed's blank header strip so
   they never overlap the app's run/power/menu/tools/parts controls; the saved/History pill moves up
@@ -174,14 +174,14 @@ into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Tok
     file is required to read it. Desk-skipped/PCB-only variants still draw every part and declared
     net name from the netlist through the symbolic `CircuitDoc` path (no breadboard solve needed;
     generic SMD/DIP packages are registered as schematic-only defs).
-  - **Emit** is a real local action (`POST /api/workspace/projects/:id/schematic-emit`, token)
+  - **Save PDF to project** is a real local action (`POST /api/workspace/projects/:id/schematic-emit`, token)
     that compiles the variant netlist server-side, writes the vector PDF to
     `reports/schematic/<variant>-schematic.pdf`, appends a `workspace schematic emit` tool event,
     and refreshes the page (counts/timestamp/Open PDF link). **Download PDF** builds the same PDF
     client-side.
   - **In-app schematic PDF reader (multipage):** when the project has schematic PDF artifacts
     (e.g. KiCad/EasyEDA exported PDFs under `reports/schematic/`), the page embeds them in a
-    native PDF frame with a PDF selector (default prefers the active variant and the canonical
+    native PDF frame with a PDF selector (lists only the active variant's PDFs and the canonical
     non-archived file), Open/Download links and explicit **← / → page navigation** backed by
     `GET /api/workspace/projects/:id/pdf-info?path=...` (`countPdfPages`). Archived comparison
     PDFs (e.g. `*-single-page.pdf`) remain selectable for side-by-side review. The page never
@@ -195,8 +195,8 @@ into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Tok
     `POST /api/workspace/projects/:id/open` (macOS `open -a` / `open -b` app launch; never a
     browser download) and a **Reveal EDA folder** action uses token-protected
     `POST /api/workspace/projects/:id/reveal`; it never falls back to `https://easyeda.com`.
-  - Manifest/artifact details live in a collapsed **Handoff & files** disclosure; data sources are
-    no longer duplicated here (files are in Artifacts, datasheets per component on Bredbord).
+  - Manifest/artifact details live in a collapsed **Project files** disclosure; data sources are
+    no longer duplicated here (files are in Artifacts, datasheets per component on Breadboard).
 - **PCB & fab page** follows the same patterns: EDA links resolve the real local
   `.eprj3` / `.kicad_pro` project and `.epcb2` / `.kicad_pcb` PCB document for the selected
   variant (including manifest `pcb.source` and PCB folders other than the schematic project dir),
@@ -214,8 +214,8 @@ into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Tok
 - **Fullscreen**: both pages request fullscreen on the desk surface wrapper (not the shell);
   Esc/exit button work; `aria-pressed`/labels update.
 - **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/
-  project bar/saved marker/docs/bench drawers and all non-desk menu entries (New circuit, Open file,
-  Import netlist YAML, Add from file, Save to file, Workspace, Circuit library);
+  project bar/docs/bench drawers and all non-desk menu entries (New circuit, Open file,
+  Import netlist YAML, Add from file, Save to file, Saved desks, Circuit library);
   only Settings and Shortcuts stay in the main menu. Desk tools, parts panel (folded by default,
   open via the right-edge handle), selection/inspector, run/power, probes/notes remain.
 
@@ -244,7 +244,7 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
 - No unsafe `innerHTML` from project file content (DOM/textContent rendering in workspace pages;
   existing docs drawer renderer unchanged).
 - Responsive layout: sidebar/topbar wrap/collapse at narrow widths; desk pages stack Bench guide
-  above desk below 900px; fullscreen restores full desk.
+  above desk when the page is narrower than 1200px; fullscreen restores full desk.
 
 ## Verification
 
@@ -262,6 +262,6 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
   desk-pinned layout preservation, CLI parity); `tests/architecture-boundaries.test.ts` enforces
   the layer rules and a cycle-free `src/` import graph.
 - `npx vite build` emits `app/index.html` + chunks.
-- Browser smoke: `/app/` pages render with real demo-pedal data; Bredbord embed hides
+- Browser smoke: `/app/` pages render with real demo-pedal data; Breadboard embed hides
   workspace/docs/bench/menu-file chrome; `window.hwbDesk.focus` selects/frames parts and places
   real probe markers; Bench sends probes (`J2 tip`/`GND`) to the desk and shows fullscreen control.

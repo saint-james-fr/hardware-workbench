@@ -3,15 +3,16 @@
 
 import type { ArtifactEntry } from '../shared/workspace-types';
 
-/** Consistent UTC `YYYY-MM-DD HH:mm:ss` timestamp from an ISO string. */
+/** Local `YYYY-MM-DD HH:mm:ss` time from an ISO string; a date without a time stays as it is. */
 export function formatTimestamp(value: string | null | undefined): string {
   if (typeof value !== 'string' || !value.trim()) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(
-    date.getUTCHours(),
-  )}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 export function findArtifactByPath(

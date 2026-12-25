@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ArtifactEntry, WorkspaceOverview } from '../src/shared/workspace-types';
-import { buildPcbFilesView, pcbDrcStatus, selectPcbPreviews } from '../src/workspace/pcb-model';
+import {
+  buildPcbFilesView,
+  pcbDrcOf,
+  pcbDrcStatus,
+  selectPcbPreviews,
+  variantOfPath,
+} from '../src/workspace/pcb-model';
 
 const artifact = (path: string, extra: Partial<ArtifactEntry> = {}): ArtifactEntry => ({
   path,
@@ -118,7 +124,6 @@ describe('pcb model', () => {
     });
     const otherPaths = view.other.map((row) => row.path);
     expect(otherPaths).toEqual(expect.arrayContaining(['pcb/versions/old-rev/old.zip', 'pcb/other/unlisted.txt']));
-    expect(view.totalCount).toBe(view.primary.length + view.other.length);
     expect(view.latestUpdatedAt).toBe('2026-12-20T10:05:00Z');
   });
 
@@ -150,6 +155,37 @@ describe('pcb model', () => {
       'pcb/versions/pcb-v1/board-preview-top.pdf',
       'reports/previews/board-v1-top.png',
     ]);
+  });
+
+  it('never shows the previews of another variant, nor a schematic, as board previews', () => {
+    const artifacts = [
+      artifact('pcb/versions/v1/schematic.pdf'),
+      artifact('pcb/versions/v1/board-preview-top.pdf'),
+      artifact('reports/previews/board-old.png'),
+    ];
+    const ids = ['main', 'main-tap'];
+    expect(selectPcbPreviews(artifacts, 'main', 'v1', ids).map((a) => a.path)).toEqual([
+      'pcb/versions/v1/board-preview-top.pdf',
+    ]);
+    expect(selectPcbPreviews(artifacts, 'main', 'v2', ids)).toEqual([]);
+    expect(selectPcbPreviews(artifacts, 'main', null, ids)).toEqual([]);
+    expect(variantOfPath('reports/schematic/main-tap-schematic.pdf', ids)).toBe('main-tap');
+    expect(variantOfPath('reports/schematic/main-schematic.pdf', ids)).toBe('main');
+    expect(variantOfPath('reports/schematic/domain.pdf', ids)).toBeNull();
+  });
+
+  it('reads a DRC result recorded per board and reports the worst one', () => {
+    const withDrc = (drc: unknown): WorkspaceOverview => {
+      const base = overview();
+      return { ...base, pcb: { ...base.pcb!, drc: null, manifest: { pcb: { drc } } } };
+    };
+    expect(pcbDrcOf(withDrc({ main: '0 errors / 0 warnings / 0 unconnected' }))?.ok).toBe(true);
+    expect(pcbDrcOf(withDrc({ main: '0 errors', faceplate: '2 errors' }))).toEqual({
+      ok: false,
+      label: 'DRC 2 errors',
+    });
+    expect(pcbDrcOf(withDrc({ main: '0 errors / 0 warnings / 3 unconnected' }))?.ok).toBe(false);
+    expect(pcbDrcOf(withDrc({ erc: '0 errors' }))).toBeNull();
   });
 
   it('normalizes DRC results into chips', () => {

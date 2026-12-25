@@ -180,7 +180,9 @@ export function createWorkspaceApi(options: WorkspaceApiOptions = {}): Workspace
     } catch (error) {
       throw new Error(`Could not reach the workspace server (${url}): ${errorMessage(error)}`);
     }
-    if (!response.ok) throw new Error(await errorFor(response, fallback));
+    if (!response.ok) {
+      throw Object.assign(new Error(await errorFor(response, fallback)), { status: response.status });
+    }
     const text = await response.text();
     if (!text.trim()) return undefined as T;
     try {

@@ -23,13 +23,18 @@ import {
   errorBlock,
   icon,
   loadingBlock,
+  modKeyLabel,
+  needsYouLabel,
   navIcon,
+  openModal,
   openPalette,
   projectTagline,
+  setFieldError,
   summarizeLocks,
   type PaletteCommand,
   type PaletteController,
 } from './ui';
+import { isValidVariantName } from '../shared/workspace-settings';
 import { copyToClipboard } from '../ui/clipboard';
 import type { NotesPanel } from './notes-panel';
 
@@ -50,6 +55,20 @@ const pageLoaders: Record<PageId, () => Promise<{ page: WorkspacePageModule }>> 
   artifacts: () => import('./pages/artifacts'),
 };
 
+/** Project pages in sidebar and palette order; their names come from PAGE_LABELS. */
+const PROJECT_NAV: ReadonlyArray<{ page: PageId; icon: string; stage?: StageId; sub: string }> = [
+  { page: 'home', icon: 'home', sub: 'status · needs you · activity' },
+  { page: 'spec', icon: 'spec', stage: 'spec', sub: 'spec files · decisions · comments' },
+  { page: 'bom', icon: 'bom', stage: 'bom', sub: 'revisions · exports · orders' },
+  { page: 'schematic', icon: 'eda', stage: 'eda', sub: 'schematic · PDF · KiCad / EasyEDA' },
+  { page: 'bredbord', icon: 'bredbord', stage: 'bredbord', sub: 'live 3D desk' },
+  { page: 'bench', icon: 'bench', stage: 'bredbord', sub: 'debug scenario · probe steps' },
+  { page: 'pcb', icon: 'pcb', stage: 'pcb', sub: 'layout handoff · fab checklist' },
+  { page: 'renders', icon: 'render', sub: 'product renders gallery · hero shots' },
+  { page: 'history', icon: 'history', sub: 'timeline · log files' },
+  { page: 'artifacts', icon: 'artifacts', sub: 'all project files' },
+];
+
 type ShellState = {
   route: WorkspaceRoute;
   projects: ProjectSummary[];
@@ -59,6 +78,8 @@ type ShellState = {
   overview: WorkspaceOverview | null;
   resolvedVariant: string | null;
   projectError: string | null;
+  /** The URL names a project that does not exist: the chrome then shows no project. */
+  projectMissing: boolean;
 };
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -139,6 +160,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     overview: null,
     resolvedVariant: initialRoute.variant,
     projectError: null,
+    projectMissing: false,
   };
 
   let navSeq = 0;
@@ -149,6 +171,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   let overviewRequest: { key: string; promise: Promise<WorkspaceOverview> } | null = null;
 
   // Derived from state.
+  const chromeProject = (): string | null => (state.projectMissing ? null : state.route.project);
   const projectName = (): string => state.project?.name ?? state.overview?.project.name ?? state.route.project ?? '';
   const projectDir = (): string => state.project?.dir ?? state.overview?.project.dir ?? '';
   const displayDir = (): string => projectDir().replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
@@ -177,6 +200,9 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   const toast = (message: string, tone: ToastTone = 'info'): void => {
     const region = toastRegion;
     if (!region) return;
+    // A modal <dialog> covers and silences the rest of the page, so toasts show inside the open one.
+    const host = Array.from(document.querySelectorAll('dialog[open]')).at(-1) ?? document.body;
+    if (region.parentElement !== host) host.append(region);
     while (region.children.length >= 4) region.firstElementChild?.remove();
     const item = el('div', {
       class: `toast toast-${tone}`,
@@ -200,6 +226,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   let notesPanel: NotesPanel | null = null;
   let notesPanelLoading: Promise<NotesPanel> | null = null;
   let notesOpen = false;
+  let navOpen = false;
   function ensureNotesPanel(): Promise<NotesPanel> {
     if (notesPanel) return Promise.resolve(notesPanel);
     if (!notesPanelLoading) {
@@ -218,7 +245,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     return notesPanelLoading;
   }
   function toggleNotes(): void {
-    if (!state.route.project) {
+    if (!chromeProject()) {
       toast('Open a hardware project first to use project notes', 'info');
       return;
     }
@@ -275,8 +302,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
   // ---- Chrome rendering ----
   function applyDocumentState(): void {
-    const desk = isDeskPage(state.route.page);
-    const projectId = state.route.project;
+    const projectId = chromeProject();
+    const desk = isDeskPage(state.route.page) && projectId !== null;
     const variantId = state.resolvedVariant ?? state.route.variant;
     const apply = (node: HTMLElement): void => {
       node.dataset.page = state.route.page;
@@ -295,7 +322,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     pageRoot.classList.toggle('page-root--desk', desk);
     pageRoot.classList.toggle('content--desk', desk);
     if (notesPanel) notesPanel.setProject(projectId);
-    const pageTitle = PAGE_LABELS[state.route.page];
+    const pageTitle = state.projectMissing ? 'Project not found' : PAGE_LABELS[state.route.page];
     const name = projectName();
     document.title =
       projectId && name ? `${pageTitle} — ${name} — Hardware Workbench` : `${pageTitle} — Hardware Workbench`;
@@ -319,10 +346,26 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         el('span', { class: 'brand-sub' }, 'project workspace + visualizer'),
       ),
     );
-    sidebar.appendChild(brand);
+    const navToggle = el(
+      'button',
+      {
+        type: 'button',
+        class: 'btn sm nav-toggle',
+        'aria-expanded': String(navOpen),
+        'data-testid': 'nav-toggle',
+        onclick: () => {
+          navOpen = !navOpen;
+          sidebar.classList.toggle('nav-open', navOpen);
+          navToggle.setAttribute('aria-expanded', String(navOpen));
+        },
+      },
+      'Menu',
+    );
+    sidebar.classList.toggle('nav-open', navOpen);
+    sidebar.append(brand, navToggle);
 
-    if (state.route.project) {
-      const projectId = state.route.project;
+    const projectId = chromeProject();
+    if (projectId) {
       const card = el('a', {
         class: 'project-card',
         href: hrefFor('projects'),
@@ -338,9 +381,14 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       const row = (key: string, value: string, mono = false): HTMLElement =>
         el('span', { class: 'pc-row' }, el('span', {}, key), el('b', { class: mono ? 'mono' : '' }, value || '—'));
       const adapters = projectAdapters();
+      const folder = row('Folder', '', true);
+      folder.title = projectDir();
+      // Cut at the start: the end of a path is what tells folders apart.
+      folder.lastElementChild!.replaceChildren(el('bdi', {}, displayDir() || '—'));
+      folder.lastElementChild!.classList.add('pc-path');
       grid.append(
         row('BOM', projectBomRevision() ?? '—', true),
-        row('Folder', displayDir() || '—', true),
+        folder,
         row('EDA', adapters.schematic ?? adapters.pcb ?? '—'),
         row('Locks', summarizeLocks(projectLocks())),
       );
@@ -350,28 +398,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
       const nav = el('nav', { class: 'snav', 'aria-label': 'Project pages' });
       nav.appendChild(el('div', { class: 'snav-label' }, 'Project'));
-      const activeVariantId = state.resolvedVariant ?? state.route.variant;
-      const activeVariant =
-        (state.project?.variants ?? []).find((variant) => variant.id === activeVariantId) ??
-        state.project?.variants[0] ??
-        null;
-      const deskSkipped =
-        state.overview?.buildConfig?.effective.deskSkipped === true || activeVariant?.deskLayoutMode === 'skip';
-      const items: Array<{ page: PageId; label: string; icon: string; stage?: StageId }> = (
-        [
-          { page: 'home', label: 'Home', icon: 'home' },
-          { page: 'spec', label: 'Spec & decisions', icon: 'spec', stage: 'spec' },
-          { page: 'bom', label: 'BOM & orders', icon: 'bom', stage: 'bom' },
-          { page: 'schematic', label: 'Schematic / EDA', icon: 'eda', stage: 'eda' },
-          { page: 'bredbord', label: 'Bredbord', icon: 'bredbord', stage: 'bredbord' },
-          { page: 'bench', label: 'Bench', icon: 'bench', stage: 'bredbord' },
-          { page: 'pcb', label: 'PCB & fab', icon: 'pcb', stage: 'pcb' },
-          { page: 'renders', label: 'Renders', icon: 'render' },
-          { page: 'history', label: 'History', icon: 'history' },
-          { page: 'artifacts', label: 'Artifacts', icon: 'artifacts' },
-        ] as Array<{ page: PageId; label: string; icon: string; stage?: StageId }>
-      ).filter((item) => !(deskSkipped && item.page === 'bredbord'));
-      for (const item of items) {
+      for (const item of projectPages()) {
         const active = state.route.page === item.page;
         const link = el('a', {
           class: `nav-item${active ? ' on' : ''}`,
@@ -379,7 +406,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           ...(active ? { 'aria-current': 'page' } : {}),
           dataset: { nav: item.page },
         });
-        link.append(navIcon(item.icon, item.stage), el('span', {}, item.label));
+        link.append(navIcon(item.icon, item.stage), el('span', {}, PAGE_LABELS[item.page]));
         nav.appendChild(link);
       }
       sidebar.appendChild(nav);
@@ -409,7 +436,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           link.append(navIcon('projects'), el('span', { class: 'grow' }, project.name || project.id));
           const needs = project.needsYou?.length ?? 0;
           if (needs > 0) {
-            link.appendChild(el('span', { class: 'nav-count', title: `${needs} needs you` }, String(needs)));
+            link.appendChild(el('span', { class: 'nav-count', title: needsYouLabel(needs) }, String(needs)));
           }
           projectsNav.appendChild(link);
         }
@@ -419,14 +446,24 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     }
   }
 
+  /** Project pages that apply to the active variant: a PCB-only variant has no breadboard. */
+  function projectPages(): typeof PROJECT_NAV {
+    const activeVariantId = state.resolvedVariant ?? state.route.variant;
+    const activeVariant =
+      (state.project?.variants ?? []).find((variant) => variant.id === activeVariantId) ?? state.project?.variants[0];
+    const deskSkipped =
+      state.overview?.buildConfig?.effective.deskSkipped === true || activeVariant?.deskLayoutMode === 'skip';
+    return PROJECT_NAV.filter((item) => !(deskSkipped && item.page === 'bredbord'));
+  }
+
   /** Global workspace pages (all projects, new project, settings), available on every route. */
   function workspaceNav(): HTMLElement {
     const nav = el('nav', { class: 'snav snav--workspace', 'aria-label': 'Workspace pages' });
     nav.appendChild(el('div', { class: 'snav-label' }, 'Workspace'));
-    const items: Array<{ page: PageId; label: string; icon: string }> = [
-      { page: 'projects', label: 'All projects', icon: 'projects' },
-      { page: 'kickoff', label: 'New project', icon: 'kickoff' },
-      { page: 'settings', label: 'Settings', icon: 'settings' },
+    const items: Array<{ page: PageId; icon: string }> = [
+      { page: 'projects', icon: 'projects' },
+      { page: 'kickoff', icon: 'kickoff' },
+      { page: 'settings', icon: 'settings' },
     ];
     for (const item of items) {
       const active = state.route.page === item.page;
@@ -436,7 +473,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         ...(active ? { 'aria-current': 'page' } : {}),
         dataset: { nav: item.page },
       });
-      link.append(navIcon(item.icon), el('span', {}, item.label));
+      link.append(navIcon(item.icon), el('span', {}, PAGE_LABELS[item.page]));
       nav.appendChild(link);
     }
     return nav;
@@ -444,23 +481,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
   function openNewVariantDialog(projectId: string): void {
     const variants = projectVariants();
-    const backdrop = el('div', { class: 'ws-modal-backdrop', role: 'presentation' });
-    const modal = el('div', {
-      class: 'ws-modal',
-      role: 'dialog',
-      'aria-modal': 'true',
-      'aria-labelledby': 'variant-new-dialog-title',
-    });
-    const headEl = el('div', { class: 'ws-modal-head' });
-    const closeBtn = el(
-      'button',
-      { type: 'button', class: 'btn sm', 'aria-label': 'Close new variant dialog' },
-      'Close',
-    ) as HTMLButtonElement;
-    closeBtn.addEventListener('click', () => close());
-    headEl.append(el('h2', { id: 'variant-new-dialog-title' }, 'New circuit variant'), closeBtn);
-    const body = el('div', { class: 'ws-modal-body' });
-    const form = el('form', { class: 'stack', novalidate: 'true' }) as HTMLFormElement;
+    const form = el('form', { id: 'variant-new-form', class: 'stack', novalidate: 'true' }) as HTMLFormElement;
 
     const idField = el('div', { class: 'field' });
     idField.appendChild(el('label', { for: 'variant-new-id' }, 'Variant id'));
@@ -524,7 +545,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     form.appendChild(buildMediumField);
 
     const deskModeField = el('div', { class: 'field' });
-    deskModeField.appendChild(el('label', { for: 'variant-new-desk-mode' }, 'Bredbord desk'));
+    deskModeField.appendChild(el('label', { for: 'variant-new-desk-mode' }, 'Breadboard'));
     const deskModeSelect = el('select', {
       id: 'variant-new-desk-mode',
       'data-testid': 'variant-new-desk-mode',
@@ -543,32 +564,33 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     form.appendChild(errorEl);
     const submitBtn = el(
       'button',
-      { type: 'submit', class: 'btn primary', 'data-testid': 'variant-new-submit' },
+      { type: 'submit', form: form.id, class: 'btn primary', 'data-testid': 'variant-new-submit' },
       'Create variant',
     ) as HTMLButtonElement;
-    const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel') as HTMLButtonElement;
-    form.appendChild(el('div', { class: 'ws-modal-actions' }, cancelBtn, submitBtn));
+    const cancelBtn = el('button', { type: 'button', class: 'btn', onclick: () => close() }, 'Cancel');
+    const { close } = openModal({ title: 'New circuit variant', body: form, actions: [cancelBtn, submitBtn] });
 
     const showError = (message: string): void => {
       errorEl.textContent = message;
       errorEl.hidden = !message;
     };
-    cancelBtn.addEventListener('click', () => close());
-    backdrop.addEventListener('click', (event) => {
-      if (event.target === backdrop) close();
-    });
 
     let submitting = false;
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (submitting) return;
       const id = idInput.value.trim();
-      if (!id) {
-        showError('Enter a variant id.');
+      const idError = !id
+        ? 'Enter a variant id.'
+        : isValidVariantName(id)
+          ? ''
+          : 'Use letters, numbers, dots, dashes and underscores, and start with a letter or a number.';
+      setFieldError(idInput, idError);
+      showError('');
+      if (idError) {
         idInput.focus();
         return;
       }
-      showError('');
       submitting = true;
       submitBtn.disabled = true;
       submitBtn.textContent = 'Creating…';
@@ -596,25 +618,11 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           showError(errorMessage(error));
         });
     });
-
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') close();
-    };
-    document.addEventListener('keydown', onKey);
-    function close(): void {
-      document.removeEventListener('keydown', onKey);
-      backdrop.remove();
-    }
-    body.appendChild(form);
-    modal.append(headEl, body);
-    backdrop.appendChild(modal);
-    document.body.appendChild(backdrop);
-    idInput.focus();
   }
 
   function renderTopbar(): void {
     topbar.replaceChildren();
-    const projectId = state.route.project;
+    const projectId = chromeProject();
     const sep = (): HTMLElement => el('span', { class: 'sep', 'aria-hidden': 'true' }, '/');
 
     const crumbs = el('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' });
@@ -626,7 +634,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           el('strong', { 'aria-current': 'page' }, PAGE_LABELS[state.route.page]),
         );
       } else {
-        crumbs.append(el('strong', { 'aria-current': 'page' }, 'Projects'));
+        crumbs.append(el('strong', { 'aria-current': 'page' }, PAGE_LABELS.projects));
       }
     } else {
       crumbs.append(
@@ -643,11 +651,11 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       const picker = el('div', { class: 'variant-picker-group' });
       const label = el('label', {
         class: 'variant-picker',
-        title: 'Active variant — scopes BOM, schematic, desk and bench',
+        title: 'Active variant: the BOM, schematic, desk and bench pages show this one',
       });
-      label.append(el('span', { class: 'variant-label' }, 'Active variant'));
+      label.append(el('span', { class: 'variant-label' }, 'Variant'));
       const select = el('select', {
-        'aria-label': 'Active circuit variant (scopes BOM, schematic, desk and bench)',
+        'aria-label': 'Active circuit variant',
         'data-testid': 'variant-select',
       }) as HTMLSelectElement;
       const variants = projectVariants();
@@ -675,7 +683,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           'aria-label': 'New variant',
           'data-testid': 'variant-new',
         },
-        '+ New variant',
+        icon('plus'),
+        el('span', {}, 'New variant'),
       ) as HTMLButtonElement;
       addBtn.addEventListener('click', () => openNewVariantDialog(projectId));
       picker.appendChild(addBtn);
@@ -721,7 +730,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           'aria-keyshortcuts': 'Meta+K Control+K',
           'data-testid': 'palette-button',
         },
-        el('span', { class: 'kbd', 'aria-hidden': 'true' }, '⌘K'),
+        el('span', { class: 'kbd', 'aria-hidden': 'true' }, `${modKeyLabel()}K`),
         ' Jump',
       );
       button.addEventListener('click', () => togglePalette());
@@ -730,9 +739,18 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     if (actions.childNodes.length) topbar.appendChild(actions);
   }
 
+  /** Re-render a part of the chrome and put the keyboard focus back on the same control. */
+  function keepFocus(host: HTMLElement, render: () => void): void {
+    const focused = document.activeElement;
+    const { testid, nav } = focused instanceof HTMLElement && host.contains(focused) ? focused.dataset : {};
+    render();
+    if (testid) host.querySelector<HTMLElement>(`[data-testid="${testid}"]`)?.focus();
+    else if (nav) host.querySelector<HTMLElement>(`[data-nav="${nav}"]`)?.focus();
+  }
+
   function updateChrome(): void {
-    renderSidebar();
-    renderTopbar();
+    keepFocus(sidebar, renderSidebar);
+    keepFocus(topbar, renderTopbar);
     applyDocumentState();
   }
 
@@ -745,24 +763,12 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
   function buildPaletteCommands(): PaletteCommand[] {
     const commands: PaletteCommand[] = [];
-    const projectId = state.route.project;
+    const projectId = chromeProject();
     if (projectId) {
-      const pages: Array<{ page: PageId; label: string; sub: string }> = [
-        { page: 'home', label: 'Project home', sub: 'status · needs you · activity' },
-        { page: 'spec', label: 'Spec & decisions', sub: 'spec files · decisions · comments' },
-        { page: 'bom', label: 'BOM & orders', sub: 'revisions · exports · orders' },
-        { page: 'schematic', label: 'Schematic / EDA', sub: 'schematic · PDF · EDA handoff' },
-        { page: 'bredbord', label: 'Bredbord', sub: 'live 3D desk' },
-        { page: 'bench', label: 'Bench', sub: 'debug scenario · probe steps' },
-        { page: 'pcb', label: 'PCB & fab', sub: 'layout handoff · fab checklist' },
-        { page: 'renders', label: 'Renders', sub: 'product renders gallery · hero shots' },
-        { page: 'history', label: 'History', sub: 'timeline · observability files' },
-        { page: 'artifacts', label: 'Artifacts', sub: 'all project files' },
-      ];
-      for (const entry of pages) {
+      for (const entry of projectPages()) {
         commands.push({
           id: `page-${entry.page}`,
-          label: entry.label,
+          label: PAGE_LABELS[entry.page],
           sub: entry.sub,
           group: 'Project',
           run: () => navigate(entry.page),
@@ -796,21 +802,21 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     commands.push(
       {
         id: 'nav-projects',
-        label: 'Projects',
+        label: PAGE_LABELS.projects,
         sub: 'all hardware projects',
         group: 'Navigate',
         run: () => navigate('projects'),
       },
       {
         id: 'nav-kickoff',
-        label: 'New project',
+        label: PAGE_LABELS.kickoff,
         sub: 'folder + scaffold',
         group: 'Navigate',
         run: () => navigate('kickoff'),
       },
       {
         id: 'nav-settings',
-        label: 'Settings',
+        label: PAGE_LABELS.settings,
         sub: 'workspace defaults for new projects',
         group: 'Navigate',
         run: () => navigate('settings'),
@@ -855,7 +861,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       state.roots = data.roots;
       state.projectsLoaded = true;
       // Workspace-level pages list all projects in the sidebar.
-      if (!state.route.project) renderSidebar();
+      if (!chromeProject()) keepFocus(sidebar, renderSidebar);
     } catch (error) {
       console.warn('Workspace shell: could not load projects list', error);
     }
@@ -1056,6 +1062,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       const target = document.getElementById(id);
       if (target) {
         hashTimer = null;
+        target.closest('details')?.setAttribute('open', '');
         target.scrollIntoView({ behavior: 'auto', block: 'start' });
         return;
       }
@@ -1125,8 +1132,11 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
     const seq = ++navSeq;
     closePalette();
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog.ws-modal[open]')) dialog.close();
     unmountCurrentPage();
     state.route = normalized;
+    state.projectMissing = false;
+    navOpen = false;
     overviewRequest = null;
 
     if (!normalized.project) {
@@ -1163,7 +1173,21 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           state.project = null;
           state.overview = null;
           state.projectError = errorMessage(error);
+          state.projectMissing = (error as { status?: number }).status === 404;
           updateChrome();
+          if (state.projectMissing) {
+            pageRoot.replaceChildren(
+              errorBlock(
+                `There is no project "${projectId}" in your project folders. It may have been renamed or moved.`,
+                {
+                  title: 'Project not found',
+                  links: [el('a', { class: 'btn sm', href: hrefFor('projects') }, 'Open Projects')],
+                },
+              ),
+            );
+            focusPageRoot();
+            return;
+          }
           renderProjectError(state.projectError, () => void showRoute(state.route, { urlMode: 'none', focus: true }));
           return;
         }
@@ -1181,6 +1205,9 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         });
         state.route = canonical;
         replaceWorkspaceUrl(canonical, location.hash);
+        if (normalized.variant) {
+          toast(`Variant "${normalized.variant}" not found${resolved ? `, showing "${resolved}"` : ''}`, 'warn');
+        }
       }
       state.resolvedVariant = resolved;
       updateChrome();
@@ -1211,6 +1238,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    // An open dialog owns the keyboard; the palette keeps its own open/close shortcut.
+    if (!paletteController && document.querySelector('[aria-modal="true"], dialog[open]')) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       if (state.route.page === 'projects') return;
       event.preventDefault();
@@ -1222,7 +1251,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       !event.ctrlKey &&
       !event.altKey &&
       !event.defaultPrevented &&
-      state.route.project
+      !paletteController &&
+      chromeProject()
     ) {
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase() ?? '';

@@ -15,7 +15,7 @@ import type {
   WorkspaceToDeskMessage,
 } from '../../shared/desk-bridge';
 import { isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
-import { buildDeskUrl } from '../../shared/urls';
+import { buildDeskUrl, deskHref } from '../../shared/urls';
 import { bindImageAttach, pickImage } from '../attachments';
 import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
 import { trackDeskControls } from '../desk-layout';
@@ -47,6 +47,9 @@ import {
 // ---------------------------------------------------------------------------
 // DOM mount
 // ---------------------------------------------------------------------------
+
+// Scenarios are reports/debug-scenarios/*.yaml, see docs/conventions/workspace-files.md.
+const SCENARIO_DIR = 'reports/debug-scenarios/';
 
 let cleanup: (() => void) | null = null;
 
@@ -161,14 +164,14 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   fsButton.append(fsIcon, fsLabel);
 
   const openLink = el('a', 'desk-ctl desk-open-link');
-  openLink.href = buildDeskUrl(projectId, variantId, 'bench');
+  openLink.href = deskHref({ project: projectId, variant: variantId });
   openLink.target = '_blank';
   openLink.rel = 'noopener';
-  openLink.setAttribute('aria-label', 'Open live 3D desk in a new tab');
-  openLink.title = 'Open in new tab';
+  openLink.setAttribute('aria-label', 'Open full desk in a new tab');
+  openLink.title = 'Open full desk in a new tab';
   const openIcon = el('span', 'desk-ctl-icon', '↗');
   openIcon.setAttribute('aria-hidden', 'true');
-  openLink.append(openIcon, el('span', 'desk-ctl-label', 'New tab'));
+  openLink.append(openIcon, el('span', 'desk-ctl-label', 'Open full desk'));
 
   const deskStatus = el('p', 'bench-desk-status', 'Connecting to desk…');
   deskStatus.setAttribute('role', 'status');
@@ -178,21 +181,13 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   deskControls.append(fsButton, lvsControl.button, openLink);
   deskPane.append(frame, deskStatus, deskControls);
   if (deskSkipped) {
-    layout.style.gridTemplateColumns = 'minmax(0, 1fr)';
+    layout.classList.add('bench-layout--guide-only');
     layout.append(guide);
-    wrapper.append(
-      el(
-        'p',
-        'meta-line',
-        'PCB-only variant — live 3D desk is skipped. Bench is checklist-only: log physical measurements and results; use Schematic/PCB for the netlist.',
-      ),
-    );
   } else {
     layout.append(guide, deskPane);
   }
   wrapper.append(layout);
   root.replaceChildren(wrapper);
-  if (deskSkipped) wrapper.firstElementChild?.setAttribute('data-testid', 'bench-desk-skipped');
 
   const controlsLayout = trackDeskControls(frame, deskControls);
 
@@ -594,7 +589,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 
     const attach = el('div', 'bench-attach');
     const attachHead = el('div', 'bench-attach-head');
-    const attachBtn = el('button', 'bench-btn bench-btn-sm', 'Attach image');
+    const attachBtn = el('button', 'btn sm', 'Attach image');
     attachBtn.type = 'button';
     attachBtn.setAttribute('data-testid', 'bench-attach-image');
     attachBtn.setAttribute('aria-label', `Attach an image to step ${String(step.step)}`);
@@ -637,20 +632,20 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const actions = el('div', 'bench-log-actions');
     const passBtn = textButton(
       'Log pass',
-      'bench-btn bench-btn-pass',
+      'btn primary',
       () => void logResult('pass'),
       `Log step ${String(step.step)} as pass`,
     );
     const failBtn = textButton(
       'Log fail',
-      'bench-btn bench-btn-fail',
+      'btn danger',
       () => void runMismatch(),
       `Log step ${String(step.step)} as fail and prepare an agent diagnosis brief`,
     );
     failBtn.title = 'Log failure and copy an agent diagnosis brief';
     const skipBtn = textButton(
       'Skip',
-      'bench-btn bench-btn-ghost',
+      'btn ghost',
       () => void logResult('skip'),
       `Log step ${String(step.step)} as skipped`,
     );
@@ -674,7 +669,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     top.append(el('h1', 'bench-header-title', 'Bench'));
     const refresh = textButton(
       '↻',
-      'bench-icon-btn',
+      'icon-btn bench-refresh',
       () => void reload({ focusTarget: 'none' }),
       'Refresh bench scenarios',
     );
@@ -687,18 +682,16 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const explain = el(
       'p',
       'bench-empty-text',
-      deskSkipped
-        ? 'Agent-created debug scenarios live in reports/debug-scenarios/*.yaml (see docs/conventions/workspace-files.md). Add a scenario file, then refresh — this PCB-only variant logs a checklist without the live 3D desk.'
-        : 'Agent-created debug scenarios live in reports/debug-scenarios/*.yaml (see docs/conventions/workspace-files.md). Add a scenario file, then refresh — the live desk stays available for free exploration and selection context.',
+      'Ask your agent to write a debug scenario in this folder, then refresh. Its steps appear here with a place to log each reading.',
     );
     empty.append(explain);
-    const code = el('code', 'bench-path', 'reports/debug-scenarios/<id>.yaml');
+    const code = el('code', 'bench-path', SCENARIO_DIR);
     empty.append(code);
-    const copyPath = textButton('Copy scenario path', 'bench-btn bench-btn-sm', () => {
+    const copyPath = textButton('Copy folder path', 'btn sm', () => {
       void ctx
-        .copy('reports/debug-scenarios/<id>.yaml')
-        .then(() => ctx.toast('Copied scenario path', 'ok'))
-        .catch(() => ctx.toast('Could not copy scenario path', 'warn'));
+        .copy(SCENARIO_DIR)
+        .then(() => ctx.toast('Folder path copied', 'ok'))
+        .catch(() => ctx.toast('Could not copy the folder path', 'warn'));
     });
     empty.append(copyPath);
     header.append(empty);
@@ -734,7 +727,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 
     const refresh = textButton(
       '↻',
-      'bench-icon-btn',
+      'icon-btn bench-refresh',
       () => void reload({ focusTarget: 'step' }),
       'Refresh bench scenarios and events',
     );
@@ -803,7 +796,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (modeInfo && instrument) {
       const meterBtn = textButton('Show multimeter', 'bench-text-btn', () => {
         sendDesk({ type: 'hwb:frame-instrument' });
-        setDeskStatus('Showing multimeter on desk');
+        deskPane.scrollIntoView({ block: 'nearest' });
+        setDeskStatus('Showing the multimeter');
       });
       meterBtn.setAttribute('aria-label', 'Show the desk multimeter in the 3D view');
       if (!deskSkipped) head.append(meterBtn);
@@ -935,17 +929,17 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       errorBox.setAttribute('role', 'alert');
       errorBox.append(el('h1', 'bench-header-title', 'Bench'));
       errorBox.append(el('p', 'bench-empty-text', `Could not load bench data: ${state.error}`));
-      const retry = textButton('Retry', 'bench-btn bench-btn-sm', () => void reload({ focusTarget: 'none' }));
+      const retry = textButton('Retry', 'btn sm', () => void reload({ focusTarget: 'none' }));
       errorBox.append(retry);
       guide.append(errorBox);
       return;
     }
 
-    if (deskSkipped && !guide.querySelector('[data-testid="bench-desk-skipped-note"]')) {
+    if (deskSkipped) {
       const note = el(
         'p',
         'bench-visual-note',
-        'Checklist-only mode: the bredbord 3D desk is skipped for this PCB-only variant.',
+        'This variant is built on a PCB, so there is no 3D desk here. Measure on the real board and log each result.',
       );
       note.setAttribute('data-testid', 'bench-desk-skipped-note');
       guide.append(note);
@@ -954,11 +948,6 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const scenario = currentScenario();
     if (!scenario) {
       renderEmptyGuide();
-      const details = el('details', 'bench-disclosure');
-      const summary = el('summary', 'bench-disclosure-summary');
-      summary.append(el('span', 'bench-disclosure-title', 'Desk selection'));
-      details.append(summary);
-      guide.append(details);
       return;
     }
 
@@ -1038,7 +1027,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
               state.currentFocus = buildDeskFocusForStep(current);
               sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
               sendDesk(buildFrameMessageForStep(current));
-              setDeskStatus('Desk focus + frame sent');
+              deskPane.scrollIntoView({ block: 'nearest' }); // below the guide on a narrow page
+              setDeskStatus('Showing this step on the desk');
             },
             `Show step ${String(step.step)} on the desk and frame it`,
           );
@@ -1157,7 +1147,9 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 
     if (focusTarget === 'step') {
       const buttons = Array.from(guide.querySelectorAll<HTMLButtonElement>('[data-step-key]'));
-      buttons.find((b) => b.dataset.stepKey === activeKey)?.focus();
+      const active = buttons.find((b) => b.dataset.stepKey === activeKey);
+      active?.focus({ preventScroll: true });
+      active?.closest('li')?.scrollIntoView({ block: 'nearest' });
     } else if (focusTarget === 'diagnosis') {
       guide.querySelector<HTMLTextAreaElement>('#bench-diagnosis-text')?.focus();
     }
@@ -1264,7 +1256,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       }
       updateProbePlacementDisplay();
       updateMeterDisplays();
-      setDeskStatus(`Desk focus: ${describeDeskFocus(msg.focus)}`);
+      setDeskStatus(msg.focus.kind === 'clear' ? 'Desk connected' : `On the desk: ${describeDeskFocus(msg.focus)}`);
     } else if (msg.type === 'hwb:error') {
       setDeskStatus(`Desk error: ${msg.message}`, 'warn');
     }

@@ -6,6 +6,7 @@ import '../bom.css';
 import type {
   ArtifactEntry,
   BomDiffEntry,
+  BomImportUploadResult,
   BomItem,
   BomVersionSummary,
   BomWorkspaceView,
@@ -14,7 +15,7 @@ import type {
   WorkspaceOverview,
   WorkspaceUploadFile,
 } from '../../shared/workspace-types';
-import { supplierUrls } from '../../shared/urls';
+import { PAGE_LABELS, supplierUrls } from '../../shared/urls';
 import { groupBomItems, type BomItemGroup, type BomViewMode } from '../bom-group';
 import {
   readBomItemsViewPreference,
@@ -34,8 +35,10 @@ import {
   loadPageOverview,
   loadingBlock,
   metaCell,
+  openModal,
   pageHead,
   safeHttpUrl,
+  setFieldError,
   type TabDef,
   type TabsController,
 } from '../ui';
@@ -52,14 +55,12 @@ const itemsViewStorage = (): Storage | null => {
   }
 };
 
-const PAGE_LEAD = 'Browse revisions, compare changes, open part links and reach exports and orders.';
-
 type BomHandlers = {
   onSelectRevision: (revision: string) => void;
   onNewRevision: () => void;
   onExport: (vendor: 'digikey' | 'jlcpcb') => void;
   onImport: () => void;
-  onUploadOrder: () => void;
+  onAttachOrder: () => void;
   onShowExports: () => void;
   onItemsViewChange: (mode: BomViewMode) => void;
 };
@@ -89,13 +90,12 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-const simpleHead = (variant?: string | null): HTMLElement =>
+const bomHead = (variant?: string | null, actions?: Node[]): HTMLElement =>
   pageHead({
     eyebrow: 'PROJECT',
-    title: 'BOM & orders',
-    lead: variant
-      ? `BOM revisions for variant ${variant} — compare changes, export vendor CSVs and attach orders.`
-      : PAGE_LEAD,
+    title: PAGE_LABELS.bom,
+    lead: `${variant ? `BOM revisions of variant ${variant}` : 'BOM revisions'}. Compare changes, export files for suppliers and attach orders.`,
+    ...(actions ? { actions } : {}),
   });
 
 /** Static fallback glyph when a BOM item has no project photo (selected by ref prefix only). */
@@ -280,6 +280,8 @@ function attachBomThumbPreview(anchor: HTMLElement, data: BomThumbPreviewData): 
   });
 }
 
+const JLC_SPEC_LABEL = 'JLCPCB board spec (no parts)';
+
 type ItemLink = { label: string; href: string; title: string };
 
 function bomItemLinks(item: BomItem): ItemLink[] {
@@ -302,7 +304,10 @@ function bomItemLinks(item: BomItem): ItemLink[] {
     }
   }
   const mpn = item.mpn.trim();
-  if (mpn) {
+  if (/^C\d+$/.test(mpn)) {
+    // An LCSC / JLCPCB part number means nothing to the other suppliers.
+    links.push({ label: 'LCSC', href: supplierUrls.lcsc(mpn), title: `Search ${mpn} on LCSC` });
+  } else if (mpn) {
     links.push({
       label: 'DigiKey',
       href: safeHttpUrl(item.searchUrl) ?? supplierUrls.digikey(mpn),
@@ -367,19 +372,24 @@ function listCard(
   return card;
 }
 
-function resolvedRange(values: string[] | null | undefined): Array<{ raw: string; label: string }> {
-  if (!Array.isArray(values)) return [];
-  return values.map((raw) => {
-    const clean = String(raw).trim();
-    const label = clean.split('/').pop() || clean;
-    return { raw: clean, label };
-  });
+/** UTC stamp that `hwb bom export` puts in the file name. */
+const exportStamp = (raw: string): RegExpExecArray | null => /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(raw);
+
+/** Export and order paths with their file name, newest first. */
+function newestFiles(values: string[]): Array<{ raw: string; label: string }> {
+  const age = (raw: string): string => exportStamp(raw)?.[0] ?? raw;
+  return [...values]
+    .sort((a, b) => age(b).localeCompare(age(a)))
+    .map((raw) => ({ raw, label: raw.split('/').pop() || raw }));
 }
 
 function exportSub(raw: string): string {
-  const vendor = /digikey/i.test(raw) ? 'DigiKey' : /jlc/i.test(raw) ? 'JLCPCB' : 'Vendor';
-  const revMatch = /(20\d{2}-\d{2}-\d{2}-[a-z0-9]+)/i.exec(raw);
-  return `${vendor}${revMatch ? ` · rev ${revMatch[1]}` : ''} export`;
+  const vendor = /digikey/i.test(raw) ? 'DigiKey parts list' : /jlc/i.test(raw) ? JLC_SPEC_LABEL : 'Export';
+  const revision = /(20\d{2}-\d{2}-\d{2}-[a-z0-9]+)/i.exec(raw)?.[1];
+  const [stamp, y, mo, d, h, mi, sec] = exportStamp(raw) ?? [];
+  return [vendor, revision && `rev ${revision}`, stamp && formatTimestamp(`${y}-${mo}-${d}T${h}:${mi}:${sec}Z`)]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -389,6 +399,13 @@ const FIELD_LABELS: Record<string, string> = {
   footprint: 'Footprint',
   grade: 'Grade',
   note: 'Note',
+  kind: 'Type',
+  needed_qty: 'Needed qty',
+  order_qty: 'Order qty',
+  pack_size: 'Pack size',
+  used_by: 'Used by',
+  for_ref: 'For',
+  included_on: 'Included on',
 };
 
 const diffSummary = (entry: BomDiffEntry): string => {
@@ -420,128 +437,105 @@ function buildHead(
 ): HTMLElement {
   const busy = state.busyAction;
   const selectedRevision = state.view.selected?.revision ?? state.view.currentRevision;
-  const exportRevision = selectedRevision ?? undefined;
   const variant = state.view.variant ?? ctx.variantId ?? null;
+  const noRevision = busy || !selectedRevision ? { disabled: true } : {};
 
   const newRevisionBtn = el(
     'button',
-    {
-      type: 'button',
-      class: 'btn primary',
-      'data-testid': 'bom-new-revision',
-      ...(busy ? { disabled: true } : {}),
-    },
-    busy === 'new-revision' ? 'Creating…' : 'New revision',
-  ) as HTMLButtonElement;
+    { type: 'button', class: 'btn primary', 'data-testid': 'bom-new-revision', disabled: Boolean(busy) },
+    'New revision',
+  );
   newRevisionBtn.addEventListener('click', () => handlers.onNewRevision());
 
   const importBtn = el(
     'button',
-    {
-      type: 'button',
-      class: 'btn',
-      'data-testid': 'bom-import-btn',
-      ...(busy ? { disabled: true } : {}),
-    },
-    busy === 'import' ? 'Importing…' : 'Import supplier BOM…',
-  ) as HTMLButtonElement;
+    { type: 'button', class: 'btn', 'data-testid': 'bom-import-btn', disabled: Boolean(busy) },
+    'Import supplier BOM…',
+  );
   importBtn.addEventListener('click', () => handlers.onImport());
 
   const orderBtn = el(
     'button',
-    {
-      type: 'button',
-      class: 'btn',
-      'data-testid': 'bom-upload-order-btn',
-      ...(busy || !selectedRevision ? { disabled: true } : {}),
-    },
-    'Upload order…',
-  ) as HTMLButtonElement;
-  orderBtn.addEventListener('click', () => handlers.onUploadOrder());
+    { type: 'button', class: 'btn', 'data-testid': 'bom-attach-order-btn', ...noRevision },
+    'Attach order…',
+  );
+  orderBtn.addEventListener('click', () => handlers.onAttachOrder());
 
-  const exportDigikeyBtn = el(
-    'button',
-    {
-      type: 'button',
-      class: 'btn',
-      'data-testid': 'bom-export-digikey',
-      ...(busy || !selectedRevision ? { disabled: true } : {}),
-    },
-    busy === 'export-digikey' ? 'Exporting…' : 'Export DigiKey CSV',
-  ) as HTMLButtonElement;
-  exportDigikeyBtn.addEventListener('click', () => handlers.onExport('digikey'));
-
-  const exportRows = resolvedRange(state.view.exports)
-    .slice()
-    .reverse()
+  const exportItem = (vendor: 'digikey' | 'jlcpcb', label: string, sub: string): HTMLButtonElement => {
+    const button = el(
+      'button',
+      { type: 'button', class: 'bom-menu-item', 'data-testid': `bom-export-${vendor}`, ...noRevision },
+      el('span', {}, label),
+      el('span', { class: 'sub' }, sub),
+    );
+    button.addEventListener('click', () => handlers.onExport(vendor));
+    return button;
+  };
+  const previous = newestFiles(state.view.exports)
     .slice(0, 5)
-    .map(({ raw, label }) => {
-      const href = artifactHref(ctx, projectId, artifacts, raw) ?? ctx.api.contentUrl(projectId, raw);
-      return el(
+    .map(({ raw, label }) =>
+      el(
         'a',
         {
           class: 'bom-menu-item',
-          href,
+          href: artifactHref(ctx, projectId, artifacts, raw) ?? ctx.api.contentUrl(projectId, raw),
           target: '_blank',
           rel: 'noopener',
         },
         el('span', {}, label),
         el('span', { class: 'sub' }, exportSub(raw)),
-      );
-    });
-
-  const exportMenuPanel = el('div', { class: 'bom-menu-panel' });
-  const jlcBtn = el(
-    'button',
-    {
-      type: 'button',
-      class: 'bom-menu-item',
-      ...(busy ? { disabled: true } : {}),
-    },
-    el('span', {}, busy === 'export-jlcpcb' ? 'Exporting JLCPCB…' : 'Export JLCPCB CSV'),
-    el('span', { class: 'sub' }, 'PCB fabrication CSV for the selected revision'),
-  ) as HTMLButtonElement;
-  jlcBtn.addEventListener('click', () => {
-    handlers.onExport('jlcpcb');
-  });
-  exportMenuPanel.appendChild(jlcBtn);
-  exportMenuPanel.appendChild(el('div', { class: 'bom-menu-sep' }));
-  exportMenuPanel.appendChild(
-    el('div', { class: 'bom-menu-label' }, `Previous exports (${state.view.exports.length})`),
-  );
-  if (exportRows.length) {
-    for (const row of exportRows) exportMenuPanel.appendChild(row);
-  } else {
-    exportMenuPanel.appendChild(
-      el('p', { class: 'bom-menu-empty small mut' }, 'No previous exports for this project yet.'),
+      ),
     );
-  }
-  exportMenuPanel.appendChild(el('div', { class: 'bom-menu-sep' }));
   const allExportsBtn = el(
     'button',
     { type: 'button', class: 'bom-menu-item', 'data-testid': 'bom-view-exports' },
-    el('span', {}, 'All exports & orders →'),
-    el('span', { class: 'sub' }, `${state.view.exports.length} export(s) · ${state.view.orders.length} order(s)`),
-  ) as HTMLButtonElement;
-  allExportsBtn.addEventListener('click', () => handlers.onShowExports());
-  exportMenuPanel.appendChild(allExportsBtn);
-
-  const menuDetails = el(
-    'details',
-    { class: 'bom-menu' },
-    el('summary', { class: 'btn', 'data-testid': 'bom-exports-menu' }, `Exports (${state.view.exports.length}) ▾`),
-    exportMenuPanel,
+    'All exports & orders →',
   );
-
-  void exportRevision;
-  return pageHead({
-    eyebrow: 'PROJECT',
-    title: 'BOM & orders',
-    lead: variant
-      ? `Variant ${variant} · BOM revisions are variant-scoped — compare changes, export vendor CSVs and attach orders.`
-      : PAGE_LEAD,
-    actions: [newRevisionBtn, importBtn, orderBtn, exportDigikeyBtn, menuDetails],
+  allExportsBtn.addEventListener('click', () => handlers.onShowExports());
+  const panel = el(
+    'div',
+    { class: 'bom-menu-panel' },
+    exportItem('digikey', 'Export DigiKey CSV', `Parts of revision ${selectedRevision ?? '—'}`),
+    exportItem(
+      'jlcpcb',
+      `Export ${JLC_SPEC_LABEL}`,
+      'Bare board only: layers, thickness, finish. Not an assembly BOM.',
+    ),
+    el('div', { class: 'bom-menu-sep' }),
+    el('div', { class: 'bom-menu-label' }, `Previous exports (${state.view.exports.length})`),
+    previous.length ? previous : el('p', { class: 'bom-menu-empty small mut' }, 'No exports yet.'),
+    el('div', { class: 'bom-menu-sep' }),
+    allExportsBtn,
+  );
+  const summary = el(
+    'summary',
+    { class: 'btn', 'data-testid': 'bom-exports-menu' },
+    busy ? 'Exporting…' : `Exports (${state.view.exports.length}) ▾`,
+  );
+  const menu = el('details', { class: 'bom-menu' }, summary, panel);
+  // Close after a choice, on Escape and on a press outside.
+  panel.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('a, button')) menu.open = false;
   });
+  menu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.open) return;
+    menu.open = false;
+    summary.focus();
+  });
+  const onPress = (event: Event): void => {
+    if (!menu.contains(event.target as Node)) menu.open = false;
+  };
+  menu.addEventListener('toggle', () => {
+    if (menu.open) {
+      document.addEventListener('pointerdown', onPress);
+      // On a narrow page the button wraps to the left: open the panel to the right instead.
+      panel.classList.toggle('from-left', summary.getBoundingClientRect().right < panel.offsetWidth);
+    } else {
+      document.removeEventListener('pointerdown', onPress);
+    }
+  });
+
+  return bomHead(variant, [newRevisionBtn, importBtn, orderBtn, menu]);
 }
 
 function renderSelected(
@@ -654,7 +648,7 @@ function renderDiff(previousRevision: string | null, diff: BomDiffEntry[]): HTML
 
   const body = el('div', { class: 'card-b' });
   if (!previousRevision) {
-    body.appendChild(el('p', { class: 'small mut' }, 'Initial revision — no earlier revision to compare.'));
+    body.appendChild(el('p', { class: 'small mut' }, 'This is the first revision, so there is nothing to compare.'));
   } else if (!diff.length) {
     body.appendChild(el('p', { class: 'small mut' }, `No item changes from ${previousRevision}.`));
   } else {
@@ -692,11 +686,13 @@ type ItemRowData = {
   item: BomItem;
   refs: string[];
   qty: number | string;
-  lineCount: number;
 };
 
-function itemTableRow(ctx: WorkspacePageContext, rowData: ItemRowData): HTMLElement {
-  const { item, refs, qty, lineCount } = rowData;
+const itemNote = (item: BomItem): string =>
+  [item.grade, item.note].filter((v): v is string => typeof v === 'string' && !!v.trim()).join(' · ');
+
+function itemTableRow(ctx: WorkspacePageContext, rowData: ItemRowData, withNotes: boolean): HTMLElement {
+  const { item, refs, qty } = rowData;
   const links = bomItemLinks(item);
   const primaryHref = links[0]?.href ?? null;
   const linkTarget = primaryHref ? { target: '_blank', rel: 'noopener' } : {};
@@ -736,20 +732,7 @@ function itemTableRow(ctx: WorkspacePageContext, rowData: ItemRowData): HTMLElem
   attachBomThumbPreview(thumbAnchor, previewData);
   row.appendChild(el('td', { class: 'bom-thumb-col' }, thumbAnchor));
 
-  if (lineCount > 1) {
-    const refSummary = el(
-      'span',
-      {
-        class: 'bom-ref-summary',
-        title: refs.join(', '),
-        'aria-label': `${refs.length} references: ${refs.join(', ')}`,
-      },
-      `${refs.length || lineCount} refs`,
-    );
-    row.appendChild(el('td', { class: 'mono' }, refSummary));
-  } else {
-    row.appendChild(el('td', { class: 'mono' }, el('strong', {}, item.ref || '—')));
-  }
+  row.appendChild(el('td', { class: 'bom-refs mono' }, refs.join(', ') || '—'));
 
   const mpnCell = el('td', { class: 'bom-mpn-cell' });
   const mpn = item.mpn.trim();
@@ -785,7 +768,9 @@ function itemTableRow(ctx: WorkspacePageContext, rowData: ItemRowData): HTMLElem
 
   row.appendChild(el('td', { class: 'bom-desc' }, item.description || '—'));
   row.appendChild(el('td', { class: 'num' }, qty === '' || qty === null || qty === undefined ? '' : String(qty)));
-  row.appendChild(el('td', { class: 'bom-footprint' }, item.footprint || '—'));
+  // Break long footprint names after ":" and "_", not inside a number.
+  const footprint = (item.footprint || '—').split(/(?<=[:_])/).flatMap((part) => [part, el('wbr')]);
+  row.appendChild(el('td', { class: 'bom-footprint' }, footprint));
 
   const linksCell = el('td', { class: 'bom-links' });
   for (const link of links) {
@@ -806,8 +791,7 @@ function itemTableRow(ctx: WorkspacePageContext, rowData: ItemRowData): HTMLElem
   if (!linksCell.childElementCount) linksCell.appendChild(el('span', { class: 'mut' }, '—'));
   row.appendChild(linksCell);
 
-  const noteBits = [item.grade, item.note].filter((v): v is string => typeof v === 'string' && !!v.trim());
-  row.appendChild(el('td', { class: 'mut bom-note' }, noteBits.length ? noteBits.join(' · ') : '—'));
+  if (withNotes) row.appendChild(el('td', { class: 'mut bom-note' }, itemNote(item) || '—'));
   return row;
 }
 
@@ -821,12 +805,8 @@ function renderItems(
   if (!items.length) {
     const emptyCard = el('section', { class: 'card pad stack-sm', id: 'bom-items' });
     emptyCard.append(
-      el('h2', {}, 'No parsed BOM line items'),
-      el(
-        'p',
-        { class: 'small mut' },
-        'This BOM revision has no line items yet. Open the YAML file to edit it or let your agent fill it.',
-      ),
+      el('h2', {}, 'No parts in this revision'),
+      el('p', { class: 'small mut' }, 'Open the YAML file to add parts, or let your agent fill it.'),
     );
     if (fileHref) {
       const links = el('div', { class: 'actions' });
@@ -844,7 +824,7 @@ function renderItems(
   const tableHead = el('div', { class: 'card-h' });
   const countLabel =
     viewMode === 'compact'
-      ? `${groups.length} group${groups.length === 1 ? '' : 's'} · ${items.length} line${items.length === 1 ? '' : 's'}`
+      ? `${groups.length} part${groups.length === 1 ? '' : 's'} · ${items.length} line${items.length === 1 ? '' : 's'}`
       : `${items.length} line${items.length === 1 ? '' : 's'}`;
   const makeViewBtn = (mode: BomViewMode, label: string, testId: string): HTMLButtonElement => {
     const btn = el(
@@ -866,69 +846,45 @@ function renderItems(
   const viewToggle = el(
     'span',
     { class: 'doc-mode-toggle bom-view-toggle', role: 'group', 'aria-label': 'BOM item grouping' },
-    makeViewBtn('compact', 'Compact', 'bom-view-compact'),
-    makeViewBtn('expanded', 'Expanded', 'bom-view-expanded'),
+    makeViewBtn('compact', 'Grouped', 'bom-view-compact'),
+    makeViewBtn('expanded', 'One per line', 'bom-view-expanded'),
   );
   const headRight = el('div', { class: 'row wrap' });
   headRight.append(el('span', { class: 'mut small', 'data-testid': 'bom-items-count' }, countLabel), viewToggle);
   tableHead.append(el('h2', {}, 'Items'), headRight);
   tableCard.appendChild(tableHead);
   const wrap = el('div', { class: 'table-wrap' });
+  const withNotes = items.some((item) => itemNote(item));
   const table = el('table', { class: 'data bom-table', 'aria-label': 'BOM items' });
+  const columns: Array<[label: string, cls: string, width: number | null]> = [
+    ['', 'bom-thumb-col', 48],
+    ['Refs', '', 112],
+    ['MPN', '', 158],
+    ['Description', '', null],
+    ['Qty', 'num', 44],
+    ['Footprint', '', 128],
+    ['Links', '', 112],
+  ];
+  if (withNotes) columns.push(['Grade / note', '', 150]);
   const colgroup = el('colgroup');
-  for (const width of [52, 66, 168, null, 48, 116, 190, 220]) {
-    const col = el('col');
-    if (width !== null) col.style.width = `${width}px`;
-    colgroup.appendChild(col);
-  }
-  table.appendChild(colgroup);
-  const thead = el('thead');
   const headerRow = el('tr');
-  for (const [label, cls] of [
-    ['', 'bom-thumb-col'],
-    ['Ref', ''],
-    ['MPN', ''],
-    ['Description', ''],
-    ['Qty', 'num'],
-    ['Footprint', ''],
-    ['Links', ''],
-    ['Grade / note', ''],
-  ] as Array<[string, string]>) {
-    const th = el('th', { class: cls }, label);
-    if (!label) th.appendChild(el('span', { class: 'sr-only' }, 'Part image'));
-    headerRow.appendChild(th);
+  for (const [label, cls, width] of columns) {
+    colgroup.appendChild(el('col', width === null ? {} : { style: { width: `${width}px` } }));
+    headerRow.appendChild(el('th', { class: cls }, label || el('span', { class: 'sr-only' }, 'Part image')));
   }
-  thead.appendChild(headerRow);
-  table.appendChild(thead);
+  table.append(colgroup, el('thead', {}, headerRow));
   const tbody = el('tbody');
-  if (viewMode === 'compact') {
-    for (const group of groups) {
-      tbody.appendChild(
-        itemTableRow(ctx, {
-          item: group.item,
-          refs: group.refs,
-          qty: group.qty,
-          lineCount: group.lineCount,
-        }),
-      );
-    }
-  } else {
-    for (const item of items) {
-      tbody.appendChild(
-        itemTableRow(ctx, {
-          item,
-          refs: item.ref ? [item.ref] : [],
-          qty: item.qty,
-          lineCount: 1,
-        }),
-      );
-    }
-  }
+  const rows: ItemRowData[] =
+    viewMode === 'compact' ? groups : items.map((item) => ({ item, refs: item.ref ? [item.ref] : [], qty: item.qty }));
+  for (const row of rows) tbody.appendChild(itemTableRow(ctx, row, withNotes));
   table.appendChild(tbody);
   wrap.appendChild(table);
   tableCard.appendChild(wrap);
   return tableCard;
 }
+
+const newestFirst = (versions: BomVersionSummary[]): BomVersionSummary[] =>
+  [...versions].sort((a, b) => b.revision.localeCompare(a.revision));
 
 function renderRevisionsNav(
   view: BomWorkspaceView,
@@ -940,7 +896,7 @@ function renderRevisionsNav(
   if (!view.versions.length) {
     nav.appendChild(el('span', { class: 'mut small doc-nav-empty' }, 'None yet'));
   }
-  for (const version of view.versions) {
+  for (const version of newestFirst(view.versions)) {
     const selected = version.revision === view.selected?.revision;
     const button = el(
       'button',
@@ -974,7 +930,7 @@ function buildExportsTab(
   artifacts: ArtifactEntry[],
 ): HTMLElement {
   const stack = el('div', { class: 'stack' });
-  const exportRows = resolvedRange(view.exports).map(({ raw, label }) => {
+  const exportRows = newestFiles(view.exports).map(({ raw, label }) => {
     const href = artifactHref(ctx, projectId, artifacts, raw) ?? ctx.api.contentUrl(projectId, raw);
     return fileRow({
       badge: fileTypeLabel(raw, 'csv'),
@@ -989,12 +945,12 @@ function buildExportsTab(
       'Exports',
       exportRows.length,
       exportRows,
-      'No exports yet. Use Export DigiKey CSV or Exports ▾ in the header to create one.',
+      'No exports yet. Use Exports at the top of the page to create one.',
       'bom-exports',
     ),
   );
 
-  const orderRows = resolvedRange(view.orders).map(({ raw, label }) => {
+  const orderRows = newestFiles(view.orders).map(({ raw, label }) => {
     const prefix = raw.replace(/\/+$/, '');
     const orderArtifacts = artifacts.filter(
       (artifact) => artifact.path === raw || artifact.path.startsWith(`${prefix}/`),
@@ -1015,7 +971,7 @@ function buildExportsTab(
       'Orders',
       orderRows.length,
       orderRows,
-      'No orders attached yet. Use Upload order… in the header to attach a PDF, CSV or invoice.',
+      'No orders attached yet. Use Attach order… at the top of the page to add a PDF, CSV or invoice.',
       'bom-orders',
     ),
   );
@@ -1050,21 +1006,21 @@ function renderBom(
     ) as HTMLButtonElement;
     emptyImportBtn.addEventListener('click', () => handlers.onImport());
     card.append(
-      el('h2', {}, view.variant ? `No BOM revisions for ${view.variant}` : 'No BOM revisions found'),
+      el('h2', {}, view.variant ? `No BOM revisions for ${view.variant}` : 'No BOM revisions yet'),
       el(
         'p',
         { class: 'small mut' },
         view.variant
-          ? `Create the first BOM revision for variant ${view.variant} (copying the current one, or empty), or import a supplier BOM/SBOM. Each variant keeps its own revision history.`
-          : 'No parseable BOM revision was found for this project yet. Import a supplier BOM/SBOM or let your agent create the first revision.',
+          ? 'Create the first revision, or import a supplier BOM. Each variant keeps its own revisions.'
+          : 'Import a supplier BOM, or let your agent create the first revision.',
       ),
       el(
         'div',
         { class: 'actions' },
         emptyNewBtn,
         emptyImportBtn,
-        el('a', { class: 'btn sm', href: ctx.hrefFor('artifacts') }, 'Open artifacts'),
-        el('a', { class: 'btn sm', href: ctx.hrefFor('spec') }, 'Spec & decisions'),
+        el('a', { class: 'btn sm', href: ctx.hrefFor('artifacts') }, PAGE_LABELS.artifacts),
+        el('a', { class: 'btn sm', href: ctx.hrefFor('spec') }, PAGE_LABELS.spec),
       ),
     );
     root.replaceChildren(headNode, card);
@@ -1121,360 +1077,236 @@ function renderBom(
   root.replaceChildren(headNode, controller.element);
 }
 
-type NewRevisionDialogOptions = {
+const field = (label: string, control: HTMLElement, hint?: string): HTMLElement =>
+  el(
+    'div',
+    { class: 'field' },
+    el('label', { for: control.id }, label),
+    control,
+    hint && el('p', { class: 'meta-line' }, hint),
+  );
+
+const revisionOptions = (versions: BomVersionSummary[], selected: string | null): HTMLElement[] =>
+  newestFirst(versions).map(({ revision }) =>
+    el('option', { value: revision, selected: revision === selected }, revision),
+  );
+
+/** Modal form: `check` returns the first invalid control and its message; an error from `submit` stays in the form. */
+function openFormDialog(options: {
+  title: string;
+  content: Node[];
+  submitLabel: string;
+  busyLabel: string;
+  testId: string;
+  check: () => [control: HTMLElement, message: string] | null;
+  submit: () => Promise<void>;
+}): void {
+  closeActiveModal?.();
+  const openerId = (document.activeElement as HTMLElement | null)?.dataset.testid;
+  const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
+  const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel');
+  const submitBtn = el(
+    'button',
+    { type: 'submit', class: 'btn primary', 'data-testid': options.testId },
+    options.submitLabel,
+  );
+  const form = el(
+    'form',
+    { class: 'stack', novalidate: true },
+    options.content,
+    errorEl,
+    el('div', { class: 'ws-modal-actions' }, cancelBtn, submitBtn),
+  );
+  let invalid: HTMLElement | null = null;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (submitBtn.disabled) return;
+    if (invalid) setFieldError(invalid, '');
+    errorEl.hidden = true;
+    const problem = options.check();
+    invalid = problem?.[0] ?? null;
+    if (problem) {
+      setFieldError(...problem);
+      problem[0].focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = options.busyLabel;
+    options
+      .submit()
+      .then(() => close())
+      .catch((error: unknown) => {
+        submitBtn.disabled = false;
+        submitBtn.textContent = options.submitLabel;
+        errorEl.textContent = error instanceof Error ? error.message : String(error);
+        errorEl.hidden = false;
+      });
+  });
+  const { close } = openModal({
+    title: options.title,
+    body: form,
+    onClose: () => {
+      closeActiveModal = null;
+      // The page is drawn again after a submit: return focus to the new copy of the button.
+      if (openerId && !document.activeElement?.closest('[data-testid]')) {
+        document.querySelector<HTMLElement>(`[data-testid="${openerId}"]`)?.focus();
+      }
+    },
+  });
+  closeActiveModal = close;
+  cancelBtn.addEventListener('click', close);
+}
+
+type DialogOptions<Result, Extra extends unknown[] = []> = {
   ctx: WorkspacePageContext;
   projectId: string;
   variant: string | null;
   versions: BomVersionSummary[];
   defaultRevision: string | null;
-  busy: boolean;
-  onDone: (result: BomRevisionCreateResult) => Promise<void> | void;
+  onDone: (result: Result, ...extra: Extra) => Promise<void>;
 };
 
-function openNewRevisionDialog(options: NewRevisionDialogOptions): void {
-  closeActiveModal?.();
-  const { ctx, projectId, variant, versions, defaultRevision, onDone } = options;
-  const backdrop = el('div', { class: 'ws-modal-backdrop', role: 'presentation' });
-  const modal = el('div', {
-    class: 'ws-modal',
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-labelledby': 'bom-new-revision-title',
-  });
-  const headEl = el('div', { class: 'ws-modal-head' });
-  const closeBtn = el(
-    'button',
-    { type: 'button', class: 'btn sm', 'aria-label': 'Close new revision dialog' },
-    'Close',
-  ) as HTMLButtonElement;
-  closeBtn.addEventListener('click', () => close());
-  headEl.append(
-    el('h2', { id: 'bom-new-revision-title' }, variant ? `New BOM revision — ${variant}` : 'New BOM revision'),
-    closeBtn,
-  );
-  const body = el('div', { class: 'ws-modal-body' });
-  const form = el('form', { class: 'stack', novalidate: 'true' }) as HTMLFormElement;
+const forVariant = (title: string, variant: string | null): string => (variant ? `${title} for ${variant}` : title);
 
-  const reasonField = el('div', { class: 'field' });
-  reasonField.appendChild(el('label', { for: 'bom-new-reason' }, 'Reason'));
-  const reasonInput = el('input', {
+function openNewRevisionDialog(options: DialogOptions<BomRevisionCreateResult>): void {
+  const { ctx, projectId, variant, versions, defaultRevision, onDone } = options;
+  const reason = el('input', {
     id: 'bom-new-reason',
     type: 'text',
     placeholder: 'swap op-amp for lower noise',
-    required: 'required',
+    required: true,
     'data-testid': 'bom-new-revision-reason',
-  }) as HTMLInputElement;
-  reasonField.appendChild(reasonInput);
-  form.appendChild(reasonField);
-
-  const fromField = el('div', { class: 'field' });
-  fromField.appendChild(el('label', { for: 'bom-new-from' }, 'Copy items from'));
-  const fromSelect = el('select', { id: 'bom-new-from' }) as HTMLSelectElement;
-  if (!versions.length) {
-    fromSelect.appendChild(el('option', { value: '' }, 'Empty revision (first revision)'));
-  } else {
-    for (const version of versions) {
-      const opt = el('option', { value: version.revision }, version.revision) as HTMLOptionElement;
-      if (version.revision === (defaultRevision ?? versions[0]?.revision)) opt.selected = true;
-      fromSelect.appendChild(opt);
-    }
-    fromSelect.appendChild(el('option', { value: '' }, 'Empty revision'));
-  }
-  fromField.appendChild(fromSelect);
-  fromField.appendChild(
-    el('p', { class: 'meta-line' }, 'The new revision is immutable — the source revision is never modified.'),
+  });
+  const from = el(
+    'select',
+    { id: 'bom-new-from' },
+    revisionOptions(versions, defaultRevision),
+    el('option', { value: '' }, 'Start empty'),
   );
-  form.appendChild(fromField);
-
-  const idField = el('div', { class: 'field' });
-  idField.appendChild(el('label', { for: 'bom-new-id' }, 'Revision id (optional)'));
-  const idInput = el('input', {
-    id: 'bom-new-id',
-    type: 'text',
-    placeholder: 'auto: YYYY-MM-DD-a',
-  }) as HTMLInputElement;
-  idField.appendChild(idInput);
-  form.appendChild(idField);
-
-  const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
-  form.appendChild(errorEl);
-  const submitBtn = el(
-    'button',
-    { type: 'submit', class: 'btn primary', 'data-testid': 'bom-new-revision-submit' },
-    'Create revision',
-  ) as HTMLButtonElement;
-  const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel') as HTMLButtonElement;
-  form.appendChild(el('div', { class: 'ws-modal-actions' }, cancelBtn, submitBtn));
-
-  const showError = (message: string): void => {
-    errorEl.textContent = message;
-    errorEl.hidden = !message;
-  };
-  cancelBtn.addEventListener('click', () => close());
-  backdrop.addEventListener('click', (event) => {
-    if (event.target === backdrop) close();
+  const revision = el('input', { id: 'bom-new-id', type: 'text', placeholder: 'YYYY-MM-DD-a' });
+  openFormDialog({
+    title: forVariant('New BOM revision', variant),
+    content: [
+      field('Reason', reason),
+      field('Copy items from', from, 'The revision you copy from does not change.'),
+      field('Revision id (optional)', revision),
+    ],
+    submitLabel: 'Create revision',
+    busyLabel: 'Creating…',
+    testId: 'bom-new-revision-submit',
+    check: () => (reason.value.trim() ? null : [reason, 'Enter a reason for this revision.']),
+    submit: async () =>
+      onDone(
+        await ctx.api.newBomRevision(projectId, {
+          reason: reason.value.trim(),
+          ...(variant ? { variant } : {}),
+          ...(from.value ? { from: from.value } : {}),
+          ...(revision.value.trim() ? { revision: revision.value.trim() } : {}),
+        }),
+      ),
   });
-
-  let submitting = false;
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (submitting) return;
-    const reason = reasonInput.value.trim();
-    if (!reason) {
-      showError('Enter a reason for this revision.');
-      reasonInput.focus();
-      return;
-    }
-    showError('');
-    submitting = true;
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Creating…';
-    const from = fromSelect.value.trim();
-    const revision = idInput.value.trim();
-    void ctx.api
-      .newBomRevision(projectId, {
-        reason,
-        ...(variant ? { variant } : {}),
-        ...(from ? { from } : {}),
-        ...(revision ? { revision } : {}),
-      })
-      .then(async (result) => {
-        await onDone(result);
-        close();
-      })
-      .catch((error: unknown) => {
-        submitting = false;
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Create revision';
-        showError(error instanceof Error ? error.message : String(error));
-      });
-  });
-
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') close();
-  };
-  document.addEventListener('keydown', onKey);
-  function close(): void {
-    document.removeEventListener('keydown', onKey);
-    backdrop.remove();
-    if (closeActiveModal === close) closeActiveModal = null;
-  }
-  body.appendChild(form);
-  modal.append(headEl, body);
-  backdrop.appendChild(modal);
-  document.body.appendChild(backdrop);
-  closeActiveModal = close;
-  reasonInput.focus();
 }
 
-type OrderDialogOptions = {
-  ctx: WorkspacePageContext;
-  projectId: string;
-  variant: string | null;
-  versions: BomVersionSummary[];
-  defaultRevision: string | null;
-  defaultVendor?: string;
-  onDone: (result: OrderAttachUploadResult, submitted: { bomRevision: string; vendor: string }) => Promise<void> | void;
-};
+function openImportDialog(options: DialogOptions<BomImportUploadResult, [fileName: string]>): void {
+  const { ctx, projectId, variant, defaultRevision, onDone } = options;
+  const input = el('input', { id: 'bom-import-file', type: 'file', accept: '.csv,.json' });
+  openFormDialog({
+    title: forVariant('Import supplier BOM', variant),
+    content: [
+      el(
+        'p',
+        { class: 'small' },
+        `The file becomes a new BOM revision, and that revision becomes the current one. It contains only the parts in the file. ${
+          defaultRevision ? `Nothing is merged from ${defaultRevision}, which stays in the list of revisions.` : ''
+        }`,
+      ),
+      field(
+        'File (CSV or JSON)',
+        input,
+        'Needs a reference column (ref, designator) and a part number column (MPN). Rows without both are left out. Quantity, description and package are read when present.',
+      ),
+    ],
+    submitLabel: 'Import as new revision',
+    busyLabel: 'Importing…',
+    testId: 'bom-import-submit',
+    check: () => (input.files?.length ? null : [input, 'Choose a file to import.']),
+    submit: async () => {
+      const file = input.files![0]!;
+      const result = await ctx.api.importBom(projectId, {
+        fileName: file.name,
+        dataUrl: await fileToDataUrl(file),
+        reason: `Imported ${file.name}`,
+        ...(variant ? { variant } : {}),
+      });
+      await onDone(result, file.name);
+    },
+  });
+}
 
-function openOrderDialog(options: OrderDialogOptions): void {
-  closeActiveModal?.();
+function openOrderDialog(options: DialogOptions<OrderAttachUploadResult, [bomRevision: string]>): void {
   const { ctx, projectId, variant, versions, defaultRevision, onDone } = options;
-
-  const backdrop = el('div', { class: 'ws-modal-backdrop', role: 'presentation' });
-  const modal = el('div', {
-    class: 'ws-modal',
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-labelledby': 'bom-order-dialog-title',
-  });
-  const headEl = el('div', { class: 'ws-modal-head' });
-  headEl.append(
-    el('h2', { id: 'bom-order-dialog-title' }, variant ? `Upload order — ${variant}` : 'Upload order'),
-    (() => {
-      const closeBtn = el(
-        'button',
-        { type: 'button', class: 'btn sm', 'aria-label': 'Close upload order dialog' },
-        'Close',
-      ) as HTMLButtonElement;
-      closeBtn.addEventListener('click', () => close());
-      return closeBtn;
-    })(),
-  );
-  const body = el('div', { class: 'ws-modal-body' });
-  const form = el('form', { class: 'stack', novalidate: 'true' }) as HTMLFormElement;
-
-  const fileId = 'bom-order-files';
-  const fileField = el('div', { class: 'field' });
-  fileField.appendChild(el('label', { for: fileId }, 'Order files (PDF, CSV, invoice…)'));
-  const fileInput = el('input', {
-    id: fileId,
+  const files = el('input', {
+    id: 'bom-order-files',
     type: 'file',
-    multiple: 'true',
+    multiple: true,
     accept: '.pdf,.csv,.tsv,.json,.png,.jpg,.jpeg,.webp',
-  }) as HTMLInputElement;
-  fileField.appendChild(fileInput);
-  const fileHint = el(
-    'p',
-    { class: 'meta-line' },
-    'Attach one or more files. PDFs and CSVs stay recoverable under orders/.',
-  );
-  fileField.appendChild(fileHint);
-  form.appendChild(fileField);
-
-  const vendorId = 'bom-order-vendor';
-  const vendorListId = 'bom-order-vendor-list';
-  const vendorField = el('div', { class: 'field' });
-  vendorField.appendChild(el('label', { for: vendorId }, 'Vendor'));
-  const vendorInput = el('input', {
-    id: vendorId,
+  });
+  const vendor = el('input', {
+    id: 'bom-order-vendor',
     type: 'text',
-    list: vendorListId,
-    value: options.defaultVendor ?? 'digikey',
+    list: 'bom-order-vendor-list',
+    value: 'digikey',
     placeholder: 'digikey, mouser, jlcpcb…',
-    required: 'required',
-  }) as HTMLInputElement;
-  const vendorList = el('datalist', { id: vendorListId });
-  for (const vendor of ['digikey', 'mouser', 'lcsc', 'jlcpcb']) {
-    vendorList.appendChild(el('option', { value: vendor }));
-  }
-  vendorField.append(vendorInput, vendorList);
-  form.appendChild(vendorField);
-
-  const revId = 'bom-order-revision';
-  const revField = el('div', { class: 'field' });
-  revField.appendChild(el('label', { for: revId }, 'BOM revision'));
-  const revSelect = el('select', { id: revId }) as HTMLSelectElement;
-  for (const version of versions) {
-    const opt = el('option', { value: version.revision }, version.revision) as HTMLOptionElement;
-    if (version.revision === (defaultRevision ?? versions[0]?.revision)) opt.selected = true;
-    revSelect.appendChild(opt);
-  }
-  if (!versions.length) {
-    revSelect.appendChild(el('option', { value: '' }, 'No revisions yet'));
-  }
-  revField.appendChild(revSelect);
-  form.appendChild(revField);
-
-  const kindId = 'bom-order-kind';
-  const kindField = el('div', { class: 'field' });
-  kindField.appendChild(el('label', { for: kindId }, 'Kind'));
-  const kindSelect = el('select', { id: kindId }) as HTMLSelectElement;
-  for (const [value, label] of [
-    ['parts', 'Parts'],
-    ['pcb-fab', 'PCB fab'],
-  ]) {
-    kindSelect.appendChild(el('option', { value }, label));
-  }
-  kindField.appendChild(kindSelect);
-  form.appendChild(kindField);
-
-  const orderId = 'bom-order-id';
-  const orderIdField = el('div', { class: 'field' });
-  orderIdField.appendChild(el('label', { for: orderId }, 'Order id (optional)'));
-  const orderIdInput = el('input', {
-    id: orderId,
-    type: 'text',
-    placeholder: 'YYYY-MM-DD-vendor',
-  }) as HTMLInputElement;
-  orderIdField.appendChild(orderIdInput);
-  form.appendChild(orderIdField);
-
-  const noteId = 'bom-order-note';
-  const noteField = el('div', { class: 'field' });
-  noteField.appendChild(el('label', { for: noteId }, 'Note (optional)'));
-  const noteInput = el('input', { id: noteId, type: 'text' }) as HTMLInputElement;
-  noteField.appendChild(noteInput);
-  form.appendChild(noteField);
-
-  const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
-  form.appendChild(errorEl);
-  const submitBtn = el(
-    'button',
-    { type: 'submit', class: 'btn primary', 'data-testid': 'bom-order-submit' },
-    'Attach order',
-  ) as HTMLButtonElement;
-  const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel') as HTMLButtonElement;
-  form.appendChild(el('div', { class: 'ws-modal-actions' }, cancelBtn, submitBtn));
-
-  const showError = (message: string): void => {
-    errorEl.textContent = message;
-    errorEl.hidden = !message;
-  };
-
-  cancelBtn.addEventListener('click', () => close());
-  backdrop.addEventListener('click', (event) => {
-    if (event.target === backdrop) close();
+    required: true,
   });
-
-  let submitting = false;
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (submitting) return;
-    const files = Array.from(fileInput.files ?? []);
-    if (!files.length) {
-      showError('Choose at least one order file to upload.');
-      fileInput.focus();
-      return;
-    }
-    const vendor = vendorInput.value.trim().toLowerCase();
-    if (!vendor) {
-      showError('Enter a vendor.');
-      vendorInput.focus();
-      return;
-    }
-    const bomRevision = revSelect.value.trim();
-    if (!bomRevision) {
-      showError('Choose a BOM revision.');
-      revSelect.focus();
-      return;
-    }
-    showError('');
-    submitting = true;
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Attaching…';
-    void (async () => {
-      try {
-        const payload: WorkspaceUploadFile[] = await Promise.all(
-          files.map(async (file) => ({ name: file.name, dataUrl: await fileToDataUrl(file) })),
-        );
-        const result = await ctx.api.attachOrder(projectId, {
-          files: payload,
-          vendor,
-          bomRevision,
-          ...(variant ? { variant } : {}),
-          kind: kindSelect.value === 'pcb-fab' ? 'pcb-fab' : 'parts',
-          ...(orderIdInput.value.trim() ? { orderId: orderIdInput.value.trim() } : {}),
-          ...(noteInput.value.trim() ? { note: noteInput.value.trim() } : {}),
-        });
-        await onDone(result, { bomRevision, vendor });
-        close();
-      } catch (error) {
-        submitting = false;
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Attach order';
-        showError(error instanceof Error ? error.message : String(error));
-      }
-    })();
+  const vendorList = el(
+    'datalist',
+    { id: 'bom-order-vendor-list' },
+    ['digikey', 'mouser', 'lcsc', 'jlcpcb'].map((value) => el('option', { value })),
+  );
+  const revision = el('select', { id: 'bom-order-revision' }, revisionOptions(versions, defaultRevision));
+  const kind = el(
+    'select',
+    { id: 'bom-order-kind' },
+    el('option', { value: 'parts' }, 'Parts'),
+    el('option', { value: 'pcb-fab' }, 'PCB fab'),
+  );
+  const orderId = el('input', { id: 'bom-order-id', type: 'text', placeholder: 'YYYY-MM-DD-vendor' });
+  const note = el('input', { id: 'bom-order-note', type: 'text' });
+  openFormDialog({
+    title: forVariant('Attach order', variant),
+    content: [
+      field('Order files (PDF, CSV, image)', files, 'The files are copied to the orders/ folder of the project.'),
+      field('Vendor', vendor),
+      vendorList,
+      field('BOM revision', revision),
+      field('Kind', kind),
+      field('Order id (optional)', orderId),
+      field('Note (optional)', note),
+    ],
+    submitLabel: 'Attach order',
+    busyLabel: 'Attaching…',
+    testId: 'bom-order-submit',
+    check: () => {
+      if (!files.files?.length) return [files, 'Choose at least one order file.'];
+      return vendor.value.trim() ? null : [vendor, 'Enter a vendor.'];
+    },
+    submit: async () => {
+      const payload: WorkspaceUploadFile[] = await Promise.all(
+        Array.from(files.files ?? [], async (file) => ({ name: file.name, dataUrl: await fileToDataUrl(file) })),
+      );
+      const result = await ctx.api.attachOrder(projectId, {
+        files: payload,
+        vendor: vendor.value.trim().toLowerCase(),
+        bomRevision: revision.value,
+        ...(variant ? { variant } : {}),
+        kind: kind.value === 'pcb-fab' ? 'pcb-fab' : 'parts',
+        ...(orderId.value.trim() ? { orderId: orderId.value.trim() } : {}),
+        ...(note.value.trim() ? { note: note.value.trim() } : {}),
+      });
+      await onDone(result, revision.value);
+    },
   });
-
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') close();
-  };
-  document.addEventListener('keydown', onKey);
-
-  function close(): void {
-    document.removeEventListener('keydown', onKey);
-    backdrop.remove();
-    if (closeActiveModal === close) closeActiveModal = null;
-  }
-
-  body.appendChild(form);
-  modal.append(headEl, body);
-  backdrop.appendChild(modal);
-  document.body.appendChild(backdrop);
-  closeActiveModal = close;
-  vendorInput.focus();
 }
 
 async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
@@ -1482,7 +1314,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      simpleHead(),
+      bomHead(),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
@@ -1494,7 +1326,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   alive = true;
   const variant = ctx.variantId ?? null;
   const overviewFor = (fresh = false) => loadPageOverview(ctx, projectId, variant, fresh);
-  root.replaceChildren(simpleHead(variant), loadingBlock('Loading BOM data…'));
+  root.replaceChildren(bomHead(variant), loadingBlock('Loading BOM data…'));
 
   let overview: WorkspaceOverview;
   let view: BomWorkspaceView;
@@ -1504,7 +1336,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
     if (!alive || token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
-      simpleHead(variant),
+      bomHead(variant),
       errorBlock(`Could not load BOM data: ${message}`, {
         title: 'BOM unavailable',
         retry: () => void load(root, ctx),
@@ -1523,6 +1355,34 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
     itemsView: readBomItemsViewPreference(itemsViewStorage()),
   };
   let tabsController: TabsController | null = null;
+
+  /** Read the page data again after a write. The write already succeeded, so a failed read keeps the old data. */
+  const refresh = async (revision: string | null): Promise<void> => {
+    try {
+      const [nextOverview, nextView] = await Promise.all([
+        overviewFor(true),
+        ctx.api.bom(projectId, revision, variant),
+      ]);
+      state.overview = nextOverview;
+      state.view = nextView;
+    } catch {
+      ctx.toast('Saved, but the page could not be refreshed. Reload it to see the change.', 'warn');
+    }
+    render();
+  };
+  const dialogOptions = () => ({
+    ctx,
+    projectId,
+    variant: state.view.variant ?? variant,
+    versions: state.view.versions,
+    defaultRevision: state.view.selected?.revision ?? state.view.currentRevision,
+  });
+  // Choosing an export closes the menu and draws the page again.
+  const focusExports = (): void => {
+    if (document.activeElement === document.body) {
+      root.querySelector<HTMLElement>('[data-testid="bom-exports-menu"]')?.focus();
+    }
+  };
 
   const render = (): void => {
     if (!alive || token !== mountSeq) return;
@@ -1557,29 +1417,11 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
         onNewRevision: () => {
           if (state.busyAction || state.busyRevision) return;
           openNewRevisionDialog({
-            ctx,
-            projectId,
-            variant: state.view.variant ?? variant,
-            versions: state.view.versions,
-            defaultRevision: state.view.selected?.revision ?? state.view.currentRevision,
-            busy: state.busyAction === 'new-revision',
+            ...dialogOptions(),
             onDone: async (result) => {
-              if (!alive || token !== mountSeq) return;
-              const [nextOverview, nextView] = await Promise.all([
-                overviewFor(true),
-                ctx.api.bom(projectId, result.revision, variant),
-              ]);
-              if (!alive || token !== mountSeq) return;
-              state.overview = nextOverview;
-              state.view = nextView;
               state.activeTab = 'bom';
-              render();
-              ctx.toast(
-                `Created BOM revision ${result.revision} (${result.variant})${
-                  result.from ? ` from ${result.from}` : ''
-                }`,
-                'ok',
-              );
+              await refresh(result.revision);
+              ctx.toast(`Created BOM revision ${result.revision}${result.from ? ` from ${result.from}` : ''}`, 'ok');
               void ctx.refreshShell();
             },
           });
@@ -1595,111 +1437,50 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
               revision: state.view.selected?.revision ?? state.view.currentRevision ?? null,
             })
             .then(async (result) => {
-              if (!alive || token !== mountSeq) return;
               state.busyAction = null;
-              try {
-                const [nextOverview, nextView] = await Promise.all([
-                  overviewFor(true),
-                  ctx.api.bom(projectId, state.view.selected?.revision ?? null, variant),
-                ]);
-                if (!alive || token !== mountSeq) return;
-                state.overview = nextOverview;
-                state.view = nextView;
-              } catch {
-                // keep old data; export already succeeded
-              }
-              render();
+              await refresh(state.view.selected?.revision ?? null);
+              focusExports();
               ctx.toast(`Exported ${result.artifact.split('/').pop() ?? result.artifact}`, 'ok');
             })
             .catch((error: unknown) => {
               if (!alive || token !== mountSeq) return;
               state.busyAction = null;
               render();
+              focusExports();
               ctx.toast(`Could not export BOM: ${error instanceof Error ? error.message : String(error)}`, 'bad');
             });
         },
         onImport: () => {
           if (state.busyAction || state.busyRevision) return;
-          const input = el('input', {
-            type: 'file',
-            accept: '.csv,.tsv,.json',
-            hidden: true,
-          }) as HTMLInputElement;
-          document.body.appendChild(input);
-          const cleanup = (): void => input.remove();
-          input.addEventListener('change', () => {
-            const file = input.files?.[0];
-            cleanup();
-            if (!file) return;
-            state.busyAction = 'import';
-            render();
-            void (async () => {
-              try {
-                const dataUrl = await fileToDataUrl(file);
-                const result = await ctx.api.importBom(projectId, {
-                  fileName: file.name,
-                  dataUrl,
-                  reason: `Imported ${file.name}`,
-                  ...(variant ? { variant } : {}),
-                });
-                if (!alive || token !== mountSeq) return;
-                state.busyAction = null;
-                state.activeTab = 'bom';
-                const [nextOverview, nextView] = await Promise.all([
-                  overviewFor(true),
-                  ctx.api.bom(projectId, null, variant),
-                ]);
-                if (!alive || token !== mountSeq) return;
-                state.overview = nextOverview;
-                state.view = nextView;
-                render();
-                const warningCount = result.warnings.length;
-                ctx.toast(
-                  `Imported ${file.name}${result.revision ? ` as ${result.revision}` : ''}${
-                    warningCount ? ` (${warningCount} warning${warningCount === 1 ? '' : 's'})` : ''
-                  }`,
-                  warningCount ? 'warn' : 'ok',
-                );
-                void ctx.refreshShell();
-              } catch (error) {
-                if (!alive || token !== mountSeq) return;
-                state.busyAction = null;
-                render();
-                ctx.toast(`Could not import BOM: ${error instanceof Error ? error.message : String(error)}`, 'bad');
-              }
-            })();
+          openImportDialog({
+            ...dialogOptions(),
+            onDone: async (result, fileName) => {
+              state.activeTab = 'bom';
+              await refresh(null);
+              const warnings = result.warnings.length;
+              ctx.toast(
+                `Imported ${fileName}${result.revision ? ` as ${result.revision}` : ''}${
+                  warnings ? ` (${warnings} warning${warnings === 1 ? '' : 's'})` : ''
+                }`,
+                warnings ? 'warn' : 'ok',
+              );
+              void ctx.refreshShell();
+            },
           });
-          input.addEventListener('cancel', cleanup);
-          input.click();
         },
-        onUploadOrder: () => {
+        onAttachOrder: () => {
           if (state.busyAction || state.busyRevision) return;
           openOrderDialog({
-            ctx,
-            projectId,
-            variant: state.view.variant ?? variant,
-            versions: state.view.versions,
-            defaultRevision: state.view.selected?.revision ?? state.view.currentRevision,
-            onDone: async (result, submitted) => {
-              if (!alive || token !== mountSeq) return;
+            ...dialogOptions(),
+            onDone: async (result, bomRevision) => {
               state.activeTab = 'exports';
-              try {
-                const [nextOverview, nextView] = await Promise.all([
-                  overviewFor(true),
-                  ctx.api.bom(projectId, submitted.bomRevision, variant),
-                ]);
-                if (!alive || token !== mountSeq) return;
-                state.overview = nextOverview;
-                state.view = nextView;
-              } catch {
-                // order already attached; keep old data
-              }
-              render();
+              await refresh(bomRevision);
+              const matched = result.mappingStatus === 'matched';
               ctx.toast(
-                `Attached order ${result.orderId} (mapping ${result.mappingStatus}${
-                  result.warnings.length ? `, ${result.warnings.length} warning(s)` : ''
-                })`,
-                result.warnings.length ? 'warn' : 'ok',
+                `Attached order ${result.orderId}. ${
+                  matched ? 'Its lines match the BOM.' : 'Check its lines against the BOM.'
+                }`,
+                matched && !result.warnings.length ? 'ok' : 'warn',
               );
               void ctx.refreshShell();
             },

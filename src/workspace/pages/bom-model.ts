@@ -5,13 +5,12 @@ import type { BomViewMode } from '../bom-group';
 import { findArtifactByPath } from '../view-utils';
 
 export type BomTabId = 'bom' | 'exports';
-export type BomActionId = 'export-digikey' | 'export-jlcpcb' | 'import' | 'order' | 'new-revision' | null;
 
 export type BomPageState = {
   overview: WorkspaceOverview;
   view: BomWorkspaceView;
   busyRevision: string | null;
-  busyAction: BomActionId;
+  busyAction: 'export-digikey' | 'export-jlcpcb' | null;
   activeTab: BomTabId;
   itemsView: BomViewMode;
 };
@@ -19,11 +18,11 @@ export type BomPageState = {
 export const ITEMS_VIEW_STORAGE_KEY = 'hwb.bom.itemsView';
 
 export function readBomItemsViewPreference(storage: Pick<Storage, 'getItem'> | null | undefined): BomViewMode {
-  if (!storage) return 'expanded';
+  if (!storage) return 'compact';
   try {
-    return storage.getItem(ITEMS_VIEW_STORAGE_KEY) === 'compact' ? 'compact' : 'expanded';
+    return storage.getItem(ITEMS_VIEW_STORAGE_KEY) === 'expanded' ? 'expanded' : 'compact';
   } catch {
-    return 'expanded';
+    return 'compact';
   }
 }
 

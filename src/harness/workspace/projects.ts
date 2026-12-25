@@ -366,7 +366,7 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
     throw new WorkspaceDataError(
       400,
       'OUTSIDE_ROOTS',
-      `Scaffold directory must be inside a configured project root (${roots.join(', ')})`,
+      `The folder must be inside one of your project roots (${roots.join(', ')})`,
     );
   }
 
@@ -381,13 +381,17 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
       throw new WorkspaceDataError(409, 'TARGET_NOT_EMPTY', `Target path exists and is not a directory: ${target}`);
     }
     if (readdirSync(target).length > 0) {
-      throw new WorkspaceDataError(409, 'TARGET_NOT_EMPTY', `Target directory is not empty: ${target}`);
+      throw new WorkspaceDataError(409, 'TARGET_NOT_EMPTY', `This folder is not empty: ${target}`);
     }
   }
 
   const name = isNonEmptyString(input.name) ? input.name.trim() : path.basename(target);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
-    throw new WorkspaceDataError(400, 'INVALID_NAME', `Project name must be kebab-case (letters, digits, -): ${name}`);
+    throw new WorkspaceDataError(
+      400,
+      'INVALID_NAME',
+      `Project name "${name}" is not valid: use lowercase letters, digits and hyphens only`,
+    );
   }
   const baseSettings = normalizeWorkspaceSettings(
     options.settings ?? (options.repoRoot ? readWorkspaceSettings(options.repoRoot) : DEFAULT_WORKSPACE_SETTINGS),

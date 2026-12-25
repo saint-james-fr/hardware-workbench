@@ -57,7 +57,7 @@
   overflow: hidden;
   background: var(--desk);
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -72,7 +72,7 @@
   top: 0;
   transform-origin: 0 0;
   border-radius: 10px;
-  background: #fbfaf7;
+  background: var(--bar);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.05),
     0 8px 24px rgba(0, 0, 0, 0.07);
@@ -177,7 +177,7 @@
   border-radius: var(--r);
   background: var(--bar);
   box-shadow: inset 0 0 0 1px var(--line);
-  font: 400 11.5px/1.5 var(--mono);
+  font: 400 12px/1.5 var(--mono);
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--ink-2);

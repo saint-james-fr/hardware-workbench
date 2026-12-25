@@ -4,12 +4,15 @@ import type { PcbReadiness } from '../shared/workspace-types.ts';
 
 export type PcbHandoffMode = 'greenfield' | 'existing-pcb';
 
+/** `ok` needs evidence for the active variant and revision; without evidence a step is `unknown`. */
 export type PcbChecklistStep = {
   id: string;
   title: string;
   sub: string;
-  state: 'ok' | 'warn' | 'pending';
+  state: 'ok' | 'fail' | 'unknown' | 'optional';
 };
+
+const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function detectPcbHandoffMode(readiness: PcbReadiness | null | undefined): PcbHandoffMode {
   if (readiness?.pcbExists) return 'existing-pcb';
@@ -28,90 +31,101 @@ const adapterKind = (adapter: string | null | undefined): AdapterKind => {
 
 export function buildPcbChecklist(input: {
   readiness: PcbReadiness | null | undefined;
+  variantId: string | null;
+  /** Netlist of the active variant, and the one its EDA schematic was made from. */
+  circuitPath: string | null;
   schematicSourceNetlist: string | null;
+  /** DRC result recorded for this variant. */
+  drc: { ok: boolean; label: string } | null;
+  /** Gerber files of the active revision that exist on disk. */
+  gerbers: readonly string[];
   bomRevision: string | null;
-  hasJlcExport: boolean;
+  /** JLCPCB board spec exported for this variant and BOM revision. */
+  jlcExport: string | null;
 }): PcbChecklistStep[] {
   const r = input.readiness ?? null;
   const steps: PcbChecklistStep[] = [];
   const kind = adapterKind(r?.adapter);
-  const pcbLayoutTitle = r?.pcbExists
-    ? kind === 'easyeda'
-      ? 'PCB document in EasyEDA'
-      : kind === 'kicad'
-        ? 'PCB document in KiCad'
-        : 'PCB document in EDA'
-    : kind === 'easyeda'
-      ? 'PCB layout (EasyEDA via MCP/CLI)'
-      : kind === 'kicad'
-        ? 'PCB layout (KiCad)'
-        : 'PCB layout (agent via adapter)';
-  const pcbLayoutSub =
-    r?.pcbPath ??
-    (kind === 'easyeda'
-      ? 'Convert schematic → PCB, place/route inside EasyEDA (invoke + DRC loop)'
-      : kind === 'kicad'
-        ? 'Create/layout the board in KiCad (kicad-cli DRC loop)'
-        : 'Create/layout the board with the configured adapter and DRC loop');
+  const tool = kind === 'easyeda' ? 'EasyEDA' : kind === 'kicad' ? 'KiCad' : 'the PCB tool';
+  const revision = r?.revision ? `revision ${r.revision}` : 'this variant';
+  const hasBoard = r?.pcbExists === true;
 
-  const schematicOk = r?.schematicReady === true;
+  const source = input.schematicSourceNetlist;
+  const otherSource = source !== null && source !== input.circuitPath;
   steps.push({
     id: 'schematic',
-    title: 'Schematic ready in EDA',
-    sub: r
-      ? `schematic emit: ${r.schematicStatus ?? '—'}${input.schematicSourceNetlist ? ` · source ${input.schematicSourceNetlist}` : ''}`
-      : 'Run hwb schematic emit; parity/DRC in eda/manifest.yaml',
-    state: schematicOk ? 'ok' : 'warn',
+    title: `Schematic in ${tool}`,
+    sub: otherSource
+      ? `Made from ${source}, not from ${input.circuitPath ?? 'this variant'}`
+      : source !== null
+        ? `Made from ${source}`
+        : 'No schematic is recorded for this variant in eda/manifest.yaml',
+    state: r?.schematicReady === true && source !== null && !otherSource ? 'ok' : 'unknown',
   });
 
-  const pcbOk = r?.pcbExists === true;
   steps.push({
     id: 'pcb-layout',
-    title: pcbLayoutTitle,
-    sub: pcbLayoutSub,
-    state: pcbOk ? 'ok' : 'pending',
+    title: `Board file in ${tool}`,
+    sub: hasBoard ? (r?.pcbPath ?? '') : 'No board file exists for this variant',
+    state: hasBoard ? 'ok' : 'unknown',
   });
 
-  const drcOk =
-    r !== null &&
-    r.pcbStatus != null &&
-    (/routed|done|pass|clean|verified|ok/i.test(r.pcbStatus) ||
-      (r.gerberPresent && !/draft|pending|not/i.test(r.pcbStatus)));
   steps.push({
     id: 'drc',
-    title: 'PCB DRC + netlist sanity',
+    title: 'Design rule check (DRC)',
+    sub: input.drc
+      ? `${input.drc.label}, recorded for ${revision}`
+      : `No result recorded for ${revision}. ${kind === 'kicad' ? 'Run kicad-cli pcb drc' : `Run the DRC in ${tool}`} and record it in eda/manifest.yaml`,
+    state: !hasBoard || !input.drc ? 'unknown' : input.drc.ok ? 'ok' : 'fail',
+  });
+
+  const fab = r?.fabCheck;
+  const fabCommand = `hwb pcb fab-check --variant ${input.variantId ?? '<id>'}`;
+  steps.push({
+    id: 'fab-check',
+    title: 'Fab check on the board',
     sub:
       kind === 'easyeda'
-        ? 'EasyEDA PCB DRC 0 errors; optional JLCEDA netlist export vs YAML (adapter check)'
-        : kind === 'kicad'
-          ? 'kicad-cli pcb drc 0 errors; verify netlist parity against the YAML netlist'
-          : 'Adapter PCB DRC 0 errors; verify netlist parity against the YAML netlist',
-    state: drcOk ? 'ok' : pcbOk ? 'warn' : 'pending',
+        ? 'KiCad only. For EasyEDA, do the same checks by hand and record them in the HEA report'
+        : fab
+          ? `${fabCommand}: ${count(fab.errors, 'error')}, ${count(fab.warnings, 'warning')}`
+          : `Run ${fabCommand}`,
+    state: !fab ? 'unknown' : fab.status === 'pass' ? 'ok' : 'fail',
   });
 
   steps.push({
     id: 'fab-export',
-    title: 'Versioned fab artifacts',
-    sub: r?.gerberPresent
-      ? `Gerber/pick-place under pcb/versions/${r.revision ?? '…'} + manifest sha256`
-      : 'Export Gerber zip + pick-place; hwb pcb export-sync or append manifest exports',
-    state: r?.gerberPresent ? 'ok' : 'pending',
+    title: 'Gerber files',
+    sub: input.gerbers.length
+      ? input.gerbers.join(', ')
+      : `No Gerber file recorded for ${revision}. Add it with hwb pcb export-sync`,
+    state: input.gerbers.length ? 'ok' : 'unknown',
+  });
+
+  // Reads are not logged, so nothing in the project can prove this one.
+  steps.push({
+    id: 'fab-check-bundle',
+    title: 'Fab check on the upload folder',
+    sub:
+      kind === 'easyeda'
+        ? 'Check the exact files you upload by hand'
+        : `Run it yourself on the exact folder you upload: ${fabCommand} --bundle <folder>`,
+    state: 'unknown',
   });
 
   steps.push({
     id: 'jlc-csv',
-    title: 'JLC PCB fab-only CSV',
-    sub: input.bomRevision
-      ? `hwb bom export --vendor jlcpcb --revision ${input.bomRevision}`
-      : 'Link to current BOM revision',
-    state: input.hasJlcExport ? 'ok' : 'pending',
+    title: 'JLCPCB board spec (no parts)',
+    sub:
+      input.jlcExport ?? `Not exported for BOM revision ${input.bomRevision ?? '(none)'}. Use Exports on the BOM page`,
+    state: input.jlcExport ? 'ok' : 'unknown',
   });
 
   steps.push({
     id: 'order',
-    title: 'Attach PCB order (optional)',
-    sub: 'hwb order attach … --kind pcb-fab after human confirms fit/DRC',
-    state: 'pending',
+    title: 'Attach the PCB order',
+    sub: 'After you checked the fit, the DRC and the fab files yourself. Use Attach order on the BOM page',
+    state: 'optional',
   });
 
   return steps;
@@ -242,6 +256,8 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
     `- PCB revision & exports: \`${r?.revision ?? '—'}\` · ${r?.exports ?? 0} hashed export(s) recorded in eda/manifest.yaml`,
   );
   if (r?.drc) lines.push(`- PCB DRC: ${r.drc}`);
+  const fab = r?.fabCheck;
+  if (fab) lines.push(`- Fab check: ${fab.status} (${count(fab.errors, 'error')}, ${count(fab.warnings, 'warning')})`);
   lines.push(
     `- Active BOM revision: \`${bomRev}\` · JLC fab CSV: ${input.hasJlcExport ? 'present' : 'not exported yet'}`,
   );
@@ -312,10 +328,10 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
       `1. Update or generate the KiCad PCB under \`${edaDir}\` from the verified schematic, matching board outline/mechanical constraints in \`spec/pcb-plan.md\` and footprints in BOM revision \`${bomRev}\`.`,
     );
     lines.push(
-      '2. Run KiCad PCB DRC (`kicad-cli pcb drc`) until 0 errors and verify netlist parity against the YAML netlist.',
+      `2. Run KiCad PCB DRC (\`kicad-cli pcb drc\`) until 0 errors, verify netlist parity against the YAML netlist, and run \`hwb pcb fab-check --project ${dir}${variantFlag}\` until 0 errors (constraints: \`spec/fab-constraints/${variant}.yaml\`, from the datasheets).`,
     );
     lines.push(
-      `3. Export Gerber zip, drill files, and pick-and-place, then ingest & hash them with \`hwb pcb export-sync --project ${dir}${variantFlag} --revision <rev> --file <abs>:gerber ...\`.`,
+      `3. Export Gerber zip, drill files, and pick-and-place, then ingest & hash them with \`hwb pcb export-sync --project ${dir}${variantFlag} --revision <rev> --file <abs>:gerber ...\`. Then run the fab check again with \`--bundle <dir>\` on the exact folder that is uploaded.`,
     );
   } else {
     lines.push(

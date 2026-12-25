@@ -6,6 +6,19 @@ import { apiUrls } from '../shared/urls';
 import { findArtifactByPath } from './view-utils';
 import { isRecord } from '../shared/guards';
 
+/** The variant a file path names. The longest id wins: `v1-tap.pdf` belongs to `v1-tap`, not to `v1`. */
+export const variantOfPath = (path: string, variantIds: readonly string[]): string | null => {
+  let found: string | null = null;
+  for (const id of variantIds) {
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!new RegExp(`(^|[^A-Za-z0-9])${escaped}(?![A-Za-z0-9])`).test(path)) continue;
+    if (found === null || id.length > found.length) found = id;
+  }
+  return found;
+};
+
+const variantIdsOf = (overview: WorkspaceOverview): string[] => (overview.project?.variants ?? []).map((v) => v.id);
+
 export type PcbFileRole = 'pcb-source' | 'eda-project' | 'manifest' | 'export' | 'preview' | 'other';
 
 export type PcbFileRow = {
@@ -31,8 +44,8 @@ export type PcbFilesView = {
   primary: PcbFileRow[];
   other: PcbFileRow[];
   previews: ArtifactEntry[];
+  /** Newest file of the active variant. */
   latestUpdatedAt: string | null;
-  totalCount: number;
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -115,21 +128,17 @@ const exportRowsFor = (overview: WorkspaceOverview): PcbExportRow[] => {
 
 export const isPcbPreviewArtifact = (artifact: ArtifactEntry): boolean => {
   const rel = artifact.path || '';
-  if (/\.pdf($|[?#])/i.test(rel) && (/(^|\/)pcb\//i.test(rel) || /board[-_ ]?preview/i.test(rel))) {
-    return /board[-_ ]?preview|pcb/i.test(rel);
-  }
+  if (/schematic/i.test(rel.split('/').pop() ?? '')) return false;
+  if (/\.pdf($|[?#])/i.test(rel)) return /(^|\/)pcb\//i.test(rel) || /board[-_ ]?preview/i.test(rel);
   if (/\.(png|jpe?g|webp|gif|svg)$/i.test(rel) && /(^|\/)reports\/previews\//i.test(rel)) {
-    return /board|panel|pcb/i.test(rel) && !/schematic/i.test(rel);
+    return /board|panel|pcb/i.test(rel);
   }
   return false;
 };
 
-const previewScore = (artifact: ArtifactEntry, variantId: string | null, revision: string | null): number => {
+const previewScore = (artifact: ArtifactEntry): number => {
   const rel = artifact.path;
   let score = 0;
-  if (revision && rel.includes(`/${revision}/`)) score += 6;
-  else if (revision && rel.includes(revision)) score += 4;
-  if (variantId && rel.includes(variantId)) score += 4;
   if (/board[-_ ]?preview[-_ ]?top/i.test(rel)) score += 3;
   if (/board[-_ ]?preview[-_ ]?bottom/i.test(rel)) score += 2;
   if (/3d|iso/i.test(rel)) score += 2;
@@ -138,26 +147,32 @@ const previewScore = (artifact: ArtifactEntry, variantId: string | null, revisio
   return score;
 };
 
+/**
+ * Board previews of the active variant: its revision folder, else files that name the variant.
+ * Files that name neither are only shown when the project has no other variant they could belong to.
+ */
 export const selectPcbPreviews = (
   artifacts: ArtifactEntry[],
   variantId: string | null,
   revision: string | null,
+  variantIds: readonly string[] = [],
 ): ArtifactEntry[] => {
   const candidates = artifacts
     .filter(isPcbPreviewArtifact)
     .slice()
     .sort((a, b) => {
-      const diff = previewScore(b, variantId, revision) - previewScore(a, variantId, revision);
+      const diff = previewScore(b) - previewScore(a);
       if (diff !== 0) return diff;
       return a.path.localeCompare(b.path);
     });
-  const revisionScoped = revision
-    ? candidates.filter((artifact) => artifact.path.includes(`/${revision}/`) || artifact.path.includes(revision))
-    : [];
+  const revisionScoped = revision ? candidates.filter((artifact) => artifact.path.includes(`/${revision}/`)) : [];
   if (revisionScoped.length > 0) return revisionScoped;
-  const variantScoped = variantId ? candidates.filter((artifact) => artifact.path.includes(variantId)) : [];
+  const ids = variantId && !variantIds.includes(variantId) ? [...variantIds, variantId] : variantIds;
+  const variantScoped = variantId
+    ? candidates.filter((artifact) => variantOfPath(artifact.path, ids) === variantId)
+    : [];
   if (variantScoped.length > 0) return variantScoped;
-  return candidates;
+  return ids.length > 1 ? [] : candidates;
 };
 
 const latestIso = (dates: Array<string | null | undefined>): string | null => {
@@ -321,23 +336,37 @@ export function buildPcbFilesView(
     });
   }
 
-  const previews = selectPcbPreviews(artifacts, variantId, revision);
+  const previews = selectPcbPreviews(artifacts, variantId, revision, variantIdsOf(overview));
   return {
     revision,
     primary,
     other,
     previews,
-    latestUpdatedAt: latestIso([...primary, ...other].map((row) => row.updatedAt)),
-    totalCount: primary.length + other.length,
+    latestUpdatedAt: latestIso(primary.map((row) => row.updatedAt)),
   };
 }
 
 export type PcbDrcChip = { ok: boolean; label: string };
 
+/** The DRC result recorded for the active variant; `pcb.drc` may hold one text or one text per board. */
+export function pcbDrcOf(overview: WorkspaceOverview): PcbDrcChip | null {
+  const text = overview.pcb?.drc ?? overview.pcbReadiness?.drc;
+  if (text) return pcbDrcStatus(text);
+  const pcb = isRecord(overview.pcb?.manifest?.pcb) ? overview.pcb.manifest.pcb : null;
+  if (!isRecord(pcb?.drc)) return null;
+  const chips = Object.entries(pcb.drc)
+    .filter(([board, value]) => board !== 'erc' && typeof value === 'string')
+    .map(([, value]) => pcbDrcStatus(value as string))
+    .filter((chip): chip is PcbDrcChip => chip !== null);
+  return chips.find((chip) => !chip.ok) ?? chips[0] ?? null;
+}
+
 /** Normalize a DRC summary into a status chip; null when no DRC result exists. */
 export function pcbDrcStatus(drc: string | null | undefined): PcbDrcChip | null {
   const text = (drc ?? '').trim();
   if (!text) return null;
+  const open = /\b([1-9]\d*)\s+unconnected/i.exec(text);
+  if (open) return { ok: false, label: `DRC ${open[1]} unconnected` };
   if (/found\s+0\s+drc\s+violations|\b0\s+(fatalError\/)?errors?\b|\b0\s+violations?\b/i.test(text)) {
     return { ok: true, label: 'DRC 0 errors' };
   }

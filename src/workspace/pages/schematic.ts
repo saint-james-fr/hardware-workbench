@@ -15,6 +15,7 @@ import { partRef, supplyRef } from '../../shared/refs';
 import { sheetSvg } from '../../engine/schematic/svg';
 import { schematicPdf } from '../../engine/schematic/pdf';
 import { buildPreviewCard } from '../preview-card';
+import { PAGE_LABELS } from '../router';
 import { selectSchematicPdfs } from '../schematic-pdf';
 import {
   asRecord,
@@ -28,6 +29,7 @@ import {
   loadPageOverview,
   loadingBlock,
   manifestRows,
+  modKeyLabel,
   pageHead,
   sectionTitle,
   statusChip,
@@ -37,7 +39,12 @@ let alive = false;
 let mountSeq = 0;
 let viewer: SchematicViewer | null = null;
 
-const PAGE_LEAD = 'Read the circuit drawn from the variant netlist, emit its PDF, and hand it to the EDA adapter.';
+const PAGE_LEAD =
+  'Read the circuit drawn from the netlist of this variant, save it as a PDF, and hand it over to KiCad or EasyEDA.';
+
+/** The EDA program behind an adapter id, as people call it. */
+const edaToolName = (adapter: string | null): string =>
+  adapter === 'easyeda-mcp' ? 'EasyEDA' : adapter === 'kicad' || adapter === 'skidl' ? 'KiCad' : 'the EDA tool';
 
 const safeVariantId = (id: string): string => id.replace(/[^A-Za-z0-9._-]+/g, '-') || 'schematic';
 
@@ -68,7 +75,7 @@ function manifestChips(summary: SchematicSummary | null): HTMLElement[] {
   const sch = asRecord(summary?.manifest?.schematic);
   const chips: HTMLElement[] = [];
   const parity = typeof sch?.netlabel_parity === 'string' ? sch.netlabel_parity : '';
-  if (/exact/i.test(parity)) chips.push(statusChip('netlist parity exact', 'ok', true));
+  if (/exact/i.test(parity)) chips.push(statusChip('Netlist matches', 'ok', true));
   const drc = typeof sch?.drc === 'string' ? sch.drc : '';
   if (/\b0\s+(fatalError\/)?errors?\b/i.test(drc) || /0\s+fatalError\/error/i.test(drc)) {
     chips.push(statusChip('DRC 0 errors', 'ok', true));
@@ -96,6 +103,7 @@ class SchematicViewer {
   private scale = 1;
   private lit: number | null = null;
   private userAdjusted = false;
+  private fitScale = 1;
 
   constructor() {
     this.tabsEl = el('div', { class: 'ws-schem-tabs', role: 'tablist', 'aria-label': 'Schematic sheets' });
@@ -118,7 +126,18 @@ class SchematicViewer {
       this.userAdjusted = false;
       this.fit();
     });
-    this.toolsEl = el('div', { class: 'ws-schem-tools' }, zoomOut, zoomIn, fitBtn);
+    this.toolsEl = el(
+      'div',
+      { class: 'ws-schem-tools' },
+      el(
+        'span',
+        { class: 'mut small ws-schem-hint' },
+        `Hold ${modKeyLabel().replace('+', '')} and scroll to zoom, drag to move`,
+      ),
+      zoomOut,
+      zoomIn,
+      fitBtn,
+    );
 
     this.sheetEl = el('div', { class: 'ws-schem-sheet' });
     this.tipEl = el('div', { class: 'ws-schem-tip', hidden: true });
@@ -209,6 +228,8 @@ class SchematicViewer {
   private place(): void {
     this.sheetEl.style.width = `${SHEET_W}px`;
     this.sheetEl.style.height = `${SHEET_H}px`;
+    // Fitted: a finger scrolls the page. Zoomed in: it moves the sheet.
+    this.stage.style.touchAction = this.scale > this.fitScale * 1.01 ? 'none' : 'pan-y';
     this.sheetEl.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
   }
 
@@ -218,6 +239,7 @@ class SchematicViewer {
     const pad = 22;
     this.scale = Math.min((r.width - 2 * pad) / SHEET_W, (r.height - 2 * pad) / SHEET_H);
     this.scale = Math.min(8, Math.max(0.15, this.scale));
+    this.fitScale = this.scale;
     this.x = (r.width - SHEET_W * this.scale) / 2;
     this.y = (r.height - SHEET_H * this.scale) / 2;
     this.place();
@@ -246,25 +268,24 @@ class SchematicViewer {
     this.stage.addEventListener(
       'wheel',
       (e) => {
+        // A plain wheel scrolls the page. A trackpad pinch arrives as ctrl + wheel.
+        if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         this.userAdjusted = true;
-        if (e.ctrlKey || !e.shiftKey) this.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), ...this.local(e));
-        else {
-          this.x -= e.deltaY;
-          this.place();
-        }
+        this.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), ...this.local(e));
       },
       { passive: false },
     );
 
     const pointers = new Map<number, [number, number]>();
+    let start: [number, number] = [0, 0];
     let moved = false;
     this.stage.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
-      pointers.set(e.pointerId, this.local(e));
-      moved = false;
-      this.stage.setPointerCapture(e.pointerId);
+      start = this.local(e);
+      pointers.set(e.pointerId, start);
+      moved = pointers.size > 1;
     });
     this.stage.addEventListener('pointermove', (e) => {
       const was = pointers.get(e.pointerId);
@@ -273,6 +294,13 @@ class SchematicViewer {
         return;
       }
       const now = this.local(e);
+      if (!moved) {
+        if (Math.hypot(now[0] - start[0], now[1] - start[1]) < 4) return;
+        // Capture once it is a drag, not on press: a captured pointer hides the net under a click.
+        moved = true;
+        this.stage.setPointerCapture(e.pointerId);
+      }
+      this.userAdjusted = true;
       if (pointers.size === 1) {
         this.x += now[0] - was[0];
         this.y += now[1] - was[1];
@@ -281,14 +309,9 @@ class SchematicViewer {
         const other = a === was ? b : a;
         const d0 = Math.hypot(was[0] - other[0], was[1] - other[1]);
         const d1 = Math.hypot(now[0] - other[0], now[1] - other[1]);
-        if (d0 > 0) {
-          this.userAdjusted = true;
-          this.zoom(d0 / d1, (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
-        }
-      }
-      if (Math.abs(now[0] - was[0]) + Math.abs(now[1] - was[1]) > 0) {
-        moved = true;
-        this.userAdjusted = true;
+        if (d0 > 0 && d1 > 0) this.zoom(d0 / d1, (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+        this.x += (now[0] - was[0]) / 2;
+        this.y += (now[1] - was[1]) / 2;
       }
       pointers.set(e.pointerId, now);
       this.place();
@@ -302,7 +325,10 @@ class SchematicViewer {
       if (click) this.click(e);
     });
     this.stage.addEventListener('pointercancel', up);
-    this.stage.addEventListener('pointerleave', () => this.light(null));
+    this.stage.addEventListener('pointerleave', (e) => {
+      up(e);
+      this.light(null);
+    });
   }
 
   private netAt(e: Event): number | null {
@@ -322,7 +348,7 @@ class SchematicViewer {
     const [lx, ly] = this.local(e);
     this.tipEl.textContent =
       `${info.name} (${info.pins.length} pin${info.pins.length === 1 ? '' : 's'})` +
-      (sheets.length > 1 ? `, on sheets ${sheets.map((s) => s + 1).join(' and ')}` : '');
+      (sheets.length > 1 ? `, on sheets ${new Intl.ListFormat('en').format(sheets.map((s) => String(s + 1)))}` : '');
     this.tipEl.style.left = `${lx + 12}px`;
     this.tipEl.style.top = `${ly + 16}px`;
     this.tipEl.hidden = false;
@@ -387,12 +413,22 @@ function head(
         type: 'button',
         class: 'btn primary',
         'data-testid': 'schematic-emit',
-        title: 'Render the schematic from the variant netlist and save reports/schematic/<variant>-schematic.pdf',
+        title: 'Save the drawn schematic as a PDF in reports/schematic/',
       },
-      'Emit',
+      'Save PDF to project',
     );
     emitBtn.disabled = !overview || overview.project.variants.length === 0;
-    emitBtn.addEventListener('click', () => void actions.emit());
+    emitBtn.addEventListener('click', () => {
+      const label = emitBtn.textContent;
+      emitBtn.disabled = true;
+      emitBtn.setAttribute('aria-busy', 'true');
+      emitBtn.textContent = 'Saving…';
+      void actions.emit().finally(() => {
+        emitBtn.disabled = false;
+        emitBtn.removeAttribute('aria-busy');
+        emitBtn.textContent = label;
+      });
+    });
     actionNodes.push(emitBtn);
 
     const pdfBtn = el(
@@ -437,7 +473,7 @@ function head(
   }
   return pageHead({
     eyebrow: 'PROJECT',
-    title: 'Schematic',
+    title: PAGE_LABELS.schematic,
     lead: PAGE_LEAD,
     actions: actionNodes,
   });
@@ -465,7 +501,7 @@ function statusStrip(
     el(
       'span',
       { class: 'mut small' },
-      emitted ? `PDF emitted ${formatTimestamp(emitted.updatedAt)}` : 'PDF not emitted yet',
+      emitted ? `PDF saved ${formatTimestamp(emitted.updatedAt)}` : 'No PDF saved yet',
     ),
   );
   for (const chip of manifestChips(overview.schematic)) left.appendChild(chip);
@@ -479,7 +515,7 @@ function statusStrip(
           href: emitted.url,
           target: '_blank',
           rel: 'noopener',
-          'aria-label': `Open emitted schematic PDF ${emitted.path}`,
+          'aria-label': `Open the saved schematic PDF ${emitted.path}`,
         },
         'Open PDF ↗',
       ),
@@ -523,27 +559,20 @@ function handoffCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, cir
   const card = el('section', { class: 'card pad stack-sm ws-schem-handoff', 'data-testid': 'schematic-handoff' });
   const titleRow = el('div', { class: 'row wrap' });
   if (adapter) titleRow.appendChild(el('span', { class: 'mut small mono' }, adapter));
-  if (stale) titleRow.appendChild(statusChip('stale', 'warn', true));
-  else if (hasProject) titleRow.appendChild(statusChip('project ready', 'ok', true));
-  else titleRow.appendChild(statusChip('needs handoff', 'warn', true));
+  if (stale) titleRow.appendChild(statusChip('Out of date', 'warn', true));
+  else if (hasProject) titleRow.appendChild(statusChip('Project exists', '', true));
+  else titleRow.appendChild(statusChip('No project yet', 'warn', true));
   for (const chip of manifestChips(summary)) titleRow.appendChild(chip);
-  card.appendChild(sectionTitle(adapter === 'easyeda-mcp' ? 'EasyEDA handoff' : 'EDA handoff', titleRow));
+  card.appendChild(sectionTitle(`Hand over to ${edaToolName(adapter)}`, titleRow));
 
   const statusLine = stale
-    ? `The EDA project was emitted from ${sourceNetlist}, but the selected variant netlist is ${circuitPath}. Ask the agent to re-emit the handoff.`
+    ? `The ${edaToolName(adapter)} project was made from ${sourceNetlist}, not from ${circuitPath}. Ask your agent to make it again with the prompt below.`
     : hasProject
-      ? `${target.primaryPath} exists. Parity and DRC are tracked in eda/manifest.yaml.`
+      ? `${target.primaryPath} exists. Its check results are in eda/manifest.yaml.`
       : adapter
-        ? `No EDA project for ${circuitPath ?? 'this variant'} yet. Hand the prompt to the agent to create it${adapter === 'easyeda-mcp' ? ' in EasyEDA Pro via MCP/CLI' : ''}.`
-        : 'No EDA adapter configured in hwb.yaml.';
+        ? `No ${edaToolName(adapter)} project for ${circuitPath ?? 'this variant'} yet. Give the prompt to your agent to create it.`
+        : 'No EDA tool is set for this project (adapters.schematic in hwb.yaml).';
   card.appendChild(el('p', { class: 'meta-line' }, statusLine));
-  card.appendChild(
-    el(
-      'p',
-      { class: 'meta-line' },
-      'The agent runs the adapter (EasyEDA Pro MCP/CLI); this page never drives EasyEDA from the browser.',
-    ),
-  );
 
   const actions = el('div', { class: 'actions' });
   const copyBtn = el(
@@ -559,13 +588,7 @@ function handoffCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, cir
 
   const details = el('details', { class: 'ws-schem-prompt', 'data-testid': 'schematic-handoff-prompt' });
   details.appendChild(el('summary', {}, 'Agent handoff prompt'));
-  details.appendChild(
-    el(
-      'p',
-      { class: 'small mut' },
-      'Paste this into your agent. It uses the adapter CLI/MCP with the guarded EasyEDA wrapper and records artifacts/events.',
-    ),
-  );
+  details.appendChild(el('p', { class: 'small mut' }, 'Paste this into your agent.'));
   const pre = el('pre', { class: 'ws-schem-prompt-text' }, prompt);
   details.appendChild(pre);
   card.appendChild(details);
@@ -586,17 +609,17 @@ function detailsCard(
     class: 'card pad stack-sm ws-schem-details',
     'data-testid': 'schematic-handoff-details',
   });
-  details.appendChild(el('summary', {}, 'Handoff & files'));
+  details.appendChild(el('summary', {}, 'Project files'));
 
   const kv = el('div', { class: 'kv' });
-  kv.appendChild(kvRow('Adapter', adapter ?? '—'));
-  kv.appendChild(kvRow('Source netlist', circuitPath ?? '—', { mono: true }));
-  kv.appendChild(kvRow('Project artifact', summary?.projectPath || target.primaryPath || '—', { mono: true }));
+  kv.appendChild(kvRow('EDA tool', adapter ?? '—', { mono: true }));
+  kv.appendChild(kvRow('Netlist', circuitPath ?? '—', { mono: true }));
+  kv.appendChild(kvRow('EDA project', summary?.projectPath || target.primaryPath || '—', { mono: true }));
   kv.appendChild(kvRow('Status', summary?.status || '—'));
   if (emitted) {
     kv.appendChild(
       kvRow(
-        'Emitted PDF',
+        'Saved PDF',
         el(
           'a',
           {
@@ -707,7 +730,7 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
     try {
       const result = await ctx.api.emitSchematic(projectId, { variantId: variant?.id ?? null });
       ctx.toast(
-        `Emitted ${result.sheets} sheet${result.sheets === 1 ? '' : 's'}, ${result.symbols} symbols → ${result.artifact}`,
+        `Saved ${result.sheets} sheet${result.sheets === 1 ? '' : 's'}, ${result.symbols} symbols in ${result.artifact}`,
         'ok',
       );
       void ctx.refreshShell();
@@ -715,7 +738,7 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
       if (!alive || seq !== mountSeq) return;
       await renderPage(root, ctx, fresh);
     } catch (error) {
-      ctx.toast(`Could not emit schematic: ${error instanceof Error ? error.message : String(error)}`, 'bad');
+      ctx.toast(`Could not save the PDF: ${error instanceof Error ? error.message : String(error)}`, 'bad');
     }
   };
 
@@ -734,7 +757,12 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
   const stack = el('div', { class: 'stack' });
   stack.appendChild(viewerInstance.root);
   stack.appendChild(statusStrip(overview, circuitPath, null, emitted));
-  const pdfCard = buildPreviewCard(ctx, projectId, selectSchematicPdfs(overview.artifacts ?? [], variant?.id ?? null), {
+  const pdfs = selectSchematicPdfs(
+    overview.artifacts ?? [],
+    variant?.id ?? null,
+    overview.project.variants.map((v) => v.id),
+  );
+  const pdfCard = buildPreviewCard(ctx, projectId, pdfs, {
     title: 'Schematic PDF',
     testId: 'schematic-pdf',
     openLabel: 'Open PDF ↗',
@@ -751,8 +779,10 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
       { class: 'meta-line' },
       'All files, datasheets and reports are indexed in ',
       el('a', { href: ctx.hrefFor('artifacts') }, 'Artifacts'),
-      '. The 3D board and bench checklist are on ',
-      el('a', { href: ctx.hrefFor('bredbord') }, 'Bredbord'),
+      '. The 3D desk and the bench steps are on ',
+      el('a', { href: ctx.hrefFor('bredbord') }, PAGE_LABELS.bredbord),
+      ' and ',
+      el('a', { href: ctx.hrefFor('bench') }, PAGE_LABELS.bench),
       '.',
     ),
   );
@@ -779,14 +809,10 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
       };
       stack.replaceChild(statusStrip(overview, circuitPath, counts, emitted), stack.children[1]!);
     } catch (error) {
-      if (!alive) return;
+      if (!alive || seq !== mountSeq) return;
       viewerInstance.setMessage(
         `Could not draw the schematic from ${circuitPath}: ${error instanceof Error ? error.message : String(error)}`,
       );
-    }
-  } else {
-    if (summary || adapterOf(overview)) {
-      // handoff card already rendered; nothing else to load
     }
   }
 }

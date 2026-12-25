@@ -3,8 +3,8 @@
 
 import type { ArtifactEntry, StageId, StageState, WorkspaceOverview } from '../shared/workspace-types';
 import type { PageId, WorkspacePageContext } from './types';
-import { buildWorkspaceHref, isPageId, parseWorkspaceRoute, stagePage, workspaceRouteHref } from './router';
-import { apiUrls } from '../shared/urls';
+import { PAGE_LABELS, buildWorkspaceHref, isPageId, stagePage } from './router';
+import { apiUrls, deskHref } from '../shared/urls';
 import { firstString } from './view-utils';
 
 /** Page overview load: shares the shell's in-flight request when available (tests fall back to the API). */
@@ -205,13 +205,13 @@ export function navIcon(name: string, stage?: StageId): HTMLElement {
 export const STAGE_ORDER: readonly StageId[] = ['kickoff', 'spec', 'bom', 'eda', 'bredbord', 'pcb', 'release'];
 
 export const STAGE_LABELS: Record<StageId, string> = {
-  kickoff: 'Kickoff / Brief',
-  spec: 'Spec & Decisions',
-  bom: 'BOM & Orders',
-  eda: 'Schematic / EDA',
-  bredbord: 'Bredbord & Bench',
-  pcb: 'PCB & Fab',
-  release: 'Release / Proof',
+  kickoff: 'Kickoff',
+  spec: PAGE_LABELS.spec,
+  bom: PAGE_LABELS.bom,
+  eda: PAGE_LABELS.schematic,
+  bredbord: `${PAGE_LABELS.bredbord} & ${PAGE_LABELS.bench.toLowerCase()}`,
+  pcb: PAGE_LABELS.pcb,
+  release: 'Release',
 };
 
 export const STAGE_SHORT_LABELS: Record<StageId, string> = {
@@ -219,7 +219,7 @@ export const STAGE_SHORT_LABELS: Record<StageId, string> = {
   spec: 'Spec',
   bom: 'BOM',
   eda: 'Schematic',
-  bredbord: 'Bredbord',
+  bredbord: PAGE_LABELS.bredbord,
   pcb: 'PCB',
   release: 'Release',
 };
@@ -274,8 +274,12 @@ export function fileTypeLabel(pathOrName: string, kind?: string | null): string 
   const base = clean.split('/').pop() ?? clean;
   const dot = base.lastIndexOf('.');
   if (dot > 0 && dot < base.length - 1) {
-    const ext = base.slice(dot + 1).toUpperCase();
-    return ext.length <= 6 ? ext : ext.slice(0, 6);
+    // `.kicad_pcb` → PCB: the badge holds about six letters.
+    return base
+      .slice(dot + 1)
+      .toUpperCase()
+      .replace(/^KICAD_/, '')
+      .slice(0, 6);
   }
   if (typeof kind === 'string' && kind.trim()) {
     const upper = kind
@@ -458,16 +462,20 @@ export function buildKickoffPrompt(
     buildMedium?: string;
     deskMode?: string;
     variantName?: string;
+    /** The project files exist already: the agent must not create them again. */
+    created?: boolean;
   } | null,
 ): string {
   const folder = dir.trim() || '<project folder>';
   const namePart = name && name.trim() ? ` Project name: ${name.trim()}.` : '';
   const lines = [
     `Kickoff a new Hardware Workbench project at ${folder}.${namePart}`,
-    `1. Confirm the folder is new or empty, then scaffold it (workspace Create project or \`hwb project new ${folder} --full\`).`,
+    options?.created
+      ? '1. The project files already exist in that folder: do not scaffold it again.'
+      : `1. Confirm the folder is new or empty, then scaffold it (workspace Create project or \`hwb project new ${folder} --full\`).`,
     '2. Read hwb.yaml and docs/conventions/workspace-files.md.',
     '3. Interview me on goals, I/O, power, enclosure, constraints and open questions.',
-    '4. Also ask the build configuration questions (docs/conventions/kickoff-questionnaire.md): build medium (breadboard/perfboard/PCB), bredbord desk / PCB-only (skip desk for SMD), and SMD assembly strategy (direct footprints vs breakout adapters such as SparkFun BOB; record breakouts + modules/<id>.yaml when breakout). Record answers as decisions and update hwb.yaml (build_medium/desk/assembly) and variant meta overrides.',
+    '4. Also ask the build configuration questions (docs/conventions/kickoff-questionnaire.md): build medium (breadboard/perfboard/PCB), breadboard or PCB only (no breadboard for SMD), and SMD assembly strategy (direct footprints vs breakout adapters such as SparkFun BOB; record breakouts + modules/<id>.yaml when breakout). Record answers as decisions and update hwb.yaml (build_medium/desk/assembly) and variant meta overrides.',
     '5. Write the outcomes to spec/*.md, decisions/log.jsonl, events/session.jsonl and spec/open-questions.md.',
     'Physical-fact locks stay human-only; do not mark them locked yourself.',
   ];
@@ -499,7 +507,10 @@ export function buildKickoffPrompt(
 // Clipboard
 // ---------------------------------------------------------------------------
 
-/** Copy via ctx.copy and surface success/failure with a toast (never silent). */
+/** The modifier key as this computer prints it, for shortcut hints. */
+export const modKeyLabel = (): string => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+');
+
+/** Copy via ctx.copy. When the browser blocks it, show the text selected so it can be copied by hand. */
 export async function copyWithToast(
   ctx: Pick<WorkspacePageContext, 'copy' | 'toast'>,
   text: string,
@@ -509,13 +520,53 @@ export async function copyWithToast(
     await ctx.copy(text);
     ctx.toast(okMessage, 'ok');
     return true;
-  } catch (error) {
-    ctx.toast(
-      error instanceof Error && error.message ? error.message : 'Copy blocked — select the text manually',
-      'bad',
-    );
+  } catch {
+    const area = el('textarea', { class: 'ws-copy-text', readonly: true, rows: '12', 'aria-label': 'Text to copy' });
+    area.value = text;
+    openModal({
+      title: 'Copy this text',
+      body: [
+        el('p', { class: 'small' }, `The browser blocked the copy. Press ${modKeyLabel()}C to copy the text.`),
+        area,
+      ],
+    });
+    area.select();
     return false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Form errors
+// ---------------------------------------------------------------------------
+
+/** Long text cut to two lines; a click or Enter shows all of it. */
+export function clampText(text: string): HTMLElement {
+  return text.length > 160
+    ? el('details', { class: 'clamp' }, el('summary', {}, el('span', {}, text)))
+    : el('span', {}, text);
+}
+
+export const needsYouLabel = (count: number): string => (count === 1 ? '1 item needs you' : `${count} items need you`);
+
+/** Show an error under a form control and link it for screen readers; an empty message clears it. */
+export function setFieldError(control: HTMLElement, message: string): void {
+  const id = `${control.id}-error`;
+  const describedBy = (control.getAttribute('aria-describedby') ?? '').split(' ').filter((ref) => ref && ref !== id);
+  let node = document.getElementById(id);
+  if (message) {
+    if (!node) {
+      node = el('p', { class: 'form-error', id, role: 'alert' });
+      control.closest('.field, .settings-tool')?.append(node);
+    }
+    node.textContent = message;
+    control.setAttribute('aria-invalid', 'true');
+    describedBy.push(id);
+  } else {
+    node?.remove();
+    control.removeAttribute('aria-invalid');
+  }
+  if (describedBy.length) control.setAttribute('aria-describedby', describedBy.join(' '));
+  else control.removeAttribute('aria-describedby');
 }
 
 // ---------------------------------------------------------------------------
@@ -606,7 +657,7 @@ export function fileBadge(pathOrName: string, kind?: string | null): HTMLElement
 /** Resolve a needs-you item to a relevant page/route (or explicit target). */
 export function needsTarget(
   item: { kind?: string | null; target?: string | null },
-  ctx: Pick<WorkspacePageContext, 'hrefFor'>,
+  ctx: Pick<WorkspacePageContext, 'hrefFor' | 'projectId' | 'variantId'>,
 ): { href: string; label: string; external: boolean } {
   const kind = typeof item.kind === 'string' ? item.kind : '';
   const labels: Record<string, string> = {
@@ -615,17 +666,11 @@ export function needsTarget(
     order_mapping: 'Open orders',
     finding: 'Review finding',
   };
-  const fallbackPages: Record<string, PageId> = {
-    lock: 'bredbord',
-    open_question: 'spec',
-    order_mapping: 'bom',
-    finding: 'bredbord',
-  };
+  const fallbackPages: Record<string, PageId> = { open_question: 'spec', order_mapping: 'bom' };
   const label = labels[kind] ?? 'Open';
   const target = typeof item.target === 'string' ? item.target.trim() : '';
   if (target) {
     if (/^https?:\/\//i.test(target)) return { href: target, label, external: true };
-    if (target.startsWith('/workspace')) return { href: target, label, external: false };
     if (target.startsWith('/')) return { href: target, label, external: false };
     if (target.startsWith('#')) {
       return { href: `${ctx.hrefFor('home')}${target}`, label, external: false };
@@ -638,12 +683,17 @@ export function needsTarget(
         external: false,
       };
     }
-    if (target.startsWith('?')) {
-      return { href: workspaceRouteHref(parseWorkspaceRoute(target)), label, external: false };
-    }
+  }
+  // Locks are reviewed and signed in the project docs of the 3D desk, for PCB-only variants too.
+  if (target.startsWith('locks/')) {
+    return {
+      href: deskHref({ project: ctx.projectId, variant: ctx.variantId, panel: 'docs' }),
+      label,
+      external: true,
+    };
   }
   const page = fallbackPages[kind] ?? 'home';
-  return { href: ctx.hrefFor(page), label, external: false };
+  return { href: `${ctx.hrefFor(page)}${kind === 'open_question' ? '#questions' : ''}`, label, external: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -739,6 +789,66 @@ export function createTabs(
   const initial = opts.initial && buttons[opts.initial] ? opts.initial : (tabs[0]?.id ?? '');
   if (initial) select(initial);
   return { element: wrapper, select: (id) => select(id), activeId: () => active };
+}
+
+// ---------------------------------------------------------------------------
+// Modal dialog (native <dialog>: focus trap, Escape and top layer come from the browser)
+// ---------------------------------------------------------------------------
+
+/** Open a modal dialog. It closes on Escape or a backdrop click, removes itself, and gives focus back to its opener. */
+export function openModal(options: {
+  title: string;
+  body: Node | Node[];
+  actions?: Node[];
+  className?: string;
+  onClose?: () => void;
+}): { dialog: HTMLDialogElement; close: () => void } {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const titleId = `ws-modal-title-${Math.random().toString(36).slice(2, 8)}`;
+  const closeBtn = el(
+    'button',
+    { type: 'button', class: 'icon-btn', 'aria-label': 'Close dialog', title: 'Close' },
+    icon('close'),
+  );
+  const content = el('div', { class: 'ws-modal-body' }, options.body);
+  if (options.actions?.length) content.append(el('div', { class: 'ws-modal-actions' }, options.actions));
+  const dialog = el(
+    'dialog',
+    { class: `ws-modal${options.className ? ` ${options.className}` : ''}`, 'aria-labelledby': titleId },
+    el('div', { class: 'ws-modal-head' }, el('h2', { id: titleId }, options.title), closeBtn),
+    content,
+  );
+
+  let finished = false;
+  const finish = (): void => {
+    if (finished) return;
+    finished = true;
+    // The toast region moves into the open dialog (see the shell); keep it when the dialog goes away.
+    const toasts = dialog.querySelector('#ws-toast-region');
+    if (toasts) document.body.append(toasts);
+    dialog.remove();
+    if (opener?.isConnected) opener.focus();
+    options.onClose?.();
+  };
+  const close = (): void => {
+    dialog.close();
+    finish(); // the native `close` event arrives later
+  };
+  dialog.addEventListener('close', finish);
+  closeBtn.addEventListener('click', close);
+  // A text selection that starts inside and ends on the backdrop also clicks the dialog: ignore it.
+  let pressedInside = false;
+  dialog.addEventListener('mousedown', (event) => {
+    pressedInside = event.target !== dialog;
+  });
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog && !pressedInside) close();
+  });
+
+  document.body.append(dialog);
+  dialog.showModal();
+  content.querySelector<HTMLElement>('input, select, textarea, button, a[href]')?.focus();
+  return { dialog, close };
 }
 
 // ---------------------------------------------------------------------------

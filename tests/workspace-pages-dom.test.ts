@@ -126,8 +126,8 @@ describe('workspace pages mount through WorkspacePageModule', () => {
     const benchFixture = createWorkspaceDomFixture('dom-bench-pcb', { page: 'bench', buildMedium: 'pcb' });
     await mount(benchFixture, benchPage);
     try {
-      expect(benchFixture.rootEl.textContent).toContain('PCB-only variant');
       expect(benchFixture.rootEl.querySelector('[data-testid="bench-desk-skipped-note"]')).toBeTruthy();
+      expect(benchFixture.rootEl.textContent!.match(/no 3D desk/g)).toHaveLength(1); // said once
       expect(benchFixture.rootEl.querySelector('iframe')).toBeNull();
       const pass = Array.from(benchFixture.rootEl.querySelectorAll<HTMLButtonElement>('button')).find(
         (button) => button.textContent?.trim() === 'Log pass',
@@ -146,6 +146,9 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       expect(bredbordFixture.rootEl.querySelector('[data-testid="bredbord-desk-skipped"]')).toBeTruthy();
       expect(bredbordFixture.rootEl.querySelector('iframe')).toBeNull();
       expect(bredbordFixture.rootEl.textContent).toContain('Project configuration');
+      const links = Array.from(bredbordFixture.rootEl.querySelectorAll('a'), (link) => link.getAttribute('href'));
+      expect(links.some((href) => href?.includes('page=schematic'))).toBe(true);
+      expect(links.some((href) => href?.includes('page=pcb'))).toBe(true);
     } finally {
       bredbordPage.unmount?.();
     }
@@ -214,6 +217,30 @@ describe('workspace pages mount through WorkspacePageModule', () => {
     }
   });
 
+  it('keeps the saved value and marks the field when a setting is not valid', async () => {
+    const fixture = createWorkspaceDomFixture('dom-settings-invalid', { page: 'settings' });
+    await mount(fixture, settingsPage);
+    try {
+      const byId = <T extends HTMLElement>(id: string): T => fixture.rootEl.querySelector<T>(`[data-testid="${id}"]`)!;
+      const variant = byId<HTMLInputElement>('settings-default-variant-name');
+      variant.value = 'not valid!';
+      variant.dispatchEvent(new Event('input', { bubbles: true }));
+      const author = byId<HTMLInputElement>('settings-author-name');
+      author.value = 'Sam';
+      author.dispatchEvent(new Event('input', { bubbles: true }));
+      byId('workspace-settings-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flushDom(10);
+      expect(fixture.calls.saveSettings.at(-1)).toMatchObject({
+        defaultVariantName: 'prototype-v1',
+        authorName: 'Sam',
+      });
+      expect(variant.getAttribute('aria-invalid')).toBe('true');
+      expect(byId('settings-status').textContent).toContain('Not saved: Default variant name');
+    } finally {
+      settingsPage.unmount?.();
+    }
+  });
+
   it('mounts the Renders gallery, filters cards, opens the lightbox and copies the sync command', async () => {
     const fixture = createWorkspaceDomFixture('dom-renders', { page: 'renders' });
     try {
@@ -263,15 +290,19 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       expect(fixture.rootEl.querySelector('[data-testid="renders-warnings"]')?.textContent).toContain('hash mismatch');
 
       const heroCard = cards.find((card) => card.dataset.renderPath?.endsWith('prototype-v1/viz-1/hero.png'))!;
-      heroCard.querySelector<HTMLButtonElement>('[data-testid="render-open"]')!.click();
+      const opener = heroCard.querySelector<HTMLButtonElement>('[data-testid="render-open"]')!;
+      opener.focus();
+      opener.click();
       await flushDom();
       expect(document.querySelector('[data-testid="render-lightbox"]')).toBeTruthy();
       expect(document.querySelector('[data-testid="render-lightbox-media"]')?.getAttribute('src')).toContain(
         'visualization%2Fversions%2Fprototype-v1%2Fviz-1%2Fhero.png',
       );
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      // A native modal dialog: the browser handles Escape and the focus trap.
+      document.querySelector<HTMLButtonElement>('[data-testid="render-lightbox"] [aria-label="Close dialog"]')!.click();
       await flushDom();
       expect(document.querySelector('[data-testid="render-lightbox"]')).toBeNull();
+      expect(document.activeElement).toBe(opener);
 
       const heroChip = fixture.rootEl.querySelector<HTMLButtonElement>('.render-chip[data-kind="hero"]');
       heroChip!.click();
@@ -411,7 +442,7 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       sourceRow?.click();
       await flushDom();
       expect(fixture.calls.openInApp.filter((path) => path === 'eda/kicad/board.kicad_pcb').length).toBe(2);
-      expect(fixture.rootEl.textContent).toContain('Other PCB files on disk (1)');
+      expect(fixture.rootEl.textContent).toContain('PCB files of other variants and revisions (1)');
       expect(fixture.rootEl.textContent).toContain('DRC 0 errors');
       expect(fixture.rootEl.querySelector('[data-testid="pcb-preview"]')).toBeTruthy();
 

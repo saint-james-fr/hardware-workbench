@@ -518,6 +518,16 @@ describe('workspace overview aggregation', () => {
     const project = tempProject('ws-fresh');
     const overview = readWorkspaceOverview(summaryFor(project));
     expect(overview.stages).toHaveLength(7);
+    // Template files are not work: only the kickoff is done.
+    expect(Object.fromEntries(overview.stages.map((stage) => [stage.id, stage.state]))).toEqual({
+      kickoff: 'done',
+      spec: 'blank',
+      bom: 'blank',
+      eda: 'blank',
+      bredbord: 'blank',
+      pcb: 'blank',
+      release: 'blank',
+    });
     // The template ships eda/manifest.yaml, so a manifest summary exists even with no exports.
     expect(overview.schematic).not.toBeNull();
     expect(overview.schematic!.status).toBeNull();
@@ -527,6 +537,26 @@ describe('workspace overview aggregation', () => {
     expect(overview.bom).toBeNull();
     expect(Array.isArray(overview.history)).toBe(true);
     expect(overview.artifacts.some((a) => a.path === 'spec/benchmark.md')).toBe(true);
+  });
+});
+
+describe('history stages', () => {
+  it('files records without a scene by artifact, topic or kind and keeps long text whole', () => {
+    const project = tempProject('ws-history');
+    const long = 'x'.repeat(400);
+    writeJsonl(join(project, 'events/tool.jsonl'), [
+      { ts: '1', kind: 'tool.run', tool: 'hwb bom export', outputs: { artifact: 'bom/variants/a/exports/a.csv' } },
+      { ts: '2', kind: 'tool.run', tool: 'hwb pcb export-sync', outputs: { artifact: 'pcb/versions/a/x.zip' } },
+      { ts: '3', kind: 'tool.run', tool: 'hwb_schematic_emit' },
+    ]);
+    writeJsonl(join(project, 'events/session.jsonl'), [
+      { ts: '4', kind: 'project.created', body: long },
+      { ts: '5', kind: 'easyeda-repair', body: 'fixed' },
+    ]);
+    const history = readWorkspaceOverview(summaryFor(project)).history;
+    const stageAt = (ts: string): string | undefined => history.find((event) => event.ts === ts)?.stage;
+    expect(['1', '2', '3', '4', '5'].map(stageAt)).toEqual(['bom', 'pcb', 'eda', 'kickoff', 'eda']);
+    expect(history.find((event) => event.ts === '4')?.detail).toBe(long);
   });
 });
 

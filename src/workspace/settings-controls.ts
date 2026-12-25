@@ -1,10 +1,10 @@
 // Shared controls for the Settings and New project pages: selectable option cards,
-// the folder-picker modal (backed by GET /api/workspace/fs), and section card headers.
+// the folder picker dialog (backed by GET /api/workspace/fs), and section card headers.
 
 import type { DirectoryListing } from '../shared/workspace-types';
 import { DEFAULT_PROJECT_ROOT } from '../shared/workspace-settings';
 import type { WorkspacePageContext } from './types';
-import { el, icon } from './ui';
+import { el, icon, openModal } from './ui';
 
 let closeActivePicker: (() => void) | null = null;
 
@@ -87,33 +87,19 @@ export function choiceCards<T extends string>(
   };
 }
 
-/** Folder picker modal backed by GET /api/workspace/fs (token-protected directory listing). */
-export function openFolderPicker(options: { ctx: WorkspacePageContext; onPick: (path: string) => void }): void {
+/** Folder picker dialog backed by GET /api/workspace/fs (token-protected directory listing). */
+export function openFolderPicker(options: {
+  ctx: WorkspacePageContext;
+  /** Says what the folder is for. */
+  title: string;
+  onPick: (path: string) => void;
+}): void {
   closeFolderPicker();
   const { ctx, onPick } = options;
   let listing: DirectoryListing | null = null;
   let loading = false;
   let pickerError = '';
 
-  const backdrop = el('div', { class: 'ws-modal-backdrop', role: 'presentation', 'data-testid': 'folder-picker' });
-  const modal = el('div', {
-    class: 'ws-modal folder-picker-modal',
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-labelledby': 'folder-picker-title',
-    tabindex: '-1',
-  }) as HTMLDivElement;
-  const headEl = el('div', { class: 'ws-modal-head' });
-  const title = el('h2', { id: 'folder-picker-title' }, icon('folder'), el('span', {}, 'Choose a project root folder'));
-  title.classList.add('folder-picker-title');
-  const closeBtn = el(
-    'button',
-    { type: 'button', class: 'icon-btn', 'aria-label': 'Close folder picker', title: 'Close' },
-    icon('close'),
-  ) as HTMLButtonElement;
-  headEl.append(title, closeBtn);
-
-  const body = el('div', { class: 'ws-modal-body folder-picker-body' });
   const shortcutsRow = el('div', { class: 'folder-picker-shortcuts' });
   const shortcutButtons: HTMLButtonElement[] = [
     ['Home', '~'],
@@ -136,7 +122,6 @@ export function openFolderPicker(options: { ctx: WorkspacePageContext; onPick: (
   pathRow.append(upBtn, pathLabel);
   const errLine = el('p', { class: 'form-error', role: 'alert', 'aria-live': 'assertive', hidden: true });
   const listEl = el('div', { class: 'folder-picker-list', 'data-testid': 'folder-picker-list' });
-  const footer = el('div', { class: 'ws-modal-actions folder-picker-actions' });
   const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel') as HTMLButtonElement;
   const chooseBtn = el(
     'button',
@@ -144,11 +129,6 @@ export function openFolderPicker(options: { ctx: WorkspacePageContext; onPick: (
     icon('check'),
     el('span', {}, 'Use this folder'),
   ) as HTMLButtonElement;
-
-  footer.append(cancelBtn, chooseBtn);
-  body.append(shortcutsRow, pathRow, errLine, listEl, footer);
-  modal.append(headEl, body);
-  backdrop.appendChild(modal);
 
   const render = (): void => {
     errLine.textContent = pickerError;
@@ -206,38 +186,33 @@ export function openFolderPicker(options: { ctx: WorkspacePageContext; onPick: (
     } finally {
       loading = false;
       render();
+      // The rows were rebuilt: keep the keyboard inside the list.
+      if (dialog.open && !dialog.querySelector(':focus')) {
+        (listEl.querySelector<HTMLElement>('button') ?? chooseBtn).focus();
+      }
     }
   };
 
-  const close = (): void => {
-    document.removeEventListener('keydown', onKeydown);
-    backdrop.remove();
-    if (closeActivePicker === close) closeActivePicker = null;
-  };
-  const onKeydown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
-    }
-  };
-
-  closeBtn.addEventListener('click', close);
-  cancelBtn.addEventListener('click', close);
+  cancelBtn.addEventListener('click', () => closeFolderPicker());
   upBtn.addEventListener('click', () => {
     if (listing?.parent) void load(listing.parent);
   });
   chooseBtn.addEventListener('click', () => {
     if (!listing) return;
     onPick(listing.path);
-    close();
+    closeFolderPicker();
   });
-  backdrop.addEventListener('click', (event: MouseEvent) => {
-    if (event.target === backdrop) close();
+  const { dialog, close } = openModal({
+    title: options.title,
+    className: 'folder-picker-modal',
+    body: [shortcutsRow, pathRow, errLine, listEl],
+    actions: [cancelBtn, chooseBtn],
+    onClose: () => {
+      closeActivePicker = null;
+    },
   });
-  document.addEventListener('keydown', onKeydown);
   closeActivePicker = close;
-  document.body.appendChild(backdrop);
-  modal.focus();
+  dialog.dataset.testid = 'folder-picker';
   void load();
 }
 

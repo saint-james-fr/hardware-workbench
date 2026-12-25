@@ -344,6 +344,11 @@ export const normalizeToolPaths = (value: unknown): WorkspaceTools => {
   return out;
 };
 
+export const RETENTION_LIMITS: Readonly<HistoryRetention> = {
+  deskHistoryMaxVersions: 100000,
+  deskHistoryMaxAgeDays: 36500,
+};
+
 const normalizePositiveInt = (value: unknown, fallback: number, max: number): number => {
   if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) return fallback;
   if (value < 0 || value > max) return fallback;
@@ -354,8 +359,16 @@ export const normalizeRetention = (value: unknown): HistoryRetention => {
   const defaults = { ...DEFAULT_WORKSPACE_SETTINGS.retention };
   if (!isRecord(value)) return defaults;
   return {
-    deskHistoryMaxVersions: normalizePositiveInt(value.deskHistoryMaxVersions, defaults.deskHistoryMaxVersions, 100000),
-    deskHistoryMaxAgeDays: normalizePositiveInt(value.deskHistoryMaxAgeDays, defaults.deskHistoryMaxAgeDays, 36500),
+    deskHistoryMaxVersions: normalizePositiveInt(
+      value.deskHistoryMaxVersions,
+      defaults.deskHistoryMaxVersions,
+      RETENTION_LIMITS.deskHistoryMaxVersions,
+    ),
+    deskHistoryMaxAgeDays: normalizePositiveInt(
+      value.deskHistoryMaxAgeDays,
+      defaults.deskHistoryMaxAgeDays,
+      RETENTION_LIMITS.deskHistoryMaxAgeDays,
+    ),
   };
 };
 

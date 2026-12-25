@@ -1,4 +1,4 @@
-// Bredbord page: the pure 3D desk. Full-bleed same-origin embed of the real visualizer (no
+// Breadboard page: the pure 3D desk. Full-bleed same-origin embed of the real visualizer (no
 // explanatory cards, guides or fake overlays) with minimal floating controls: fullscreen on the
 // desk surface wrapper and open-in-new-tab. Project/variant context comes from the workspace shell.
 
@@ -8,7 +8,7 @@ import { createFullscreenController, deskIframeTitle, type FullscreenController 
 import { isTrustedDeskEvent } from '../desk-message';
 import { trackDeskControls } from '../desk-layout';
 import { createDeskLvsControl } from '../lvs-status';
-import { buildDeskUrl } from '../../shared/urls';
+import { buildDeskUrl, deskHref, PAGE_LABELS } from '../../shared/urls';
 import type { WorkspaceToDeskMessage } from '../../shared/desk-bridge';
 
 let cleanup: (() => void) | null = null;
@@ -54,22 +54,20 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   if (variantMeta?.deskLayoutMode === 'skip') {
     const empty = el('div', 'desk-empty');
     empty.dataset.testid = 'bredbord-desk-skipped';
-    const source = variantMeta.deskSource ?? 'project/build setting';
-    const medium = variantMeta.buildMedium ?? null;
     empty.append(
-      el('p', '', 'This variant is PCB-only — the bredbord 3D desk is not used.'),
+      el('h1', 'desk-empty-title', 'No breadboard for this variant'),
       el(
         'p',
-        'mut small',
-        `The netlist is still authoritative for schematic, BOM and PCB${medium ? ` (${medium})` : ''}; desk skip comes from ${source}. Breadboard auto-place and geometry LVS are intentionally skipped.`,
+        '',
+        'This variant is built on a PCB, so it has no breadboard layout and no 3D desk. The same netlist drives its schematic, BOM and PCB.',
       ),
     );
     const actions = el('div', 'desk-empty-actions');
-    const schematic = el('a', 'desk-link', 'Open Schematic');
+    const schematic = el('a', 'btn primary', PAGE_LABELS.schematic);
     schematic.href = ctx.hrefFor('schematic', { project: projectId, variant: variantId });
-    const pcb = el('a', 'desk-link', 'Open PCB');
+    const pcb = el('a', 'btn', PAGE_LABELS.pcb);
     pcb.href = ctx.hrefFor('pcb', { project: projectId, variant: variantId });
-    const config = el('a', 'desk-link', 'Project configuration');
+    const config = el('a', 'btn', 'Project configuration');
     config.href = `${ctx.hrefFor('home', { project: projectId, variant: variantId })}#project-config`;
     actions.append(schematic, pcb, config);
     empty.append(actions);
@@ -83,7 +81,7 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
 
   const url = buildDeskUrl(projectId, variantId, 'breadboard');
   // Accessible page heading without adding visible text/cards around the pure 3D desk.
-  const heading = el('h1', 'sr-only', `Bredbord — ${projectId}${variantId ? ` · ${variantId}` : ''}`);
+  const heading = el('h1', 'sr-only', `${PAGE_LABELS.bredbord} — ${projectId}${variantId ? ` · ${variantId}` : ''}`);
   const surface = el('section', 'desk-surface desk-surface--bredbord');
   surface.setAttribute('aria-label', `Live 3D desk for ${projectId}${variantId ? ` (${variantId})` : ''}`);
 
@@ -110,14 +108,14 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   fsButton.append(fsIcon, fsLabel);
 
   const openLink = el('a', 'desk-ctl desk-open-link');
-  openLink.href = url;
+  openLink.href = deskHref({ project: projectId, variant: variantId });
   openLink.target = '_blank';
   openLink.rel = 'noopener';
-  openLink.setAttribute('aria-label', 'Open live 3D desk in a new tab');
-  openLink.title = 'Open in new tab';
+  openLink.setAttribute('aria-label', 'Open full desk in a new tab');
+  openLink.title = 'Open full desk in a new tab';
   const openIcon = el('span', 'desk-ctl-icon', '↗');
   openIcon.setAttribute('aria-hidden', 'true');
-  openLink.append(openIcon, el('span', 'desk-ctl-label', 'New tab'));
+  openLink.append(openIcon, el('span', 'desk-ctl-label', 'Open full desk'));
 
   const lvsControl = createDeskLvsControl();
   controls.append(fsButton, lvsControl.button, openLink);

@@ -25,7 +25,7 @@ import {
   type BuildMedium,
   type DeskMode,
 } from '../../shared/build-config';
-import { buildKickoffPrompt, copyWithToast, el, errorBlock, icon, loadingBlock, pageHead } from '../ui';
+import { buildKickoffPrompt, copyWithToast, el, errorBlock, icon, loadingBlock, pageHead, setFieldError } from '../ui';
 import { cardHead, choiceCards, closeFolderPicker, openFolderPicker, optionSelect } from '../settings-controls';
 
 let alive = false;
@@ -100,12 +100,11 @@ const WILL_CREATE: Array<{ badge: string; name: string; detail: string }> = [
   },
 ];
 
-function head(): HTMLElement {
-  return pageHead({
-    eyebrow: 'WORKSPACE',
-    title: 'New project',
-    lead: 'Choose a folder and scaffold the project template, then run the kickoff conversation with your agent.',
-  });
+function head(
+  title = 'New project',
+  lead = 'Choose a folder and create the project files, then start the kickoff conversation with your agent.',
+): HTMLElement {
+  return pageHead({ eyebrow: 'WORKSPACE', title, lead });
 }
 
 function renderKickoff(
@@ -123,7 +122,6 @@ function renderKickoff(
 
   const dirId = 'kickoff-dir';
   const nameId = 'kickoff-name';
-  const errorId = 'kickoff-error';
 
   const dirInput = el('input', {
     id: dirId,
@@ -150,9 +148,11 @@ function renderKickoff(
   browseDirButton.addEventListener('click', () => {
     openFolderPicker({
       ctx,
+      title: 'Choose an empty folder for the new project',
       onPick: (picked) => {
         dirInput.value = picked;
         updatePreview();
+        setFieldError(dirInput, '');
         dirInput.focus();
       },
     });
@@ -172,9 +172,12 @@ function renderKickoff(
 
   const updatePreview = (): void => {
     const dir = dirInput.value.trim();
-    previewTarget.textContent = dir || '<project folder>';
+    previewTarget.textContent = dir || 'No folder yet';
   };
-  dirInput.addEventListener('input', updatePreview);
+  dirInput.addEventListener('input', () => {
+    updatePreview();
+    setFieldError(dirInput, '');
+  });
 
   const schematicSelect = optionSelect<ProjectAdapterId>(ADAPTER_OPTIONS, initialOptions.schematic, {
     id: 'kickoff-schematic-adapter',
@@ -281,11 +284,10 @@ function renderKickoff(
     pcbHint.textContent = adapterOption(options.pcb).hint;
     gitHint.textContent = gitPolicyOption(options.edaGitPolicy).hint;
     buildMediumHint.textContent =
-      'How the board is assembled. PCB derives desk-skip by default; breadboard/perfboard keep the bredbord desk and breakout adapters. The agent can also ask and record this during kickoff.';
+      'What the circuit is built on. PCB hides the breadboard unless you choose otherwise. Left unset, the agent asks.';
     deskModeHint.textContent =
-      'Whether the bredbord 3D desk and geometry LVS apply. Auto derives from the build medium (PCB = skipped); explicit values override.';
-    verificationHint.textContent =
-      'Controls which gates the new project requires. Recorded as the initial verification.mode decision in decisions/log.jsonl; override the workspace default here.';
+      'Whether the project gets a 3D breadboard. Auto follows the build medium: no breadboard for a PCB.';
+    verificationHint.textContent = 'Which checks the project needs. Recorded as its first decision.';
     previewOptions.textContent = summarizeWorkspaceSettings({
       adapters: { schematic: options.schematic, pcb: options.pcb },
       edaGitPolicy: options.edaGitPolicy,
@@ -301,17 +303,12 @@ function renderKickoff(
   buildMediumSelect.addEventListener('change', updateOptionHints);
   deskModeSelect.addEventListener('change', updateOptionHints);
 
-  const formError = el('p', {
-    id: errorId,
-    class: 'form-error',
-    role: 'alert',
-    'aria-live': 'assertive',
-    hidden: true,
-  });
-
-  const showError = (message: string): void => {
-    formError.textContent = message;
-    formError.hidden = !message;
+  const requireDir = (): string => {
+    const dir = dirInput.value.trim();
+    setFieldError(nameInput, '');
+    setFieldError(dirInput, dir ? '' : 'Enter the folder for the new project.');
+    if (!dir) dirInput.focus();
+    return dir;
   };
 
   const metaChips = el('div', { class: 'meta-line' });
@@ -330,22 +327,7 @@ function renderKickoff(
   ) as HTMLButtonElement;
 
   // Copy prompt button is built after form elements so it can validate the same dir input.
-  const copyPromptButton = el(
-    'button',
-    {
-      type: 'button',
-      class: 'btn sm',
-      'data-testid': 'copy-kickoff-prompt',
-    },
-    'Copy kickoff prompt',
-  ) as HTMLButtonElement;
-  copyPromptButton.addEventListener('click', () => {
-    const dir = dirInput.value.trim();
-    if (!dir) {
-      showError('Enter a project folder path before copying the kickoff prompt.');
-      dirInput.focus();
-      return;
-    }
+  const copyPrompt = (dir: string, created = false): void => {
     const name = nameInput.value.trim();
     const options = currentOptions();
     void copyWithToast(
@@ -358,10 +340,55 @@ function renderKickoff(
         ...(options.buildMedium ? { buildMedium: options.buildMedium } : {}),
         ...(options.deskMode ? { deskMode: options.deskMode } : {}),
         variantName: defaultVariantName,
+        created,
       }),
       'Kickoff prompt copied',
     );
-  });
+  };
+  const copyPromptButton = el(
+    'button',
+    {
+      type: 'button',
+      class: 'btn sm',
+      'data-testid': 'copy-kickoff-prompt',
+      onclick: () => {
+        const dir = requireDir();
+        if (dir) copyPrompt(dir);
+      },
+    },
+    'Copy kickoff prompt',
+  );
+
+  /** Creating is half of the kickoff: the prompt for the agent comes next, so keep it at hand. */
+  const showCreated = (created: { id: string; name: string; dir: string }): void => {
+    const heading = head(`${created.name} is ready`, `The project files are in ${created.dir}.`);
+    const card = el('section', { class: 'card settings-card', 'data-testid': 'kickoff-created' });
+    card.append(
+      cardHead('check', 'Next: start the kickoff with your agent'),
+      el(
+        'div',
+        { class: 'card-b stack-sm' },
+        el(
+          'p',
+          { class: 'settings-desc' },
+          'Copy the prompt and paste it into your agent. It interviews you, then writes the spec and the decisions into the project.',
+        ),
+        el(
+          'div',
+          { class: 'actions' },
+          el(
+            'button',
+            { type: 'button', class: 'btn primary', onclick: () => copyPrompt(created.dir, true) },
+            icon('copy'),
+            'Copy kickoff prompt',
+          ),
+          el('a', { class: 'btn', href: ctx.hrefFor('home', { project: created.id, variant: null }) }, 'Open project'),
+        ),
+      ),
+    );
+    root.replaceChildren(el('div', { class: 'settings-page stack' }, heading, card));
+    heading.querySelector('h1')?.focus();
+  };
 
   const form = el('form', { class: 'card settings-card', novalidate: 'true' }) as HTMLFormElement;
   form.appendChild(cardHead('folder', 'Project folder'));
@@ -419,7 +446,7 @@ function renderKickoff(
   buildMediumField.appendChild(buildMediumHint);
 
   const deskModeField = el('div', { class: 'field' });
-  deskModeField.appendChild(el('label', { for: 'kickoff-desk-mode' }, 'Bredbord desk'));
+  deskModeField.appendChild(el('label', { for: 'kickoff-desk-mode' }, 'Breadboard'));
   deskModeField.appendChild(deskModeSelect);
   deskModeField.appendChild(deskModeHint);
 
@@ -457,18 +484,13 @@ function renderKickoff(
     formBody.appendChild(settingsWarn);
   }
 
-  formBody.append(metaChips, formError, el('div', { class: 'actions' }, createButton));
+  formBody.append(metaChips, el('div', { class: 'actions' }, createButton));
 
   const submitHandler = async (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
     if (creating) return;
-    const dir = dirInput.value.trim();
-    if (!dir) {
-      showError('Enter a folder path for the new project.');
-      dirInput.focus();
-      return;
-    }
-    showError('');
+    const dir = requireDir();
+    if (!dir) return;
     creating = true;
     createButton.disabled = true;
     createButton.textContent = 'Creating…';
@@ -476,21 +498,22 @@ function renderKickoff(
     try {
       const options = currentOptions();
       const created = await ctx.api.scaffoldProject(buildScaffoldRequestPayload({ dir, name, options }));
-      if (!alive) return;
       ctx.toast(`Project created: ${created.name}`, 'ok');
+      if (!alive) return;
       try {
         await ctx.refreshShell();
       } catch {
         // refreshShell reports its own warnings
       }
-      ctx.navigate('home', { project: created.id, variant: null });
+      if (alive) showCreated(created);
     } catch (error) {
-      if (!alive) return;
       creating = false;
       createButton.disabled = false;
       createButton.textContent = 'Create project';
       const message = error instanceof Error ? error.message : String(error);
-      showError(message);
+      const target = message.startsWith('Project name') ? nameInput : dirInput;
+      setFieldError(target, message);
+      target.focus();
       ctx.toast(`Could not create project: ${message}`, 'bad');
     }
   };
@@ -533,7 +556,7 @@ function renderKickoff(
   );
   const steps = el('div', { class: 'steps-list' });
   const stepTexts = [
-    'Choose the project folder and scaffold the template.',
+    'Choose the project folder and create the project.',
     'Copy the kickoff prompt into your agent.',
     'The agent interviews you and writes spec, decisions and session events.',
     'HWB pages pick up the files automatically.',
@@ -550,11 +573,7 @@ function renderKickoff(
     el(
       'div',
       { class: 'card-b' },
-      el(
-        'p',
-        { class: 'settings-desc' },
-        'After scaffold, each project page picks up the files your agent writes. Verification mode and starter variant are already recorded in the project; gate strictness and toolchain paths are workspace-wide.',
-      ),
+      el('p', { class: 'settings-desc' }, 'Each project page shows the files your agent writes as soon as they exist.'),
     ),
   );
   aside.appendChild(nextCard);

@@ -87,7 +87,16 @@ const STAGE_FROM_GROUP: Record<string, StageId> = {
   orders: 'bom',
 };
 
-const stageForPath = (rel: string, group = ''): StageId => {
+/** Stage named by a tool, a decision topic or an event kind, for records without a scene. */
+const stageFromWords = (text: string): StageId | null => {
+  if (/pcb|gerber|panel|faceplate|layout|routed|visualization|render/i.test(text)) return 'pcb';
+  if (/\bbom\b|order|sourcing/i.test(text)) return 'bom';
+  if (/schematic|easyeda|jlceda|kicad|\beda\b/i.test(text)) return 'eda';
+  if (/bench|breadboard|\bdesk\b|\blvs\b/i.test(text)) return 'bredbord';
+  return null;
+};
+
+const stageForPath = (rel: string, group = rel.split('/')[0]!): StageId => {
   if (rel === 'hwb.yaml') return 'kickoff';
   if (rel === 'doc-locks.json') return 'spec';
   if (rel.startsWith('pcb/')) return 'pcb';
@@ -98,8 +107,7 @@ const stageForPath = (rel: string, group = ''): StageId => {
   if (rel.startsWith('events/tool') || rel.startsWith('reports/schematic')) return 'eda';
   if (rel.startsWith('reports/pcb') || rel.includes('pcb-drc')) return 'pcb';
   if (rel.startsWith('reports/validation')) return 'release';
-  if (group && STAGE_FROM_GROUP[group]) return STAGE_FROM_GROUP[group]!;
-  return 'spec';
+  return STAGE_FROM_GROUP[group] ?? 'spec';
 };
 
 const ACTORS = new Set(['human', 'agent', 'tool', 'compiler', 'system']);
@@ -107,8 +115,6 @@ const ACTORS = new Set(['human', 'agent', 'tool', 'compiler', 'system']);
 const normalizeActor = (value: unknown, fallback: HistoryEvent['actor']): HistoryEvent['actor'] => {
   return typeof value === 'string' && ACTORS.has(value) ? (value as HistoryEvent['actor']) : fallback;
 };
-
-const truncate = (text: string, max = 160): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 const collectHistory = (
   projectDir: string,
@@ -135,14 +141,16 @@ const collectHistory = (
     if (rejected.length > 0) detailBits.push(`rejected: ${rejected.join(', ')}`);
     push('decisions', index, {
       ts,
-      stage: stageFromScene(rec.scene, 'spec'),
+      stage: stageFromScene(rec.scene, stageFromWords(topic.replaceAll('_', ' ')) ?? 'spec'),
       title: `Decision — ${topic}`,
-      detail: truncate(detailBits.filter(Boolean).join(' · ')),
+      detail: detailBits.filter(Boolean).join(' · '),
       actor: normalizeActor(rec.by, 'agent'),
       kind: typeof rec.kind === 'string' ? rec.kind : 'decision',
     });
   });
 
+  const sessionStage = (kind: string): StageId =>
+    kind === 'project.created' ? 'kickoff' : (stageFromWords(kind.replaceAll('_', ' ')) ?? 'spec');
   readCachedJsonl(path.join(projectDir, 'events/session.jsonl')).forEach((rec, index) => {
     const ts = typeof rec.ts === 'string' ? rec.ts : '';
     const kind = typeof rec.kind === 'string' ? rec.kind : 'session';
@@ -151,9 +159,9 @@ const collectHistory = (
     const isDocEdit = kind === 'doc.edit';
     push(isDocEdit ? 'docs' : 'events', index, {
       ts,
-      stage: isDocEdit && docPath ? stageForPath(docPath) : stageFromScene(rec.scene, 'spec'),
+      stage: isDocEdit && docPath ? stageForPath(docPath) : stageFromScene(rec.scene, sessionStage(kind)),
       title: isDocEdit ? `Doc edit — ${docPath ?? 'spec'}` : kind.replace(/_/g, ' '),
-      detail: truncate(body),
+      detail: body,
       actor: normalizeActor(rec.by, 'agent'),
       kind,
     });
@@ -174,9 +182,12 @@ const collectHistory = (
             : '';
     push('events', index, {
       ts,
-      stage: stageFromScene(rec.scene, 'eda'),
+      stage: stageFromScene(
+        rec.scene,
+        artifact ? stageForPath(artifact) : (stageFromWords(tool.replaceAll('_', ' ')) ?? 'eda'),
+      ),
       title: `Tool — ${tool}`,
-      detail: truncate(detail),
+      detail,
       actor: normalizeActor(rec.by, 'tool'),
       kind: typeof rec.kind === 'string' ? rec.kind : 'tool.run',
     });
@@ -193,7 +204,7 @@ const collectHistory = (
       ts,
       stage: 'bredbord',
       title: `Bench ${scenario}step ${step} — ${result || 'unknown'}`,
-      detail: truncate(note || measurement),
+      detail: note || measurement,
       actor: normalizeActor(rec.by, 'human'),
       kind: typeof rec.kind === 'string' ? rec.kind : 'bench.step',
     });
@@ -206,7 +217,7 @@ const collectHistory = (
       ts,
       stage: 'bredbord',
       title: `Lock ${lock.ref} ${lock.mpn} — ${lock.effectiveStatus}`,
-      detail: truncate(lock.staleReason ?? lock.note ?? lock.path),
+      detail: lock.staleReason ?? lock.note ?? lock.path,
       actor: normalizeActor(lock.locked_by, 'human'),
       kind: 'lock',
     });
@@ -218,7 +229,7 @@ const collectHistory = (
       ts: lock.at || docLocksUpdatedAt || '',
       stage: stageForPath(rel),
       title: `Doc ${lock.locked ? 'locked' : 'unlocked'} — ${rel}`,
-      detail: truncate(lock.note ?? `by ${lock.by}`),
+      detail: lock.note ?? `by ${lock.by}`,
       actor: normalizeActor(lock.by, 'human'),
       kind: 'doc.lock',
     });
@@ -766,11 +777,21 @@ const isPcbExport = (kind: string, relPath: string): boolean =>
 
 const readSchematicSummary = (
   manifest: Record<string, unknown> | null,
+  projectDirAbs: string,
   effectiveEda: EffectiveEdaConfig,
 ): SchematicSummary | null => {
   const entries = exportEntries(manifest);
-  const artifacts = entries.filter((entry) => !isPcbExport(entry.kind, entry.path)).map((entry) => entry.path);
   const schematicRaw = manifest && isRecord(manifest.schematic) ? manifest.schematic : null;
+  // The declared source and the drawing `hwb schematic emit` writes count too, once they exist.
+  const drawings = [schematicRaw?.source, `reports/schematic/${effectiveEda.variant}-schematic.pdf`].filter(
+    (rel): rel is string => typeof rel === 'string' && relInsideProject(projectDirAbs, rel),
+  );
+  const artifacts = [
+    ...new Set([
+      ...entries.filter((entry) => !isPcbExport(entry.kind, entry.path)).map((entry) => entry.path),
+      ...drawings,
+    ]),
+  ];
   if (manifest === null && artifacts.length === 0) return null;
 
   const easyedaRaw = manifest && isRecord(manifest.easyeda) ? manifest.easyeda : null;
@@ -993,6 +1014,8 @@ const STAGE_STATE_NEEDS = 'needs' as const;
 const STAGE_STATE_BLANK = 'blank' as const;
 const STAGE_STATE_SKIPPED = 'skipped' as const;
 
+const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 const makeStage = (
   id: StageId,
   state: StageState,
@@ -1028,7 +1051,7 @@ export const readWorkspaceOverview = (
   const manifestScope = manifestScopeForVariant(edaManifest, variantId);
   const buildConfig = readBuildConfigView(projectDir, variantId);
   const deskSkipped = buildConfig.effective.deskSkipped;
-  const schematic = readSchematicSummary(manifestScope, effectiveEda);
+  const schematic = readSchematicSummary(manifestScope, projectDir, effectiveEda);
   const pcb = readPcbSummary(manifestScope, projectDir, effectiveEda);
   let pcbReadiness = null;
   try {
@@ -1047,17 +1070,17 @@ export const readWorkspaceOverview = (
     mtimeIso(path.join(projectDir, 'decisions/log.jsonl')),
     mtimeIso(path.join(projectDir, 'events/comments.jsonl')),
   ]);
+  // Template docs keep their placeholder date until someone writes them; pcb-plan.md has none.
+  const writtenSpecDocs = specDocs.filter(
+    (doc) => doc.path !== 'spec/pcb-plan.md' && !/^date:\s*"?YYYY-MM-DD/m.test(doc.content),
+  );
   const specState: StageState =
-    specDocs.length === 0 && detail.docs.every((doc) => doc.group !== 'spec') && openQuestions.length === 0
-      ? STAGE_STATE_BLANK
-      : openQuestions.length > 0 || specDocs.length === 0
-        ? STAGE_STATE_NEEDS
-        : STAGE_STATE_DONE;
+    openQuestions.length > 0 ? STAGE_STATE_NEEDS : writtenSpecDocs.length > 0 ? STAGE_STATE_DONE : STAGE_STATE_BLANK;
 
   const bomState: StageState =
-    bom === null
+    bom === null || bom.revision === null
       ? STAGE_STATE_BLANK
-      : bom.revision !== null && bom.currentFile !== null
+      : bom.currentFile !== null
         ? STAGE_STATE_DONE
         : STAGE_STATE_NEEDS;
   const bomUpdated = maxIso([
@@ -1075,24 +1098,22 @@ export const readWorkspaceOverview = (
       ? STAGE_STATE_BLANK
       : schematic.status !== null || schematic.artifacts.length > 0
         ? STAGE_STATE_DONE
-        : STAGE_STATE_NEEDS;
+        : isRecord(manifestScope?.schematic)
+          ? STAGE_STATE_NEEDS
+          : STAGE_STATE_BLANK;
 
-  const bredbordDocs = detail.docs.some(
-    (doc) =>
-      doc.group === 'circuits' ||
-      doc.group === 'locks' ||
-      doc.group === 'datasheets' ||
-      doc.path === 'events/bench.jsonl',
-  );
   const benchEvents = readCachedJsonl(path.join(projectDir, 'events/bench.jsonl'));
-  const lockAllGood = detail.locks.every((lock) => lock.effectiveStatus === 'locked');
-  const bredbordHasAny =
-    bredbordDocs || detail.variants.length > 0 || detail.locks.length > 0 || benchEvents.length > 0;
-  const bredbordState: StageState = !bredbordHasAny
-    ? STAGE_STATE_BLANK
-    : deskSkipped
-      ? STAGE_STATE_SKIPPED
-      : detail.variants.length > 0 && lockAllGood
+  const lockedCount = detail.locks.filter((lock) => lock.effectiveStatus === 'locked').length;
+  const hasEvidence = detail.locks.length > 0 || benchEvents.length > 0;
+  const activeVariant = detail.variants.find((variant) => variant.id === variantId);
+  const hasParts =
+    activeVariant !== undefined &&
+    Object.keys(readCachedYamlObject(path.join(projectDir, activeVariant.path))?.parts ?? {}).length > 0;
+  const bredbordState: StageState = deskSkipped
+    ? STAGE_STATE_SKIPPED
+    : !hasEvidence && !hasParts
+      ? STAGE_STATE_BLANK
+      : hasEvidence && lockedCount === detail.locks.length
         ? STAGE_STATE_DONE
         : STAGE_STATE_NEEDS;
   const bredbordUpdated = maxIso([
@@ -1101,8 +1122,6 @@ export const readWorkspaceOverview = (
       .map((doc) => mtimeIso(path.join(projectDir, doc.path))),
     ...detail.variants.map((variant) => mtimeIso(path.join(projectDir, variant.path))),
   ]);
-  const benchesCount = benchEvents.length;
-  const lockedCount = detail.locks.filter((lock) => lock.effectiveStatus === 'locked').length;
 
   const pcbStates =
     pcb === null
@@ -1145,9 +1164,11 @@ export const readWorkspaceOverview = (
       specState,
       specDocs.length === 0
         ? openQuestions.length > 0
-          ? `${openQuestions.length} open question(s)`
-          : 'No spec docs yet'
-        : `${specDocs.length} spec doc(s) · ${detail.context?.decisions.length ?? 0} decision(s)`,
+          ? count(openQuestions.length, 'open question')
+          : 'No spec documents yet'
+        : specState === STAGE_STATE_BLANK
+          ? 'Only the empty template so far'
+          : `${count(specDocs.length, 'document')} · ${count(detail.context?.decisions.length ?? 0, 'decision')}`,
       specUpdated,
       'spec',
       detail.id,
@@ -1159,8 +1180,8 @@ export const readWorkspaceOverview = (
       bom === null
         ? 'No BOM yet'
         : bom.revision === null
-          ? `BOM not initialized${bom.variant ? ` · ${bom.variant}` : ''}`
-          : `rev ${bom.revision}${bom.variant ? ` · ${bom.variant}` : ''}${bom.items.length > 0 ? ` · ${bom.items.length} item(s)` : ''}`,
+          ? `No BOM revision yet${bom.variant ? ` · ${bom.variant}` : ''}`
+          : `rev ${bom.revision}${bom.variant ? ` · ${bom.variant}` : ''}${bom.items.length > 0 ? ` · ${count(bom.items.length, 'item')}` : ''}`,
       bomUpdated,
       'bom',
       detail.id,
@@ -1170,9 +1191,11 @@ export const readWorkspaceOverview = (
       'eda',
       edaState,
       schematic === null
-        ? 'No EDA manifest yet'
+        ? 'No schematic yet'
         : (schematic.status ??
-            `${schematic.artifacts.length} schematic artifact(s)${edaManifest ? '' : ' · no manifest'}`),
+            (schematic.artifacts.length > 0
+              ? count(schematic.artifacts.length, 'schematic file')
+              : 'No schematic yet')),
       edaUpdated,
       'schematic',
       detail.id,
@@ -1182,8 +1205,14 @@ export const readWorkspaceOverview = (
       'bredbord',
       bredbordState,
       deskSkipped
-        ? `Skipped — PCB-only variant (${buildConfig.effective.deskSource === 'variant' ? 'variant override' : buildConfig.effective.deskSource === 'project' ? 'project default' : 'build_medium pcb'})`
-        : `${detail.variants.length} variant(s) · ${lockedCount}/${detail.locks.length} lock(s) locked · ${benchesCount} bench step(s)`,
+        ? 'Not used: this variant goes straight to a PCB'
+        : bredbordState === STAGE_STATE_BLANK
+          ? 'No parts on the breadboard yet'
+          : [
+              count(detail.variants.length, 'variant'),
+              detail.locks.length > 0 ? `${lockedCount}/${detail.locks.length} pinouts locked` : 'no pinout locks',
+              count(benchEvents.length, 'bench step'),
+            ].join(' · '),
       bredbordUpdated,
       deskSkipped ? 'pcb' : 'bredbord',
       detail.id,
@@ -1192,7 +1221,7 @@ export const readWorkspaceOverview = (
     makeStage(
       'pcb',
       pcbStates,
-      pcb === null ? 'No PCB yet' : (pcb.status ?? pcb.revision ?? `${pcb.artifacts.length} PCB artifact(s)`),
+      pcb === null ? 'No PCB yet' : (pcb.status ?? pcb.revision ?? count(pcb.artifacts.length, 'PCB file')),
       pcbUpdated,
       'pcb',
       detail.id,
@@ -1202,12 +1231,12 @@ export const readWorkspaceOverview = (
       'release',
       releaseState,
       releaseEvents.length > 0
-        ? `${releaseEvents.length} release/firmware decision(s)`
+        ? count(releaseEvents.length, 'release decision')
         : releaseState === STAGE_STATE_NEEDS
-          ? 'Release/rev-2 decision pending'
+          ? 'Release decision pending'
           : 'No release plan yet',
       releaseUpdated,
-      'history',
+      'artifacts',
       detail.id,
       variantId,
     ),

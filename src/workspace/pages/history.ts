@@ -1,10 +1,12 @@
 // History: single-column compact timeline with stage tokens, plain actor labels and full
-// timestamps; Copy resume prompt top-right; accessible tabs including Observability files.
+// timestamps; Copy resume prompt top-right; accessible tabs including the log files.
 
 import type { ArtifactEntry, HistoryEvent, WorkspaceOverview } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import { PAGE_LABELS } from '../router';
 import {
   buildResumePrompt,
+  clampText,
   copyWithToast,
   createTabs,
   el,
@@ -22,7 +24,7 @@ import {
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD = 'Timeline of project events and observability files.';
+const PAGE_LEAD = 'What happened in this project, newest first.';
 
 export type HistoryTabId = 'all' | 'decisions' | 'tools' | 'bench' | 'files';
 
@@ -31,7 +33,7 @@ export const HISTORY_TABS: ReadonlyArray<{ id: HistoryTabId; label: string }> = 
   { id: 'decisions', label: 'Decisions' },
   { id: 'tools', label: 'Tools & locks' },
   { id: 'bench', label: 'Bench & session' },
-  { id: 'files', label: 'Observability files' },
+  { id: 'files', label: 'Log files' },
 ];
 
 const OBS_GROUPS = new Set(['events', 'decisions', 'locks', 'reports']);
@@ -62,41 +64,19 @@ export function filterObservabilityArtifacts(artifacts: ArtifactEntry[]): Artifa
     });
 }
 
-function eventHaystack(event: HistoryEvent): string {
-  return `${event.kind ?? ''} ${event.title ?? ''} ${event.detail ?? ''} ${event.source ?? ''}`.toLowerCase();
+/** Every event has one tab, given by where it was recorded, never by the words in its text. */
+function eventTab(event: HistoryEvent): HistoryTabId {
+  const kind = event.kind ?? '';
+  if (event.source === 'decisions' || kind.startsWith('decision')) return 'decisions';
+  if (event.source === 'locks' || event.source === 'docs' || kind.startsWith('tool')) return 'tools';
+  return 'bench';
 }
 
 /** Pure filter for a history tab (events are returned newest-first). */
 export function historyEventsForTab(events: HistoryEvent[], tab: HistoryTabId): HistoryEvent[] {
   const sorted = events.slice().sort((a, b) => String(b.ts ?? '').localeCompare(String(a.ts ?? '')));
   if (tab === 'all' || tab === 'files') return tab === 'all' ? sorted : [];
-  return sorted.filter((event) => {
-    const text = eventHaystack(event);
-    if (tab === 'decisions') {
-      return (
-        event.source === 'decisions' ||
-        /decision|comment|selected/.test(text) ||
-        (event.kind ?? '').startsWith('decision')
-      );
-    }
-    if (tab === 'tools') {
-      return (
-        event.source === 'locks' ||
-        event.source === 'docs' ||
-        event.actor === 'tool' ||
-        /\btool\b|\block\b|\bdoc\b|freeze|emit|audit|parity|revision|drc|lvs/.test(text)
-      );
-    }
-    if (tab === 'bench') {
-      if (event.source === 'bench') return true;
-      if (event.source === 'events' || event.source === 'docs') {
-        const title = event.title ?? '';
-        return !/\btool\b/i.test(title) && !/\block\b/i.test(title);
-      }
-      return /\bbench\b|\bsession\b|\bstep\b|kickoff/.test(text);
-    }
-    return false;
-  });
+  return sorted.filter((event) => eventTab(event) === tab);
 }
 
 function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HTMLElement {
@@ -121,7 +101,7 @@ function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HT
   });
   return pageHead({
     eyebrow: 'PROJECT',
-    title: 'History',
+    title: PAGE_LABELS.history,
     lead: PAGE_LEAD,
     actions: [copyBtn],
   });
@@ -146,7 +126,7 @@ function eventTimeline(events: HistoryEvent[]): HTMLElement {
     const main = el('div', { class: 'ev-main' });
     main.append(
       el('div', { class: 'ev-title' }, event.title || 'Event'),
-      el('div', { class: 'ev-detail' }, event.detail || ''),
+      el('div', { class: 'ev-detail' }, clampText(event.detail || '')),
     );
     const tag = el('div', { class: 'ev-tag' });
     tag.appendChild(el('span', { class: 'meta-actor' }, event.actor || 'system'));
@@ -158,7 +138,7 @@ function eventTimeline(events: HistoryEvent[]): HTMLElement {
 }
 
 function filesTimeline(artifacts: ArtifactEntry[], ctx: WorkspacePageContext): HTMLElement {
-  if (!artifacts.length) return emptyTimeline('No observability files indexed yet.');
+  if (!artifacts.length) return emptyTimeline('No log files yet.');
   const timeline = el('div', { class: 'timeline history-list' });
   for (const artifact of artifacts) {
     const row = el('div', { class: 'ev-row' });
@@ -237,7 +217,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: 'History', lead: PAGE_LEAD }),
+      pageHead({ eyebrow: 'PROJECT', title: PAGE_LABELS.history, lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],

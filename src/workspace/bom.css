@@ -1,67 +1,4 @@
 /* BOM & orders page. */
-.bom-table td {
-  vertical-align: middle;
-}
-.bom-thumb-col {
-  width: 48px;
-  padding-right: 4px !important;
-}
-.bom-thumb-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
-.bom-thumb {
-  width: 38px;
-  height: 38px;
-  object-fit: cover;
-  border-radius: var(--r-panel);
-  border: 1px solid var(--line-2, rgba(31, 29, 26, 0.14));
-  background: var(--raised, #f0eee9);
-  box-shadow: 0 1px 2px rgba(31, 29, 26, 0.08);
-}
-.bom-thumb--fallback {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-3, #7b756b);
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.03em;
-}
-.bom-thumb--glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-2, #57524a);
-  border-style: dashed;
-}
-.bom-thumb--glyph svg {
-  width: 28px;
-  height: 28px;
-  display: block;
-}
-.bom-mpn-link {
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-weight: 600;
-  color: var(--ink, #1f1d1a);
-  text-decoration-color: var(--line-2, rgba(31, 29, 26, 0.25));
-  text-underline-offset: 2px;
-}
-.bom-mpn-link:hover {
-  color: var(--info);
-}
-.bom-links {
-  min-width: 120px;
-}
-.bom-link {
-  display: inline-block;
-  margin: 0 8px 2px 0;
-  font-size: var(--fs-meta);
-}
-
 .bom-tabs {
   min-width: 0;
 }
@@ -148,10 +85,10 @@
   font-weight: var(--fw-medium);
 }
 
-/* BOM item table: fixed column widths so rows never shift horizontally */
+/* BOM item table: fixed column widths so rows never shift; it scrolls in its own box when narrow. */
 .bom-table {
   table-layout: fixed;
-  min-width: 1120px;
+  min-width: 760px;
 }
 .bom-table th {
   white-space: nowrap;
@@ -160,9 +97,9 @@
   vertical-align: middle;
   padding: 8px 10px;
 }
-.bom-table td:nth-child(2),
-.bom-table td:nth-child(5) {
-  white-space: nowrap;
+.bom-table .bom-refs {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: normal;
 }
 .bom-table td:nth-child(3) {
   overflow: hidden;
@@ -208,7 +145,7 @@
   height: 22px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--r-control, 6px);
+  border-radius: var(--r-control);
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
@@ -217,10 +154,6 @@
   border-color: var(--line);
   background: var(--raised);
   color: var(--ink);
-}
-.bom-copy-btn:focus-visible {
-  outline: 2px solid var(--info);
-  outline-offset: 1px;
 }
 .bom-copy-btn .ic {
   width: 16px;
@@ -240,7 +173,6 @@
   font-size: var(--fs-meta);
 }
 .bom-thumb-col {
-  width: 52px;
   padding-right: 4px !important;
 }
 .bom-thumb-link {
@@ -257,16 +189,6 @@
   border: 1px solid var(--line-2);
   background: var(--raised);
   box-shadow: 0 1px 2px rgba(31, 29, 26, 0.08);
-}
-.bom-thumb--fallback {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.03em;
 }
 .bom-thumb--glyph {
   display: inline-flex;
@@ -361,7 +283,7 @@
   overflow-wrap: anywhere;
 }
 .bom-thumb-preview-empty {
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-semibold);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -370,22 +292,10 @@
 .bom-view-toggle {
   margin-left: 2px;
 }
-.bom-ref-summary {
-  color: var(--ink-2);
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-semibold, 600);
-  cursor: help;
-  text-decoration: underline dotted var(--line-2);
-  text-underline-offset: 2px;
-}
-.bom-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  min-width: 0;
-}
+/* The cell stays a table cell so its bottom border lines up with the row. */
 .bom-links .bom-link {
-  margin: 0;
+  display: inline-block;
+  margin-right: 8px;
 }
 .bom-link {
   font-size: var(--fs-meta);
@@ -414,6 +324,10 @@
   border-radius: var(--r-panel);
   background: var(--card);
   box-shadow: var(--shadow);
+}
+.bom-menu-panel.from-left {
+  right: auto;
+  left: 0;
 }
 .bom-menu-item {
   display: grid;
@@ -449,7 +363,7 @@
 }
 .bom-menu-label {
   padding: 6px 9px 3px;
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
