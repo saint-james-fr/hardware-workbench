@@ -1,8 +1,8 @@
 import { parse as parseYaml } from 'yaml';
 import { emitCircuitDoc } from './emit/circuit-doc.js';
 import { emitNetlistCircuitDoc } from './emit/netlist-doc.js';
-import { loadNetlist } from './intent/load.js';
-import { isDeskSkipped } from './intent/desk-policy.js';
+import { loadNetlist, loadPinnedGeometry } from './intent/load.js';
+import { isDeskPinned, isDeskSkipped } from './intent/desk-policy.js';
 import { boardOptionsFromDoc, docToNetlist, isNetlistOnly, type NetlistDoc } from './intent/parse-doc.js';
 import { lintDeclaredNetlist } from './lvs/netlist-lint.js';
 import { runLvs } from './lvs/lvs.js';
@@ -29,6 +29,32 @@ const emptyExtraction = (): Extraction => ({
   unplaced: [],
 });
 
+/**
+ * A desk-pinned layout is checked as it is written. Loading it for the desk drops wires that short two
+ * nets and routes what is missing, which would hide exactly the errors LVS is for. Only a part that has
+ * no placement yet needs that repair: what it did is then reported, and a written short stays an error.
+ */
+const lvsOfPinnedDesk = (text: string, doc: NetlistDoc) => {
+  const options = boardOptionsFromDoc(doc);
+  const written = runLvs(loadPinnedGeometry(text), options);
+  const isPlaced = ([ref, spec]: [string, { offBoard?: unknown }]): boolean =>
+    spec.offBoard !== undefined || doc.placement?.[ref] !== undefined;
+  if (Object.entries(doc.parts ?? {}).every(isPlaced)) return written;
+
+  const circuit = loadNetlist(text);
+  const repaired = runLvs(circuit, options);
+  const notes = (circuit.reconciled ?? []).map((message) => ({
+    severity: 'warning' as const,
+    code: 'layout-reconciled' as const,
+    ref: doc.name ?? 'circuit',
+    message,
+  }));
+  return {
+    ...repaired,
+    findings: [...written.findings.filter((f) => f.code === 'short-circuit'), ...repaired.findings, ...notes],
+  };
+};
+
 export const lvsFromYaml = (text: string, project: ProjectBuildDefaults = {}) => {
   const doc = parseYaml(text) as NetlistDoc;
   if (doc === null || typeof doc !== 'object') throw new Error('Invalid YAML');
@@ -46,6 +72,7 @@ export const lvsFromYaml = (text: string, project: ProjectBuildDefaults = {}) =>
       extraction: emptyExtraction(),
     };
   }
+  if (isDeskPinned(doc)) return lvsOfPinnedDesk(text, doc);
   // Netlist-only YAML is auto-placed/routed by loadNetlist, so LVS checks the
   // actual solved geometry — never just the declared netlist. Declaration lint
   // still supplies diagnostics when a malformed netlist cannot be placed.

@@ -17,6 +17,7 @@ export type FindingCode =
   | 'floating-pin'
   | 'hole-conflict'
   | 'isolation-bridge'
+  | 'layout-reconciled'
   | 'lead-span-long'
   | 'lead-span-short'
   | 'nc-connected'

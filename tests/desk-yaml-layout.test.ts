@@ -73,6 +73,50 @@ describe('reconcile: an agent edits the netlist of a desk-pinned file', () => {
   });
 });
 
+describe('LVS of a desk-pinned file', () => {
+  // Two holes of different nets, taken from the parts of the pinned desk.
+  const shorted = (edit?: (doc: ReturnType<typeof parseDocument>) => void) => {
+    const { yaml } = pinned();
+    const { nets, placement } = parse(yaml) as {
+      nets: Record<string, string[]>;
+      placement: Record<string, string | string[]>;
+    };
+    const ends = Object.values(nets)
+      .map((pins) => pins.map((pin) => placement[pin.split('.')[0]!]).find((at) => Array.isArray(at)))
+      .filter((at): at is string[] => Array.isArray(at));
+    const part = ends[0]!;
+    const doc = parseDocument(yaml);
+    (doc.get('wires') as YAMLSeq).add(doc.createNode([part[0], part[1]]));
+    edit?.(doc);
+    return lvsFromYaml(doc.toString()).findings;
+  };
+
+  it('reports a wire that shorts two nets instead of dropping it first', () => {
+    expect(shorted().map((f) => f.code)).toContain('short-circuit');
+  });
+
+  it('still reports it when a new part has no placement yet, and says what it placed', () => {
+    const findings = shorted((doc) => {
+      doc.setIn(['parts', 'RNEW'], doc.createNode({ type: 'resistor', value: '10k' }));
+      doc.setIn(['nets', 'RNEW_A'], doc.createNode(['RNEW.1']));
+      doc.setIn(['nets', 'RNEW_B'], doc.createNode(['RNEW.2']));
+    });
+    expect(findings.map((f) => f.code)).toContain('short-circuit');
+    expect(findings.some((f) => f.code === 'layout-reconciled' && f.message.includes('RNEW'))).toBe(true);
+  });
+
+  it('reports a missing wire instead of routing it first', () => {
+    const { yaml } = pinned();
+    // Some wires only double another path, so look at what each single removal gives.
+    const codes = (parse(yaml).wires as unknown[]).flatMap((_, i) => {
+      const doc = parseDocument(yaml);
+      (doc.get('wires') as YAMLSeq).delete(i);
+      return lvsFromYaml(doc.toString()).findings.map((f) => f.code);
+    });
+    expect(codes).toContain('open-net');
+  });
+});
+
 describe('drift and update-netlist-from-desk', () => {
   it('reports a wire moved to another net, and the netlist can be rebuilt from the desk', () => {
     const { before, yaml } = pinned();

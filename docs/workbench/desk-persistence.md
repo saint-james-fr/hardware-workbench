@@ -35,6 +35,10 @@ YAML and carries those details over by stable keys (part ref, a wire's two holes
   (`solveIncremental`), unjoined nets are routed, wires to vanished terminals or wires that now short
   two declared nets are dropped and reported (`Circuit.reconciled`). Hand-authored pinned files
   (no `meta.layout: desk`) keep the old strict behaviour.
+- **LVS never repairs first.** `npm run lvs`, `hwb circuit lvs` and MCP `netlist_lvs` check a desk-pinned
+  file exactly as written, like the desk badge: a wire that shorts two nets or a missing wire is an error.
+  If a new part has no placement yet, they check the reconciled layout, list each repair as
+  `layout-reconciled`, and still report every written short.
 - **Destructive rewrites are guarded.** MCP `circuit_write` refuses to drop `placement`/`wires` of a
   desk-pinned file unless `layoutReset: true`.
 - **Concurrency.** Saves carry `baseHash`; a changed file returns 409, the desk takes in the other
