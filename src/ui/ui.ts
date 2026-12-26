@@ -38,7 +38,7 @@ import { Inspector, WIRE_CSS } from './inspector';
 import { Issues } from './issues';
 import type { Library } from './library';
 import { closeMenus, installMenus, openSub } from './menus';
-import { logoSVG, paintIcons, pxSVG, snapPixels, wireIcon, type PixelIcon } from './px';
+import { logoSVG, paintIcons, pxSVG, snapPixels, wireIcon } from './px';
 import { SelectionBar } from './selection-bar';
 import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
@@ -455,7 +455,7 @@ export class UI {
       });
       swatches.append(b);
     });
-    $('[data-check="hide-wires"]').addEventListener('click', () => this.setWiresHidden(!this.wiresHidden));
+    $('#hide-wires').addEventListener('click', () => this.setWiresHidden(!this.wiresHidden));
     $('[data-check="flow"]').addEventListener('click', () => {
       this.sim.setFlowEnabled(!this.sim.flowEnabled);
       writeFlag('flow', this.sim.flowEnabled);
@@ -620,19 +620,25 @@ export class UI {
   }
 
   private syncChecks(): void {
-    $('[data-check="hide-wires"]').setAttribute('aria-checked', String(this.wiresHidden));
     $('[data-check="flow"]').setAttribute('aria-checked', String(this.sim.flowEnabled));
     $('[data-check="names"]').setAttribute('aria-checked', String(!this.tools.pinNames));
     $('#set-magnifier').setAttribute('aria-checked', String(this.tools.magnifier));
-    const eye = $('#hide-notes');
-    const shut = this.notes.isHidden;
+    this.syncEye('#hide-notes', 'notes', this.notes.isHidden);
+    this.syncEye('#hide-wires', 'wires', this.wiresHidden);
+  }
+
+  /** A show/hide button: an open eye while its things show, a shut one while they're hidden. */
+  private syncEye(button: string, what: string, shut: boolean): void {
+    const eye = $(button);
     eye.setAttribute('aria-pressed', String(shut));
-    eye.setAttribute('aria-label', shut ? 'Show notes' : 'Hide notes');
-    eye.dataset.tip = shut ? 'Show notes' : 'Hide notes';
+    const label = `${shut ? 'Show' : 'Hide'} ${what}`;
+    eye.setAttribute('aria-label', label);
+    eye.dataset.tip = label;
     const ic = eye.querySelector<HTMLElement>('.ic')!;
-    if (ic.dataset.ic !== (shut ? 'eyeshut' : 'eye')) {
-      ic.dataset.ic = shut ? 'eyeshut' : 'eye';
-      ic.innerHTML = pxSVG(ic.dataset.ic as PixelIcon);
+    const icon = shut ? 'eyeshut' : 'eye';
+    if (ic.dataset.ic !== icon) {
+      ic.dataset.ic = icon;
+      ic.innerHTML = pxSVG(icon);
     }
   }
 

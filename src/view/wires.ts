@@ -405,10 +405,11 @@ function insulationMesh(geometry: THREE.BufferGeometry, color: WireColor): THREE
 export class WireLayer {
   readonly group = new THREE.Group();
   /**
-   * Everything but the stripped ends in their holes: hidden while wires are held out of sight (H),
+   * Everything but the stripped ends in their holes: faded almost to nothing while wires are hidden,
    * so the holes they use still show tin in them.
    */
   private readonly body = new THREE.Group();
+  private hidden = false;
   /** While wires are hidden, a dot in each wire's colour on the holes it uses. */
   private ends: THREE.InstancedMesh | null = null;
   private entries = new Map<Id, Entry>();
@@ -435,10 +436,14 @@ export class WireLayer {
     this.group.add(this.body);
   }
 
-  /** Hides every wire but its ends in their holes, or shows them again. True if that changed anything. */
+  /**
+   * Fades every wire but its ends in their holes, or shows them again. Hidden wires can't be clicked,
+   * and the highlighted ones keep their halo. True if that changed anything.
+   */
   setHidden(on: boolean): boolean {
-    if (this.body.visible === !on) return false;
-    this.body.visible = !on;
+    if (this.hidden === on) return false;
+    this.hidden = on;
+    this.applyDim();
     this.markEnds();
     return true;
   }
@@ -465,10 +470,6 @@ export class WireLayer {
     mesh.renderOrder = 2;
     this.ends = mesh;
     this.group.add(mesh);
-  }
-
-  get hidden(): boolean {
-    return !this.body.visible;
   }
 
   /** Redraws every wire in the given quality. */
@@ -725,6 +726,7 @@ export class WireLayer {
     mesh.renderOrder = 3;
     this.body.add(mesh);
     this.flow = { mesh, dots };
+    this.applyDim();
     this.tickFlow(performance.now());
   }
 
@@ -742,7 +744,8 @@ export class WireLayer {
   /** `fade`: the other wires step back, also when the trace has no wire of its own. */
   setTraced(ids: readonly Id[], fade = ids.length > 0): void {
     const next = new Set(ids);
-    this.applyTraceDim(fade);
+    this.traceDimmed = fade;
+    this.applyDim();
     if (next.size === this.traced.size && ids.every((id) => this.traced.has(id))) return;
     this.traced = next;
     this.refreshSleeves();
@@ -752,21 +755,23 @@ export class WireLayer {
   private traceDimmed = false;
   private static readonly TRACE_DIM = 0.22;
 
-  private applyTraceDim(on: boolean): void {
-    if (on === this.traceDimmed) return;
-    this.traceDimmed = on;
-    const factor = on ? WireLayer.TRACE_DIM : 1;
+  /** How much of the wires shows while they are hidden. */
+  private static readonly HIDDEN_DIM = 0.06;
+
+  private applyDim(): void {
+    const factor = this.hidden ? WireLayer.HIDDEN_DIM : this.traceDimmed ? WireLayer.TRACE_DIM : 1;
     this.body.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || this.sleeves.includes(o)) return;
-      const materials = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of materials) {
-        if (!('opacity' in m)) continue;
-        const mat = m as THREE.MeshStandardMaterial & { userData: { traceBase?: number } };
-        if (mat.userData.traceBase === undefined) mat.userData.traceBase = mat.opacity ?? 1;
-        mat.transparent = factor < 1 || mat.transparent;
-        mat.opacity = mat.userData.traceBase * factor;
-        mat.needsUpdate = true;
-      }
+      if (o !== this.flow?.mesh) o.castShadow = !this.hidden;
+      const mat = o.material as THREE.Material;
+      mat.userData.base ??= { opacity: mat.opacity, transparent: mat.transparent, depthWrite: mat.depthWrite };
+      const base = mat.userData.base as { opacity: number; transparent: boolean; depthWrite: boolean };
+      const transparent = factor < 1 || base.transparent;
+      if (mat.transparent !== transparent) mat.needsUpdate = true;
+      mat.transparent = transparent;
+      mat.opacity = base.opacity * factor;
+      // A wire that is barely there must not cut off what is behind it.
+      mat.depthWrite = base.depthWrite && !this.hidden;
     });
   }
 
@@ -793,6 +798,7 @@ export class WireLayer {
     } else mesh = insulationMesh(geometry, key);
     (key === 'bare' ? this.group : this.body).add(mesh);
     this.merged.set(key, mesh);
+    this.applyDim();
   }
 
   private showGhost(wire: PendingWire | null, route: Route | null): void {

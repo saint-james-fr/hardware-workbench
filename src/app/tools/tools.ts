@@ -2399,13 +2399,13 @@ export class Tools {
     if (this.mode === 'wire' && this.pending) this.refresh();
   }
 
-  /** While H is held every wire is out of sight; the holes they use still show their ends. */
+  /** While H is held every wire is faded; the holes they use still show their ends. */
   private hideWires(on: boolean): void {
     this.wiresHeld = on;
     this.applyWiresHidden();
   }
 
-  /** Hide wires, from the Wire menu: wires stay out of sight until it's ticked off. */
+  /** The tool bar's Wires button: wires stay faded until it's pressed again. */
   setWiresHidden(on: boolean): void {
     this.wiresHidden = on;
     this.applyWiresHidden();
