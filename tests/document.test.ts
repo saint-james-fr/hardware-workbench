@@ -1,3 +1,4 @@
+import { DIN5_HOLES } from '../src/engine/jack';
 import { describe, expect, it } from 'vitest';
 import { benchDoc } from './helpers/bench-doc';
 import { EXAMPLES } from './helpers/examples';
@@ -234,5 +235,13 @@ describe('reading saved circuits', () => {
     expect(back.parts.map((p) => p.id)).toEqual(['J6']);
     expect(back.wires.map((w) => w.id)).toEqual(['w1', 'w2']);
     expect(notes).toEqual(['Skipped 1 wire to missing holes']);
+  });
+});
+
+describe('DIN-5 terminals', () => {
+  it('stand in the order of the real socket, not in number order', () => {
+    // Switchcraft 57PC5F: looking into the socket, left to right.
+    const order = [...DIN5_HOLES.holes].sort((a, b) => a.x - b.x).map((h) => h.name);
+    expect(order).toEqual(['3', '5', '2', '4', '1']);
   });
 });

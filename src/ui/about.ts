@@ -97,7 +97,7 @@ const BY_ID: Readonly<Record<string, About>> = {
     datasheet: 'https://datasheet.lcsc.com/lcsc/1811154237_Toshiba-Tlp2355_C79598.pdf',
   },
   'din5-midi': {
-    text: 'Panel-mount DIN-5 connector for MIDI in or out (Switchcraft 57PC5F style).',
+    text: 'Panel-mount DIN-5 connector for MIDI in or out (Switchcraft 57PC5F style). Pins from left to right: 3-5-2-4-1 looking into the socket, 1-4-2-5-3 from the solder side.',
     datasheet: 'https://www.sequencer.de/sysex/midi5.pdf',
   },
   '2N7000': {

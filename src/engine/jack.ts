@@ -63,6 +63,12 @@ export const isJackTerminal = (hole: string): hole is AnyJackTerminalName =>
 export const DIN5_PIN_NAMES = ['1', '2', '3', '4', '5'] as const;
 export type Din5PinName = (typeof DIN5_PIN_NAMES)[number];
 
+/**
+ * Pins from left to right, looking into the socket (its front faces +z); from the solder side it
+ * reads 1-4-2-5-3. Switchcraft 57PC5F drawing, rev D.
+ */
+const DIN5_FRONT_ORDER: readonly Din5PinName[] = ['3', '5', '2', '4', '1'];
+
 export const DIN5_PIN_REAR_Z = -6;
 export const DIN5_PIN_Y = 8;
 
@@ -72,7 +78,7 @@ const din5Terminal = (name: Din5PinName, index: number): Hole => ({
   kind: 'rail',
   col: -1,
   row: -1,
-  x: (index - 2) * 2.2,
+  x: (DIN5_FRONT_ORDER.indexOf(name) - 2) * 2.2,
   z: DIN5_PIN_REAR_Z,
   group: index,
 });

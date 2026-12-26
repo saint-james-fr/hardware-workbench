@@ -2060,7 +2060,7 @@ function din5MidiParts(): {
         ...DIN5_ANGLES.map((a) =>
           new THREE.CylinderGeometry(0.42, 0.42, 0.4, 10)
             .rotateX(Math.PI / 2)
-            .translate(Math.sin(a) * arcR, faceY + Math.cos(a) * arcR, 6.08),
+            .translate(Math.sin(a) * arcR, faceY - Math.cos(a) * arcR, 6.08),
         ),
       ])!,
     ),
@@ -2068,11 +2068,11 @@ function din5MidiParts(): {
       mergeGeometries([
         // Front circular bezel flush with the +z face (TorusGeometry already lies in the XY plane).
         new THREE.TorusGeometry(5.85, 0.52, 12, 28).translate(0, faceY, 5.85),
-        // 5 metallic socket collars arranged in the authentic 180° DIN-5 arc.
+        // 5 metallic socket collars arranged in the 180° DIN-5 arc, below the key.
         ...DIN5_ANGLES.map((a) =>
           new THREE.CylinderGeometry(0.72, 0.72, 0.3, 12)
             .rotateX(Math.PI / 2)
-            .translate(Math.sin(a) * arcR, faceY + Math.cos(a) * arcR, 5.95),
+            .translate(Math.sin(a) * arcR, faceY - Math.cos(a) * arcR, 5.95),
         ),
         // 5 rear solder pins matching DIN5_HOLES at z = DIN5_PIN_REAR_Z.
         ...Array.from({ length: 5 }, (_, i) =>
