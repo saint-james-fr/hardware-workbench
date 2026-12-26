@@ -7,6 +7,7 @@ import { boardHole } from '../layout/board-endpoint.js';
 import {
   B0505S_1WR3,
   CERAMIC_DISC,
+  DIODE_AXIAL,
   LED_5MM,
   LM78L05,
   NMOS_2N7000,
@@ -44,6 +45,7 @@ const flexDefForBredbord = (defId: string): FlexiblePart | null => {
   if (defId === 'resistor') return RESISTOR_QUARTER_WATT;
   if (defId.startsWith('cap')) return CERAMIC_DISC;
   if (defId.startsWith('led')) return LED_5MM;
+  if (PARTS[defId]?.kind === 'diode') return DIODE_AXIAL;
   return null;
 };
 
@@ -96,7 +98,7 @@ const anchorFromPart = (part: PartDoc, rigid: RigidPart): MainHole | PerfHole | 
 
 /** Rebuild compile `Circuit` from a saved desk document (for pin trace / LVS UI). */
 export const circuitFromDoc = (doc: CircuitDoc, mainBoardId = 'b1'): Circuit | null => {
-  const main = doc.boards.find((b) => b.id === mainBoardId) ?? doc.boards.find((b) => b.type.startsWith('bb'));
+  const main = doc.boards.find((b) => b.id === mainBoardId) ?? doc.boards[0];
   if (main === undefined) return null;
   const defaultBoardId = main.id;
 
@@ -130,7 +132,9 @@ export const circuitFromDoc = (doc: CircuitDoc, mainBoardId = 'b1'): Circuit | n
             ? ({ kind: 'resistor', ohms: part.value ?? 470 } as const)
             : flexDef.type === 'cap-ceramic'
               ? ({ kind: 'cap', value: '100nF' } as const)
-              : ({ kind: 'led', color: 0x00ff00 } as const);
+              : flexDef.type === DIODE_AXIAL.type
+                ? ({ kind: 'diode' } as const)
+                : ({ kind: 'led', color: 0x00ff00 } as const);
         flexible.push({
           ref: part.id,
           def: flexDef,

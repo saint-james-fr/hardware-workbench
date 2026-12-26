@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { circuitFromDoc } from '../src/engine/compile/analyze/doc-to-layout.js';
+import { displayHoleLabel } from '../src/engine/compile/analyze/hole-labels.js';
 import { deskTraceFor } from '../src/engine/compile/analyze/desk-trace.js';
-import { compilePinKey } from '../src/engine/compile/analyze/pin-keys.js';
+import { compilePinKey, holeLabelForPinKey } from '../src/engine/compile/analyze/pin-keys.js';
 import {
   netFocusForPin,
   pathBetweenPins,
@@ -128,5 +129,49 @@ describe('desk pin trace edge cases', () => {
     expect(view?.status).toBe('no-meta');
     expect(view?.message).toContain('did not come from a netlist');
     expect(view?.net.length).toBeGreaterThan(0);
+  });
+});
+
+describe('pin trace on several boards', () => {
+  // Boards that are not `b1` nor a `bb…` type: the trace used to give up on them.
+  it.each(['clocker/clocker-perma-full-2x.yaml', 'clocker/clocker-breadboard-3x30.yaml'])(
+    'gives the desk hole of every pin of %s, with its board',
+    (file) => {
+      const { doc } = compileFromYaml(readCircuit(file));
+      const desk = deskTraceFor(doc)!;
+      expect(desk).not.toBeNull();
+      for (const part of doc.parts) {
+        const def = PARTS[part.def]!;
+        part.pins.forEach((ref, i) => {
+          const key = compilePinKey(part, def, i);
+          const onBoard = doc.boards.some((b) => b.id === ref.board);
+          const shown = displayHoleLabel(holeLabelForPinKey(desk.circuit, key));
+          expect(`${key} ${shown}`).toBe(`${key} ${onBoard ? `${ref.hole} (${ref.board})` : 'off board'}`);
+          expect(netFocusForPin(desk, doc, key)!.pins).toEqual([{ id: part.id, pin: i }]);
+        });
+      }
+    },
+  );
+
+  it('lists the jumpers of the strip and lights the wires and holes on their own board', () => {
+    const { doc } = compileFromYaml(readCircuit('clocker/clocker-perma-full-2x.yaml'));
+    const desk = deskTraceFor(doc)!;
+    const lit = new Set<string>();
+    let jumpers = 0;
+    for (const part of doc.parts) {
+      part.pins.forEach((_, i) => {
+        const key = compilePinKey(part, PARTS[part.def]!, i);
+        const focus = netFocusForPin(desk, doc, key)!;
+        focus.wireIds.forEach((id) => lit.add(id));
+        for (const ref of focus.holes) expect(doc.boards.map((b) => b.id)).toContain(ref.board);
+        jumpers += localWiresForPin(desk.circuit, desk.boardOpts, key, holeLabelForPinKey(desk.circuit, key)).length;
+      });
+    }
+    // Every wire of the desk is on the net of some pin.
+    expect(lit).toEqual(new Set(doc.wires.map((w) => w.id)));
+    expect(jumpers).toBeGreaterThan(0);
+    const pico = doc.parts.find((p) => p.def === 'pico')!;
+    const strips = netFocusForPin(desk, doc, compilePinKey(pico, PARTS.pico!, 2))!.strips;
+    expect(strips.map((s) => s.a.board)).toContain(pico.pins[2]!.board);
   });
 });

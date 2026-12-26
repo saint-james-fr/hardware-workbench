@@ -51,7 +51,7 @@ import { meterRef, nextRef, partRef, scopeRef, supplyRef, wireRef } from '../sha
 import { scopeCard } from './scope-card';
 import { aboutPart } from './about';
 import { deskTraceFor } from '../engine/compile/analyze/desk-trace.js';
-import { compilePinKey } from '../engine/compile/analyze/pin-keys.js';
+import { compilePinKey, holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
 import { netFocusForPin } from '../engine/compile/analyze/net-path.js';
 import { renderPinTrace } from './pin-trace.js';
 
@@ -313,11 +313,14 @@ export class Inspector {
     into.append(host);
     if (this.tracePin?.id !== part.id) return;
     const desk = deskTraceFor(this.deps.store.doc);
-    if (desk === null) {
-      setText(host, 'Net trace needs a compiled netlist (Import YAML or open a .breadboard.json from compile).');
+    const pinKey = compilePinKey(part, def, this.tracePin.index);
+    if (desk === null || holeLabelForPinKey(desk.circuit, pinKey) === '—') {
+      // Parts the netlist compiler does not know (buttons, displays): the hole is still a fact.
+      const { hole, board } = part.pins[this.tracePin.index]!;
+      setText(host, `Hole ${hole} (${board}). Net trace does not cover this type of part.`);
+      this.deps.tools.clearNetTraceFocus();
       return;
     }
-    const pinKey = compilePinKey(part, def, this.tracePin.index);
     renderPinTrace(host, this.deps.store.doc, desk, pinKey, {
       simLive: this.deps.sim.result.live,
     });

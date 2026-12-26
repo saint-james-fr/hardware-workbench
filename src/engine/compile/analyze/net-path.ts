@@ -1,4 +1,4 @@
-import type { CircuitDoc, HoleRef, Id } from '../../circuit.js';
+import { holeKey, sameHole, type CircuitDoc, type HoleRef, type Id } from '../../circuit.js';
 import { PARTS } from '../../parts.js';
 import type { BoardOptions } from '../board/layout.js';
 import { formatHole, nodeId } from '../board/layout.js';
@@ -9,9 +9,8 @@ import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
 import { parseHole, parsePinRef } from '../intent/hole-ref.js';
 import type { DeskTrace } from './desk-trace.js';
 import { holeLabelForPinKey } from './pin-keys.js';
-import { isOffBoardLabel, isUnplacedLabel } from './hole-labels.js';
-import { bredbordNameToCompileHole, compileHoleToRef } from '../emit/holes.js';
-import { isDin5Pin, isJackTerminal } from '../../jack.js';
+import { isOffBoardLabel, isUnplacedLabel, splitHoleLabel } from './hole-labels.js';
+import { compileHoleToRef } from '../emit/holes.js';
 
 const labelOfEndpoint = (circuit: Circuit, endpoint: Endpoint): string => {
   const scoped = boardIdsInCircuit(circuit).size > 1;
@@ -22,16 +21,10 @@ const graphNodeForLabel = (label: string, boardOpts: BoardOptions): string | nul
   if (isOffBoardLabel(label)) return null;
   if (isUnplacedLabel(label) || label === '—') return null;
   if (/^\w[\w-]*\.\w+$/.test(label)) return `off:${label}`;
-  const scoped = /^([a-z][a-z0-9-]*)>(.+)$/i.exec(label);
-  if (scoped) {
-    try {
-      return `${scoped[1]}:${nodeId(parseHole(scoped[2]!), boardOpts)}`;
-    } catch {
-      return null;
-    }
-  }
+  const { board, hole } = splitHoleLabel(label);
   try {
-    return nodeId(parseHole(label), boardOpts);
+    const node = nodeId(parseHole(hole), boardOpts);
+    return board === null ? node : `${board}:${node}`;
   } catch {
     return null;
   }
@@ -86,20 +79,24 @@ export const stripSegmentsOnExtractedNet = (desk: DeskTrace, pinKey: string): St
 
   const segments: StripSegment[] = [];
   for (const [nid, labels] of byNode) {
-    const main = /^(\d+)(u|l)$/.exec(nid);
+    // `board:12u` when the circuit uses several boards: the labels of the segments keep their board.
+    const { board } = splitHoleLabel(labels[0]!);
+    const scope = board === null ? '' : `${board}>`;
+    const node = board === null ? nid : nid.slice(board.length + 1);
+    const main = /^(\d+)(u|l)$/.exec(node);
     if (main !== null) {
       const col = main[1];
       const rows = main[2] === 'u' ? UPPER_ROWS : LOWER_ROWS;
       for (let i = 0; i < rows.length - 1; i++) {
-        segments.push({ from: `${col}${rows[i]}`, to: `${col}${rows[i + 1]}` });
+        segments.push({ from: `${scope}${col}${rows[i]}`, to: `${scope}${col}${rows[i + 1]}` });
       }
       continue;
     }
-    if (!nid.startsWith('rail:')) continue;
+    if (!node.startsWith('rail:')) continue;
     const holes = labels
       .map((label) => {
         try {
-          return parseHole(label);
+          return parseHole(splitHoleLabel(label).hole);
         } catch {
           return null;
         }
@@ -108,30 +105,36 @@ export const stripSegmentsOnExtractedNet = (desk: DeskTrace, pinKey: string): St
       .sort((a, b) => a.index - b.index);
     for (let i = 0; i < holes.length - 1; i++) {
       segments.push({
-        from: formatHole(holes[i]),
-        to: formatHole(holes[i + 1]),
+        from: scope + formatHole(holes[i]!),
+        to: scope + formatHole(holes[i + 1]!),
       });
     }
   }
   return segments;
 };
 
-const stripSegmentsToRefs = (doc: CircuitDoc, segments: readonly StripSegment[]): { a: HoleRef; b: HoleRef }[] => {
-  const boardId = boardIdOf(doc);
-  if (boardId === null) return [];
-  const out: { a: HoleRef; b: HoleRef }[] = [];
-  for (const { from, to } of segments) {
-    try {
-      out.push({
-        a: compileHoleToRef(parseHole(from), boardId),
-        b: compileHoleToRef(parseHole(to), boardId),
-      });
-    } catch {
-      /* skip */
-    }
+/** The desk hole (or jack terminal) of a label of this circuit; null for what is in no hole. */
+const refOfLabel = (circuit: Circuit, label: string): HoleRef | null => {
+  if (isOffBoardLabel(label) || isUnplacedLabel(label) || label === '—') return null;
+  const dot = label.indexOf('.');
+  if (dot >= 0) return { board: label.slice(0, dot), hole: label.slice(dot + 1) };
+  const { board, hole } = splitHoleLabel(label);
+  // Without a board in the label, the circuit uses only one.
+  const boardId = board ?? [...boardIdsInCircuit(circuit)][0];
+  if (boardId === undefined) return null;
+  try {
+    return compileHoleToRef(parseHole(hole), boardId);
+  } catch {
+    return null;
   }
-  return out;
 };
+
+const stripSegmentsToRefs = (circuit: Circuit, segments: readonly StripSegment[]): { a: HoleRef; b: HoleRef }[] =>
+  segments.flatMap(({ from, to }) => {
+    const a = refOfLabel(circuit, from);
+    const b = refOfLabel(circuit, to);
+    return a && b ? [{ a, b }] : [];
+  });
 
 const buildWireGraph = (circuit: Circuit, boardOpts: BoardOptions): Map<string, { peer: string; wire: WireEdge }[]> => {
   const adj = new Map<string, { peer: string; wire: WireEdge }[]>();
@@ -233,14 +236,6 @@ export const netPathForExtractedNet = (desk: DeskTrace, pinKey: string): NetPath
   return { wires: wiresOnExtractedNet(desk, pinKey), nodes: [...extracted.nodes] };
 };
 
-const holeRefsForExtractedNet = (desk: DeskTrace, doc: CircuitDoc, pinKey: string): HoleRef[] => {
-  const netId = desk.extraction.netOfPin.get(pinKey);
-  if (netId === undefined) return [];
-  const extracted = desk.extraction.nets.find((n) => n.id === netId);
-  if (!extracted) return [];
-  return holeRefsOnPath(doc, { wires: wiresOnExtractedNet(desk, pinKey), nodes: extracted.nodes });
-};
-
 export const netFocusForPin = (
   desk: DeskTrace,
   doc: CircuitDoc,
@@ -255,91 +250,31 @@ export const netFocusForPin = (
   if (!path) return null;
   const pins = partPinsFromCompileKeys(doc, [pinKey]);
   if (!pins.length) return null;
-  const strips = stripSegmentsToRefs(doc, stripSegmentsOnExtractedNet(desk, pinKey));
+  const strips = stripSegmentsToRefs(desk.circuit, stripSegmentsOnExtractedNet(desk, pinKey));
   return {
-    wireIds: deskWireIdsForPath(doc, path),
-    holes: holeRefsForExtractedNet(desk, doc, pinKey),
+    wireIds: deskWireIdsForPath(desk.circuit, doc, path),
+    holes: holeRefsOnPath(desk.circuit, path),
     strips,
     pins,
   };
 };
 
-const boardIdOf = (doc: CircuitDoc): string | null => {
-  const main = doc.boards.find((b) => b.id === 'b1') ?? doc.boards.find((b) => b.type.startsWith('bb'));
-  return main?.id ?? null;
-};
+const deskWireIdsForPath = (circuit: Circuit, doc: CircuitDoc, path: NetPath): Id[] =>
+  path.wires.flatMap((edge) => {
+    const from = refOfLabel(circuit, edge.from);
+    const to = refOfLabel(circuit, edge.to);
+    if (!from || !to) return [];
+    const wire = doc.wires.find(
+      (w) => (sameHole(w.a, from) && sameHole(w.b, to)) || (sameHole(w.a, to) && sameHole(w.b, from)),
+    );
+    return wire ? [wire.id] : [];
+  });
 
-const deskEndpointLabel = (ref: HoleRef, doc: CircuitDoc, boardId: string): string | null => {
-  if (ref.board === boardId) {
-    try {
-      return formatHole(bredbordNameToCompileHole(ref.hole));
-    } catch {
-      return null;
-    }
-  }
-  const part = doc.parts.find((p) => p.id === ref.board);
-  if (
-    part &&
-    PARTS[part.def]?.kind === 'jack' &&
-    (part.def === 'din5-midi' ? isDin5Pin(ref.hole) : isJackTerminal(ref.hole))
-  ) {
-    return `${ref.board}.${ref.hole}`;
-  }
-  return null;
-};
-
-export const deskWireIdsForPath = (doc: CircuitDoc, path: NetPath): Id[] => {
-  const boardId = boardIdOf(doc);
-  if (boardId === null) return [];
-  const ids: Id[] = [];
-  for (const edge of path.wires) {
-    for (const w of doc.wires) {
-      const a = deskEndpointLabel(w.a, doc, boardId);
-      const b = deskEndpointLabel(w.b, doc, boardId);
-      if (a === null || b === null) continue;
-      if ((a === edge.from && b === edge.to) || (a === edge.to && b === edge.from)) {
-        ids.push(w.id);
-        break;
-      }
-    }
-  }
-  return ids;
-};
-
-export const holeRefsOnPath = (doc: CircuitDoc, path: NetPath): HoleRef[] => {
-  const boardId = boardIdOf(doc);
-  if (boardId === null) return [];
-  const out: HoleRef[] = [];
-  const seen = new Set<string>();
-  for (const label of path.nodes) {
-    if (isOffBoardLabel(label) || isUnplacedLabel(label) || label === '—' || label.includes('.')) continue;
-    try {
-      const hole = parseHole(label);
-      const ref = compileHoleToRef(hole, boardId);
-      const key = `${ref.board}:${ref.hole}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(ref);
-    } catch {
-      /* rail / off-board */
-    }
-  }
-  for (const edge of path.wires) {
-    for (const label of [edge.from, edge.to]) {
-      if (label.includes('.')) continue;
-      try {
-        const hole = parseHole(label);
-        const ref = compileHoleToRef(hole, boardId);
-        const key = `${ref.board}:${ref.hole}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push(ref);
-      } catch {
-        /* skip */
-      }
-    }
-  }
-  return out;
+/** Holes of the boards only: jack terminals are not lit as holes. */
+const holeRefsOnPath = (circuit: Circuit, path: NetPath): HoleRef[] => {
+  const labels = [...path.nodes, ...path.wires.flatMap((w) => [w.from, w.to])].filter((l) => !l.includes('.'));
+  const refs = labels.flatMap((l) => refOfLabel(circuit, l) ?? []);
+  return [...new Map(refs.map((ref) => [holeKey(ref), ref])).values()];
 };
 
 export const partPinsFromCompileKeys = (doc: CircuitDoc, pinKeys: readonly string[]): { id: Id; pin: number }[] => {
@@ -356,13 +291,12 @@ export const partPinsFromCompileKeys = (doc: CircuitDoc, pinKeys: readonly strin
     let pin = 0;
     switch (def.kind) {
       case 'led':
+      case 'diode':
         pin = tail === 'a' ? 0 : 1;
         break;
       case 'jack':
-        pin = tail === 'tip' ? 0 : 1;
-        break;
-      case 'pot':
-        pin = tail === '1' ? 0 : tail === 'W' ? 1 : 2;
+        pin = def.pinNames.indexOf(tail);
+        if (pin < 0) continue;
         break;
       default:
         pin = Number(tail) - 1;

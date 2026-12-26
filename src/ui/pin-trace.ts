@@ -6,6 +6,7 @@ import {
   HOLE_UNPLACED,
   isOffBoardLabel,
   isUnplacedLabel,
+  splitHoleLabel,
 } from '../engine/compile/analyze/hole-labels.js';
 import { declaredNetForPin, holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
 import type { DeskTrace } from '../engine/compile/analyze/desk-trace.js';
@@ -176,18 +177,20 @@ export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): 
 };
 
 const holesOfStrip = (strip: string): string[] => {
-  const main = /^(\d+)(u|l)$/.exec(strip);
-  if (main !== null) return mainHolesOfNode(Number(main[1]), main[2] as 'u' | 'l').map(formatHole);
+  const main = /^(?:(.+):)?(\d+)(u|l)$/.exec(strip);
+  if (main !== null) {
+    const scope = main[1] === undefined ? '' : `${main[1]}>`;
+    return mainHolesOfNode(Number(main[2]), main[3] as 'u' | 'l').map((hole) => scope + formatHole(hole));
+  }
   return [];
 };
 
 const stripFromHole = (hole: string, boardOpts: BoardOptions): string | null => {
   if (hole === '—' || isOffBoardLabel(hole) || hole === HOLE_UNPLACED) return null;
-  const scoped = /^([a-z][a-z0-9-]*)>(.+)$/i.exec(hole);
-  const holeText = scoped?.[2] ?? hole;
+  const scoped = splitHoleLabel(hole);
   try {
-    const strip = nodeId(parseHole(holeText), boardOpts);
-    return scoped ? `${scoped[1]}:${strip}` : strip;
+    const strip = nodeId(parseHole(scoped.hole), boardOpts);
+    return scoped.board === null ? strip : `${scoped.board}:${strip}`;
   } catch {
     return null;
   }
