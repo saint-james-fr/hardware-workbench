@@ -195,12 +195,9 @@ export function icon(name: string): HTMLElement {
   return wrap;
 }
 
+/** Coloured tile of the menu: the colour of the workflow stage, or of the page itself. */
 export function navIcon(name: string, stage?: StageId): HTMLElement {
-  const wrap = el('span', {
-    class: 'ic nav-ic',
-    'aria-hidden': 'true',
-    ...(stage ? { dataset: { stage } } : {}),
-  });
+  const wrap = el('span', { class: 'ic nav-ic', 'aria-hidden': 'true', dataset: { stage: stage ?? name } });
   wrap.appendChild(svgIcon(name));
   return wrap;
 }

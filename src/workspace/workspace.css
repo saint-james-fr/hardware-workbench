@@ -49,6 +49,7 @@
   --stage-pcb: #b25725;
   --stage-release: #8a6a18;
   --stage-neutral: #6a645b;
+  --nav-renders: #a83e74;
   color-scheme: light;
 }
 
@@ -362,21 +363,24 @@ code,
   display: block;
   padding: 5px 10px;
 }
-.nav-item .nav-ic[data-stage] {
+.nav-item .nav-ic {
   border-radius: 4px;
   padding: 1px;
-  background: color-mix(in srgb, var(--sc, var(--ink-3)) 16%, transparent);
-  color: var(--sc, var(--ink-3));
+  background: color-mix(in srgb, var(--sc) 16%, transparent);
+  color: var(--sc);
 }
-.nav-item .nav-ic[data-stage] svg {
+.nav-item .nav-ic svg {
   width: 13px;
   height: 13px;
 }
 .nav-item.on .ic {
   color: var(--ink);
 }
-.nav-item.on .nav-ic[data-stage] {
-  color: var(--sc, var(--ink));
+.nav-item.on .nav-ic {
+  color: var(--sc);
+}
+.nav-ic {
+  --sc: var(--stage-kickoff);
 }
 .nav-ic[data-stage='spec'] {
   --sc: var(--stage-spec);
@@ -393,8 +397,11 @@ code,
 .nav-ic[data-stage='pcb'] {
   --sc: var(--stage-pcb);
 }
-.nav-ic[data-stage='release'] {
+.nav-ic[data-stage='enclosure'] {
   --sc: var(--stage-release);
+}
+.nav-ic[data-stage='render'] {
+  --sc: var(--nav-renders);
 }
 
 .ws-main-col {
