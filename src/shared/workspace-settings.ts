@@ -167,26 +167,26 @@ export type VerificationModeOption = {
 export const VERIFICATION_MODE_OPTIONS: readonly VerificationModeOption[] = [
   {
     value: 'full-bench',
-    label: 'Mode A — full bench',
-    hint: 'Datasheet locks, physical bench measurements and human first power-up are all required.',
+    label: 'Test on the bench',
+    hint: 'You check the datasheets, measure the real circuit and power it up yourself.',
     details: [
-      'G2: datasheet-analysis review + human pin locks required',
-      'G5: physical bench checklist measurements required',
-      'G6: human first power-up required',
-      'Best when analog bench behavior is the proof (audio path, delays, power stages)',
+      'You lock the pins from the datasheet',
+      'You log the bench measurements',
+      'You do the first power-up',
+      'Best when the sound or the power stage is the proof',
     ],
     decision:
       'Mode A: full bench — datasheet-analysis review + human pin locks, physical bench measurements and human first power-up required.',
   },
   {
     value: 'desk-analysis',
-    label: 'Mode B — desk + datasheet analysis',
-    hint: 'Physical bench measurements are waived; datasheet locks and LVS/desk proof remain required.',
+    label: 'Desk and datasheets only',
+    hint: 'No measurements on the real circuit. The datasheets and the breadboard are still checked.',
     details: [
-      'G2: datasheet-analysis review + human pin locks required',
-      'G5: physical bench measurements waived (record the waiver decision)',
-      'LVS / breadboard proof + schematic/PCB netlist parity required',
-      'G6: first power-up stays human-only if the board is built',
+      'You lock the pins from the datasheet',
+      'No bench measurements: this is written down as a decision',
+      'Breadboard, schematic and PCB must match the netlist',
+      'You still do the first power-up, if you build it',
     ],
     decision:
       'Mode B: desk + datasheet analysis — physical bench measurements waived; datasheet-analysis review + human pin locks and LVS/desk proof required.',

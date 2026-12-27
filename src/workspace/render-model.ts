@@ -71,27 +71,3 @@ export function filterRenderEntries(entries: readonly RenderEntry[], options: Re
   });
   return sortRenderEntries(filtered);
 }
-
-/** Counts used by the Renders page summary strip. */
-export function renderEntryCounts(entries: readonly RenderEntry[]): {
-  total: number;
-  synced: number;
-  unverified: number;
-  drafts: number;
-  missing: number;
-  mismatched: number;
-} {
-  let synced = 0;
-  let unverified = 0;
-  let drafts = 0;
-  let missing = 0;
-  let mismatched = 0;
-  for (const entry of entries) {
-    if (entry.status === 'synced') synced += 1;
-    else if (entry.status === 'unverified') unverified += 1;
-    else if (entry.status === 'draft') drafts += 1;
-    else if (entry.status === 'missing') missing += 1;
-    else if (entry.status === 'hash-mismatch') mismatched += 1;
-  }
-  return { total: entries.length, synced, unverified, drafts, missing, mismatched };
-}

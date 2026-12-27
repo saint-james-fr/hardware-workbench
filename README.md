@@ -91,7 +91,7 @@ Creating a project scaffolds the full project tree (with a `.gitignore`, ready f
 
 The workspace is where you steer and verify; your coding agent does the research, drafting, and file work through the CLI/MCP and shipped skills. There is no hidden agent running inside the app.
 
-1. On **New project**, choose **Copy kickoff prompt** and paste it into your agent.
+1. On **New project**, choose **Copy agent prompt** and paste it into your agent.
 2. Answer the short kickoff question rounds (goals, I/O, power, enclosure, constraints, open questions).
 3. The agent writes the specs, decisions, and open questions into the project files. Follow along in **Home**, **Spec & decisions**, **History**, and **Artifacts** — comment, freeze docs, and make the calls that matter.
 
@@ -116,7 +116,7 @@ extension, KiCad / SKiDL / optional `kicad-mcp-pro`, skills and verification):
 
 Every project opens to a consistent set of pages:
 
-- **Home** — stage-by-stage status (kickoff through release), project build-medium/assembly configuration, **Needs you** human actions, recent activity, and **Copy resume prompt**.
+- **Home** — stage-by-stage status (kickoff through release), project build-medium/assembly configuration, **Needs you** human actions, recent activity, and **Copy agent prompt**.
 - **Spec & decisions** — edit spec markdown with comments and doc freezes, append decisions, and copy an agent handoff prompt.
 - **BOM & orders** — variant-scoped BOM revisions with diffs, supplier exports (DigiKey / JLCPCB CSV), SBOM import, order attachments, and component photos/datasheet links.
 - **Schematic / EDA** — the engine-drawn live schematic from your variant netlist (multi-sheet, zoom/pan, net highlight), PDF emit/download, and an agent-driven EDA handoff prompt for EasyEDA, KiCad, or SKiDL.
@@ -125,7 +125,7 @@ Every project opens to a consistent set of pages:
 - **PCB & fab** — variant-scoped PCB revisions, manifests, schematic/PCB handoff, DRC/ERC results, fab-check status, and fab exports/artifacts through your chosen adapter (EasyEDA Pro, KiCad, SKiDL).
 - **Renders** — a read-only gallery of hashed Blender/Cycles product renders from `visualization/manifest.yaml` plus unsynced working previews: variant/kind/source filters, synced/unverified/draft/missing/hash-mismatch badges, and a keyboard-navigable lightbox with copied path/sha256.
 - **Enclosure** — optional: the printed parts of the active variant in 3D, what the check measured, and the STL/3MF/STEP files.
-- **History** — the timeline of decisions, tool runs, locks, and bench results, plus the **Copy resume prompt** action.
+- **History** — the timeline of decisions, tool runs, locks, and bench results, plus the **Copy agent prompt** action.
 - **Artifacts** — searchable index of every project file.
 - **Notes** — a persistent project notebook with pasted/dropped images, available on every project page.
 

@@ -27,6 +27,7 @@ import {
   type WorkspaceSettings,
   type WorkspaceToolStatus,
 } from '../../shared/workspace-settings';
+import { PAGE_LABELS } from '../../shared/urls';
 import { el, errorBlock, icon, loadingBlock, pageHead, setFieldError, statusChip } from '../ui';
 import { cardHead, choiceCards, closeFolderPicker, openFolderPicker, optionSelect } from '../settings-controls';
 import {
@@ -143,9 +144,8 @@ function field(
 
 function head(ctx: WorkspacePageContext): HTMLElement {
   return pageHead({
-    eyebrow: 'WORKSPACE',
-    title: 'Workspace settings',
-    lead: 'Defaults for new projects, where projects live, local toolchain paths and history retention.',
+    title: PAGE_LABELS.settings,
+    lead: 'Defaults for new projects, and the folders and programs of this computer.',
     actions: [
       el(
         'a',
@@ -239,7 +239,7 @@ function renderSettings(
   });
   const buildMediumSelect = optionSelect<'unset' | BuildMedium>(
     [
-      { value: 'unset', label: 'Unset — ask / per project (default)' },
+      { value: 'unset', label: 'Ask me for each project' },
       ...Object.entries(BUILD_MEDIUM_LABELS).map(([value, label]) => ({ value: value as BuildMedium, label })),
     ],
     initial.buildMedium ?? 'unset',
@@ -251,7 +251,7 @@ function renderSettings(
   );
   const deskModeSelect = optionSelect<'unset' | DeskMode>(
     [
-      { value: 'unset', label: 'Auto (derive from build medium)' },
+      { value: 'unset', label: 'Automatic, from the build medium' },
       { value: 'auto', label: DESK_MODE_LABELS.auto },
       { value: 'skip', label: DESK_MODE_LABELS.skip },
     ],
@@ -264,7 +264,7 @@ function renderSettings(
   );
   const assemblySmdSelect = optionSelect<'unset' | AssemblySmd>(
     [
-      { value: 'unset', label: 'Unset — ask / per variant' },
+      { value: 'unset', label: 'Ask me for each variant' },
       ...Object.entries(ASSEMBLY_SMD_LABELS).map(([value, label]) => ({
         value: value as AssemblySmd,
         label,
@@ -285,7 +285,7 @@ function renderSettings(
   const verificationLabel = el(
     'span',
     { class: 'field-label', id: 'settings-verification-mode-label' },
-    'Verification mode',
+    'How you check a design',
   );
   const verificationChoice = choiceCards<VerificationMode>(VERIFICATION_MODE_OPTIONS, initial.verificationMode, {
     name: 'verificationMode',
@@ -316,7 +316,7 @@ function renderSettings(
     id: 'settings-gate-strictness-hint',
     'data-testid': 'settings-gate-strictness-hint',
   });
-  const strictnessLabel = el('span', { class: 'field-label', id: 'settings-gate-strictness-label' }, 'Gate strictness');
+  const strictnessLabel = el('span', { class: 'field-label', id: 'settings-gate-strictness-label' }, 'Warnings');
   const strictnessChoice = choiceCards<GateStrictness>(GATE_STRICTNESS_OPTIONS, initial.gateStrictness, {
     name: 'gateStrictness',
     testId: 'settings-gate-strictness',
@@ -487,7 +487,7 @@ function renderSettings(
           'div',
           { class: 'roots-empty' },
           icon('folder'),
-          el('span', {}, `No custom roots — using the default ${DEFAULT_PROJECT_ROOT}.`),
+          el('span', {}, `No folder set. The default is used: ${DEFAULT_PROJECT_ROOT}`),
         ),
       );
       return;
@@ -557,7 +557,7 @@ function renderSettings(
     schematicHint.textContent = adapterOption(payload.adapters.schematic).hint;
     pcbHint.textContent = adapterOption(payload.adapters.pcb).hint;
     gitHint.textContent = gitPolicyOption(payload.edaGitPolicy).hint;
-    verificationHint.textContent = 'Which checks a new project needs. Recorded as its first decision.';
+    verificationHint.textContent = 'Saved as the first decision of a new project.';
     buildMediumHint.textContent =
       'What new projects are built on. PCB hides the breadboard unless you choose otherwise. Unset lets the agent ask.';
     deskModeHint.textContent =
@@ -580,7 +580,7 @@ function renderSettings(
       resetArmTimer = null;
     }
     resetButton.classList.remove('armed');
-    resetButton.replaceChildren(icon('warn'), el('span', {}, 'Reset to template defaults'));
+    resetButton.replaceChildren(icon('warn'), el('span', {}, 'Reset to defaults'));
   };
 
   const resetButton = el(
@@ -591,7 +591,7 @@ function renderSettings(
       'data-testid': 'reset-workspace-settings',
     },
     icon('warn'),
-    el('span', {}, 'Reset to template defaults'),
+    el('span', {}, 'Reset to defaults'),
   ) as HTMLButtonElement;
 
   const queueSave = (delay = 450): void => {
@@ -698,7 +698,7 @@ function renderSettings(
       resetArmed = true;
       resetButton.classList.add('armed');
       resetButton.replaceChildren(icon('warn'), el('span', {}, 'Click again to reset every default'));
-      setStatus('Warning: resetting replaces every workspace setting with the template defaults.', 'warn');
+      setStatus('This replaces every setting on this page.', 'warn');
       resetArmTimer = setTimeout(() => disarmReset(), 5000);
       return;
     }
@@ -733,20 +733,12 @@ function renderSettings(
   rootsCard.appendChild(cardHead('folder', 'Project roots'));
   const rootsBody = el('div', { class: 'card-b stack-sm' });
   rootsBody.appendChild(
-    el(
-      'p',
-      { class: 'settings-desc' },
-      'Folders scanned for hardware projects (a folder holding hwb.yaml projects, or a project folder itself). New projects are scaffolded inside one of these roots; leave empty to use the default.',
-    ),
+    el('p', { class: 'settings-desc' }, 'Folders where the app looks for projects. New projects go in one of them.'),
   );
   rootsBody.appendChild(rootsList);
   const rootsActions = el('div', { class: 'roots-actions' }, addRootBtn);
   rootsActions.appendChild(
-    el(
-      'span',
-      { class: 'settings-hint' },
-      `HWB_PROJECT_ROOTS overrides this list when set. Default: ${DEFAULT_PROJECT_ROOT}.`,
-    ),
+    el('span', { class: 'settings-hint' }, `HWB_PROJECT_ROOTS replaces this list. Default: ${DEFAULT_PROJECT_ROOT}`),
   );
   rootsBody.appendChild(rootsActions);
   if (envOverride) {
@@ -766,11 +758,11 @@ function renderSettings(
   defaultsCard.appendChild(cardHead('kickoff', 'New project defaults'));
   const defaultsBody = el('div', { class: 'card-b stack' });
   defaultsBody.appendChild(
-    el('p', { class: 'settings-desc' }, 'Applied when scaffolding a new project; existing projects are unchanged.'),
+    el('p', { class: 'settings-desc' }, 'Used when you create a project. Existing projects do not change.'),
   );
-  const schematicField = field('Schematic adapter', schematicSelect, schematicHint);
-  const pcbField = field('PCB adapter', pcbSelect, pcbHint);
-  const gitField = field('EDA git policy', gitSelect, gitHint, 'field full');
+  const schematicField = field('Schematic tool', schematicSelect, schematicHint);
+  const pcbField = field('PCB tool', pcbSelect, pcbHint);
+  const gitField = field('KiCad and EasyEDA files in git', gitSelect, gitHint, 'field full');
   defaultsBody.appendChild(el('div', { class: 'form-grid' }, schematicField, pcbField));
   defaultsBody.appendChild(gitField);
   const buildMediumField = field('Default build medium', buildMediumSelect, buildMediumHint);
@@ -788,7 +780,7 @@ function renderSettings(
     el(
       'p',
       { class: 'settings-hint', id: 'settings-default-variant-name-hint' },
-      'First circuit file scaffolded at circuits/<name>.yaml (default prototype-v1).',
+      'Name of the first circuit file: circuits/<name>.yaml.',
     ),
   );
   const authorField = field(
@@ -804,15 +796,8 @@ function renderSettings(
   defaultsCard.appendChild(defaultsBody);
 
   const gatesCard = el('section', { class: 'card settings-card' });
-  gatesCard.appendChild(cardHead('lock', 'Validation gates'));
+  gatesCard.appendChild(cardHead('lock', 'Validation'));
   const gatesBody = el('div', { class: 'card-b stack-sm' });
-  gatesBody.appendChild(
-    el(
-      'p',
-      { class: 'settings-desc' },
-      'Gate strictness is separate from verification mode: verification mode chooses which gates apply to a project; strictness controls whether advisory warnings block a validation run.',
-    ),
-  );
   const strictnessField = el('div', { class: 'field full settings-choice-field' });
   strictnessField.append(strictnessLabel, strictnessHint, strictnessChoice.node);
   gatesBody.appendChild(strictnessField);
@@ -840,7 +825,7 @@ function renderSettings(
       links.appendChild(el('a', { href: link.url, target: '_blank', rel: 'noopener noreferrer' }, link.label));
     });
     const help = el('details', { class: 'settings-help' });
-    help.append(el('summary', {}, `How to install / locate ${option.label}`), installList, links);
+    help.append(el('summary', {}, `Install ${option.label}`), installList, links);
     block.append(
       label,
       toolInputs[option.key],
@@ -859,21 +844,13 @@ function renderSettings(
     el(
       'p',
       { class: 'settings-desc' },
-      'Desk version history lives in .hwb/desk-history (gitignored). Older unlabeled versions are pruned when a new version is recorded; the newest and named versions are always kept. Set 0 to disable a limit.',
+      'Old versions of the breadboard are deleted past these limits. The newest one and the ones you named always stay. 0 means no limit.',
     ),
   );
   const retentionGrid = el('div', { class: 'form-grid' });
   retentionGrid.append(
-    field(
-      'Max versions per variant',
-      maxVersionsInput,
-      el('p', { class: 'settings-hint' }, 'Default 100. Oldest unlabeled versions are pruned beyond this count.'),
-    ),
-    field(
-      'Max age (days)',
-      maxAgeInput,
-      el('p', { class: 'settings-hint' }, 'Default 90. Older unlabeled versions are pruned.'),
-    ),
+    field('Max versions per variant', maxVersionsInput, el('p', { class: 'settings-hint' }, 'Default 100.')),
+    field('Max age (days)', maxAgeInput, el('p', { class: 'settings-hint' }, 'Default 90.')),
   );
   retentionBody.appendChild(retentionGrid);
   retentionCard.appendChild(retentionBody);
@@ -898,41 +875,7 @@ function renderSettings(
   applyToolStatuses(initialToolsStatus);
   updateHints();
 
-  const helpCard = el('section', { class: 'card settings-card settings-help-card' });
-  helpCard.appendChild(cardHead('info', 'How these settings fit together'));
-  const helpBody = el('div', { class: 'card-b stack' });
-  const helpItems: Array<{ title: string; body: string }> = [
-    {
-      title: 'Project roots',
-      body: 'Folders scanned for hardware projects (any folder with an hwb.yaml, or a project folder itself). New projects are scaffolded inside one of these roots. HWB_PROJECT_ROOTS overrides the saved list when set.',
-    },
-    {
-      title: 'New project defaults',
-      body: 'Adapters and EDA git policy are written to hwb.yaml. The verification mode is recorded as the initial verification.mode decision; the default variant name creates the starter circuit file; the author name is stored as actor on human events (by stays human, agent or tool).',
-    },
-    {
-      title: 'Verification mode vs strictness',
-      body: 'Verification mode chooses which gates a project needs — full bench or waived bench with datasheet-analysis locks. Gate strictness is independent: strict makes hwb validate fail on warnings and draft locks.',
-    },
-    {
-      title: 'Local toolchain',
-      body: 'Paths only affect this machine; CLI and MCP commands read the same .hwb/workspace-settings.json. EasyEDA Pro is also accepted through HWB_EASYEDA_CLI, and scripts/easyeda-cli.mjs reads tools.easyedaCli from here.',
-    },
-    {
-      title: 'History retention',
-      body: 'Prune limits for .hwb/desk-history: oldest unlabeled versions beyond max versions or max age are dropped and unreferenced objects cleaned up. Latest and named versions are never pruned.',
-    },
-  ];
-  for (const item of helpItems) {
-    helpBody.appendChild(
-      el('div', { class: 'settings-help-item' }, el('strong', {}, item.title), el('p', {}, item.body)),
-    );
-  }
-  helpCard.appendChild(helpBody);
-
-  const cols = el('div', { class: 'cols-2 settings-cols' });
-  cols.append(form, el('aside', { class: 'stack settings-aside' }, helpCard));
-  const page = el('div', { class: 'settings-page stack' }, head(ctx), cols);
+  const page = el('div', { class: 'settings-page stack' }, head(ctx), form);
   root.replaceChildren(page);
 }
 

@@ -34,7 +34,7 @@
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-control);
+  border-radius: var(--r);
   background: var(--bar);
   color: var(--ink-2);
   font-family: var(--mono);

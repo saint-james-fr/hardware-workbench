@@ -1,6 +1,7 @@
 // Kickoff (new project): agent-led scaffold. Path/folder input, optional name, "Will create"
 // preview, copyable kickoff prompt, and Create project via POST /api/workspace/scaffold.
 
+import { PAGE_LABELS } from '../../shared/urls';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
   ADAPTER_OPTIONS,
@@ -102,9 +103,9 @@ const WILL_CREATE: Array<{ badge: string; name: string; detail: string }> = [
 
 function head(
   title = 'New project',
-  lead = 'Choose a folder and create the project files, then start the kickoff conversation with your agent.',
+  lead = 'Create the project files, then start the conversation with your agent.',
 ): HTMLElement {
-  return pageHead({ eyebrow: 'WORKSPACE', title, lead });
+  return pageHead({ title, lead });
 }
 
 function renderKickoff(
@@ -196,7 +197,7 @@ function renderKickoff(
   });
   const buildMediumSelect = optionSelect<'unset' | BuildMedium>(
     [
-      { value: 'unset', label: 'Unset — let the agent ask during kickoff' },
+      { value: 'unset', label: 'Let the agent ask me' },
       ...Object.entries(BUILD_MEDIUM_LABELS).map(([value, label]) => ({ value: value as BuildMedium, label })),
     ],
     initialOptions.buildMedium ?? 'unset',
@@ -208,7 +209,7 @@ function renderKickoff(
   );
   const deskModeSelect = optionSelect<'unset' | DeskMode>(
     [
-      { value: 'unset', label: 'Auto (derive from build medium)' },
+      { value: 'unset', label: 'Automatic, from the build medium' },
       { value: 'auto', label: DESK_MODE_LABELS.auto },
       { value: 'skip', label: DESK_MODE_LABELS.skip },
     ],
@@ -287,7 +288,7 @@ function renderKickoff(
       'What the circuit is built on. PCB hides the breadboard unless you choose otherwise. Left unset, the agent asks.';
     deskModeHint.textContent =
       'Whether the project gets a 3D breadboard. Auto follows the build medium: no breadboard for a PCB.';
-    verificationHint.textContent = 'Which checks the project needs. Recorded as its first decision.';
+    verificationHint.textContent = 'Saved as the first decision of the project.';
     previewOptions.textContent = summarizeWorkspaceSettings({
       adapters: { schematic: options.schematic, pcb: options.pcb },
       edaGitPolicy: options.edaGitPolicy,
@@ -342,7 +343,7 @@ function renderKickoff(
         variantName: defaultVariantName,
         created,
       }),
-      'Kickoff prompt copied',
+      'Agent prompt copied',
     );
   };
   const copyPromptButton = el(
@@ -356,7 +357,7 @@ function renderKickoff(
         if (dir) copyPrompt(dir);
       },
     },
-    'Copy kickoff prompt',
+    'Copy agent prompt',
   );
 
   /** Creating is half of the kickoff: the prompt for the agent comes next, so keep it at hand. */
@@ -380,7 +381,7 @@ function renderKickoff(
             'button',
             { type: 'button', class: 'btn primary', onclick: () => copyPrompt(created.dir, true) },
             icon('copy'),
-            'Copy kickoff prompt',
+            'Copy agent prompt',
           ),
           el('a', { class: 'btn', href: ctx.hrefFor('home', { project: created.id, variant: null }) }, 'Open project'),
         ),
@@ -426,17 +427,17 @@ function renderKickoff(
   formBody.appendChild(nameField);
 
   const schematicField = el('div', { class: 'field' });
-  schematicField.appendChild(el('label', { for: 'kickoff-schematic-adapter' }, 'Schematic adapter'));
+  schematicField.appendChild(el('label', { for: 'kickoff-schematic-adapter' }, 'Schematic tool'));
   schematicField.appendChild(schematicSelect);
   schematicField.appendChild(schematicHint);
 
   const pcbField = el('div', { class: 'field' });
-  pcbField.appendChild(el('label', { for: 'kickoff-pcb-adapter' }, 'PCB adapter'));
+  pcbField.appendChild(el('label', { for: 'kickoff-pcb-adapter' }, 'PCB tool'));
   pcbField.appendChild(pcbSelect);
   pcbField.appendChild(pcbHint);
 
   const gitField = el('div', { class: 'field' });
-  gitField.appendChild(el('label', { for: 'kickoff-eda-git-policy' }, 'EDA git policy'));
+  gitField.appendChild(el('label', { for: 'kickoff-eda-git-policy' }, 'KiCad and EasyEDA files in git'));
   gitField.appendChild(gitSelect);
   gitField.appendChild(gitHint);
 
@@ -453,7 +454,7 @@ function renderKickoff(
   const verificationLabel = el(
     'span',
     { class: 'field-label', id: 'kickoff-verification-mode-label' },
-    'Verification mode',
+    'How you check the design',
   );
   const verificationField = el('div', { class: 'field full settings-choice-field' });
   verificationField.append(verificationLabel, verificationHint, verificationChoice.node);
@@ -464,11 +465,9 @@ function renderKickoff(
 
   const settingsLine = el('p', { class: 'settings-hint' });
   settingsLine.append(
-    'Defaults (adapters, EDA git policy, verification mode, starter variant ',
-    el('code', {}, defaultVariantName),
-    ') come from ',
-    el('a', { href: ctx.hrefFor('settings'), 'data-testid': 'kickoff-settings-link' }, 'Workspace settings'),
-    ' and can be overridden per project above. Gate strictness and local toolchain paths are workspace-wide.',
+    'These values come from ',
+    el('a', { href: ctx.hrefFor('settings'), 'data-testid': 'kickoff-settings-link' }, PAGE_LABELS.settings),
+    '. A change here is for this project only.',
   );
   formBody.appendChild(settingsLine);
 

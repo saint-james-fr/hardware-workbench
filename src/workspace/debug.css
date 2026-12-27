@@ -116,7 +116,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--card) 92%, transparent);
   color: var(--ink);
-  font: 500 12px/1.2 var(--font);
+  font: 500 var(--fs-ui)/1.2 var(--font);
   text-decoration: none;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
@@ -137,10 +137,6 @@
   background: var(--ink);
   color: var(--bar);
   border-color: var(--ink);
-}
-.desk-ctl-icon {
-  font-size: 13px;
-  line-height: 1;
 }
 
 .desk-loading,
@@ -246,8 +242,18 @@
 }
 
 .bench-layout.bench-layout--guide-only {
-  grid-template-columns: minmax(0, 860px);
-  justify-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--bar);
+}
+.bench-layout--guide-only .bench-guide {
+  width: 100%;
+  max-width: 908px;
+  padding: 24px;
+  border: 0;
+}
+.bench-header:has(> .bench-empty) {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .bench-guide {
@@ -328,7 +334,7 @@
   min-width: 0;
 }
 .bench-scenario-picker .bench-field-label {
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -339,10 +345,10 @@
   min-height: 30px;
   padding: 4px 8px;
   border: 1px solid var(--line-2);
-  border-radius: var(--r-control);
+  border-radius: var(--r);
   background: var(--card);
   color: var(--ink);
-  font: 500 12px/1.35 var(--font);
+  font: 500 var(--fs-ui)/1.35 var(--font);
   cursor: pointer;
 }
 .bench-refresh {
@@ -421,7 +427,7 @@
 .bench-procedure-title {
   margin: 0;
   color: var(--ink-3);
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -441,7 +447,7 @@
 .bench-step-item {
   min-width: 0;
   border: 1px solid transparent;
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   scroll-margin: 12px;
 }
 .bench-step-item.is-active {
@@ -457,7 +463,7 @@
   width: 100%;
   padding: 10px;
   border: 0;
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   background: transparent;
   color: var(--ink);
   text-align: left;
@@ -469,7 +475,7 @@
 }
 .bench-step-item.is-active .bench-step-trigger {
   padding-bottom: 6px;
-  border-radius: var(--r-panel) var(--r-panel) 0 0;
+  border-radius: var(--r-card) var(--r-card) 0 0;
 }
 .bench-step-item.is-active .bench-step-trigger:hover {
   background: transparent;
@@ -487,7 +493,7 @@
   border-radius: 50%;
   background: var(--card);
   color: var(--ink-3);
-  font: 600 11px/1 var(--mono);
+  font: 600 var(--fs-meta)/1 var(--mono);
 }
 .bench-step-item.is-active .bench-step-marker {
   border-color: var(--ink);
@@ -600,7 +606,7 @@
   border: 0;
   background: none;
   color: var(--info);
-  font: 500 12px/1.4 var(--font);
+  font: 500 var(--fs-ui)/1.4 var(--font);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--info) 30%, transparent);
   text-underline-offset: 2px;
@@ -619,7 +625,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   background: color-mix(in srgb, var(--bar) 82%, var(--card));
 }
 .bench-setup-head {
@@ -694,10 +700,7 @@
   border-radius: 4px;
   background: var(--card);
   color: var(--ink);
-  font: 600 11px/1.5 var(--mono);
-}
-.bench-setup-arrow {
-  color: var(--ink-3);
+  font: 600 var(--fs-meta)/1.5 var(--mono);
 }
 .bench-setup-target {
   color: var(--ink);
@@ -733,7 +736,7 @@
 }
 .bench-expected-label {
   color: var(--ink-3);
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -772,7 +775,7 @@
 }
 .bench-field-label {
   color: var(--ink-2);
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -782,10 +785,10 @@
   min-height: 32px;
   padding: 6px 8px;
   border: 1px solid var(--line-2);
-  border-radius: var(--r-control);
+  border-radius: var(--r);
   background: var(--card);
   color: var(--ink);
-  font: 12px/1.35 var(--font);
+  font: var(--fs-ui)/1.35 var(--font);
 }
 .bench-input::placeholder {
   color: var(--ink-3);
@@ -803,7 +806,7 @@
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--bad) 22%, var(--line));
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   background: color-mix(in srgb, var(--bad-bg) 45%, var(--card));
 }
 .bench-diagnosis-head {
@@ -818,10 +821,10 @@
   width: 100%;
   padding: 7px 8px;
   border: 1px solid var(--line);
-  border-radius: var(--r-control);
+  border-radius: var(--r);
   background: var(--card);
   color: var(--ink-2);
-  font: 11px/1.45 var(--mono);
+  font: var(--fs-meta)/1.45 var(--mono);
   resize: vertical;
 }
 
@@ -852,10 +855,12 @@
   font-weight: var(--fw-semibold);
 }
 .bench-disclosure-title::before {
-  content: '▸';
-  display: inline-block;
-  color: var(--ink-3);
-  font-size: var(--fs-label);
+  content: '';
+  width: 5px;
+  height: 5px;
+  border: solid var(--ink-3);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
   transition: transform 120ms ease;
 }
 .bench-disclosure[open] .bench-disclosure-title::before {
@@ -909,7 +914,7 @@
   border-radius: 4px;
   background: var(--raised);
   color: var(--ink-2);
-  font: 11px/1.5 var(--mono);
+  font: var(--fs-meta)/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
 
@@ -961,12 +966,12 @@
 .bench-log-time {
   margin-left: auto;
   color: var(--ink-3);
-  font: 11px/1.4 var(--mono);
+  font: var(--fs-meta)/1.4 var(--mono);
   white-space: nowrap;
 }
 .bench-log-measure {
   color: var(--ink);
-  font: 11px/1.4 var(--mono);
+  font: var(--fs-meta)/1.4 var(--mono);
   overflow-wrap: anywhere;
 }
 .bench-log-note,
@@ -989,7 +994,7 @@
 .bench-errors {
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent);
-  border-radius: var(--r-control);
+  border-radius: var(--r);
   background: var(--bad-bg);
   color: var(--bad);
   font-size: var(--fs-ui);
@@ -1007,7 +1012,7 @@
   gap: 8px;
   padding: 14px;
   border: 1px dashed var(--line-2);
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   background: var(--card);
 }
 .bench-empty-title {
@@ -1026,7 +1031,7 @@
   border-radius: 4px;
   background: var(--raised);
   color: var(--ink);
-  font: 11px/1.5 var(--mono);
+  font: var(--fs-meta)/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
 
@@ -1037,16 +1042,18 @@
 /* Guide above the desk; the pair scrolls under the top bar. */
 @container (max-width: 1199px) {
   .bench-layout {
-    display: block;
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
   }
   .bench-guide {
+    flex: none;
     overflow: visible;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
   .bench-desk-pane {
-    height: max(340px, 60vh);
+    flex: 1 0 max(340px, 60vh);
   }
 }
 
@@ -1089,19 +1096,19 @@
   gap: 4px 8px;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: var(--r-control);
+  border-radius: var(--r);
   background: var(--card);
 }
 .bench-sim-label {
   color: var(--ink-3);
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .bench-sim-value {
   color: var(--ink);
-  font: 600 13px/1.2 var(--mono);
+  font: 600 var(--fs-body)/1.2 var(--mono);
 }
 .bench-sim-reading.is-beep .bench-sim-value {
   color: var(--ok);
@@ -1127,7 +1134,7 @@
 /* Step photo attachments on Bench (assets/notes images on events/bench.jsonl). */
 .bench-attach {
   border: 1px dashed var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--r);
   padding: 8px;
   display: grid;
   gap: 6px;
@@ -1161,7 +1168,7 @@
   gap: 3px;
   width: 104px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r);
   padding: 3px;
   background: var(--card);
   position: relative;
@@ -1179,7 +1186,7 @@
   background: var(--desk);
 }
 .bench-thumb .bench-thumb-path {
-  font: 11px/1.3 var(--mono);
+  font: var(--fs-meta)/1.3 var(--mono);
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1213,7 +1220,7 @@
   display: block;
   line-height: 0;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--r);
   overflow: hidden;
   background: var(--card);
 }

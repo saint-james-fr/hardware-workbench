@@ -1,5 +1,4 @@
-// Projects page: project cards from /api/projects. No palette (shell disables it here),
-// no desk experiments/library, no orphan links. New project is the primary CTA.
+// Projects page: one card per project of /api/projects, and New project.
 
 import type { ProjectSummary } from '../../shared/project-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
@@ -11,7 +10,6 @@ import {
   loadingBlock,
   needsYouLabel,
   pageHead,
-  sectionTitle,
   statusChip,
   summarizeLocks,
 } from '../ui';
@@ -19,13 +17,9 @@ import {
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD = 'Every circuit lives in a project. Pick up where you left off or start a new one.';
-
 function head(ctx: WorkspacePageContext): HTMLElement {
   return pageHead({
-    eyebrow: 'WORKSPACE',
     title: 'Projects',
-    lead: PAGE_LEAD,
     actions: [
       el('a', { class: 'btn primary', href: ctx.hrefFor('kickoff'), 'data-testid': 'new-project-cta' }, 'New project'),
     ],
@@ -72,12 +66,12 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
   const adapters = project.adapters ?? { schematic: null, pcb: null };
   const adapterText =
     adapters.schematic || adapters.pcb
-      ? [`EDA: ${adapters.schematic ?? 'none'}`, `PCB: ${adapters.pcb ?? 'none'}`].join(' · ')
-      : 'None configured';
+      ? [...new Set([adapters.schematic, adapters.pcb].filter(Boolean))].join(' · ')
+      : 'None yet';
   grid.append(
     cell('Variants', variantFirst, variantExtra),
     cell('BOM', project.bomRevision ?? '—', project.bomRevision ? 'current revision' : 'no revision yet', true),
-    cell('Adapters', adapterText),
+    cell('Tools', adapterText),
   );
   card.appendChild(grid);
 
@@ -183,9 +177,6 @@ function renderProjects(
 ): void {
   const section = el('section', { class: 'stack' });
   const count = data.items.length;
-  section.appendChild(
-    sectionTitle('All projects', el('span', { class: 'mut small' }, `${count} project${count === 1 ? '' : 's'}`)),
-  );
 
   if (!count) {
     section.appendChild(
@@ -203,8 +194,8 @@ function renderProjects(
     section.appendChild(list);
   }
   if (data.roots.length) {
-    const rootsLine = el('p', { class: 'meta-line' }, `Project roots: ${data.roots.join(' · ')} · `);
-    rootsLine.appendChild(el('a', { href: ctx.hrefFor('settings') }, 'Edit roots in Settings'));
+    const rootsLine = el('p', { class: 'meta-line' }, `Project folders: ${data.roots.join(' · ')} · `);
+    rootsLine.appendChild(el('a', { href: ctx.hrefFor('settings') }, 'Change in Settings'));
     section.appendChild(rootsLine);
   }
   root.replaceChildren(head(ctx), section);

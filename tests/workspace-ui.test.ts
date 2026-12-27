@@ -36,7 +36,6 @@ import {
   defaultRenderScope,
   filterRenderEntries,
   humanizeRenderKind,
-  renderEntryCounts,
   renderKindOptions,
   sortRenderEntries,
 } from '../src/workspace/render-model';
@@ -809,7 +808,7 @@ describe('render gallery view model', () => {
     );
   });
 
-  it('sorts newest first and counts statuses', () => {
+  it('sorts newest first', () => {
     expect(sortRenderEntries(entries).map((e) => e.path)).toEqual([
       'visualization/renders/hero.png',
       'visualization/versions/prototype-v1/viz-2/hero.png',
@@ -817,14 +816,6 @@ describe('render gallery view model', () => {
       'visualization/versions/prototype-v1/viz-1/top.png',
       'visualization/versions/prototype-v1/viz-1/detail.png',
     ]);
-    expect(renderEntryCounts(entries)).toEqual({
-      total: 5,
-      synced: 2,
-      unverified: 0,
-      drafts: 1,
-      missing: 1,
-      mismatched: 1,
-    });
   });
 });
 

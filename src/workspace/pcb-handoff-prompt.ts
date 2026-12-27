@@ -9,7 +9,8 @@ export type PcbChecklistStep = {
   id: string;
   title: string;
   sub: string;
-  state: 'ok' | 'fail' | 'unknown' | 'optional';
+  /** `missing`: the file is not there. `unknown`: nothing says that the check was run. */
+  state: 'ok' | 'fail' | 'missing' | 'unknown' | 'optional';
 };
 
 const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -62,14 +63,14 @@ export function buildPcbChecklist(input: {
       : source !== null
         ? "Made from this variant's netlist"
         : 'No schematic is recorded for this variant in eda/manifest.yaml',
-    state: r?.schematicReady === true && source !== null && !otherSource ? 'ok' : 'unknown',
+    state: source === null ? 'missing' : r?.schematicReady === true && !otherSource ? 'ok' : 'unknown',
   });
 
   steps.push({
     id: 'pcb-layout',
     title: `Board file in ${tool}`,
     sub: hasBoard ? baseName(r?.pcbPath ?? '') : 'No board file exists for this variant',
-    state: hasBoard ? 'ok' : 'unknown',
+    state: hasBoard ? 'ok' : 'missing',
   });
 
   steps.push({
@@ -101,7 +102,7 @@ export function buildPcbChecklist(input: {
     sub: input.gerbers.length
       ? input.gerbers.map(baseName).join(', ')
       : `No Gerber file recorded for ${revision}. Add it with hwb pcb export-sync`,
-    state: input.gerbers.length ? 'ok' : 'unknown',
+    state: input.gerbers.length ? 'ok' : 'missing',
   });
 
   // Reads are not logged, so nothing in the project can prove this one.
@@ -116,7 +117,7 @@ export function buildPcbChecklist(input: {
     id: 'jlc-csv',
     title: 'JLCPCB board spec (no parts)',
     sub: input.jlcExport ?? `Not exported for BOM ${input.bomRevision ?? '(none)'}. Use Exports on the BOM page`,
-    state: input.jlcExport ? 'ok' : 'unknown',
+    state: input.jlcExport ? 'ok' : 'missing',
   });
 
   steps.push({

@@ -463,7 +463,7 @@ export class Inspector {
     if (lock.effectiveStatus === 'locked') {
       box.append(el('p', 'insp-lock-ev', `Locked by ${lock.locked_by ?? '?'} at ${lock.locked_at ?? '?'}`));
     } else if (lock.effectiveStatus === 'draft') {
-      box.append(el('p', 'insp-lock-ev', 'Draft only — human must lock this fact (G2).'));
+      box.append(el('p', 'insp-lock-ev', 'Draft. Check it against the datasheet, then lock it.'));
     }
     const btn = el('button', `btn${lock.effectiveStatus === 'locked' ? '' : ' primary'}`);
     btn.type = 'button';

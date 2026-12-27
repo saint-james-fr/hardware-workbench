@@ -19,6 +19,7 @@ import {
 import {
   buildResumePrompt,
   copyWithToast,
+  dropdown,
   el,
   errorBlock,
   icon,
@@ -28,9 +29,7 @@ import {
   navIcon,
   openModal,
   openPalette,
-  projectTagline,
   setFieldError,
-  summarizeLocks,
   type PaletteCommand,
   type PaletteController,
 } from './ui';
@@ -56,6 +55,9 @@ const pageLoaders: Record<PageId, () => Promise<{ page: WorkspacePageModule }>> 
   history: () => import('./pages/history'),
   artifacts: () => import('./pages/artifacts'),
 };
+
+/** Value of the last choice in the variant list. */
+const NEW_VARIANT = '+new';
 
 /** Project pages in sidebar and palette order; their names come from PAGE_LABELS. */
 const PROJECT_NAV: ReadonlyArray<{ page: PageId; icon: string; stage?: StageId; sub: string }> = [
@@ -108,6 +110,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   // Initial shell skeleton; the sidebar/topbar are re-rendered in place, pageRoot stays stable.
   const shellEl = el('div', { class: 'ws-shell', 'data-testid': 'workspace-shell' });
   const sidebar = el('aside', {
+    id: 'ws-sidebar',
     class: 'sidebar ws-sidebar',
     'aria-label': 'Workspace navigation',
     'data-testid': 'workspace-sidebar',
@@ -177,27 +180,14 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   const chromeProject = (): string | null => (state.projectMissing ? null : state.route.project);
   const projectName = (): string => state.project?.name ?? state.overview?.project.name ?? state.route.project ?? '';
   const projectDir = (): string => state.project?.dir ?? state.overview?.project.dir ?? '';
-  const displayDir = (): string => projectDir().replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
-  const projectAdapters = (): { schematic: string | null; pcb: string | null } => {
-    if (state.overview?.effectiveEda?.adapters) return state.overview.effectiveEda.adapters;
-    if (state.project?.adapters) return state.project.adapters;
-    if (state.overview?.project.adapters) return state.overview.project.adapters;
-    return { schematic: null, pcb: null };
-  };
   const projectVariants = (): Array<{ id: string; name?: string }> =>
     (state.project?.variants ?? state.overview?.project.variants ?? []).map((v) => ({
       id: v.id,
       name: v.name,
     }));
-  const projectBomRevision = (): string | null => {
-    if (state.overview) return state.overview.bom?.revision ?? null;
-    return state.project?.bomRevision ?? null;
-  };
   const projectNeedsYou = (): Array<{ id: string; kind: string; title: string; detail: string; target?: string }> =>
     state.overview?.needsYou ?? state.project?.needsYou ?? state.overview?.project.needsYou ?? [];
-  const projectLocks = () => state.project?.locks ?? state.overview?.project.locks ?? [];
   const projectDocs = () => state.project?.docs ?? state.overview?.project.docs ?? [];
-  const tagline = (): string | null => projectTagline(state.project) ?? projectTagline(state.overview?.project) ?? null;
 
   // ---- Toasts ----
   const toast = (message: string, tone: ToastTone = 'info'): void => {
@@ -341,63 +331,14 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     });
     brand.append(
       el('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'HW'),
-      el(
-        'span',
-        {},
-        el('span', { class: 'brand-name' }, 'Hardware Workbench'),
-        el('br'),
-        el('span', { class: 'brand-sub' }, 'project workspace + visualizer'),
-      ),
-    );
-    const navToggle = el(
-      'button',
-      {
-        type: 'button',
-        class: 'btn sm nav-toggle',
-        'aria-expanded': String(navOpen),
-        'data-testid': 'nav-toggle',
-        onclick: () => {
-          navOpen = !navOpen;
-          sidebar.classList.toggle('nav-open', navOpen);
-          navToggle.setAttribute('aria-expanded', String(navOpen));
-        },
-      },
-      'Menu',
+      el('span', { class: 'brand-name' }, 'Hardware Workbench'),
     );
     sidebar.classList.toggle('nav-open', navOpen);
-    sidebar.append(brand, navToggle);
+    sidebar.append(brand);
 
     const projectId = chromeProject();
     if (projectId) {
-      const card = el('a', {
-        class: 'project-card',
-        href: hrefFor('projects'),
-        title: 'Switch project',
-        'data-testid': 'project-card',
-      });
-      const head = el('span', { class: 'pc-head' });
-      head.append(el('span', { class: 'ps-name' }, projectName() || projectId));
-      card.appendChild(head);
-      const desc = tagline();
-      if (desc) card.appendChild(el('span', { class: 'ps-desc' }, desc));
-      const grid = el('span', { class: 'pc-grid' });
-      const row = (key: string, value: string, mono = false): HTMLElement =>
-        el('span', { class: 'pc-row' }, el('span', {}, key), el('b', { class: mono ? 'mono' : '' }, value || '—'));
-      const adapters = projectAdapters();
-      const folder = row('Folder', '', true);
-      folder.title = projectDir();
-      // Cut at the start: the end of a path is what tells folders apart.
-      folder.lastElementChild!.replaceChildren(el('bdi', {}, displayDir() || '—'));
-      folder.lastElementChild!.classList.add('pc-path');
-      grid.append(
-        row('BOM', projectBomRevision() ?? '—', true),
-        folder,
-        row('EDA', adapters.schematic ?? adapters.pcb ?? '—'),
-        row('Locks', summarizeLocks(projectLocks())),
-      );
-      card.appendChild(grid);
-      card.appendChild(el('span', { class: 'pc-more' }, 'Switch project ▾'));
-      sidebar.appendChild(card);
+      sidebar.appendChild(projectSwitcher(projectId));
 
       const nav = el('nav', { class: 'snav', 'aria-label': 'Project pages' });
       nav.appendChild(el('div', { class: 'snav-label' }, 'Project'));
@@ -447,6 +388,34 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       sidebar.appendChild(projectsNav);
       sidebar.appendChild(workspaceNav());
     }
+  }
+
+  /** The open project's name; it opens the list of the other projects. */
+  function projectSwitcher(projectId: string): HTMLElement {
+    const summary = el(
+      'summary',
+      { class: 'project-switch', title: 'Switch project', 'data-testid': 'project-switch' },
+      el('span', { class: 'grow' }, projectName() || projectId),
+      icon('chevron'),
+    );
+    const others = state.projects.filter((project) => project.id !== projectId);
+    const panel = el(
+      'div',
+      { class: 'menu-panel' },
+      ...others.map((project) =>
+        el(
+          'a',
+          {
+            class: 'menu-item',
+            href: hrefFor('home', { project: project.id, variant: project.variants[0]?.id ?? null }),
+          },
+          project.name || project.id,
+        ),
+      ),
+      others.length ? el('div', { class: 'menu-sep' }) : null,
+      el('a', { class: 'menu-item', href: hrefFor('projects') }, 'All projects'),
+    );
+    return dropdown(summary, panel);
   }
 
   /** Project pages that apply to the active variant: a PCB-only variant has no breadboard. */
@@ -625,6 +594,25 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
   function renderTopbar(): void {
     topbar.replaceChildren();
+    // Narrow pages only: the sidebar is closed there until this button opens it.
+    const navToggle = el(
+      'button',
+      {
+        type: 'button',
+        class: 'notes-toggle nav-toggle',
+        'aria-expanded': String(navOpen),
+        'aria-controls': 'ws-sidebar',
+        'data-testid': 'nav-toggle',
+        onclick: () => {
+          navOpen = !navOpen;
+          sidebar.classList.toggle('nav-open', navOpen);
+          navToggle.setAttribute('aria-expanded', String(navOpen));
+        },
+      },
+      icon('bom'),
+      'Menu',
+    );
+    topbar.appendChild(navToggle);
     const projectId = chromeProject();
     const sep = (): HTMLElement => el('span', { class: 'sep', 'aria-hidden': 'true' }, '/');
 
@@ -651,7 +639,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     topbar.appendChild(crumbs);
 
     if (projectId) {
-      const picker = el('div', { class: 'variant-picker-group' });
       const label = el('label', {
         class: 'variant-picker',
         title: 'Active variant: the BOM, schematic, desk and bench pages show this one',
@@ -662,36 +649,22 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         'data-testid': 'variant-select',
       }) as HTMLSelectElement;
       const variants = projectVariants();
-      if (variants.length) {
-        for (const variant of variants) {
-          const option = el('option', { value: variant.id }, variant.id);
-          if (variant.name) option.title = variant.name;
-          if (variant.id === (state.resolvedVariant ?? state.route.variant)) option.selected = true;
-          select.appendChild(option);
-        }
-      } else {
-        const option = el('option', { value: '' }, 'No variants');
+      if (!variants.length) select.appendChild(el('option', { value: '' }, 'No variants'));
+      for (const variant of variants) {
+        const option = el('option', { value: variant.id }, variant.id);
+        if (variant.name) option.title = variant.name;
+        if (variant.id === (state.resolvedVariant ?? state.route.variant)) option.selected = true;
         select.appendChild(option);
-        select.disabled = true;
       }
-      select.addEventListener('change', () => setVariant(select.value || null));
+      select.append(el('hr'), el('option', { value: NEW_VARIANT }, 'New variant…'));
+      const shown = select.value;
+      select.addEventListener('change', () => {
+        if (select.value !== NEW_VARIANT) return setVariant(select.value || null);
+        select.value = shown;
+        openNewVariantDialog(projectId);
+      });
       label.appendChild(select);
-      picker.appendChild(label);
-      const addBtn = el(
-        'button',
-        {
-          type: 'button',
-          class: 'btn sm variant-new-btn',
-          title: 'Create a new circuit variant with its own BOM revisions',
-          'aria-label': 'New variant',
-          'data-testid': 'variant-new',
-        },
-        icon('plus'),
-        el('span', {}, 'New variant'),
-      ) as HTMLButtonElement;
-      addBtn.addEventListener('click', () => openNewVariantDialog(projectId));
-      picker.appendChild(addBtn);
-      topbar.appendChild(picker);
+      topbar.appendChild(label);
     }
 
     const actions = el('div', { class: 'top-actions' });
@@ -723,22 +696,22 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       notesBtn.addEventListener('click', () => toggleNotes());
       actions.appendChild(notesBtn);
     }
-    if (state.route.page !== 'projects') {
-      const button = el(
-        'button',
-        {
-          type: 'button',
-          class: 'cmdk',
-          'aria-haspopup': 'dialog',
-          'aria-keyshortcuts': 'Meta+K Control+K',
-          'data-testid': 'palette-button',
-        },
-        el('span', { class: 'kbd', 'aria-hidden': 'true' }, `${modKeyLabel()}K`),
-        ' Jump',
-      );
-      button.addEventListener('click', () => togglePalette());
-      actions.appendChild(button);
-    }
+    const searchBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'notes-toggle',
+        'aria-label': 'Search pages and projects',
+        'aria-haspopup': 'dialog',
+        'aria-keyshortcuts': 'Meta+K Control+K',
+        'data-testid': 'palette-button',
+      },
+      icon('search'),
+      el('span', {}, 'Search'),
+      el('span', { class: 'kbd', 'aria-hidden': 'true' }, `${modKeyLabel()}K`),
+    );
+    searchBtn.addEventListener('click', () => togglePalette());
+    actions.appendChild(searchBtn);
     const themeBtn = el(
       'button',
       {
@@ -856,7 +829,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   }
 
   function togglePalette(): void {
-    if (state.route.page === 'projects') return;
     if (paletteController) {
       closePalette();
       return;
@@ -876,8 +848,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       state.projects = data.items;
       state.roots = data.roots;
       state.projectsLoaded = true;
-      // Workspace-level pages list all projects in the sidebar.
-      if (!chromeProject()) keepFocus(sidebar, renderSidebar);
+      keepFocus(sidebar, renderSidebar);
     } catch (error) {
       console.warn('Workspace shell: could not load projects list', error);
     }
@@ -1257,7 +1228,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     // An open dialog owns the keyboard; the palette keeps its own open/close shortcut.
     if (!paletteController && document.querySelector('[aria-modal="true"], dialog[open]')) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      if (state.route.page === 'projects') return;
       event.preventDefault();
       togglePalette();
     }

@@ -41,6 +41,11 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-27 redesign of the workspace pages (asked by the PO, branch `ui-redesign`):** the same page header, menus,
+> tabs, sizes and icons on every page; shorter texts; repeated cards, buttons and chips removed; a project menu in the sidebar;
+> long lists show their first rows; the phone layout works. Tests that only searched the source for words are gone. Checked in
+> the browser in both themes and at 1280, 820 and 390 px wide; the PO has not reviewed it yet.
+>
 > **Latest — 2026-12-27 optional 3D-printed enclosures (asked by the PO):** new adapter `enclosure: none | build123d`, one spec per
 > variant, `hwb enclosure status|build|check` (CLI and MCP), skill `hardware-enclosure`, an Enclosure page
 > ([enclosure.md](../conventions/enclosure.md)). First part: a tray for Clocker v2.6 with its faceplate as the lid. The printer is

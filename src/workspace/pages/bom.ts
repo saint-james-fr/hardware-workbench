@@ -27,14 +27,15 @@ import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
   copyWithToast,
   createTabs,
+  dropdown,
   el,
+  emptyBlock,
   errorBlock,
   fileTypeLabel,
   formatTimestamp,
   icon,
   loadPageOverview,
   loadingBlock,
-  metaCell,
   openModal,
   pageHead,
   safeHttpUrl,
@@ -92,9 +93,8 @@ function fileToDataUrl(file: File): Promise<string> {
 
 const bomHead = (variant?: string | null, actions?: Node[]): HTMLElement =>
   pageHead({
-    eyebrow: 'PROJECT',
     title: PAGE_LABELS.bom,
-    lead: `${variant ? `BOM revisions of variant ${variant}` : 'BOM revisions'}. Compare changes, export files for suppliers and attach orders.`,
+    ...(variant ? { status: [el('span', { class: 'mut' }, variant)] } : {}),
     ...(actions ? { actions } : {}),
   });
 
@@ -335,7 +335,7 @@ function fileRow(args: {
   grow.appendChild(el('span', { class: 'sub' }, args.sub));
   children.push(grow);
   if (args.href) {
-    children.push(el('span', { class: 'datasheet-link' }, 'Open ↗'));
+    children.push(el('span', { class: 'datasheet-link' }, 'Open', icon('external')));
     return el(
       'a',
       {
@@ -464,7 +464,7 @@ function buildHead(
   const exportItem = (vendor: 'digikey' | 'jlcpcb', label: string, sub: string): HTMLButtonElement => {
     const button = el(
       'button',
-      { type: 'button', class: 'bom-menu-item', 'data-testid': `bom-export-${vendor}`, ...noRevision },
+      { type: 'button', class: 'menu-item', 'data-testid': `bom-export-${vendor}`, ...noRevision },
       el('span', {}, label),
       el('span', { class: 'sub' }, sub),
     );
@@ -477,7 +477,7 @@ function buildHead(
       el(
         'a',
         {
-          class: 'bom-menu-item',
+          class: 'menu-item',
           href: artifactHref(ctx, projectId, artifacts, raw) ?? ctx.api.contentUrl(projectId, raw),
           target: '_blank',
           rel: 'noopener',
@@ -488,52 +488,32 @@ function buildHead(
     );
   const allExportsBtn = el(
     'button',
-    { type: 'button', class: 'bom-menu-item', 'data-testid': 'bom-view-exports' },
-    'All exports & orders →',
+    { type: 'button', class: 'menu-item', 'data-testid': 'bom-view-exports' },
+    'All exports & orders',
   );
   allExportsBtn.addEventListener('click', () => handlers.onShowExports());
   const panel = el(
     'div',
-    { class: 'bom-menu-panel' },
+    { class: 'menu-panel' },
     exportItem('digikey', 'Export DigiKey CSV', `Parts of revision ${selectedRevision ?? '—'}`),
     exportItem(
       'jlcpcb',
       `Export ${JLC_SPEC_LABEL}`,
       'Bare board only: layers, thickness, finish. Not an assembly BOM.',
     ),
-    el('div', { class: 'bom-menu-sep' }),
-    el('div', { class: 'bom-menu-label' }, `Previous exports (${state.view.exports.length})`),
-    previous.length ? previous : el('p', { class: 'bom-menu-empty small mut' }, 'No exports yet.'),
-    el('div', { class: 'bom-menu-sep' }),
+    el('div', { class: 'menu-sep' }),
+    el('div', { class: 'menu-label' }, `Previous exports (${state.view.exports.length})`),
+    previous.length ? previous : el('p', { class: 'menu-empty small mut' }, 'No exports yet.'),
+    el('div', { class: 'menu-sep' }),
     allExportsBtn,
   );
   const summary = el(
     'summary',
     { class: 'btn', 'data-testid': 'bom-exports-menu' },
-    busy ? 'Exporting…' : `Exports (${state.view.exports.length}) ▾`,
+    busy ? 'Exporting…' : `Exports (${state.view.exports.length})`,
+    icon('chevron'),
   );
-  const menu = el('details', { class: 'bom-menu' }, summary, panel);
-  // Close after a choice, on Escape and on a press outside.
-  panel.addEventListener('click', (event) => {
-    if ((event.target as Element).closest('a, button')) menu.open = false;
-  });
-  menu.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !menu.open) return;
-    menu.open = false;
-    summary.focus();
-  });
-  const onPress = (event: Event): void => {
-    if (!menu.contains(event.target as Node)) menu.open = false;
-  };
-  menu.addEventListener('toggle', () => {
-    if (menu.open) {
-      document.addEventListener('pointerdown', onPress);
-      // On a narrow page the button wraps to the left: open the panel to the right instead.
-      panel.classList.toggle('from-left', summary.getBoundingClientRect().right < panel.offsetWidth);
-    } else {
-      document.removeEventListener('pointerdown', onPress);
-    }
-  });
+  const menu = dropdown(summary, panel);
 
   return bomHead(variant, [newRevisionBtn, importBtn, orderBtn, menu]);
 }
@@ -583,23 +563,22 @@ function renderSelected(
           rel: 'noopener',
           'aria-label': `Open ${selected.file} YAML in a new tab`,
         },
-        'Open YAML ↗',
+        'Open YAML',
+        icon('external'),
       ),
     );
   }
   cardHead.appendChild(actions);
   card.appendChild(cardHead);
 
-  const body = el('div', { class: 'card-b stack' });
-  const grid = el('div', { class: 'meta-grid' });
-  grid.append(
-    metaCell('Variant', selected.variant || view.variant || '—'),
-    metaCell('Revision', selected.revision),
-    metaCell('Reason', selected.reason || '—'),
-    metaCell('Since', selected.since ? formatTimestamp(selected.since) : '—'),
-    metaCell('Source', selected.source || '—'),
-    metaCell('Items', String(selected.items.length)),
-  );
+  const facts = [
+    `${selected.items.length} line${selected.items.length === 1 ? '' : 's'}`,
+    selected.source,
+    selected.since && `since ${formatTimestamp(selected.since)}`,
+  ];
+  const body = el('div', { class: 'card-b stack-sm' });
+  if (selected.reason) body.appendChild(el('p', {}, selected.reason));
+  body.appendChild(el('p', { class: 'meta-line' }, facts.filter(Boolean).join(' · ')));
   const linkEntries = Object.entries(selected.links ?? {});
   if (linkEntries.length) {
     const linksWrap = el('div', { class: 'row wrap' });
@@ -619,39 +598,32 @@ function renderSelected(
         ),
       );
     }
-    grid.appendChild(metaCell('Links', linksWrap));
+    body.appendChild(linksWrap);
   }
-  body.appendChild(grid);
   card.appendChild(body);
   return card;
 }
 
-function renderDiff(previousRevision: string | null, diff: BomDiffEntry[]): HTMLElement {
+function renderDiff(previousRevision: string, diff: BomDiffEntry[]): HTMLElement {
   const card = el('section', { class: 'card bom-diff', id: 'bom-changes', 'data-testid': 'bom-diff' });
   const cardHead = el('div', { class: 'card-h' });
   const left = el('div', { class: 'row wrap' });
-  left.appendChild(el('h2', {}, previousRevision ? `Changes from ${previousRevision}` : 'Initial revision'));
+  left.appendChild(el('h2', {}, `Changes from ${previousRevision}`));
   cardHead.appendChild(left);
-  if (previousRevision) {
-    const changed = diff.filter((d) => d.status === 'changed').length;
-    const added = diff.filter((d) => d.status === 'added').length;
-    const removed = diff.filter((d) => d.status === 'removed').length;
-    cardHead.appendChild(
-      el(
-        'span',
-        { class: 'mut small' },
-        diff.length ? `${changed} changed · ${added} added · ${removed} removed` : 'No item changes',
-      ),
-    );
-  }
+  const changed = diff.filter((d) => d.status === 'changed').length;
+  const added = diff.filter((d) => d.status === 'added').length;
+  const removed = diff.filter((d) => d.status === 'removed').length;
+  cardHead.appendChild(
+    el(
+      'span',
+      { class: 'mut small' },
+      diff.length ? `${changed} changed · ${added} added · ${removed} removed` : 'No item changes',
+    ),
+  );
   card.appendChild(cardHead);
 
-  const body = el('div', { class: 'card-b' });
-  if (!previousRevision) {
-    body.appendChild(el('p', { class: 'small mut' }, 'This is the first revision, so there is nothing to compare.'));
-  } else if (!diff.length) {
-    body.appendChild(el('p', { class: 'small mut' }, `No item changes from ${previousRevision}.`));
-  } else {
+  if (diff.length) {
+    const body = el('div', { class: 'card-b' });
     const list = el('div', { class: 'bom-diff-list' });
     for (const entry of diff) {
       const row = el('div', { class: `bom-diff-entry bom-diff-entry--${entry.status}` });
@@ -677,8 +649,8 @@ function renderDiff(previousRevision: string | null, diff: BomDiffEntry[]): HTML
       list.appendChild(row);
     }
     body.appendChild(list);
+    card.appendChild(body);
   }
-  card.appendChild(body);
   return card;
 }
 
@@ -811,7 +783,12 @@ function renderItems(
     if (fileHref) {
       const links = el('div', { class: 'actions' });
       links.appendChild(
-        el('a', { class: 'btn sm', href: fileHref, target: '_blank', rel: 'noopener' }, 'Open BOM file ↗'),
+        el(
+          'a',
+          { class: 'btn sm', href: fileHref, target: '_blank', rel: 'noopener' },
+          'Open BOM file',
+          icon('external'),
+        ),
       );
       emptyCard.appendChild(links);
     }
@@ -831,7 +808,7 @@ function renderItems(
       'button',
       {
         type: 'button',
-        class: `doc-mode-btn${viewMode === mode ? ' on' : ''}`,
+        class: 'seg-btn',
         'aria-pressed': String(viewMode === mode),
         'data-testid': testId,
       },
@@ -845,7 +822,7 @@ function renderItems(
   };
   const viewToggle = el(
     'span',
-    { class: 'doc-mode-toggle bom-view-toggle', role: 'group', 'aria-label': 'BOM item grouping' },
+    { class: 'seg', role: 'group', 'aria-label': 'BOM item grouping' },
     makeViewBtn('compact', 'Grouped', 'bom-view-compact'),
     makeViewBtn('expanded', 'One per line', 'bom-view-expanded'),
   );
@@ -891,7 +868,7 @@ function renderRevisionsNav(
   busyRevision: string | null,
   onSelect: (revision: string) => void,
 ): HTMLElement {
-  const nav = el('nav', { class: 'doc-nav bom-nav', 'aria-label': 'BOM revisions and sections' });
+  const nav = el('nav', { class: 'doc-nav bom-nav', 'aria-label': 'BOM revisions' });
   nav.appendChild(el('div', { class: 'dn-label' }, 'Revisions'));
   if (!view.versions.length) {
     nav.appendChild(el('span', { class: 'mut small doc-nav-empty' }, 'None yet'));
@@ -916,10 +893,6 @@ function renderRevisionsNav(
     button.addEventListener('click', () => onSelect(version.revision));
     nav.appendChild(button);
   }
-  nav.appendChild(el('div', { class: 'dn-label dn-label-gap' }, 'Sections'));
-  nav.appendChild(el('a', { href: '#bom-revision' }, 'Revision'));
-  nav.appendChild(el('a', { href: '#bom-changes' }, 'Changes'));
-  nav.appendChild(el('a', { href: '#bom-items' }, 'BOM items'));
   return nav;
 }
 
@@ -992,7 +965,6 @@ function renderBom(
 
   if (!view.selected && !view.versions.length) {
     const headNode = buildHead(ctx, projectId, state, artifacts, handlers);
-    const card = el('div', { class: 'card pad stack-sm' });
     const emptyNewBtn = el(
       'button',
       { type: 'button', class: 'btn sm primary', 'data-testid': 'bom-empty-new-revision' },
@@ -1005,23 +977,13 @@ function renderBom(
       'Import supplier BOM…',
     ) as HTMLButtonElement;
     emptyImportBtn.addEventListener('click', () => handlers.onImport());
-    card.append(
-      el('h2', {}, view.variant ? `No BOM revisions for ${view.variant}` : 'No BOM revisions yet'),
-      el(
-        'p',
-        { class: 'small mut' },
-        view.variant
-          ? 'Create the first revision, or import a supplier BOM. Each variant keeps its own revisions.'
-          : 'Import a supplier BOM, or let your agent create the first revision.',
-      ),
-      el(
-        'div',
-        { class: 'actions' },
-        emptyNewBtn,
-        emptyImportBtn,
-        el('a', { class: 'btn sm', href: ctx.hrefFor('artifacts') }, PAGE_LABELS.artifacts),
-        el('a', { class: 'btn sm', href: ctx.hrefFor('spec') }, PAGE_LABELS.spec),
-      ),
+    const card = emptyBlock(
+      view.variant ? `No BOM revisions for ${view.variant}` : 'No BOM revisions yet',
+      view.variant
+        ? 'Create the first revision, or import a supplier BOM. Each variant keeps its own revisions.'
+        : 'Import a supplier BOM, or let your agent create the first revision.',
+      emptyNewBtn,
+      emptyImportBtn,
     );
     root.replaceChildren(headNode, card);
     setTabs(null);
@@ -1041,7 +1003,7 @@ function renderBom(
         const main = el('div', { class: 'stack bom-main' });
         main.append(
           renderSelected(ctx, projectId, view, handlers.onSelectRevision, busyRevision),
-          renderDiff(view.previousRevision, view.diff),
+          ...(view.previousRevision ? [renderDiff(view.previousRevision, view.diff)] : []),
           renderItems(
             ctx,
             view.selected?.items ?? [],

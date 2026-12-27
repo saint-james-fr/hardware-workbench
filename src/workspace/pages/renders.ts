@@ -12,8 +12,9 @@ import {
   errorBlock,
   formatBytes,
   formatTimestamp,
-  loadPageOverview,
+  icon,
   loadingBlock,
+  loadPageOverview,
   openModal,
   pageHead,
   quoteCliArg,
@@ -22,7 +23,6 @@ import {
   defaultRenderScope,
   filterRenderEntries,
   humanizeRenderKind,
-  renderEntryCounts,
   renderKindOptions,
   type RenderSourceFilter,
   type RenderVariantScope,
@@ -34,9 +34,8 @@ let closeLightbox: (() => void) | null = null;
 
 const rendersHead = (actions: HTMLElement[] = []): HTMLElement =>
   pageHead({
-    eyebrow: 'PROJECT',
     title: PAGE_LABELS.renders,
-    lead: 'Product renders recorded in visualization/manifest.yaml, and drafts that are not recorded yet.',
+    lead: 'Synced renders and drafts.',
     actions,
   });
 
@@ -61,15 +60,13 @@ function renderMetaLine(entry: RenderEntry): string {
   const parts: string[] = [];
   if (entry.variant) parts.push(entry.variant);
   else parts.push('project-wide');
-  if (entry.revision) parts.push(`rev ${entry.revision}`);
-  if (entry.updatedAt) parts.push(`updated ${formatTimestamp(entry.updatedAt)}`);
-  if (entry.bytes !== null) parts.push(formatBytes(entry.bytes));
+  if (entry.updatedAt) parts.push(formatTimestamp(entry.updatedAt));
   return parts.join(' · ');
 }
 
 function renderFallback(entry: RenderEntry, compact = false): HTMLElement {
   const wrap = el('div', { class: `render-fallback${compact ? ' compact' : ''}`, 'aria-hidden': 'true' });
-  wrap.append(el('span', { class: 'render-fallback-icon' }, '▧'));
+  wrap.append(icon('render'));
   if (!compact)
     wrap.append(el('span', {}, entry.status === 'missing' ? 'File missing on disk' : 'Preview unavailable'));
   return wrap;
@@ -129,45 +126,23 @@ function buildCard(entry: RenderEntry, ctx: WorkspacePageContext, onOpen: (entry
   badges.appendChild(
     el('span', { class: `status-chip ${meta.tone}`.trim(), 'data-testid': 'render-status' }, meta.label),
   );
-  if (entry.variant) badges.appendChild(el('span', { class: 'render-tag' }, entry.variant));
   thumb.appendChild(badges);
   if (entry.media === 'video' && entry.url) {
-    thumb.appendChild(el('span', { class: 'render-play', 'aria-hidden': 'true' }, '▶'));
+    thumb.appendChild(el('span', { class: 'render-play' }, icon('play')));
   }
   thumb.addEventListener('click', () => onOpen(entry));
   card.appendChild(thumb);
 
   const body = el('div', { class: 'render-body' });
-  const titleRow = el('div', { class: 'render-title-row' });
-  titleRow.append(
+  body.append(
     el('h3', { class: 'render-title' }, humanizeRenderKind(entry.kind)),
-    el('span', { class: 'mut small mono render-kind-raw' }, entry.kind),
+    el('div', { class: 'render-meta small mut', title: entry.path }, renderMetaLine(entry)),
   );
-  body.appendChild(titleRow);
-  body.appendChild(el('div', { class: 'render-meta small mut' }, renderMetaLine(entry)));
-  const pathLine = el('div', { class: 'render-path mono small', title: entry.path }, entry.path);
-  body.appendChild(pathLine);
 
   const foot = el('div', { class: 'render-card-foot' });
   const viewBtn = el('button', { type: 'button', class: 'btn sm', 'data-testid': 'render-view' }, 'View');
   viewBtn.addEventListener('click', () => onOpen(entry));
   foot.appendChild(viewBtn);
-  if (entry.url) {
-    foot.appendChild(
-      el(
-        'a',
-        {
-          class: 'btn sm',
-          href: entry.url,
-          target: '_blank',
-          rel: 'noopener',
-          'data-testid': 'render-open-file',
-          'aria-label': `Open ${entry.path} in a new tab`,
-        },
-        'Open ↗',
-      ),
-    );
-  }
   const copyBtn = el(
     'button',
     { type: 'button', class: 'btn sm ghost', 'data-testid': 'render-copy-path', title: 'Copy project-relative path' },
@@ -196,8 +171,12 @@ function metaRow(key: string, value: string, copyText?: string, ctx?: WorkspaceP
 function openLightbox(ctx: WorkspacePageContext, entries: RenderEntry[], startIndex: number): void {
   closeLightbox?.();
   let index = startIndex;
-  const stepButton = (delta: number, label: string, text: string, testId: string): HTMLButtonElement => {
-    const button = el('button', { type: 'button', class: 'btn sm', 'aria-label': label, 'data-testid': testId }, text);
+  const stepButton = (delta: number, label: string, iconName: string, testId: string): HTMLButtonElement => {
+    const button = el(
+      'button',
+      { type: 'button', class: 'btn sm', 'aria-label': label, 'data-testid': testId },
+      icon(iconName),
+    );
     button.addEventListener('click', () => step(delta));
     return button;
   };
@@ -205,7 +184,8 @@ function openLightbox(ctx: WorkspacePageContext, entries: RenderEntry[], startIn
   const fileLink = el(
     'a',
     { class: 'btn sm', target: '_blank', rel: 'noopener', 'data-testid': 'render-lightbox-open' },
-    'Open file ↗',
+    'Open file',
+    icon('external'),
   );
   const stage = el('div', { class: 'render-lightbox-stage' });
   const foot = el('div', { class: 'render-lightbox-foot' });
@@ -213,9 +193,9 @@ function openLightbox(ctx: WorkspacePageContext, entries: RenderEntry[], startIn
     'div',
     { class: 'actions' },
     entries.length > 1 && [
-      stepButton(-1, 'Previous render', '←', 'render-lightbox-prev'),
+      stepButton(-1, 'Previous render', 'back', 'render-lightbox-prev'),
       count,
-      stepButton(1, 'Next render', '→', 'render-lightbox-next'),
+      stepButton(1, 'Next render', 'arrow', 'render-lightbox-next'),
     ],
     fileLink,
   );
@@ -327,7 +307,7 @@ function renderOverview(
   const activeVariant = ctx.variantId ?? overview.variantId ?? gallery.activeVariant ?? null;
 
   const headActions: HTMLElement[] = [];
-  const refreshBtn = el('button', { type: 'button', class: 'btn sm', 'data-testid': 'renders-refresh' }, 'Refresh');
+  const refreshBtn = el('button', { type: 'button', class: 'btn', 'data-testid': 'renders-refresh' }, 'Refresh');
   refreshBtn.addEventListener('click', onRefresh);
   headActions.push(refreshBtn);
   if (gallery.manifestExists) {
@@ -335,13 +315,14 @@ function renderOverview(
       el(
         'a',
         {
-          class: 'btn sm',
+          class: 'btn',
           href: ctx.api.contentUrl(projectId, gallery.manifestPath),
           target: '_blank',
           rel: 'noopener',
           'data-testid': 'renders-manifest-link',
         },
-        'Manifest ↗',
+        'Manifest',
+        icon('external'),
       ),
     );
   }
@@ -353,37 +334,7 @@ function renderOverview(
     return;
   }
 
-  const summary = el('section', {
-    class: 'card pad render-summary',
-    'data-testid': 'renders-summary',
-    'aria-label': 'Render gallery summary',
-  });
-  const summaryRow = el('div', { class: 'render-summary-row' });
-  const summaryItem = (key: string, value: string, tone = ''): HTMLElement =>
-    el(
-      'span',
-      { class: `render-summary-item${tone}` },
-      el('span', { class: 'k' }, key),
-      el('b', { class: key === 'Revision' ? 'mono' : '' }, value),
-    );
-  const drawSummary = (shown: RenderEntry[]): void => {
-    const counts = renderEntryCounts(shown);
-    summaryRow.replaceChildren(
-      summaryItem('Adapter', gallery.configured ? gallery.adapter : 'not configured'),
-      summaryItem('Synced', String(counts.synced)),
-      summaryItem('Drafts', String(counts.drafts)),
-      ...(counts.unverified ? [summaryItem('Unverified', String(counts.unverified))] : []),
-      ...(counts.missing ? [summaryItem('Missing', String(counts.missing), ' bad')] : []),
-      ...(counts.mismatched ? [summaryItem('File changed', String(counts.mismatched), ' bad')] : []),
-      ...(gallery.revision && state.scope === 'variant' ? [summaryItem('Revision', gallery.revision)] : []),
-      el(
-        'span',
-        { class: 'render-summary-path mono small mut' },
-        gallery.manifestExists ? gallery.manifestPath : `${gallery.manifestPath} (missing)`,
-      ),
-    );
-  };
-  summary.appendChild(summaryRow);
+  let warnings: HTMLElement | null = null;
   if (gallery.warnings.length) {
     const details = el('details', { class: 'render-warnings small', 'data-testid': 'renders-warnings' });
     details.appendChild(
@@ -392,7 +343,7 @@ function renderOverview(
     const list = el('ul', {});
     for (const warning of gallery.warnings) list.appendChild(el('li', {}, warning));
     details.appendChild(list);
-    summary.appendChild(details);
+    warnings = details;
   }
 
   const state = {
@@ -409,18 +360,18 @@ function renderOverview(
   /** Entries of the chosen variant scope: every count on the page is about these. */
   const inScope = (scope = state.scope): RenderEntry[] =>
     filterRenderEntries(entries, { variant: activeVariant, scope });
-  const toggleButton = (on: boolean, cls: string, label: string, onPick: () => void): HTMLButtonElement => {
-    const btn = el('button', { type: 'button', class: `${cls}${on ? ' on' : ''}`, 'aria-pressed': String(on) }, label);
+  const toggleButton = (on: boolean, label: string, onPick: () => void): HTMLButtonElement => {
+    const btn = el('button', { type: 'button', class: 'seg-btn', 'aria-pressed': String(on) }, label);
     btn.addEventListener('click', onPick);
     return btn;
   };
 
-  const scopeWrap = el('div', { class: 'doc-mode-toggle', role: 'group', 'aria-label': 'Variant' });
+  const scopeWrap = el('div', { class: 'seg', role: 'group', 'aria-label': 'Variant' });
   const drawScope = (): void => {
     scopeWrap.replaceChildren(
       ...(['variant', 'all'] as const).map((scope) => {
         const label = scope === 'variant' ? activeVariant : 'All variants';
-        const btn = toggleButton(state.scope === scope, 'doc-mode-btn', `${label} (${inScope(scope).length})`, () => {
+        const btn = toggleButton(state.scope === scope, `${label} (${inScope(scope).length})`, () => {
           state.scope = scope;
           drawScope();
           drawKinds();
@@ -434,27 +385,27 @@ function renderOverview(
   };
   if (activeVariant) toolbar.appendChild(scopeWrap);
 
-  const kindChips = el('div', { class: 'render-chips', role: 'group', 'aria-label': 'Filter by render kind' });
+  const kindSelect = el('select', { 'aria-label': 'Filter by render kind', 'data-testid': 'renders-kind' });
   const drawKinds = (): void => {
     const shown = inScope();
     const kinds = renderKindOptions(shown);
     if (!kinds.includes(state.kind)) state.kind = 'all';
-    kindChips.replaceChildren(
+    kindSelect.replaceChildren(
       ...['all', ...kinds].map((kind) => {
-        const total = kind === 'all' ? shown.length : shown.filter((entry) => entry.kind === kind).length;
-        const label = kind === 'all' ? 'All kinds' : humanizeRenderKind(kind);
-        const btn = toggleButton(state.kind === kind, 'render-chip', `${label} (${total})`, () => {
-          state.kind = kind;
-          drawKinds();
-          refresh();
-          kindChips.querySelector<HTMLElement>(`[data-kind="${CSS.escape(kind)}"]`)?.focus();
-        });
-        btn.dataset.kind = kind;
-        return btn;
+        const total = shown.filter((entry) => kind === 'all' || entry.kind === kind).length;
+        return el(
+          'option',
+          { value: kind, selected: kind === state.kind },
+          `${kind === 'all' ? 'All kinds' : humanizeRenderKind(kind)} (${total})`,
+        );
       }),
     );
   };
-  toolbar.appendChild(kindChips);
+  kindSelect.addEventListener('change', () => {
+    state.kind = kindSelect.value;
+    refresh();
+  });
+  toolbar.appendChild(el('label', { class: 'select-box' }, el('span', {}, 'Kind'), kindSelect));
 
   const sourceSelect = el('select', {
     'aria-label': 'Filter by render source',
@@ -487,7 +438,7 @@ function renderOverview(
     refresh();
   });
   const searchBox = el('label', { class: 'search-box' });
-  searchBox.append(el('span', { 'aria-hidden': 'true' }, '⌕'), searchInput);
+  searchBox.append(icon('search'), searchInput);
   toolbar.appendChild(searchBox);
 
   const count = el('span', {
@@ -498,6 +449,7 @@ function renderOverview(
   toolbar.appendChild(count);
   galleryCard.appendChild(toolbar);
   const noneForVariant = activeVariant !== null && inScope('variant').length === 0;
+  if (warnings) galleryCard.appendChild(warnings);
   const scopeNote = el('p', { class: 'render-note small', 'data-testid': 'renders-scope-note' });
   galleryCard.appendChild(scopeNote);
 
@@ -506,7 +458,6 @@ function renderOverview(
 
   const refresh = (): void => {
     const shown = inScope();
-    drawSummary(shown);
     scopeNote.hidden = !noneForVariant;
     scopeNote.textContent = `No renders for ${activeVariant}.${state.scope === 'all' ? ' Showing all variants.' : ''}`;
     visible = filterRenderEntries(entries, {
@@ -539,7 +490,7 @@ function renderOverview(
   drawScope();
   drawKinds();
   refresh();
-  root.replaceChildren(pageHeader, summary, galleryCard);
+  root.replaceChildren(pageHeader, galleryCard);
 }
 
 async function load(root: HTMLElement, ctx: WorkspacePageContext, fresh = false): Promise<void> {

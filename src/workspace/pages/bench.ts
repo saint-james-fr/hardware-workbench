@@ -5,6 +5,7 @@
 // overlays, no in-app chat: all scenario/result data stays file-backed.
 
 import '../debug.css';
+import { icon } from '../ui';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import type { BenchWorkspaceView, DebugProbePoint, DebugScenarioView } from '../../shared/workspace-types';
 import type {
@@ -157,11 +158,9 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   const fsButton = el('button', 'desk-ctl desk-fs-btn');
   fsButton.type = 'button';
   fsButton.setAttribute('aria-pressed', 'false');
-  const fsIcon = el('span', 'desk-ctl-icon', '⛶');
-  fsIcon.setAttribute('aria-hidden', 'true');
   const fsLabel = el('span', 'desk-ctl-label', 'Fullscreen');
   fsLabel.dataset.fsLabel = '';
-  fsButton.append(fsIcon, fsLabel);
+  fsButton.append(icon('fullscreen'), fsLabel);
 
   const openLink = el('a', 'desk-ctl desk-open-link');
   openLink.href = deskHref({ project: projectId, variant: variantId });
@@ -169,9 +168,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   openLink.rel = 'noopener';
   openLink.setAttribute('aria-label', 'Open full desk in a new tab');
   openLink.title = 'Open full desk in a new tab';
-  const openIcon = el('span', 'desk-ctl-icon', '↗');
-  openIcon.setAttribute('aria-hidden', 'true');
-  openLink.append(openIcon, el('span', 'desk-ctl-label', 'Open full desk'));
+  openLink.append(icon('external'), el('span', 'desk-ctl-label', 'Open full desk'));
 
   const deskStatus = el('p', 'bench-desk-status', 'Connecting to desk…');
   deskStatus.setAttribute('role', 'status');
@@ -517,8 +514,14 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (summary) summary.textContent = selectionSummaryText(state.selection);
   }
 
-  function textButton(label: string, className: string, onClick: () => void, ariaLabel?: string): HTMLButtonElement {
-    const button = el('button', className, label);
+  function textButton(
+    label: string | HTMLElement,
+    className: string,
+    onClick: () => void,
+    ariaLabel?: string,
+  ): HTMLButtonElement {
+    const button = el('button', className);
+    button.append(label);
     button.type = 'button';
     if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
     button.addEventListener('click', onClick);
@@ -540,7 +543,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       img.loading = 'lazy';
       link.append(img);
       thumb.append(link, el('span', 'bench-thumb-path', imagePath));
-      const remove = el('button', 'bench-thumb-remove', '✕');
+      const remove = el('button', 'bench-thumb-remove');
+      remove.append(icon('close'));
       remove.type = 'button';
       remove.setAttribute('aria-label', `Remove image ${imagePath}`);
       remove.addEventListener('click', () => {
@@ -668,7 +672,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const top = el('div', 'bench-header-top');
     top.append(el('h1', 'bench-header-title', 'Bench'));
     const refresh = textButton(
-      '↻',
+      icon('refresh'),
       'icon-btn bench-refresh',
       () => void reload({ focusTarget: 'none' }),
       'Refresh bench scenarios',
@@ -726,7 +730,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     top.append(picker);
 
     const refresh = textButton(
-      '↻',
+      icon('refresh'),
       'icon-btn bench-refresh',
       () => void reload({ focusTarget: 'step' }),
       'Refresh bench scenarios and events',
@@ -831,7 +835,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       dot.setAttribute('aria-hidden', 'true');
       row.append(dot, el('span', 'bench-setup-lead', lead));
       if (jack) row.append(el('span', 'bench-setup-jack', jack));
-      row.append(el('span', 'bench-setup-arrow', '→'));
+      row.append(icon('arrow'));
       row.append(
         el('strong', `bench-setup-target${point ? '' : ' is-missing'}`, point ? formatProbeLabel(point) : 'Not set'),
       );
@@ -935,7 +939,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       return;
     }
 
-    if (deskSkipped) {
+    const addDeskNote = (): void => {
+      if (!deskSkipped) return;
       const note = el(
         'p',
         'bench-visual-note',
@@ -943,11 +948,12 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       );
       note.setAttribute('data-testid', 'bench-desk-skipped-note');
       guide.append(note);
-    }
+    };
 
     const scenario = currentScenario();
     if (!scenario) {
       renderEmptyGuide();
+      addDeskNote();
       return;
     }
 
@@ -957,6 +963,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const scenarios = state.view?.scenarios ?? [];
 
     guide.append(buildScenarioHeader(scenario, scenarios, steps, statuses));
+    addDeskNote();
 
     const procedure = el('section', 'bench-procedure');
     procedure.setAttribute('aria-label', 'Bench procedure');
@@ -971,6 +978,17 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       procedure.append(el('p', 'bench-muted', 'This scenario has no steps yet.'));
     } else {
       const list = el('ol', 'bench-steps');
+      // The passed steps at the start fold away, so the current step is near the top.
+      const firstOpen = steps.findIndex((step, i) => statuses[i] !== 'pass' || stepKey(step.step) === activeKey);
+      const folded = firstOpen >= 3 ? firstOpen : 0;
+      const doneList = el('ol', 'bench-steps');
+      if (folded) {
+        const done = el('details', 'card-more');
+        done.append(el('summary', '', `${folded} steps passed`), doneList);
+        const row = el('li');
+        row.append(done);
+        list.append(row);
+      }
       steps.forEach((step, index) => {
         const kind = statuses[index] ?? 'open';
         const key = stepKey(step.step);
@@ -990,8 +1008,10 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
             isActive ? ', current step' : ''
           }`,
         );
-        const markerText = kind === 'pass' ? '✓' : kind === 'fail' ? '✕' : kind === 'skip' ? '–' : String(index + 1);
-        const marker = el('span', 'bench-step-marker', markerText);
+        const marker = el('span', 'bench-step-marker');
+        marker.append(
+          kind === 'pass' ? icon('check') : kind === 'fail' ? icon('close') : kind === 'skip' ? '–' : String(index + 1),
+        );
         marker.setAttribute('aria-hidden', 'true');
         const main = el('span', 'bench-step-main');
         main.append(el('span', 'bench-step-title', step.title || `Step ${String(step.step)}`));
@@ -1049,7 +1069,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
           }
           item.append(body);
         }
-        list.append(item);
+        (index < folded ? doneList : list).append(item);
       });
       procedure.append(list);
     }

@@ -424,7 +424,7 @@ const collectNeedsYou = (projectDir: string, locks: ProjectLock[]): NeedsYouItem
         id: `lock:${lock.path}`,
         kind: 'lock',
         title: `Lock ${lock.ref} ${lock.mpn} — ${lock.path}`,
-        detail: `status: draft — human gate G2 requires a human lock`,
+        detail: 'Check the pins against the datasheet, then lock it',
         target: lock.path,
       });
     } else if (lock.effectiveStatus === 'stale') {

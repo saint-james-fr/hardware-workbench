@@ -206,7 +206,7 @@ export class DocsDrawer {
   private lockPanel(locks: ProjectLock[]): HTMLElement {
     const wrap = el('div', 'drawer-locks');
     if (!locks.length) {
-      wrap.append(el('p', 'drawer-empty', 'No locks yet — human gate G2 is open.'));
+      wrap.append(el('p', 'drawer-empty', 'No locks yet.'));
       return wrap;
     }
     for (const lock of locks) {
@@ -235,7 +235,7 @@ export class DocsDrawer {
         const meta = el('p', 'mut', `Locked by ${lock.locked_by ?? '?'} at ${lock.locked_at ?? '?'}`);
         card.append(meta);
       } else if (lock.effectiveStatus === 'draft') {
-        const meta = el('p', 'mut', 'Draft only — human must lock this fact (G2).');
+        const meta = el('p', 'mut', 'Draft. Check it against the datasheet, then lock it.');
         card.append(meta);
       }
       const actions = el('div', 'lock-actions');

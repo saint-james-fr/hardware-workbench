@@ -283,7 +283,6 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       await mount(fixture, rendersPage);
 
       expect(fixture.rootEl.textContent).toContain('Renders');
-      expect(fixture.rootEl.querySelector('[data-testid="renders-summary"]')?.textContent).toContain('blender');
       const cards = Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card'));
       expect(cards).toHaveLength(3);
       expect(cards.map((card) => card.dataset.renderPath)).toContain('visualization/renders/prototype-v1/draft.png');
@@ -307,15 +306,18 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       expect(document.querySelector('[data-testid="render-lightbox"]')).toBeNull();
       expect(document.activeElement).toBe(opener);
 
-      const heroChip = fixture.rootEl.querySelector<HTMLButtonElement>('.render-chip[data-kind="hero"]');
-      heroChip!.click();
-      await flushDom();
+      const pickKind = async (kind: string): Promise<void> => {
+        const select = fixture.rootEl.querySelector<HTMLSelectElement>('[data-testid="renders-kind"]')!;
+        select.value = kind;
+        select.dispatchEvent(new Event('change'));
+        await flushDom();
+      };
+      await pickKind('hero');
       expect(
         Array.from(fixture.rootEl.querySelectorAll<HTMLElement>('.render-card')).map((card) => card.dataset.renderKind),
       ).toEqual(['hero']);
 
-      fixture.rootEl.querySelector<HTMLButtonElement>('.render-chip[data-kind="all"]')!.click();
-      await flushDom();
+      await pickKind('all');
       fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="renders-scope-all"]')!.click();
       await flushDom();
       expect(fixture.rootEl.querySelectorAll('.render-card')).toHaveLength(5);

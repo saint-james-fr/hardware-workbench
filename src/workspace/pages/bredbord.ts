@@ -3,6 +3,7 @@
 // desk surface wrapper and open-in-new-tab. Project/variant context comes from the workspace shell.
 
 import '../debug.css';
+import { icon } from '../ui';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
 import { isTrustedDeskEvent } from '../desk-message';
@@ -101,11 +102,9 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   const fsButton = el('button', 'desk-ctl desk-fs-btn');
   fsButton.type = 'button';
   fsButton.setAttribute('aria-pressed', 'false');
-  const fsIcon = el('span', 'desk-ctl-icon', '⛶');
-  fsIcon.setAttribute('aria-hidden', 'true');
   const fsLabel = el('span', 'desk-ctl-label', 'Fullscreen');
   fsLabel.dataset.fsLabel = '';
-  fsButton.append(fsIcon, fsLabel);
+  fsButton.append(icon('fullscreen'), fsLabel);
 
   const openLink = el('a', 'desk-ctl desk-open-link');
   openLink.href = deskHref({ project: projectId, variant: variantId });
@@ -113,9 +112,7 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
   openLink.rel = 'noopener';
   openLink.setAttribute('aria-label', 'Open full desk in a new tab');
   openLink.title = 'Open full desk in a new tab';
-  const openIcon = el('span', 'desk-ctl-icon', '↗');
-  openIcon.setAttribute('aria-hidden', 'true');
-  openLink.append(openIcon, el('span', 'desk-ctl-label', 'Open full desk'));
+  openLink.append(icon('external'), el('span', 'desk-ctl-label', 'Open full desk'));
 
   const lvsControl = createDeskLvsControl(() => sendDesk({ type: 'hwb:show-lvs' }));
   controls.append(fsButton, lvsControl.button, openLink);

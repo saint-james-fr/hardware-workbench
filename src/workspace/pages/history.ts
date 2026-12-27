@@ -11,10 +11,12 @@ import {
   createTabs,
   el,
   errorBlock,
+  fillInSteps,
   formatBytes,
   formatTimestamp,
-  loadPageOverview,
+  icon,
   loadingBlock,
+  loadPageOverview,
   opensInNewTab,
   pageHead,
   stageToken,
@@ -93,14 +95,13 @@ function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HT
   });
   const copyBtn = el(
     'button',
-    { type: 'button', class: 'btn primary', 'data-testid': 'copy-resume-prompt' },
-    'Copy resume prompt',
+    { type: 'button', class: 'btn', 'data-testid': 'copy-resume-prompt' },
+    'Copy agent prompt',
   );
   copyBtn.addEventListener('click', () => {
-    void copyWithToast(ctx, prompt, 'Resume prompt copied');
+    void copyWithToast(ctx, prompt, 'Agent prompt copied');
   });
   return pageHead({
-    eyebrow: 'PROJECT',
     title: PAGE_LABELS.history,
     lead: PAGE_LEAD,
     actions: [copyBtn],
@@ -116,7 +117,7 @@ function emptyTimeline(message: string): HTMLElement {
 function eventTimeline(events: HistoryEvent[]): HTMLElement {
   if (!events.length) return emptyTimeline('No events in this tab yet.');
   const timeline = el('div', { class: 'timeline history-list' });
-  for (const event of events) {
+  fillInSteps(timeline, events, (event) => {
     const row = el('div', { class: 'ev-row' });
     const time = el(
       'div',
@@ -132,15 +133,15 @@ function eventTimeline(events: HistoryEvent[]): HTMLElement {
     tag.appendChild(el('span', { class: 'meta-actor' }, event.actor || 'system'));
     if (event.kind) tag.appendChild(el('span', { class: 'mut small' }, event.kind));
     row.append(time, stageToken(event.stage, { compact: true }), main, tag);
-    timeline.appendChild(row);
-  }
+    return row;
+  });
   return timeline;
 }
 
 function filesTimeline(artifacts: ArtifactEntry[], ctx: WorkspacePageContext): HTMLElement {
   if (!artifacts.length) return emptyTimeline('No log files yet.');
   const timeline = el('div', { class: 'timeline history-list' });
-  for (const artifact of artifacts) {
+  fillInSteps(timeline, artifacts, (artifact) => {
     const row = el('div', { class: 'ev-row' });
     row.appendChild(
       el(
@@ -170,12 +171,13 @@ function filesTimeline(artifacts: ArtifactEntry[], ctx: WorkspacePageContext): H
           ...(newTab ? { target: '_blank', rel: 'noopener' } : {}),
           'aria-label': `Open ${artifact.path}${newTab ? ' (opens in a new tab)' : ''}`,
         },
-        'Open ↗',
+        'Open',
+        icon('external'),
       ),
     );
     row.appendChild(tag);
-    timeline.appendChild(row);
-  }
+    return row;
+  });
   return timeline;
 }
 
@@ -217,7 +219,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: PAGE_LABELS.history, lead: PAGE_LEAD }),
+      pageHead({ title: PAGE_LABELS.history, lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],

@@ -61,9 +61,9 @@ export const enclosurePrompt = (dir: string, view: EnclosureView): string =>
     '- Build it, look at every finding, and report what is still an assumption. Do not waive a finding yourself.',
   ].join('\n');
 
-const head = (view: EnclosureView | null, actions: HTMLElement[] = []): HTMLElement =>
+const head = (view: EnclosureView | null, actions: HTMLElement[] = [], status: HTMLElement[] = []): HTMLElement =>
   pageHead({
-    eyebrow: 'PROJECT · OPTIONAL',
+    status,
     title: PAGE_LABELS.enclosure,
     lead: view?.configured
       ? `3D-printed parts for ${view.variant ?? 'this project'}, checked against its own board and connectors.`
@@ -91,7 +91,7 @@ const commandRow = (ctx: WorkspacePageContext, label: string, text: string, test
 const findingRow = (finding: EnclosureFinding): HTMLElement =>
   el(
     'li',
-    { class: `callout ${finding.severity === 'error' ? 'bad' : 'warn'}` },
+    { class: `callout ${finding.severity === 'error' ? 'bad' : 'warn'}`, title: finding.code },
     el(
       'div',
       {},
@@ -101,7 +101,6 @@ const findingRow = (finding: EnclosureFinding): HTMLElement =>
         ? null
         : ` (expected ${String(finding.expected)}, found ${String(finding.actual ?? '—')})`,
       finding.next_action === undefined ? null : el('div', { class: 'small' }, finding.next_action),
-      el('div', { class: 'small mono' }, finding.code),
     ),
   );
 
@@ -147,7 +146,7 @@ const partCard = (name: string, view: EnclosureView): HTMLElement => {
     const file = view.files.find((item) => item.kind === `${name}.${ext}`);
     if (!file?.url) return [];
     const download = `${view.variant}-${name}-${view.revision}.${ext}`;
-    return [el('a', { class: 'btn sm', href: file.url, download }, `${ext.toUpperCase()} ↓`)];
+    return [el('a', { class: 'btn sm', href: file.url, download }, ext.toUpperCase())];
   });
   return card(
     name,
@@ -260,7 +259,7 @@ function render(
     return;
   }
   const dir = overview.project.dir ?? '';
-  const refresh = el('button', { type: 'button', class: 'btn sm', 'data-testid': 'enclosure-refresh' }, 'Refresh');
+  const refresh = el('button', { type: 'button', class: 'btn', 'data-testid': 'enclosure-refresh' }, 'Refresh');
   refresh.addEventListener('click', onRefresh);
   const state = STATE[view.state];
   const status = statusChip(state.label, state.tone);
@@ -269,7 +268,7 @@ function render(
   const errors = view.findings.filter((finding) => finding.severity === 'error');
   const findings = [...errors, ...view.findings.filter((finding) => finding.severity !== 'error')];
   const assembly = view.files.find((file) => file.kind === 'assembly.glb')?.url;
-  const content: Array<HTMLElement | null> = [head(view, [status, refresh])];
+  const content: Array<HTMLElement | null> = [head(view, [refresh], [status])];
   if (view.revision === null && view.state !== 'not-built') content.push(setupCard(ctx, view, dir));
   if (assembly) content.push(viewerCard(view, assembly));
   if (findings.length > 0) {

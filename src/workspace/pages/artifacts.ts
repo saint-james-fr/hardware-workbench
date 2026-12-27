@@ -4,26 +4,28 @@
 import type { ArtifactEntry, StageId } from '../../shared/workspace-types';
 import type { WorkspacePageContext, WorkspacePageModule } from '../types';
 import {
-  STAGE_LABELS,
-  STAGE_ORDER,
   copyWithToast,
   el,
   errorBlock,
+  fillInSteps,
   fileBadge,
   fileTypeLabel,
   formatBytes,
   formatTimestamp,
-  loadPageOverview,
+  icon,
   loadingBlock,
+  loadPageOverview,
   opensInNewTab,
   pageHead,
+  STAGE_LABELS,
+  STAGE_ORDER,
   stageToken,
 } from '../ui';
 
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD = 'All project files in one place; search, filter or open directly.';
+const PAGE_LEAD = 'Every file of the project.';
 
 export type ArtifactSortKey = 'updated' | 'name' | 'type';
 
@@ -90,7 +92,6 @@ function head(ctx: WorkspacePageContext, overviewDir: string, paths: string[]): 
     void copyWithToast(ctx, text, 'File list copied');
   });
   return pageHead({
-    eyebrow: 'PROJECT',
     title: 'Artifacts',
     lead: PAGE_LEAD,
     actions: [copyBtn],
@@ -122,7 +123,7 @@ function artifactRow(artifact: ArtifactEntry, ctx: WorkspacePageContext): HTMLEl
   row.appendChild(info);
 
   const right = el('span', { class: 'file-right' });
-  right.append(stageToken(artifact.stage, { compact: true }), el('span', { class: 'open' }, 'Open ↗'));
+  right.append(stageToken(artifact.stage, { compact: true }), el('span', { class: 'open' }, 'Open', icon('external')));
   row.appendChild(right);
   return row;
 }
@@ -154,7 +155,7 @@ function renderArtifacts(
     spellcheck: 'false',
   }) as HTMLInputElement;
   const searchBox = el('label', { class: 'search-box', for: 'artifact-search' });
-  searchBox.append(el('span', { 'aria-hidden': 'true' }, '⌕'), searchInput);
+  searchBox.append(icon('search'), searchInput);
   toolbar.appendChild(searchBox);
 
   const stageSelect = el('select', {
@@ -202,13 +203,11 @@ function renderArtifacts(
         el(
           'div',
           { class: 'artifact-empty mut small', role: 'status' },
-          allArtifacts.length
-            ? 'No files match — try another search or filter.'
-            : 'No artifacts indexed for this project yet.',
+          allArtifacts.length ? 'No files match. Try another search or stage.' : 'No files in this project yet.',
         ),
       );
     } else {
-      for (const artifact of visible) list.appendChild(artifactRow(artifact, ctx));
+      fillInSteps(list, visible, (artifact) => artifactRow(artifact, ctx));
     }
     count.textContent =
       visible.length === allArtifacts.length
@@ -228,7 +227,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: 'Artifacts', lead: PAGE_LEAD }),
+      pageHead({ title: 'Artifacts', lead: PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],

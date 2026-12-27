@@ -25,9 +25,10 @@ import {
   fileTypeLabel,
   findArtifactByPath,
   formatTimestamp,
+  icon,
   kvRow,
-  loadPageOverview,
   loadingBlock,
+  loadPageOverview,
   manifestRows,
   modKeyLabel,
   pageHead,
@@ -38,9 +39,6 @@ import {
 let alive = false;
 let mountSeq = 0;
 let viewer: SchematicViewer | null = null;
-
-const PAGE_LEAD =
-  'Read the circuit drawn from the netlist of this variant, save it as a PDF, and hand it over to KiCad or EasyEDA.';
 
 /** The EDA program behind an adapter id, as people call it. */
 const edaToolName = (adapter: string | null): string =>
@@ -106,7 +104,7 @@ class SchematicViewer {
   private fitScale = 1;
 
   constructor() {
-    this.tabsEl = el('div', { class: 'ws-schem-tabs', role: 'tablist', 'aria-label': 'Schematic sheets' });
+    this.tabsEl = el('div', { class: 'seg', role: 'tablist', 'aria-label': 'Schematic sheets' });
     const zoomOut = el('button', { type: 'button', class: 'btn sm', 'aria-label': 'Zoom out', title: 'Zoom out' }, '−');
     const zoomIn = el('button', { type: 'button', class: 'btn sm', 'aria-label': 'Zoom in', title: 'Zoom in' }, '+');
     const fitBtn = el(
@@ -199,7 +197,7 @@ class SchematicViewer {
       return;
     }
     for (let i = 0; i < count; i++) {
-      const b = el('button', { type: 'button', class: 'ws-schem-tab', role: 'tab' }, `Sheet ${i + 1}`);
+      const b = el('button', { type: 'button', class: 'seg-btn', role: 'tab' }, `Sheet ${i + 1}`);
       b.setAttribute('aria-selected', String(i === this.sheet));
       b.addEventListener('click', () => this.show(i));
       this.tabsEl.appendChild(b);
@@ -211,7 +209,7 @@ class SchematicViewer {
     // SVG markup comes from our own renderer (`sheetSvg`), which escapes every label.
     this.sheetEl.innerHTML = sheetSvg(this.sch.sheets[this.sheet]!);
     this.tabsEl
-      .querySelectorAll<HTMLElement>('.ws-schem-tab')
+      .querySelectorAll<HTMLElement>('.seg-btn')
       .forEach((b, i) => b.setAttribute('aria-selected', String(i === this.sheet)));
     this.lit = null;
     this.tipEl.hidden = true;
@@ -472,9 +470,7 @@ function head(
     }
   }
   return pageHead({
-    eyebrow: 'PROJECT',
     title: PAGE_LABELS.schematic,
-    lead: PAGE_LEAD,
     actions: actionNodes,
   });
 }
@@ -517,7 +513,8 @@ function statusStrip(
           rel: 'noopener',
           'aria-label': `Open the saved schematic PDF ${emitted.path}`,
         },
-        'Open PDF ↗',
+        'Open PDF',
+        icon('external'),
       ),
     );
   }
@@ -558,11 +555,9 @@ function handoffCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, cir
 
   const card = el('section', { class: 'card pad stack-sm ws-schem-handoff', 'data-testid': 'schematic-handoff' });
   const titleRow = el('div', { class: 'row wrap' });
-  if (adapter) titleRow.appendChild(el('span', { class: 'mut small mono' }, adapter));
   if (stale) titleRow.appendChild(statusChip('Out of date', 'warn', true));
   else if (hasProject) titleRow.appendChild(statusChip('Project exists', '', true));
   else titleRow.appendChild(statusChip('No project yet', 'warn', true));
-  for (const chip of manifestChips(summary)) titleRow.appendChild(chip);
   card.appendChild(sectionTitle(`Hand over to ${edaToolName(adapter)}`, titleRow));
 
   const statusLine = stale
@@ -686,7 +681,8 @@ function detailsCard(
             rel: 'noopener',
             'aria-label': `Open ${path} in a new tab`,
           },
-          'Open ↗',
+          'Open',
+          icon('external'),
         ),
       );
       row.appendChild(linkCell);
@@ -765,7 +761,6 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
   const pdfCard = buildPreviewCard(ctx, projectId, pdfs, {
     title: 'Schematic PDF',
     testId: 'schematic-pdf',
-    openLabel: 'Open PDF ↗',
   });
   if (pdfCard) stack.appendChild(pdfCard);
 
@@ -773,19 +768,6 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
     stack.appendChild(handoffCard(ctx, overview, circuitPath));
   }
   stack.appendChild(detailsCard(ctx, overview, circuitPath, emitted));
-  stack.appendChild(
-    el(
-      'p',
-      { class: 'meta-line' },
-      'All files, datasheets and reports are indexed in ',
-      el('a', { href: ctx.hrefFor('artifacts') }, 'Artifacts'),
-      '. The 3D desk and the bench steps are on ',
-      el('a', { href: ctx.hrefFor('bredbord') }, PAGE_LABELS.bredbord),
-      ' and ',
-      el('a', { href: ctx.hrefFor('bench') }, PAGE_LABELS.bench),
-      '.',
-    ),
-  );
 
   const headEl = head(ctx, overview, { emit, downloadPdf: download });
   const pdfBtn = headEl.querySelector<HTMLButtonElement>('[data-testid="schematic-download-pdf"]');

@@ -45,7 +45,7 @@ npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [-
 
 ## Workspace UI actions
 
-- **Variant picker + `+ New variant`** in the topbar; `Active variant` scopes BOM, Schematic, Desk and Bench. `POST /api/workspace/projects/:id/variants` creates a blank or copied variant (optionally copying desk layout) plus its `bom/variants/<id>/current.yaml`.
+- **Variant picker** in the topbar, with **New variant…** as its last option; `Active variant` scopes BOM, Schematic, Desk and Bench. `POST /api/workspace/projects/:id/variants` creates a blank or copied variant (optionally copying desk layout) plus its `bom/variants/<id>/current.yaml`.
 - **BOM page**: `New revision` modal (reason + copy-from) and `Import supplier BOM…` (separate action) both create a new revision in the active variant; list/diff/export/order attach are scoped to that variant. `POST /api/workspace/projects/:id/bom-revision`.
 
 ## Validation (`hwb validate`)

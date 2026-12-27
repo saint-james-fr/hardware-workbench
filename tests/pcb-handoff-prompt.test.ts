@@ -46,19 +46,19 @@ describe('pcb handoff prompt', () => {
 
   it('marks a step done only with evidence for the active variant and revision', () => {
     expect(states({})).toEqual({
-      schematic: 'unknown',
-      'pcb-layout': 'unknown',
+      schematic: 'missing',
+      'pcb-layout': 'missing',
       drc: 'unknown',
       'fab-check': 'unknown',
-      'fab-export': 'unknown',
+      'fab-export': 'missing',
       'fab-check-bundle': 'unknown',
-      'jlc-csv': 'unknown',
+      'jlc-csv': 'missing',
       order: 'optional',
     });
     // A status text such as "routed" and `gerberPresent` are claims, not evidence.
     const claimed = states({ readiness: ready });
     expect(claimed.drc).toBe('unknown');
-    expect(claimed['fab-export']).toBe('unknown');
+    expect(claimed['fab-export']).toBe('missing');
     // The schematic of another variant does not count.
     expect(states({ readiness: ready, schematicSourceNetlist: 'circuits/other.yaml' }).schematic).toBe('unknown');
     const proven = states({

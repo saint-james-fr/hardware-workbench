@@ -120,7 +120,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const ICON_BODIES: Record<string, string> = {
   projects: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
-  kickoff: '<path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3M5.5 8h5M5.5 10.5h4"/>',
+  kickoff: '<rect x="2" y="2" width="12" height="12" rx="2"/><path d="M8 5v6M5 8h6"/>',
   settings:
     '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="6.5" cy="11.5" r="1.3"/>',
   home: '<path d="M2 7.5 8 2l6 5.5V14H9.5V9.5h-3V14H2z"/>',
@@ -135,7 +135,7 @@ const ICON_BODIES: Record<string, string> = {
   render:
     '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="M2.5 11l3.5-3 2.5 2 2-1.5 3 2.5"/>',
   history: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
-  artifacts: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
+  artifacts: '<path d="M5 4V1.8h5.2L13.5 5v7H11"/><path d="M2.5 4H8l3 3v7.2H2.5z"/>',
   release: '<path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M10.5 2.5v3h3M5 9l2 2 4-4"/>',
   lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
   warn: '<path d="M8 2.2 14 13H2z"/><path d="M8 6.2v3M8 11.2v.2"/>',
@@ -148,6 +148,11 @@ const ICON_BODIES: Record<string, string> = {
   notes: '<path d="M3 2h10v12H3z"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>',
   refresh: '<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 4.8v.2"/>',
+  back: '<path d="M13 8H4M7.5 4.5 4 8l3.5 3.5"/>',
+  chevron: '<path d="M4 6l4 4 4-4"/>',
+  external: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v4H2.5V4H7"/>',
+  fullscreen: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+  play: '<path d="M5 3l8 5-8 5z" fill="currentColor"/>',
   arrow: '<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>',
   clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/>',
@@ -575,11 +580,12 @@ export function setFieldError(control: HTMLElement, message: string): void {
 // Page building blocks
 // ---------------------------------------------------------------------------
 
-export function pageHead(opts: { eyebrow?: string; title: string; lead?: string; actions?: Child[] }): HTMLElement {
+export function pageHead(opts: { title: string; status?: Child[]; lead?: string; actions?: Child[] }): HTMLElement {
   const head = el('header', { class: 'page-head' });
   const grow = el('div', { class: 'grow' });
-  if (opts.eyebrow) grow.appendChild(el('div', { class: 'eyebrow' }, opts.eyebrow));
-  grow.appendChild(el('h1', { tabindex: '-1' }, opts.title));
+  const heading = el('div', { class: 'page-title' }, el('h1', { tabindex: '-1' }, opts.title));
+  if (opts.status) appendChildren(heading, opts.status);
+  grow.appendChild(heading);
   if (opts.lead) grow.appendChild(el('p', { class: 'lead' }, opts.lead));
   head.appendChild(grow);
   const actions = (opts.actions ?? []).filter(
@@ -591,6 +597,51 @@ export function pageHead(opts: { eyebrow?: string; title: string; lead?: string;
     head.appendChild(wrap);
   }
   return head;
+}
+
+/** Fills `host` with the first `size` rows and a button that adds the next ones. */
+export function fillInSteps<T>(host: HTMLElement, items: readonly T[], row: (item: T) => HTMLElement, size = 50): void {
+  let shown = 0;
+  const more = el('button', { type: 'button', class: 'show-more' });
+  const add = (): void => {
+    more.before(...items.slice(shown, shown + size).map(row));
+    shown += size;
+    more.hidden = shown >= items.length;
+    more.textContent = `Show more (${items.length - shown} left)`;
+  };
+  more.addEventListener('click', () => {
+    const last = more.previousElementSibling;
+    add();
+    last?.nextElementSibling?.querySelector<HTMLElement>('a, button')?.focus();
+  });
+  host.replaceChildren(more);
+  add();
+}
+
+/** Menu in a native <details>: closes after a choice, on Escape and on a press outside. */
+export function dropdown(summary: HTMLElement, panel: HTMLElement): HTMLDetailsElement {
+  const menu = el('details', { class: 'menu' }, summary, panel) as HTMLDetailsElement;
+  panel.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('a, button')) menu.open = false;
+  });
+  menu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.open) return;
+    menu.open = false;
+    summary.focus();
+  });
+  const onPress = (event: Event): void => {
+    if (!menu.contains(event.target as Node)) menu.open = false;
+  };
+  menu.addEventListener('toggle', () => {
+    if (menu.open) {
+      document.addEventListener('pointerdown', onPress);
+      // On a narrow page the button wraps to the left: open the panel to the right instead.
+      panel.classList.toggle('from-left', summary.getBoundingClientRect().right < panel.offsetWidth);
+    } else {
+      document.removeEventListener('pointerdown', onPress);
+    }
+  });
+  return menu;
 }
 
 export function sectionTitle(title: string, aside?: Child): HTMLElement {
@@ -607,8 +658,7 @@ export function errorBlock(
   message: string,
   opts: { title?: string; retry?: () => void; links?: Child[] } = {},
 ): HTMLElement {
-  const card = el('div', { class: 'card pad ws-error-boundary' });
-  const callout = el('div', { class: 'callout bad', role: 'alert' });
+  const callout = el('div', { class: 'callout bad ws-error-boundary', role: 'alert' });
   const body = el('div', { class: 'stack-sm', style: { minWidth: '0', flex: '1' } });
   if (opts.title) body.appendChild(el('strong', {}, opts.title));
   body.appendChild(el('div', {}, message));
@@ -621,19 +671,14 @@ export function errorBlock(
   if (opts.links?.length) appendChildren(actions, opts.links);
   if (actions.childNodes.length) body.appendChild(actions);
   callout.appendChild(body);
-  card.appendChild(callout);
-  return card;
+  return callout;
 }
 
-export function emptyBlock(title: string, detail?: string, action?: Child): HTMLElement {
+export function emptyBlock(title: string, detail?: string, ...actions: HTMLElement[]): HTMLElement {
   const box = el('div', { class: 'card pad stack-sm ws-empty' });
   box.appendChild(el('h2', { class: 'ws-empty-title' }, title));
   if (detail) box.appendChild(el('p', { class: 'small mut' }, detail));
-  if (action) {
-    const actions = el('div', { class: 'actions' });
-    appendChildren(actions, [action]);
-    box.appendChild(actions);
-  }
+  if (actions.length) box.appendChild(el('div', { class: 'actions' }, ...actions));
   return box;
 }
 
@@ -641,15 +686,6 @@ export function kvRow(key: string, value: Child, opts: { mono?: boolean } = {}):
   const valueNode = el('span', { class: opts.mono ? 'mono' : '' });
   appendChildren(valueNode, [value]);
   return el('div', { class: 'r' }, el('span', { class: 'k' }, key), valueNode);
-}
-
-export function metaCell(key: string, value: Child): HTMLElement {
-  const cell = el('div', { class: 'meta-cell' });
-  cell.append(el('span', { class: 'k' }, key));
-  const valueNode = el('span', {});
-  appendChildren(valueNode, [value]);
-  cell.appendChild(valueNode);
-  return cell;
 }
 
 export function fileBadge(pathOrName: string, kind?: string | null): HTMLElement {

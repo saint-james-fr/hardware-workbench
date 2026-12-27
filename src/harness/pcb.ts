@@ -385,7 +385,7 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
     return {
       ...base,
       status: 'missing-exports',
-      message: 'PCB source present but no Gerber export recorded in manifest',
+      message: 'The board is ready. No Gerber files are recorded yet.',
     };
   }
   if (!pcbExists && declaredPcb === null) {

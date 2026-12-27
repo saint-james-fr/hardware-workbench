@@ -211,7 +211,7 @@ export class NotesPanel {
     const head = el('header', { class: 'notes-panel-head' });
     const top = el('div', { class: 'notes-panel-top' });
     const title = el('div', { class: 'notes-panel-title' });
-    title.append(icon('notes'), el('span', {}, 'Notes'), el('span', { class: 'chip soft' }, 'project notebook'));
+    title.append(icon('notes'), el('span', {}, 'Notes'));
     const closeBtn = el(
       'button',
       {
@@ -220,7 +220,7 @@ export class NotesPanel {
         'aria-label': 'Close notes panel',
         title: 'Close notes',
       },
-      '✕',
+      icon('close'),
     );
     closeBtn.addEventListener('click', () => this.close());
     top.append(title, closeBtn);
@@ -241,7 +241,7 @@ export class NotesPanel {
       'button',
       {
         type: 'button',
-        class: `notes-mode-btn${this.mode === 'preview' ? ' on' : ''}`,
+        class: 'seg-btn',
         'aria-pressed': String(this.mode === 'preview'),
         'data-testid': 'notes-mode-preview',
       },
@@ -251,7 +251,7 @@ export class NotesPanel {
       'button',
       {
         type: 'button',
-        class: `notes-mode-btn${this.mode === 'edit' ? ' on' : ''}`,
+        class: 'seg-btn',
         'aria-pressed': String(this.mode === 'edit'),
         'data-testid': 'notes-mode-edit',
       },
@@ -259,18 +259,9 @@ export class NotesPanel {
     );
     previewBtn.addEventListener('click', () => this.setMode('preview'));
     editBtn.addEventListener('click', () => this.setMode('edit'));
-    sub.append(
-      el('span', { class: 'notes-panel-modes', role: 'group', 'aria-label': 'Notes view' }, previewBtn, editBtn),
-    );
+    sub.append(el('span', { class: 'seg', role: 'group', 'aria-label': 'Notes view' }, previewBtn, editBtn));
     head.append(sub);
     this.host.append(head);
-
-    const noteBar = el(
-      'div',
-      { class: 'notes-panel-bar' },
-      'One project notebook — files in notes/notes.md, images in assets/notes/.',
-    );
-    this.host.append(noteBar);
 
     // ---- Error banner ----
     if (this.error) {
@@ -326,7 +317,7 @@ export class NotesPanel {
       // Composer (rendered markdown editing).
       const composerWrap = el('footer', { class: 'notes-composer' });
       const toolbar = el('div', { class: 'notes-composer-toolbar' });
-      toolbar.append(el('span', {}, 'Write a note · rendered markdown'));
+      toolbar.append(el('span', {}, 'Write a note'));
       const attachBtn = el(
         'button',
         { type: 'button', class: 'btn sm ghost', 'data-testid': 'notes-attach' },

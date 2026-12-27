@@ -13,6 +13,7 @@ import {
   el,
   errorBlock,
   formatTimestamp,
+  icon,
   loadingBlock,
   openQuestionInfo,
   pageHead,
@@ -44,6 +45,9 @@ if (typeof window !== 'undefined') {
   });
 }
 
+/** Decisions that show before "Show older". */
+const DECISIONS_SHOWN = 10;
+
 let alive = false;
 let mountSeq = 0;
 let unmountCleanup: (() => void) | null = null;
@@ -55,13 +59,14 @@ type SpecState = {
   selectedPath: string | null;
   drafts: Map<string, SpecDraft>;
   busy: 'save' | 'lock' | null;
+  addingDecision: boolean;
   docError: string | null;
 };
 
 async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   if (!ctx.projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: PAGE_LABELS.spec, lead: SPEC_PAGE_LEAD }),
+      pageHead({ title: PAGE_LABELS.spec, lead: SPEC_PAGE_LEAD }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
@@ -82,6 +87,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     selectedPath: null,
     drafts,
     busy: null,
+    addingDecision: false,
     docError: null,
   };
   const isCurrent = (): boolean => alive && token === mountSeq;
@@ -153,9 +159,17 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     render();
   }
 
-  function buildHead(): HTMLElement {
+  function buildHead(view: SpecWorkspaceView | null): HTMLElement {
+    const copyHandoff = el(
+      'button',
+      { type: 'button', class: 'btn', 'data-testid': 'copy-agent-handoff' },
+      'Copy agent prompt',
+    );
+    copyHandoff.addEventListener('click', () => {
+      if (view) void copyWithToast(ctx, specHandoffPrompt(ctx, view), 'Agent prompt copied');
+    });
     return pageHead({
-      eyebrow: 'PROJECT',
+      actions: view ? [copyHandoff] : [],
       title: PAGE_LABELS.spec,
       lead: SPEC_PAGE_LEAD,
     });
@@ -164,7 +178,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   function render(): void {
     if (!isCurrent()) return;
     clearCleanups();
-    const head = buildHead();
+    const head = buildHead(state.view);
     if (state.loading && !state.view) {
       root.replaceChildren(head, loadingBlock('Loading spec & decisions…'));
       return;
@@ -192,7 +206,6 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     if (selectedDoc && state.selectedPath !== selectedDoc.path) {
       state.selectedPath = selectedDoc.path;
     }
-    const handoff = specHandoffPrompt(ctx, view);
     const openQuestions = view.openQuestions ?? [];
     const unresolvedQuestions = openQuestions.filter((q) => openQuestionInfo(q).needsYou !== false).length;
 
@@ -227,23 +240,30 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       });
       nav.appendChild(button);
     }
-    nav.appendChild(el('div', { class: 'dn-label dn-label-gap' }, 'Decision items'));
-    if (!view.decisions.length) {
-      nav.appendChild(el('span', { class: 'mut small doc-nav-empty' }, 'None yet'));
-    }
-    view.decisions.forEach((decision, index) => {
+    // Newest first; `#decision-N` keeps the place in the log, so old links still work.
+    const decisions = view.decisions.map((decision, index) => ({ decision, id: `decision-${index + 1}` })).reverse();
+    const topics = el('div', { class: 'doc-nav-topics' });
+    topics.appendChild(
+      el(
+        'div',
+        { class: 'dn-label dn-label-gap' },
+        decisions.length > DECISIONS_SHOWN ? 'Latest decisions' : 'Decisions',
+      ),
+    );
+    if (!decisions.length) topics.appendChild(el('span', { class: 'mut small doc-nav-empty' }, 'None yet'));
+    for (const { decision, id } of decisions.slice(0, DECISIONS_SHOWN)) {
       const topic = decisionTopic(decision);
       const states = decisionStates(decision, lockedMap);
-      const link = el('a', { href: `#decision-${index + 1}`, title: `Jump to decision ${topic}` });
+      const link = el('a', { href: `#${id}`, title: `Jump to decision ${topic}` });
       link.appendChild(el('span', {}, topic));
       if (states.locked) link.appendChild(el('span', { class: 'doc-nav-state' }, 'frozen'));
       else if (states.edited) link.appendChild(el('span', { class: 'doc-nav-state' }, 'edited'));
-      nav.appendChild(link);
-    });
-    nav.appendChild(el('div', { class: 'dn-label dn-label-gap' }, 'Other'));
-    const questionsLink = el('a', { href: '#questions' });
-    questionsLink.append('Open questions ', el('span', { class: 'mut' }, String(unresolvedQuestions)));
-    nav.appendChild(questionsLink);
+      topics.appendChild(link);
+    }
+    if (decisions.length > DECISIONS_SHOWN) {
+      topics.appendChild(el('a', { href: '#decisions' }, `All ${decisions.length} decisions`));
+    }
+    nav.appendChild(topics);
 
     // ---- Center column: selected spec doc ----
     const center = el('div', { class: 'stack' });
@@ -570,7 +590,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
               class: 'attach-remove',
               'aria-label': 'Remove attached image',
             },
-            '✕',
+            icon('close'),
           );
           remove.addEventListener('click', () => {
             const index = pendingImages.indexOf(imagePath);
@@ -668,9 +688,21 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     // ---- Decisions (central items) ----
     const decisionsCard = el('section', { class: 'card', id: 'decisions' });
     const decisionsHead = el('div', { class: 'card-h' });
-    const decisionsLeft = el('div', { class: 'row wrap' });
-    decisionsLeft.append(el('h2', {}, 'Decisions'), el('span', { class: 'mut small mono' }, 'decisions/log.jsonl'));
-    decisionsHead.append(decisionsLeft);
+    const addToggle = el(
+      'button',
+      { type: 'button', class: 'btn sm', 'aria-controls': 'spec-decision-form', 'data-testid': 'open-decision-form' },
+      icon('plus'),
+      'Add decision',
+    );
+    decisionsHead.append(
+      el(
+        'div',
+        { class: 'row wrap' },
+        el('h2', {}, 'Decisions'),
+        el('span', { class: 'mut small' }, String(decisions.length)),
+      ),
+      addToggle,
+    );
     decisionsCard.appendChild(decisionsHead);
     const decisionList = el('div', { class: 'decision-list' });
     if (!view.decisions.length) {
@@ -681,13 +713,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           el(
             'p',
             { class: 'small mut' },
-            'No decisions recorded yet. Add one below or let your agent append to decisions/log.jsonl.',
+            'No decisions yet. Add one, or let your agent write them to decisions/log.jsonl.',
           ),
         ),
       );
     }
-    view.decisions.forEach((decision, index) => {
-      const item = el('div', { class: 'decision-item', id: `decision-${index + 1}` });
+    const decisionItem = ({ decision, id }: (typeof decisions)[number]): HTMLElement => {
+      const item = el('div', { class: 'decision-item', id });
       const dHead = el('div', { class: 'decision-head' });
       dHead.appendChild(el('span', { class: 'decision-id' }, decisionTopic(decision)));
       const states = decisionStates(decision, lockedMap);
@@ -725,17 +757,23 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           el('div', { class: 'decision-rejected' }, `Rejected: ${decision.rejected.map(String).join(', ')}`),
         );
       }
-      decisionList.appendChild(item);
-    });
-    decisionsCard.appendChild(decisionList);
-    center.appendChild(decisionsCard);
+      return item;
+    };
+    decisionList.append(...decisions.slice(0, DECISIONS_SHOWN).map(decisionItem));
+    const older = decisions.slice(DECISIONS_SHOWN);
+    if (older.length) {
+      decisionList.append(
+        el(
+          'details',
+          { class: 'card-more' },
+          el('summary', {}, `Show ${older.length} older decisions`),
+          ...older.map(decisionItem),
+        ),
+      );
+    }
 
     // ---- Add decision form ----
-    const formCard = el('section', { class: 'card' });
-    const formHead = el('div', { class: 'card-h' });
-    formHead.append(el('h2', {}, 'Add decision'), el('span', { class: 'mut small' }, 'appends to decisions/log.jsonl'));
-    formCard.appendChild(formHead);
-    const decisionForm = el('form', { class: 'card-b stack', novalidate: 'true' });
+    const decisionForm = el('form', { id: 'spec-decision-form', class: 'card-b stack add-form', novalidate: 'true' });
     const grid = el('div', { class: 'form-grid' });
 
     const makeField = (id: string, label: string, control: HTMLElement, opts: { full?: boolean } = {}): HTMLElement => {
@@ -839,6 +877,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
             ...(scene !== undefined ? { scene } : {}),
           });
           if (!isCurrent()) return;
+          state.addingDecision = false;
           addingDecision = false;
           addDecisionBtn.disabled = false;
           addDecisionBtn.textContent = 'Add decision';
@@ -861,8 +900,18 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         }
       })();
     });
-    formCard.appendChild(decisionForm);
-    center.appendChild(formCard);
+    const showForm = (): void => {
+      decisionForm.hidden = !state.addingDecision;
+      addToggle.setAttribute('aria-expanded', String(state.addingDecision));
+    };
+    addToggle.addEventListener('click', () => {
+      state.addingDecision = !state.addingDecision;
+      showForm();
+      if (state.addingDecision) topicInput.focus();
+    });
+    showForm();
+    decisionsCard.append(decisionForm, decisionList);
+    center.appendChild(decisionsCard);
 
     // ---- Right rail ----
     const rail = el('aside', { class: 'rail stack' });
@@ -886,37 +935,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         questionList.appendChild(el('div', { class: 'list-row' }, grow));
       }
       questionsCard.appendChild(questionList);
-      const copyQuestions = el('button', { type: 'button', class: 'btn sm' }, 'Copy questions prompt');
+      const copyQuestions = el('button', { type: 'button', class: 'btn sm' }, 'Copy agent prompt');
       copyQuestions.addEventListener('click', () => {
         void copyWithToast(ctx, specQuestionsPrompt(ctx, view), 'Questions prompt copied');
       });
       questionsCard.appendChild(el('div', { class: 'actions' }, copyQuestions));
     }
     rail.appendChild(questionsCard);
-
-    const handoffCard = el('div', { class: 'card pad stack-sm' });
-    handoffCard.appendChild(sectionTitle('Agent handoff'));
-    handoffCard.appendChild(
-      el(
-        'p',
-        { class: 'small' },
-        'Copy a prompt with the spec files, open questions and decisions so an agent can pick up immediately.',
-      ),
-    );
-    const copyHandoff = el(
-      'button',
-      { type: 'button', class: 'btn sm primary', 'data-testid': 'copy-agent-handoff' },
-      'Copy spec handoff',
-    );
-    copyHandoff.addEventListener('click', () => {
-      void copyWithToast(ctx, handoff, 'Spec handoff copied');
-    });
-    handoffCard.appendChild(el('div', { class: 'actions' }, copyHandoff));
-    rail.appendChild(handoffCard);
-
-    rail.appendChild(
-      el('p', { class: 'meta-line' }, 'Comments and freezes live with the project files; agents read them directly.'),
-    );
 
     const layout = el('div', { class: 'doc-shell' });
     layout.append(nav, center, rail);

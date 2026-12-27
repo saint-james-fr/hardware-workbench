@@ -14,32 +14,6 @@
   background: var(--bar);
 }
 
-.ws-schem-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-.ws-schem-tab {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--r);
-  color: var(--ink-2);
-  font-size: var(--fs-ui);
-}
-
-.ws-schem-tab:hover {
-  background: var(--raised);
-}
-
-.ws-schem-tab[aria-selected='true'] {
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-}
-
 .ws-schem-tools {
   display: flex;
   align-items: center;
@@ -115,7 +89,7 @@
   border-radius: var(--r);
   background: var(--ink);
   color: var(--bar);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -127,10 +101,6 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 0 4px;
-}
-
-.ws-schem-status .row.wrap {
-  gap: 10px;
 }
 
 .ws-schem-handoff {
@@ -177,7 +147,7 @@
   border-radius: var(--r);
   background: var(--bar);
   box-shadow: inset 0 0 0 1px var(--line);
-  font: 400 12px/1.5 var(--mono);
+  font: 400 var(--fs-ui)/1.5 var(--mono);
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--ink-2);
@@ -223,7 +193,7 @@
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--line);
   padding: 0 8px;
-  font: 400 12px var(--mono);
+  font: 400 var(--fs-ui) var(--mono);
 }
 .ws-pdf-actions {
   gap: 6px;

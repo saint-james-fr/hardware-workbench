@@ -3,7 +3,7 @@
 
 import type { ArtifactEntry } from '../shared/workspace-types';
 import type { WorkspacePageContext } from './types';
-import { el, formatTimestamp } from './ui';
+import { el, formatTimestamp, icon } from './ui';
 
 export const pdfPageUrl = (baseUrl: string, page: number): string => {
   const clean = baseUrl.split('#')[0]!;
@@ -17,10 +17,10 @@ export const buildPreviewCard = (
   projectId: string,
   entries: readonly ArtifactEntry[],
   /** `testId` prefixes every control's `data-testid`. */
-  options: { title: string; testId: string; openLabel: string },
+  options: { title: string; testId: string },
 ): HTMLElement | null => {
   if (entries.length === 0) return null;
-  const { title, testId, openLabel } = options;
+  const { title, testId } = options;
 
   let index = 0;
   let page = 1;
@@ -38,7 +38,8 @@ export const buildPreviewCard = (
   const openLink = el(
     'a',
     { class: 'btn sm', target: '_blank', rel: 'noopener', 'data-testid': `${testId}-open` },
-    openLabel,
+    'Open',
+    icon('external'),
   ) as HTMLAnchorElement;
   const downloadLink = el(
     'a',
@@ -54,7 +55,7 @@ export const buildPreviewCard = (
       'aria-label': 'Previous PDF page',
       title: 'Previous page',
     },
-    '←',
+    icon('back'),
   ) as HTMLButtonElement;
   const nextBtn = el(
     'button',
@@ -65,7 +66,7 @@ export const buildPreviewCard = (
       'aria-label': 'Next PDF page',
       title: 'Next page',
     },
-    '→',
+    icon('arrow'),
   ) as HTMLButtonElement;
   const pageLabel = el('span', { class: 'mut small mono', 'data-testid': `${testId}-page` }, 'Page 1 / 1');
   const frame = el('iframe', {
@@ -113,7 +114,7 @@ export const buildPreviewCard = (
       pageLabel.hidden = true;
     }
     meta.textContent = `${current.path}${current.updatedAt ? ` · updated ${formatTimestamp(current.updatedAt)}` : ''}${
-      pdf ? ` · ${pages} page${pages === 1 ? '' : 's'}${pages > 1 ? ' — use ← / → or the PDF toolbar' : ''}` : ''
+      pdf ? ` · ${pages} page${pages === 1 ? '' : 's'}${pages > 1 ? '' : ''}` : ''
     }`;
   };
 

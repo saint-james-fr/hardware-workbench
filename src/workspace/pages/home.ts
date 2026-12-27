@@ -1,6 +1,5 @@
-// Project home: Needs you queue and project card, seven-stage status table, compact recent
-// activity with stage tokens/actors/full timestamps, project settings (closed). No variants card, no gate pips, no
-// desk experiments/library links.
+// Project home: what needs you, the seven-stage status table, recent activity, then the project details
+// and settings in one closed card.
 
 import type { HistoryEvent, StageRow, WorkspaceOverview } from '../../shared/workspace-types';
 import {
@@ -14,7 +13,6 @@ import {
 import type { PageId, WorkspacePageContext, WorkspacePageModule } from '../types';
 import { PAGE_LABELS, stagePage } from '../router';
 import {
-  STAGE_LABELS,
   STAGE_ORDER,
   buildResumePrompt,
   clampText,
@@ -28,9 +26,9 @@ import {
   needsTarget,
   pageHead,
   projectTagline,
-  sectionTitle,
   stageToken,
   stateChip,
+  statusChip,
   summarizeLocks,
   svgIcon,
 } from '../ui';
@@ -38,24 +36,18 @@ import {
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD = 'Status across every stage, human actions and recent activity.';
+/** Items of the queue that show before "Show more". */
+const NEEDS_SHOWN = 5;
 
 type NeedsItem = WorkspaceOverview['needsYou'][number];
 
-function head(name: string, tagline: string | null, ctx: WorkspacePageContext, deskSkipped = false): HTMLElement {
-  const primary = deskSkipped
-    ? el('a', { class: 'btn primary', href: ctx.hrefFor('pcb'), 'data-testid': 'open-pcb' }, `Open ${PAGE_LABELS.pcb}`)
-    : el(
-        'a',
-        { class: 'btn primary', href: ctx.hrefFor('bredbord'), 'data-testid': 'open-bredbord' },
-        `Open ${PAGE_LABELS.bredbord}`,
-      );
-  return pageHead({
-    eyebrow: 'PROJECT',
-    title: name || ctx.projectId || 'Project',
-    lead: tagline ?? PAGE_LEAD,
-    actions: [primary],
-  });
+function head(
+  name: string,
+  tagline: string | null,
+  ctx: WorkspacePageContext,
+  actions: HTMLElement[] = [],
+): HTMLElement {
+  return pageHead({ title: name || ctx.projectId || 'Project', ...(tagline ? { lead: tagline } : {}), actions });
 }
 
 const buildSelect = (options: Array<[string, string]>, value: string, testId: string): HTMLSelectElement => {
@@ -68,7 +60,12 @@ const buildSelect = (options: Array<[string, string]>, value: string, testId: st
   return select;
 };
 
-function projectConfigCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, reload: () => void): HTMLElement {
+function projectDetailsCard(
+  ctx: WorkspacePageContext,
+  overview: WorkspaceOverview,
+  facts: HTMLElement,
+  reload: () => void,
+): HTMLElement {
   const cfg = overview.buildConfig;
   const variantId = ctx.variantId ?? overview.variantId ?? overview.project.variants[0]?.id ?? null;
   const project = cfg?.project ?? {
@@ -93,7 +90,7 @@ function projectConfigCard(ctx: WorkspacePageContext, overview: WorkspaceOvervie
 
   const projectMedium = buildSelect(
     [
-      ['', 'Unset (agent asks / default)'],
+      ['', 'Not set: the agent asks'],
       ...Object.entries(BUILD_MEDIUM_LABELS).map(([v, l]) => [v, l] as [string, string]),
     ],
     project.buildMedium ?? '',
@@ -101,7 +98,7 @@ function projectConfigCard(ctx: WorkspacePageContext, overview: WorkspaceOvervie
   );
   const projectDesk = buildSelect(
     [
-      ['', 'Auto (derive from build medium)'],
+      ['', 'Automatic, from the build medium'],
       ['auto', DESK_MODE_LABELS.auto],
       ['skip', DESK_MODE_LABELS.skip],
     ],
@@ -126,7 +123,10 @@ function projectConfigCard(ctx: WorkspacePageContext, overview: WorkspaceOvervie
     'config-variant-desk',
   );
   const variantSmd = buildSelect(
-    [['', 'Inherit / unset'], ...Object.entries(ASSEMBLY_SMD_LABELS).map(([v, l]) => [v, l] as [string, string])],
+    [
+      ['', 'Inherit project default'],
+      ...Object.entries(ASSEMBLY_SMD_LABELS).map(([v, l]) => [v, l] as [string, string]),
+    ],
     variant.assembly.smd ?? '',
     'config-variant-smd',
   );
@@ -150,7 +150,7 @@ function projectConfigCard(ctx: WorkspacePageContext, overview: WorkspaceOvervie
   const save = el(
     'button',
     { type: 'button', class: 'btn sm primary', 'data-testid': 'config-save', disabled: !variantId },
-    'Save configuration',
+    'Save settings',
   ) as HTMLButtonElement;
   save.addEventListener('click', () => {
     if (!variantId) return;
@@ -194,15 +194,14 @@ function projectConfigCard(ctx: WorkspacePageContext, overview: WorkspaceOvervie
       ].join(' · ')
     : '';
 
-  const cardHead = el('summary', { class: 'card-h home-config-head' });
-  const titleWrap = el('div', { class: 'home-config-title' });
-  titleWrap.append(
-    el('h2', {}, 'Project settings'),
-    el('span', { class: 'mut small' }, 'Build medium, breadboard and SMD assembly'),
+  const cardHead = el(
+    'summary',
+    { class: 'card-h' },
+    el('h2', {}, 'Project details and settings'),
+    el('span', { class: 'mut small' }, effectiveText),
   );
-  cardHead.append(titleWrap, el('span', { class: 'home-config-effective' }, effectiveText));
 
-  const body = el('div', { class: 'card-b home-config-body' });
+  const body = el('div', { class: 'card-b home-config-body' }, facts);
   const projectSection = el('div', { class: 'home-config-section' });
   projectSection.append(
     el(
@@ -338,12 +337,7 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
   const statusCard = el('section', { class: 'card', id: 'status' });
   const statusHead = el('div', { class: 'card-h' });
   statusHead.appendChild(el('h2', {}, 'Project status'));
-  const statusMeta = el('span', { class: 'mut small' });
-  statusMeta.append(
-    `Updated ${formatTimestamp(overview.generatedAt)} · `,
-    el('a', { href: ctx.hrefFor('history') }, 'full history'),
-  );
-  statusHead.appendChild(statusMeta);
+  statusHead.appendChild(el('span', { class: 'mut small' }, `Updated ${formatTimestamp(overview.generatedAt)}`));
   statusCard.appendChild(statusHead);
 
   const tableWrap = el('div', { class: 'table-wrap' });
@@ -353,7 +347,7 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
   });
   const thead = el('thead');
   const headRow = el('tr');
-  for (const label of ['Stage', 'State', 'Latest', 'Updated', '']) {
+  for (const label of ['Stage', 'State', 'Latest', 'Updated']) {
     headRow.appendChild(el('th', {}, label));
   }
   thead.appendChild(headRow);
@@ -375,64 +369,52 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
     updatedCell.textContent = formatTimestamp(row.updated);
     if (row.updated) updatedCell.title = `UTC · ${row.updated}`;
     tr.appendChild(updatedCell);
-    const goCell = el('td');
-    goCell.appendChild(
-      el(
-        'a',
-        {
-          class: 'go',
-          href,
-          'aria-label': `Open ${STAGE_LABELS[row.id]}`,
-        },
-        '→',
-      ),
-    );
-    tr.appendChild(goCell);
     tbody.appendChild(tr);
   }
   table.appendChild(tbody);
   tableWrap.appendChild(table);
   statusCard.appendChild(tableWrap);
 
-  // Needs you + project card / links.
-  const cols = el('div', { class: 'cols-2' });
-  const needsSection = el('section', { class: 'stack', id: 'needs' });
-  needsSection.appendChild(sectionTitle(`Needs you (${needsYou.length})`));
+  // Needs you.
+  const needsSection = el(
+    'section',
+    { class: 'card', id: 'needs' },
+    el(
+      'div',
+      { class: 'card-h' },
+      el('h2', {}, 'Needs you'),
+      needsYou.length ? statusChip(String(needsYou.length), 'warn', true) : null,
+    ),
+  );
   if (!needsYou.length) {
-    needsSection.appendChild(
-      el('div', { class: 'card pad' }, el('p', { class: 'small mut' }, 'Nothing needs you right now.')),
-    );
+    needsSection.appendChild(el('p', { class: 'card-b small mut' }, 'Nothing needs you right now.'));
   } else {
-    const queue = el('div', { class: 'queue' });
-    for (const item of needsYou.slice(0, 5)) queue.appendChild(queueItem(item, ctx));
-    needsSection.appendChild(queue);
-    const rest = needsYou.slice(5);
+    for (const item of needsYou.slice(0, NEEDS_SHOWN)) needsSection.appendChild(queueItem(item, ctx));
+    const rest = needsYou.slice(NEEDS_SHOWN);
     if (rest.length) {
-      const more = el('details', { class: 'queue-more' }, el('summary', {}, `Show ${rest.length} more`));
-      more.append(el('div', { class: 'queue' }, ...rest.map((item) => queueItem(item, ctx))));
-      needsSection.appendChild(more);
+      needsSection.append(
+        el(
+          'details',
+          { class: 'card-more' },
+          el('summary', {}, `Show ${rest.length} more`),
+          ...rest.map((item) => queueItem(item, ctx)),
+        ),
+      );
     }
   }
 
-  const configCard = projectConfigCard(ctx, overview, () => void load(root, ctx));
-
-  const rail = el('aside', { class: 'stack' });
-  const card = el('div', { class: 'card pad stack-sm' });
-  card.appendChild(sectionTitle('Project card'));
-  const kv = el('div', { class: 'kv' });
-  kv.append(
+  const facts = el(
+    'div',
+    { class: 'kv' },
     kvRow('Active variant', variantLabel),
-    kvRow('Breadboard', deskSkipped ? 'Not used (PCB only)' : 'Available'),
-    kvRow('Build medium', overview.buildConfig?.effective.buildMedium ?? overview.project.buildMedium ?? '—'),
     kvRow('Folder', project.dir ?? ctx.project?.dir ?? '—', { mono: true }),
-    kvRow('Schematic adapter', adapters.schematic ?? '—'),
-    kvRow('PCB adapter', adapters.pcb ?? '—'),
-    kvRow('BOM revision', overview.bom?.revision ?? '—', {
-      mono: true,
-    }),
+    kvRow('BOM revision', overview.bom?.revision ?? '—', { mono: true }),
+    kvRow('Schematic tool', adapters.schematic ?? '—'),
+    kvRow('PCB tool', adapters.pcb ?? '—'),
     kvRow('Hardware locks', summarizeLocks(locks)),
   );
-  card.appendChild(kv);
+  const detailsCard = projectDetailsCard(ctx, overview, facts, () => void load(root, ctx));
+
   const resumePrompt = buildResumePrompt({
     projectId: overview.projectId || ctx.projectId,
     name,
@@ -441,103 +423,50 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
     docs,
     needsYou,
   });
-  const cardActions = el('div', { class: 'actions' });
-  cardActions.appendChild(el('a', { class: 'btn sm', href: ctx.hrefFor('artifacts') }, PAGE_LABELS.artifacts));
-  const copyResume = el(
-    'button',
-    { type: 'button', class: 'btn sm', 'data-testid': 'copy-resume' },
-    'Copy resume prompt',
-  );
+  const copyResume = el('button', { type: 'button', class: 'btn', 'data-testid': 'copy-resume' }, 'Copy agent prompt');
   copyResume.addEventListener('click', () => {
-    void copyWithToast(ctx, resumePrompt, 'Resume prompt copied');
+    void copyWithToast(ctx, resumePrompt, 'Agent prompt copied');
   });
-  cardActions.appendChild(copyResume);
-  card.appendChild(cardActions);
-  rail.appendChild(card);
-
-  const linksCard = el('div', { class: 'card pad stack-sm' });
-  linksCard.appendChild(sectionTitle('Project links', el('span', { class: 'mut small' }, 'files on disk')));
-  const groupPage: Record<string, PageId> = {
-    spec: 'spec',
-    decisions: 'spec',
-    bom: 'bom',
-    orders: 'bom',
-    eda: 'schematic',
-    datasheets: 'schematic',
-    locks: 'bredbord',
-    reports: 'history',
-    events: 'history',
-    circuits: 'bredbord',
-  };
-  const picked: Array<{ doc: (typeof docs)[number]; page: PageId }> = [];
-  const seenGroups = new Set<string>();
-  for (const doc of docs) {
-    const page = groupPage[doc.group];
-    if (!page || seenGroups.has(doc.group) || (deskSkipped && page === 'bredbord')) continue;
-    seenGroups.add(doc.group);
-    picked.push({ doc, page });
-    if (picked.length >= 4) break;
-  }
-  const linksList = el('div', { class: 'list' });
-  if (picked.length) {
-    for (const { doc, page } of picked) {
-      const link = el('a', { class: 'list-row click', href: ctx.hrefFor(page) });
-      const grow = el('span', { class: 'grow' });
-      grow.appendChild(el('span', { class: 'title mono' }, doc.path));
-      grow.appendChild(el('span', { class: 'sub' }, `${doc.group} · ${doc.kind}`));
-      link.appendChild(grow);
-      linksList.appendChild(link);
-    }
-  } else {
-    const fallback: Array<[PageId, string]> = [
-      ['spec', 'documents, decisions and comments'],
-      ['bom', 'revisions, exports and orders'],
-      ['schematic', 'schematic PDF and EDA tools'],
-      ['artifacts', 'every project file'],
-    ];
-    for (const [page, sub] of fallback) {
-      const link = el('a', { class: 'list-row click', href: ctx.hrefFor(page) });
-      const grow = el('span', { class: 'grow' });
-      grow.appendChild(el('span', { class: 'title' }, PAGE_LABELS[page]));
-      grow.appendChild(el('span', { class: 'sub' }, sub));
-      link.appendChild(grow);
-      linksList.appendChild(link);
-    }
-  }
-  linksCard.appendChild(linksList);
-  rail.appendChild(linksCard);
-
-  cols.append(needsSection, rail);
+  const workPage: PageId = deskSkipped ? 'pcb' : 'bredbord';
+  const openWork = el(
+    'a',
+    { class: 'btn primary', href: ctx.hrefFor(workPage), 'data-testid': `open-${workPage}` },
+    `Open ${PAGE_LABELS[workPage]}`,
+  );
 
   // Recent activity.
-  const activity = el('section', { class: 'stack' });
-  activity.appendChild(sectionTitle('Recent activity', el('a', { href: ctx.hrefFor('history') }, 'Full history')));
-  if (!recent.length) {
-    activity.appendChild(
-      el(
-        'div',
-        { class: 'card pad' },
-        el(
+  const activity = el(
+    'section',
+    { class: 'card' },
+    el(
+      'div',
+      { class: 'card-h' },
+      el('h2', {}, 'Recent activity'),
+      el('a', { class: 'datasheet-link small', href: ctx.hrefFor('history') }, 'Full history'),
+    ),
+    recent.length
+      ? el('div', { class: 'list' }, ...recent.map((event) => activityRow(event, ctx, deskSkipped)))
+      : el(
           'p',
-          { class: 'small mut' },
-          'No recent activity recorded yet. Events appear here after decisions, tool runs, bench sessions and edits.',
+          { class: 'card-b small mut' },
+          'No activity yet. Decisions, tool runs, bench sessions and edits appear here.',
         ),
-      ),
-    );
-  } else {
-    const list = el('div', { class: 'list' });
-    for (const event of recent) list.appendChild(activityRow(event, ctx, deskSkipped));
-    activity.appendChild(el('div', { class: 'card' }, list));
-  }
+  );
 
-  root.replaceChildren(head(name, tagline, ctx, deskSkipped), cols, statusCard, activity, configCard);
+  root.replaceChildren(
+    head(name, tagline, ctx, [copyResume, openWork]),
+    needsSection,
+    statusCard,
+    activity,
+    detailsCard,
+  );
 }
 
 async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   const projectId = ctx.projectId;
   if (!projectId) {
     root.replaceChildren(
-      pageHead({ eyebrow: 'PROJECT', title: 'Project', lead: PAGE_LEAD }),
+      pageHead({ title: 'Project' }),
       errorBlock('No project selected. Choose a project from Projects.', {
         title: 'No project',
         links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],

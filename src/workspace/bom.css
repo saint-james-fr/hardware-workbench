@@ -145,7 +145,7 @@
   height: 22px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--r-control);
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
@@ -185,7 +185,7 @@
   width: 34px;
   height: 34px;
   object-fit: cover;
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   border: 1px solid var(--line-2);
   background: var(--raised);
   box-shadow: 0 1px 2px rgba(31, 29, 26, 0.08);
@@ -196,7 +196,7 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   border: 1px dashed var(--line-2);
   background: var(--raised);
   color: var(--ink-2);
@@ -236,7 +236,7 @@
   height: clamp(150px, 28vh, 220px);
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--r-panel);
+  border-radius: var(--r-card);
   background: var(--raised);
 }
 .bom-thumb-preview-frame--placeholder {
@@ -289,9 +289,6 @@
   letter-spacing: 0.06em;
   color: var(--ink-3);
 }
-.bom-view-toggle {
-  margin-left: 2px;
-}
 /* The cell stays a table cell so its bottom border lines up with the row. */
 .bom-links .bom-link {
   display: inline-block;
@@ -302,77 +299,6 @@
 }
 
 /* Header exports menu */
-.bom-menu {
-  position: relative;
-}
-.bom-menu > summary {
-  list-style: none;
-}
-.bom-menu > summary::-webkit-details-marker {
-  display: none;
-}
-.bom-menu-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 40;
-  width: min(320px, 90vw);
-  display: grid;
-  gap: 1px;
-  padding: 6px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-panel);
-  background: var(--card);
-  box-shadow: var(--shadow);
-}
-.bom-menu-panel.from-left {
-  right: auto;
-  left: 0;
-}
-.bom-menu-item {
-  display: grid;
-  gap: 1px;
-  width: 100%;
-  padding: 7px 9px;
-  border-radius: var(--r-control);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--fs-ui);
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-}
-.bom-menu-item:hover {
-  background: var(--bar);
-}
-.bom-menu-item .sub {
-  font-size: var(--fs-meta);
-  color: var(--ink-3);
-  overflow-wrap: anywhere;
-}
-.bom-menu-item:disabled {
-  cursor: wait;
-  opacity: 0.6;
-}
-.bom-menu-sep {
-  height: 1px;
-  margin: 4px 2px;
-  background: var(--line);
-}
-.bom-menu-label {
-  padding: 6px 9px 3px;
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.bom-menu-empty {
-  padding: 4px 9px 6px;
-}
-
 @media (max-width: 900px) {
   .bom-shell {
     grid-template-columns: 1fr;

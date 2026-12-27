@@ -158,6 +158,7 @@ describe('hwb conventions v0', () => {
 
   it('checks BOM current pointer resolves to a version file', () => {
     const base = track(makeTempProject({ name: 'bad-bom' }));
+    mkdirSync(join(base, 'bom'), { recursive: true });
     writeFileSync(
       join(base, 'bom/current.yaml'),
       'revision: 2026-12-18-a\nreason: test\nsince: "2026-12-18T00:00:00Z"\n',
