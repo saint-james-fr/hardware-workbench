@@ -38,7 +38,8 @@ export type ProjectDocEntry = {
     | 'orders'
     | 'eda'
     | 'circuits'
-    | 'visualization';
+    | 'visualization'
+    | 'mechanical';
   kind: 'markdown' | 'yaml' | 'json' | 'jsonl' | 'pdf' | 'csv' | 'text' | 'image' | 'video';
   bytes: number;
 };

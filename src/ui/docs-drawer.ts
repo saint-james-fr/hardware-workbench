@@ -21,6 +21,7 @@ const GROUPS: { id: ProjectDocEntry['group']; label: string }[] = [
   { id: 'eda', label: 'EDA' },
   { id: 'circuits', label: 'Circuits' },
   { id: 'visualization', label: 'Renders' },
+  { id: 'mechanical', label: 'Enclosure' },
 ];
 
 const bytesLabel = (n: number): string => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);

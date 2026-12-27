@@ -1,6 +1,6 @@
 # Hardware Workbench MCP tool inventory
 
-Generated from `src/harness/operations` — **50 operations** (29 read-only, 21 write/workflow).
+Generated from `src/harness/operations` — **53 operations** (31 read-only, 22 write/workflow).
 
 Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutating project writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not); repo-level circuit tools have no linked project event stream.
 
@@ -40,7 +40,7 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_pcb_fab_check` | read | `hwb pcb fab-check` | Fail-closed KiCad fabrication gate: netlist/PCB/faceplate/firmware/bundle checks against spec/fab-constraints/<variant>.yaml (read-only) |
 | `hwb_pcb_export_sync` | write | `hwb pcb export-sync` | Copy EDA export files into pcb/versions/<revision>/ and append hashed export rows to eda/manifest.yaml (KiCad fab files are refused while pcb fab-check fails) |
 | `hwb_footprints_check` | read | `hwb footprints check` | Validate spec/footprint-assignments.yaml against a variant circuit and effective EDA adapter (read-only) |
-| `hwb_adapter_list` | read | `hwb adapter list` | List EDA and visualization adapter capabilities/matrices (read-only) |
+| `hwb_adapter_list` | read | `hwb adapter list` | List EDA, visualization and enclosure adapter capabilities/matrices (read-only) |
 | `hwb_adapter_kicad_import` | write | `hwb adapter kicad-import` | Parse a KiCad/SKiDL .net and optionally write a bredbord circuit YAML under the project (writes circuits/ only). Reports warnings, unmapped refs, and allowUnmapped parity with the CLI. |
 | `hwb_datasheet_fetch` | write | `hwb datasheet fetch` | Import or fetch a datasheet PDF + sha256 sidecar for an MPN (writes datasheets/) |
 | `hwb_datasheet_extract` | write | `hwb datasheet extract` | Extract pin-table candidate rows from a datasheet PDF (pdftotext -layout) into datasheets/extracted/<MPN>.json (drafting aid; human still locks evidence) |
@@ -56,3 +56,6 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_hea_template` | read | `hwb hea template` | Print a vendored HEA report template (electrical-audit or dfm-report) |
 | `hwb_visualization_status` | read | `hwb visualization status` | Report visualization adapter configuration, free Blender/Cycles prerequisite detection, manifest and rendered-output hashes (read-only) |
 | `hwb_visualization_sync` | write | `hwb visualization sync` | Copy rendered images/videos into visualization/versions/... and append hashed export rows to visualization/manifest.yaml |
+| `hwb_enclosure_status` | read | `hwb enclosure status` | Report the optional 3D-printed enclosure of a variant: adapter, spec, built revision, changed or stale files (read-only, no CAD run) |
+| `hwb_enclosure_check` | read | `hwb enclosure check` | Fail-closed check of a built enclosure: re-reads the exported STEP/STL and tests clashes, clearances, plug access, assembly, screws, walls and printability against the KiCad boards and spec/enclosures/<variant>.yaml (read-only) |
+| `hwb_enclosure_build` | write | `hwb enclosure build` | Build the 3D-printed parts of a variant (STEP, STL, 3MF, assembly GLB), check the exported files, and keep them as an immutable hashed revision under mechanical/ only when the check passes (else mechanical/drafts/) |

@@ -22,6 +22,7 @@
 | `hardware-faceplate-design` | Faceplate or panel artwork |
 | `hardware-3d-model` | Missing 3D or simulation models that an audit reports |
 | `hardware-product-visualization` | Blender/Cycles product renders |
+| `hardware-enclosure` | Optional 3D-printed case, tray or stand for one variant |
 | `hardware-artifact-export` | The clean order package |
 | `bredbord-visualization` | Netlist → LVS → desk URL, in both kinds of repo |
 

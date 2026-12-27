@@ -299,6 +299,7 @@ export type PageId =
   | 'bredbord'
   | 'bench'
   | 'pcb'
+  | 'enclosure'
   | 'renders'
   | 'history'
   | 'artifacts';
@@ -320,6 +321,7 @@ export const PAGE_IDS: readonly PageId[] = [
   'bredbord',
   'bench',
   'pcb',
+  'enclosure',
   'renders',
   'history',
   'artifacts',
@@ -340,6 +342,7 @@ export const PAGE_LABELS: Record<PageId, string> = {
   bredbord: 'Breadboard',
   bench: 'Bench',
   pcb: 'PCB & fab',
+  enclosure: 'Enclosure',
   renders: 'Renders',
   history: 'History',
   artifacts: 'Artifacts',

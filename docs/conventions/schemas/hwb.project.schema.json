@@ -145,6 +145,67 @@
       },
       "additionalProperties": false
     },
+    "enclosure": {
+      "type": "object",
+      "properties": {
+        "adapter": {
+          "enum": [
+            "none",
+            "build123d"
+          ]
+        },
+        "project_dir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "python_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "printer": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "simulated": {
+              "type": "boolean"
+            },
+            "bed_mm": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "nozzle_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "layer_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "material": {
+              "enum": [
+                "PLA",
+                "PETG",
+                "ABS",
+                "ASA"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "proof": {
       "type": "object",
       "properties": {

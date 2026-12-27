@@ -23,6 +23,7 @@ step). Run them as `hwb_*` MCP tools with `projectDir`, or as
 | `reports/hea/` | HEA audits (skill `hardware-engineering-assistant`) | `docs/conventions/hea.md` |
 | `reports/debug-scenarios/<id>.yaml` | Bench checklists | `docs/conventions/bench-checklist.md` |
 | `visualization/` | Optional product renders | `docs/conventions/visualization.md` |
+| `mechanical/`, `spec/enclosures/` | Optional 3D-printed parts (skill `hardware-enclosure`) | `docs/conventions/enclosure.md` |
 | `decisions/`, `events/` | Append-only logs | `docs/conventions/jsonl-events.md` |
 
 ## Rules

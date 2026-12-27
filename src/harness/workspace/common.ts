@@ -38,6 +38,7 @@ export const WORKSPACE_READ_GROUPS = new Set([
   'circuits',
   'pcb',
   'visualization',
+  'mechanical',
   'assets',
   'notes',
 ]);
@@ -57,6 +58,8 @@ export const workspaceContentType = (rel: string): string => {
   if (/\.webp$/i.test(rel)) return 'image/webp';
   if (/\.gif$/i.test(rel)) return 'image/gif';
   if (/\.svg$/i.test(rel)) return 'image/svg+xml; charset=utf-8';
+  if (/\.glb$/i.test(rel)) return 'model/gltf-binary';
+  if (/\.(stl|3mf|step)$/i.test(rel)) return 'application/octet-stream';
   if (/\.(eprj3?|epcb2?|epro)$/i.test(rel)) return 'application/octet-stream';
   return projectContentType(rel);
 };

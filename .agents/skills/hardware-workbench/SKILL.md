@@ -91,5 +91,5 @@ and lets `hwb bench verify` compare with the simulator. Format:
 
 `hardware-datasheet`, `hardware-pin-bridge` (evidence) · `hardware-bom-order` · `hardware-eda-sync`,
 `hardware-pcb-layout` (EDA) · `hardware-engineering-assistant` (HEA audits) · `hardware-faceplate-design` ·
-`hardware-3d-model`, `hardware-product-visualization` (models, renders) · `hardware-artifact-export` (order
+`hardware-3d-model`, `hardware-product-visualization` (models, renders) · `hardware-enclosure` (optional 3D print) · `hardware-artifact-export` (order
 package) · `bredbord-visualization` (netlist to desk).

@@ -72,7 +72,8 @@ npm run --silent ops -- --json
 The reviewed project skills live under [`.agents/skills/`](../../.agents/skills/):
 `hardware-workbench`, `hardware-datasheet`, `hardware-pin-bridge`, `hardware-bom-order`,
 `hardware-eda-sync`, `hardware-engineering-assistant`, `hardware-pcb-layout`, `hardware-3d-model`,
-`hardware-faceplate-design`, `hardware-product-visualization`, `hardware-artifact-export`, and `bredbord-visualization`. Install copies globally (or point your agent's workspace at them):
+`hardware-faceplate-design`, `hardware-product-visualization`, `hardware-enclosure`,
+`hardware-artifact-export`, and `bredbord-visualization`. Install copies globally (or point your agent's workspace at them):
 
 ```bash
 mkdir -p ~/.agents/skills
@@ -390,11 +391,27 @@ npm run hwb -- project new ~/hardware-projects/my-visual-project --visualization
 
 Use `hardware-product-visualization` (`.agents/skills/hardware-product-visualization/SKILL.md`) for the full plan → export → scene → review → sync loop. It complements `hardware-3d-model` (project GLB assets/provenance) and `hardware-pcb-layout` (layout/product/UX review).
 
+## 4d. 3D-printed parts (enclosure adapter `build123d`)
+
+Optional, free, local. Needs KiCad (`kicad-cli`) and Python 3.12 (`scripts/enclosure/.python-version`).
+
+```bash
+npm run enclosure:setup        # makes scripts/enclosure/.venv from requirements.txt
+npm run hwb -- enclosure status --variant <id> --project ~/hardware-projects/my-project
+```
+
+Turn it on per project with `enclosure.adapter: build123d` in `hwb.yaml`; then follow the skill `hardware-enclosure`
+and [enclosure.md](../conventions/enclosure.md). The HWB MCP server exposes `hwb_enclosure_status`, `hwb_enclosure_build`
+and `hwb_enclosure_check`: no other server is needed.
+
+`build123d-mcp` (third party) lets an agent sketch a shape step by step. It is **not tested here**, wants an older
+build123d and must keep its own environment. Whatever it makes goes through `hwb enclosure build` as a `kind: script` part.
+
 ## 5. Verification checklist
 
 - **HWB MCP:** `circuits_list` returns circuits; `hwb_status` with a project `projectDir` returns
   gates; `npm run hwb -- validate <project>` passes (or reports expected draft warnings).
-- **HWB CLI:** `npm run --silent ops -- --json` lists 44 operations; `npm run mcp` starts stdio.
+- **HWB CLI:** `npm run --silent ops -- --json` lists every operation; `npm run mcp` starts stdio.
 - **EasyEDA official:** `node scripts/easyeda-cli.mjs doctor` -> `connected: true`; MCP
   `EasyEDA-Pro.help` responds; `open` returns a session id; close it with `session close`.
 - **VLab extension:** `easyeda_doctor` reports connected/compatible/active document; if not, reopen

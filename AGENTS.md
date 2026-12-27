@@ -21,8 +21,9 @@ Then by task:
 | Routes and API URLs (all built in `src/shared/urls.ts`) | [urls.md](docs/workbench/urls.md) |
 | Desk autosave and history | [desk-persistence.md](docs/workbench/desk-persistence.md) |
 | Add or replace a component | [pico-option-c-case-study.md](docs/workbench/pico-option-c-case-study.md) |
+| 3D-printed case, tray or stand (optional, per variant) | [enclosure.md](docs/conventions/enclosure.md) |
 | Remove something that came from bredbord | [bredbord-fork-trim-list.md](docs/workbench/bredbord-fork-trim-list.md) |
-| Install or register tools (MCP, EasyEDA, KiCad, Blender) | [agent-setup.md](docs/workbench/agent-setup.md) |
+| Install or register tools (MCP, EasyEDA, KiCad, Blender, build123d) | [agent-setup.md](docs/workbench/agent-setup.md) |
 | Which skill for which job | [agent-routing.md](docs/agents/agent-routing.md) |
 
 `docs/workbench/research/` and `docs/brainstorms/` are background, not decisions.

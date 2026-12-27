@@ -10,7 +10,8 @@ import type { RenderEntry, RenderGalleryView, RenderMediaKind } from '../shared/
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 
 const fileHashCache = new Map<string, { stamp: string; hash: string }>();
-const cachedSha256Artifact = (file: string): string => {
+/** `sha256Artifact`, reused while size and times of the file are unchanged. */
+export const cachedSha256Artifact = (file: string): string => {
   let stamp = 'missing';
   try {
     const stat = statSync(file, { bigint: true });

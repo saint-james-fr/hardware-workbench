@@ -84,6 +84,61 @@ export type RenderGalleryView = {
   warnings: string[];
 };
 
+export type EnclosureFinding = {
+  code: string;
+  severity: 'error' | 'warning';
+  ref: string;
+  message: string;
+  expected?: unknown;
+  actual?: unknown;
+  next_action?: string;
+};
+
+export type EnclosurePrinter = {
+  name: string;
+  simulated: boolean;
+  bed_mm: [number, number, number];
+  nozzle_mm: number;
+  layer_mm: number;
+  material: string;
+};
+
+/** Measured on the exported files of one printed part. */
+export type EnclosurePartReport = {
+  kind: string;
+  role: string;
+  size_mm: number[];
+  volume_cm3: number;
+  /** Weight at 100 % infill: an upper bound. */
+  mass_g: number;
+  layers: number;
+  thinnest_wall_mm: number;
+  nearest_component: string | null;
+  nearest_component_mm: number | null;
+  widest_bridge_mm: number;
+  screw_engagement_mm: number | null;
+  triangles: number;
+};
+
+/** Optional 3D-printed enclosure of the active variant (docs/conventions/enclosure.md). */
+export type EnclosureView = {
+  configured: boolean;
+  adapter: string;
+  variant: string | null;
+  state: 'off' | 'invalid' | 'no-spec' | 'not-built' | 'stale' | 'ready';
+  specPath: string | null;
+  specExists: boolean;
+  manifestPath: string;
+  revision: string | null;
+  builtAt: string | null;
+  printer: EnclosurePrinter;
+  parts: Record<string, EnclosurePartReport>;
+  files: Array<{ kind: string; path: string; sha256: string; url: string | null }>;
+  findings: EnclosureFinding[];
+  /** The Python environment of the adapter is installed on this machine. */
+  engineReady: boolean;
+};
+
 export type BomItem = {
   ref: string;
   mpn: string;
@@ -536,6 +591,7 @@ export type WorkspaceOverview = {
   history: HistoryEvent[];
   artifacts: ArtifactEntry[];
   renders?: RenderGalleryView | null;
+  enclosure?: EnclosureView | null;
   bom: BomSummary | null;
   schematic: SchematicSummary | null;
   pcb: PcbSummary | null;

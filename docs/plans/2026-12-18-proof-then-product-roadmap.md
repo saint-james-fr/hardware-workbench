@@ -41,6 +41,16 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2026-12-27 optional 3D-printed enclosures (asked by the PO):** new adapter `enclosure: none | build123d`, one spec per
+> variant, `hwb enclosure status|build|check` (CLI and MCP), skill `hardware-enclosure`, an Enclosure page
+> ([enclosure.md](../conventions/enclosure.md)). First part: a tray for Clocker v2.6 with its faceplate as the lid. The printer is
+> simulated: nothing has been printed, and the plug sizes are assumptions.
+>
+> **Latest — 2026-12-27 Gerbers in 3D and dark theme (asked by the PO):** the PCB & fab page shows the variant's Gerber zips in a
+> bundled, unmodified copy of VisualGerber (`public/gerber-viewer/`, MIT, works offline). A button in the
+> top bar switches the app, the desk and the viewer between light and dark. Checked in the browser with both
+> Clocker v2.5 zips, in both themes; the PO has not reviewed the look yet.
+>
 > **Latest — 2026-12-25 routes, production server and UX pass (branch `repo-audit-cleanup`):** the application
 > is at `/app/` and the 3D desk at `/desk/`; old `/workspace/` and desk links redirect
 > ([urls.md](../workbench/urls.md)). `npm run serve` stays: it runs the built app and its file APIs without a dev

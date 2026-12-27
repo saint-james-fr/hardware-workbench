@@ -2,6 +2,7 @@ import { bomOperations } from './bom-ops.ts';
 import { circuitOperations } from './circuit-ops.ts';
 import { errorOutcome, type OperationContext, type OperationOutcome } from './common.ts';
 import { edaOperations } from './eda-ops.ts';
+import { enclosureOperations } from './enclosure-ops.ts';
 import { heaOperations } from './hea-ops.ts';
 import { projectOperations } from './project-ops.ts';
 import { visualizationOperations } from './visualization-ops.ts';
@@ -14,6 +15,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...edaOperations,
   ...heaOperations,
   ...visualizationOperations,
+  ...enclosureOperations,
 ];
 
 export const OPERATION_MAP: ReadonlyMap<string, Operation> = new Map(

@@ -276,6 +276,10 @@ export const projectOperations = [
         .enum(['none', 'blender'])
         .optional()
         .describe('Optional visualization adapter (none default or blender/Cycles)'),
+      enclosureAdapter: z
+        .enum(['none', 'build123d'])
+        .optional()
+        .describe('Optional 3D-printed enclosure adapter (none default)'),
       verificationMode: z.enum(['full-bench', 'desk-analysis']).optional(),
       variantName: z.string().optional(),
       authorName: z.string().optional(),
@@ -294,6 +298,7 @@ export const projectOperations = [
         ...(input.pcbAdapter !== undefined ? { pcbAdapter: input.pcbAdapter } : {}),
         ...(input.edaGitPolicy !== undefined ? { edaGitPolicy: input.edaGitPolicy } : {}),
         ...(input.visualizationAdapter !== undefined ? { visualizationAdapter: input.visualizationAdapter } : {}),
+        ...(input.enclosureAdapter !== undefined ? { enclosureAdapter: input.enclosureAdapter } : {}),
         ...(input.verificationMode !== undefined ? { verificationMode: input.verificationMode } : {}),
         ...(input.variantName !== undefined ? { variantName: input.variantName } : {}),
         ...(input.authorName !== undefined ? { authorName: input.authorName } : {}),
@@ -312,6 +317,7 @@ export const projectOperations = [
           ...(input.pcbAdapter !== undefined ? { pcb_adapter: input.pcbAdapter } : {}),
           ...(input.edaGitPolicy !== undefined ? { eda_git_policy: input.edaGitPolicy } : {}),
           ...(input.visualizationAdapter !== undefined ? { visualization_adapter: input.visualizationAdapter } : {}),
+          ...(input.enclosureAdapter !== undefined ? { enclosure_adapter: input.enclosureAdapter } : {}),
           ...(input.verificationMode !== undefined ? { verification_mode: input.verificationMode } : {}),
           ...(input.variantName !== undefined ? { variant: input.variantName } : {}),
           ...(input.authorName !== undefined ? { actor: input.authorName } : {}),

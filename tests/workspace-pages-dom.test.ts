@@ -17,6 +17,7 @@ vi.stubGlobal('indexedDB', { deleteDatabase }); // happy-dom has none
 const { page: benchPage } = await import('../src/workspace/pages/bench');
 const { page: bredbordPage } = await import('../src/workspace/pages/bredbord');
 const { page: bomPage } = await import('../src/workspace/pages/bom');
+const { page: enclosurePage, enclosureCommands, nextRevision } = await import('../src/workspace/pages/enclosure');
 const { page: homePage } = await import('../src/workspace/pages/home');
 const { page: pcbPage } = await import('../src/workspace/pages/pcb');
 const { page: rendersPage } = await import('../src/workspace/pages/renders');
@@ -350,6 +351,37 @@ describe('workspace pages mount through WorkspacePageModule', () => {
     }
   });
 
+  it('mounts the Enclosure page: optional when unused, setup steps when the variant has no spec', async () => {
+    const fixture = createWorkspaceDomFixture('dom-enclosure', { page: 'enclosure' });
+    try {
+      await mount(fixture, enclosurePage);
+      const find = (id: string) => fixture.rootEl.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      expect(find('enclosure-state')?.textContent).toBe('Not used');
+      expect(find('enclosure-empty')?.textContent).toContain('optional');
+      expect(find('enclosure-findings')).toBeNull();
+      find('enclosure-copy-prompt')!.click();
+      await flushDom();
+      expect(fixture.toasts.at(-1)?.message).toBe('agent prompt copied');
+
+      const hwb = join(fixture.dir, 'hwb.yaml');
+      writeFileSync(hwb, `${readFileSync(hwb, 'utf8').trimEnd()}\nenclosure:\n  adapter: build123d\n`);
+      find('enclosure-refresh')!.click();
+      await flushDom();
+      expect(find('enclosure-state')?.textContent).toBe('No spec');
+      expect(find('enclosure-printer')?.textContent).toContain('Simulated');
+    } finally {
+      enclosurePage.unmount?.();
+    }
+  });
+
+  it('proposes the next free enclosure revision and quotes the project path', () => {
+    expect(nextRevision(null, '2026-12-27')).toBe('enc-2026-12-27-a');
+    expect(nextRevision('enc-2026-12-27-a', '2026-12-27')).toBe('enc-2026-12-27-b');
+    expect(nextRevision('enc-2026-12-26-c', '2026-12-27')).toBe('enc-2026-12-27-a');
+    const view = { variant: 'pcb-v1', revision: null } as Parameters<typeof enclosureCommands>[1];
+    expect(enclosureCommands('/a b/c', view, '2026-12-27').build).toMatch(/--project ['"]\/a b\/c['"] --revision enc-/);
+  });
+
   it('mounts the PCB page with EDA links, variant files, preview, DRC chip and collapsed prompt', async () => {
     const fixture = createWorkspaceDomFixture('dom-pcb', { page: 'pcb' });
     try {
@@ -447,6 +479,10 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       expect(fixture.rootEl.textContent).toContain('Other variants and revisions (1)');
       expect(fixture.rootEl.textContent).toContain('DRC 0 errors');
       expect(fixture.rootEl.querySelector('[data-testid="pcb-preview"]')).toBeTruthy();
+      expect(fixture.rootEl.querySelector('[data-testid="pcb-gerber-select"]')).toBeNull(); // one zip: nothing to pick
+      const viewer = fixture.rootEl.querySelector('[data-testid="pcb-gerber-frame"]');
+      expect(viewer?.getAttribute('src')).toBe('/gerber-viewer/index.html');
+      expect(deleteDatabase).toHaveBeenCalledWith('gerber3d');
 
       const prompt = fixture.rootEl.querySelector<HTMLDetailsElement>('[data-testid="pcb-handoff-prompt"]');
       expect(prompt).toBeTruthy();
@@ -460,7 +496,3 @@ describe('workspace pages mount through WorkspacePageModule', () => {
     }
   });
 });
-      expect(fixture.rootEl.querySelector('[data-testid="pcb-gerber-select"]')).toBeNull(); // one zip: nothing to pick
-      const viewer = fixture.rootEl.querySelector('[data-testid="pcb-gerber-frame"]');
-      expect(viewer?.getAttribute('src')).toBe('/gerber-viewer/index.html');
-      expect(deleteDatabase).toHaveBeenCalledWith('gerber3d');

@@ -28,6 +28,11 @@ visualizer:
 #   device: cpu # cpu | gpu | auto
 #   blender_path: /opt/homebrew/bin/blender # optional; auto-detected otherwise
 
+# optional 3D-printed case, tray or stand, one spec per variant (docs/conventions/enclosure.md)
+# enclosure:
+#   adapter: build123d # none | build123d
+#   printer: { name: My printer, simulated: true, bed_mm: [256, 256, 256], nozzle_mm: 0.4, layer_mm: 0.2, material: PETG }
+
 # optional:
 # revision: 0
 # links:

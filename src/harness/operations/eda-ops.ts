@@ -22,6 +22,7 @@ import { fetchDatasheetUrl, importDatasheetFile } from '../datasheet.ts';
 import { formatFabCheck, runFabCheck } from '../fab-check.ts';
 import { checkFootprints } from '../footprints.ts';
 import { analyzeModelGaps } from '../model-gaps.ts';
+import { ENCLOSURE_ADAPTER_INFO, formatEnclosureAdaptersMarkdown } from '../enclosure.ts';
 import { formatVisualizationAdaptersMarkdown, VISUALIZATION_ADAPTER_INFO } from '../visualization.ts';
 import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../pcb.ts';
 import { explainSchematic, getSchematicPlan, schematicEmitReport } from '../schematic.ts';
@@ -276,18 +277,22 @@ export const edaOperations = [
   defineOperation({
     name: 'hwb_adapter_list',
     cliToolName: 'hwb adapter list',
-    description: 'List EDA and visualization adapter capabilities/matrices (read-only)',
+    description: 'List EDA, visualization and enclosure adapter capabilities/matrices (read-only)',
     inputSchema: z.object({ json: z.boolean().optional() }),
     annotations: READ_ONLY,
     run: ({ json }) => {
-      const payload = { adapters: ADAPTER_INFO, visualizationAdapters: VISUALIZATION_ADAPTER_INFO };
+      const payload = {
+        adapters: ADAPTER_INFO,
+        visualizationAdapters: VISUALIZATION_ADAPTER_INFO,
+        enclosureAdapters: ENCLOSURE_ADAPTER_INFO,
+      };
       return makeOutcome({
         data: payload,
         jsonValue: payload,
         text:
           json === true
             ? JSON.stringify(payload, null, 2)
-            : `${formatAdaptersMarkdown()}\n${formatVisualizationAdaptersMarkdown()}`,
+            : `${formatAdaptersMarkdown()}\n${formatVisualizationAdaptersMarkdown()}\n${formatEnclosureAdaptersMarkdown()}`,
       });
     },
   }),

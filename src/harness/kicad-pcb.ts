@@ -42,6 +42,8 @@ export type KicadFootprint = {
   refVisible: boolean;
   refLayer: string;
   hasSilk: boolean;
+  /** File names (no folder, no extension) of the 3D models that are switched on. */
+  models: string[];
   pads: KicadPad[];
 };
 
@@ -63,6 +65,8 @@ export type KicadZone = {
 };
 export type KicadCircle = { x: number; y: number; r: number };
 export type KicadBoard = {
+  /** Board thickness in millimetres, from the board setup (KiCad default 1.6). */
+  thickness: number;
   footprints: KicadFootprint[];
   segments: KicadSegment[];
   vias: KicadVia[];
@@ -255,6 +259,13 @@ const readFootprint = (
       refVisible: reference !== undefined && !isHidden(reference),
       refLayer: reference ? (layersOf(reference)[0] ?? '') : '',
       hasSilk,
+      models: lists(fp, 'model')
+        .filter((model) => !isHidden(model))
+        .map((model) =>
+          atom(model)
+            .replace(/^.*[\\/]/, '')
+            .replace(/\.[^.]+$/, ''),
+        ),
       pads: lists(fp, 'pad').map((pad) => readPad(pad, origin, rotation, netOf, zoneConnect ? num(zoneConnect) : null)),
     },
     edgePoints,
@@ -280,7 +291,15 @@ const arcLength = (start: Point, mid: Point, end: Point): number => {
 export const readKicadPcb = (text: string): KicadBoard => {
   const doc = parseDocument(text, 'kicad_pcb');
   const netOf = netReader(doc);
-  const board: KicadBoard = { footprints: [], segments: [], vias: [], zones: [], edge: null, edgeCircles: [] };
+  const board: KicadBoard = {
+    thickness: num(child(child(doc, 'general') ?? [], 'thickness')) || 1.6,
+    footprints: [],
+    segments: [],
+    vias: [],
+    zones: [],
+    edge: null,
+    edgeCircles: [],
+  };
   const edgePoints: Point[] = [];
   for (const node of lists(doc)) {
     const head = atom(node, 0);

@@ -39,6 +39,7 @@ User switches policy in `hwb.yaml`; `.gitignore` in the project template matches
 | `assembly` | Optional project default SMD strategy: `{ smd: direct \| breakout \| mixed, breakouts: [module-id, …] }` (see [modules.md](./modules.md)) |
 | `revision` | Monotonic project counter (optional; git tags also OK) |
 | `visualization` | Optional product-visualization adapter block (`adapter: none|blender`, `project_dir`, `output_dir`, `renderer`, `device`, `blender_path`); see [visualization.md](./visualization.md) |
+| `enclosure` | Optional 3D-printed parts (`adapter: none|build123d`, `project_dir`, `python_path`, `printer`); see [enclosure.md](./enclosure.md) |
 | `proof.catalog` | Path or URL to capability catalog |
 | `links.firmware` | Path/URL to separate firmware repo (scene 7) |
 

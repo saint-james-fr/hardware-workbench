@@ -75,6 +75,7 @@ describe('workspace router', () => {
       'bredbord',
       'bench',
       'pcb',
+      'enclosure',
       'renders',
       'history',
       'artifacts',

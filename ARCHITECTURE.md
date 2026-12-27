@@ -52,7 +52,7 @@ scripts/  →  CLI/MCP/Vite adapters; may combine harness/ + engine/compile/pipe
 | `npm run serve` | Standalone production server for `dist/` + APIs (`HOST`/`PORT`; container `CMD`) |
 | `npm run compile` / `lvs` | Headless YAML → JSON / LVS |
 | `npm run mcp` | stdio MCP for agents (generated inventory: `docs/workbench/mcp-tools.md`) |
-| `npm run hwb -- validate\|context\|status\|prime\|file\|bom\|order\|bredbord\|schematic\|pcb\|footprints\|hea\|adapter\|datasheet\|models\|bench\|sim\|log\|desk\|project` | Hardware Workbench harness CLI (active) |
+| `npm run hwb -- validate\|context\|status\|prime\|file\|bom\|order\|bredbord\|schematic\|pcb\|footprints\|hea\|adapter\|datasheet\|models\|bench\|sim\|log\|desk\|visualization\|enclosure\|project` | Hardware Workbench harness CLI (active) |
 
 Docker image (built manually): `docker build -t hardware-workbench:local .` — see
 [docs/workbench/docker.md](docs/workbench/docker.md).

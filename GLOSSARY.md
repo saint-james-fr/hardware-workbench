@@ -91,6 +91,8 @@ Checks use `code`, `ref`, `expected`, `actual`, `next_action` — not prose-only
 | **KiCad / SKiDL** | **PRODUCT** alternate (Clocker) |
 | **Netlist YAML** | Breadborder in `circuits/` — **bredbord + LVS source of truth** |
 | **LVS** | `npm run lvs`, MCP `netlist_lvs` |
+| **Enclosure** | Optional 3D-printed part of one variant: spec in `spec/enclosures/`, adapter `build123d` ([enclosure.md](docs/conventions/enclosure.md)) |
+| **Envelope** | Datasheet size of a part that has no 3D model in KiCad; the enclosure check uses it |
 
 ## Versioned artifacts
 
@@ -100,6 +102,7 @@ Checks use `code`, `ref`, `expected`, `actual`, `next_action` — not prose-only
 | Export | `bom/variants/<variant>/exports/<vendor>-<bomRev>-<timestamp>.csv` (immutable) |
 | Order | `orders/<timestamp>-<vendor>/` + index → BOM rev + ref |
 | PCB rev | `pcb/versions/` + adapter-native tree |
+| Enclosure rev | `mechanical/versions/<variant>/<revision>/` + `mechanical/manifest.yaml` (optional) |
 
 ## Observability
 

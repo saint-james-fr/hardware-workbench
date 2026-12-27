@@ -64,3 +64,5 @@ both boards ([fab-check.md](./fab-check.md)). A product render with an idealised
       reviewed on the top faceplate render.
 - [ ] Design changes propagated to PCB, faceplate, BOM revision, fab outputs, schematic/docs, HEA,
       and re-rendered visualization; DRC/strict routing/validate re-run and committed.
+
+A 3D-printed tray or case for the same variant is a separate, optional step: [enclosure.md](./enclosure.md).

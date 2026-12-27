@@ -38,6 +38,7 @@ npm run hwb -- hea template <electrical-audit|dfm-report>
 npm run hwb -- adapter list
 npm run hwb -- visualization status --project ~/hardware-projects/my-project --smoke [--json]
 npm run hwb -- visualization sync --revision <id> --file <abs>:<kind> --project ~/hardware-projects/my-project [--json]
+npm run hwb -- enclosure status|build|check --variant <id> --project ~/hardware-projects/my-project [--json]   # optional 3D-printed parts
 npm run hwb -- parts [--json]                      # supported YAML part types + desk palette + sim-model availability
 npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --out circuits/board.yaml --project ~/hardware-projects/my-project
 ```
@@ -67,6 +68,7 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 | [3d-models.md](./3d-models.md) | Project 3D assets (`assets/parts/*.glb` + manifest), model gaps, `hardware-3d-model` skill |
 | [panel-faceplate.md](./panel-faceplate.md) | Mandatory datasheet stack-up proof for through-panel components + front-panel symmetry/alignment review checklist |
 | [visualization.md](./visualization.md) | Optional headless Blender/Cycles product-visualization adapter (`visualization` in `hwb.yaml`, `hwb visualization status/sync`, hashed renders, pre-requirements) |
+| [enclosure.md](./enclosure.md) | Optional 3D-printed case, tray or stand of one variant (`enclosure` in `hwb.yaml`, `spec/enclosures/<variant>.yaml`, `hwb enclosure status/build/check`) |
 | [bench-checklist.md](./bench-checklist.md) | Bench debug scenarios (`reports/debug-scenarios/*.yaml`), expectations, validation codes, advisory simulator cross-check |
 | [circuit-desk.md](./circuit-desk.md) | When bredbord desk / geometry LVS is required vs skipped (`meta.layout: netlist`, `meta.desk: skip`) |
 | [fab-check.md](./fab-check.md) | Mandatory gate before a KiCad board order: datasheet constraints (`spec/fab-constraints/<variant>.yaml`), codes, independent evidence rule (`hwb pcb fab-check`) |
@@ -93,7 +95,7 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --ou
 1. Git tracks intent, trace, YAML, JSONL, locks, manifests, `circuits/*.yaml`. Use the [kickoff questionnaire](./kickoff-questionnaire.md) for Scene-1 PO decisions: short numbered rounds, QCM tables with pros/cons and example links, a recommended default with reason, then log answers as decisions.
 2. Bulky blobs on disk under known dirs; gitignore + **scan** + hashes in `events/tool.jsonl`.
 3. Directory shells: `.gitkeep` until scene fills them.
-4. One schematic+PCB adapter pair per project in `hwb.yaml`; never force one EDA across projects ([adapters.md](./adapters.md)). Product visualization is a separate optional adapter (`none` default / `blender`; [visualization.md](./visualization.md)).
+4. One schematic+PCB adapter pair per project in `hwb.yaml`; never force one EDA across projects ([adapters.md](./adapters.md)). Product visualization is a separate optional adapter (`none` default / `blender`; [visualization.md](./visualization.md)), and so are 3D-printed parts (`none` default / `build123d`; [enclosure.md](./enclosure.md)).
 5. **Benchmark before BOM**: named reference designs + part trade-offs in `spec/circuit-benchmark.md`; never pick generic placeholders by default, especially when the PO asks for “best/exceptional” (even for cheap parts).
 6. **Net labels always**: wire schematics with named nets/net labels (short pin stubs / flags), never long point-to-point wire runs; one canonical net name matching the YAML netlist (PO decision).
 7. **No dead links**: relative markdown links and BOM `links` must point at existing files (or public URLs/anchors); missing targets are rendered as plain text in the app and flagged by `hwb validate` until the agent creates them. Project-file links in the app use the project content endpoint, never guessed paths.

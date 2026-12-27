@@ -14,3 +14,4 @@ skidl_REPL.erc
 .cursor/mcp.json
 
 __pycache__/
+.venv/

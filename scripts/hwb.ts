@@ -15,7 +15,7 @@ import {
 } from '../src/harness/operations/index.ts';
 
 const usage = `Usage:
-  npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--build-medium breadboard|perfboard|pcb] [--desk auto|skip] [--assembly-smd direct|breakout|mixed] [--visualizer <path>] [--visualization none|blender] [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb easyeda-mcp|kicad|skidl|import-only] [--git-policy track|ignore|manifest_only] [--verification-mode full-bench|desk-analysis] [--variant prototype-v1] [--actor <name>]
+  npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--build-medium breadboard|perfboard|pcb] [--desk auto|skip] [--assembly-smd direct|breakout|mixed] [--visualizer <path>] [--visualization none|blender] [--enclosure none|build123d] [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb easyeda-mcp|kicad|skidl|import-only] [--git-policy track|ignore|manifest_only] [--verification-mode full-bench|desk-analysis] [--variant prototype-v1] [--actor <name>]
   npm run hwb -- validate [<project-dir>] [--strict] [--json]
   npm run hwb -- context [<project-dir>] [--json]
   npm run hwb -- status [<project-dir>] [--json]
@@ -49,6 +49,9 @@ const usage = `Usage:
   npm run hwb -- footprints check --variant <id> [--project <dir>] [--json]
   npm run hwb -- adapter list [--json]
   npm run hwb -- visualization status [--variant <id>] [--smoke] [--project <dir>] [--json]
+  npm run hwb -- enclosure status --variant <id> [--project <dir>] [--json]
+  npm run hwb -- enclosure build --variant <id> --revision <id> [--dry-run] [--project <dir>] [--json]
+  npm run hwb -- enclosure check --variant <id> [--revision <id>] [--project <dir>] [--json]
   npm run hwb -- visualization sync --revision <id> --file <abs-path>:<kind> [...] [--variant <id>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- parts [--json]
   npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
@@ -95,6 +98,7 @@ const VALUE_FLAGS = [
   '--build-medium',
   '--visualizer',
   '--visualization',
+  '--enclosure',
   '--schematic',
   '--pcb',
   '--git-policy',
@@ -336,6 +340,7 @@ if (command === 'project' && args[1] === 'new') {
     'full-bench',
     'desk-analysis',
   ] as const);
+  const enclosureAdapter = enumFlag('--enclosure', 'enclosure adapter', ['none', 'build123d'] as const);
   const visualizationAdapter = enumFlag('--visualization', 'visualization adapter', ['none', 'blender'] as const);
   const variantName = flagValue('--variant');
   const authorName = flagValue('--actor');
@@ -352,6 +357,7 @@ if (command === 'project' && args[1] === 'new') {
       ...(edaGitPolicy !== undefined ? { edaGitPolicy } : {}),
       ...(verificationMode !== undefined ? { verificationMode } : {}),
       ...(visualizationAdapter !== undefined ? { visualizationAdapter } : {}),
+      ...(enclosureAdapter !== undefined ? { enclosureAdapter } : {}),
       ...(variantName !== null ? { variantName } : {}),
       ...(authorName !== null ? { authorName } : {}),
     }),
@@ -402,6 +408,26 @@ if (command === 'visualization' && args[1] === 'sync') {
       files,
       dryRun: args.includes('--dry-run'),
       ...(variant !== null ? { variant } : {}),
+      json: wantsJson,
+    }),
+    { json: wantsJson },
+  );
+}
+
+if (command === 'enclosure' && ['status', 'build', 'check'].includes(args[1] ?? '')) {
+  const action = args[1]!;
+  const variant = flagValue('--variant');
+  const revision = flagValue('--revision');
+  if (variant === null || (action === 'build' && revision === null)) {
+    console.error(`enclosure ${action} requires --variant <id>${action === 'build' ? ' and --revision <id>' : ''}`);
+    process.exit(1);
+  }
+  finish(
+    await run(`hwb_enclosure_${action}`, {
+      projectDir: projectDirFlag(),
+      variant,
+      ...(revision !== null && action !== 'status' ? { revision } : {}),
+      ...(action === 'build' ? { dryRun: args.includes('--dry-run') } : {}),
       json: wantsJson,
     }),
     { json: wantsJson },

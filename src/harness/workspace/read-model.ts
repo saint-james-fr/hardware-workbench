@@ -17,6 +17,7 @@ import { derivePcbDrc, pcbEmitReport } from '../pcb.ts';
 import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig } from '../eda-config.ts';
 import { readBuildConfigView } from '../build-config.ts';
 import { readRenderGallery } from '../visualization.ts';
+import { readEnclosureView } from '../enclosure.ts';
 import { projectDetail, readProjectFile } from '../project-registry';
 import type { ProjectDocEntry, ProjectLock, ProjectSummary } from '../../shared/project-types';
 import { mergeBenchScenarioResults, parseDebugScenarioYaml } from '../../shared/debug-scenarios';
@@ -89,7 +90,7 @@ const STAGE_FROM_GROUP: Record<string, StageId> = {
 
 /** Stage named by a tool, a decision topic or an event kind, for records without a scene. */
 const stageFromWords = (text: string): StageId | null => {
-  if (/pcb|gerber|panel|faceplate|layout|routed|visualization|render/i.test(text)) return 'pcb';
+  if (/pcb|gerber|panel|faceplate|layout|routed|visualization|render|enclosure/i.test(text)) return 'pcb';
   if (/\bbom\b|order|sourcing/i.test(text)) return 'bom';
   if (/schematic|easyeda|jlceda|kicad|\beda\b/i.test(text)) return 'eda';
   if (/bench|breadboard|\bdesk\b|\blvs\b/i.test(text)) return 'bredbord';
@@ -101,7 +102,7 @@ const stageForPath = (rel: string, group = rel.split('/')[0]!): StageId => {
   if (rel === 'doc-locks.json') return 'spec';
   if (rel.startsWith('pcb/')) return 'pcb';
   if (rel.startsWith('spec/')) return 'spec';
-  if (rel.startsWith('visualization/')) return 'pcb';
+  if (rel.startsWith('visualization/') || rel.startsWith('mechanical/')) return 'pcb';
   if (rel.startsWith('reports/debug-scenarios/')) return 'bredbord';
   if (rel.startsWith('events/bench') || rel.startsWith('reports/bench')) return 'bredbord';
   if (rel.startsWith('events/tool') || rel.startsWith('reports/schematic')) return 'eda';
@@ -1061,6 +1062,7 @@ export const readWorkspaceOverview = (
   }
   const artifacts = buildArtifacts(detail.id, projectDir, detail.docs, docLocks);
   const renders = readRenderGallery(projectDir, { variant: variantId, projectId: detail.id });
+  const enclosure = readEnclosureView(projectDir, { variant: variantId, projectId: detail.id });
   const specDocs = readSpecDocs(projectDir);
   const openQuestions = detail.context?.openQuestions ?? [];
 
@@ -1270,6 +1272,7 @@ export const readWorkspaceOverview = (
     history,
     artifacts,
     renders,
+    enclosure,
     bom,
     schematic,
     pcb,

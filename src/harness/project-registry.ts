@@ -40,6 +40,7 @@ const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
   eda: 'eda',
   circuits: 'circuits',
   visualization: 'visualization',
+  mechanical: 'mechanical',
 };
 
 /** Top-level dirs a project file endpoint may serve (read-only docs drawer). */

@@ -6,7 +6,7 @@ description: >-
   model or convert a high-quality mesh, attach it under assets/parts/ with a
   provenance manifest, and get human validation when precision/fit matters.
   Use for specific/mechanical/precision/custom parts, not generic shared DIPs
-  or passives.
+  or passives. A 3D-printed case or stand is `hardware-enclosure`.
 ---
 
 # Hardware 3D modeling workflow

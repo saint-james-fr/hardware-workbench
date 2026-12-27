@@ -131,6 +131,7 @@ const ICON_BODIES: Record<string, string> = {
     '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5 2.5v11M8 2.5v11M11 2.5v11M1.5 6.5h13M1.5 9.5h13"/>',
   bench: '<path d="M2.5 12.5V3.5M2.5 12.5h11"/><path d="M4.5 9 6.5 5l2 5 2-4 1.5 2.5"/>',
   pcb: '<rect x="3" y="3" width="10" height="10" rx="1"/><path d="M6 3v10M10 3v10M3 6h10M3 10h10"/>',
+  enclosure: '<path d="M8 1.8 14 5v6l-6 3.2L2 11V5z"/><path d="M2 5l6 3.2L14 5M8 8.2v6"/>',
   render:
     '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="M2.5 11l3.5-3 2.5 2 2-1.5 3 2.5"/>',
   history: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
@@ -154,8 +155,8 @@ const ICON_BODIES: Record<string, string> = {
   trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
-  up: '<path d="M8 13V3M4 6.5 8 2.5l4 4"/>',
   theme: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>',
+  up: '<path d="M8 13V3M4 6.5 8 2.5l4 4"/>',
   terminal: '<path d="M2 3.5h12v9H2zM4.5 6.5 6.5 8 4.5 9.5M8 10h3.5"/>',
 };
 

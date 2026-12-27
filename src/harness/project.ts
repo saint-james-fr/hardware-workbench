@@ -51,6 +51,7 @@ import {
   type DeskMode,
 } from '../shared/build-config.js';
 import { validateModules } from './modules.js';
+import { ENCLOSURE_ADAPTER_IDS, validateEnclosureProject, type EnclosureAdapterId } from './enclosure.ts';
 import {
   VISUALIZATION_ADAPTER_IDS,
   validateVisualizationBlock,
@@ -2777,6 +2778,7 @@ export const validateProject = (
   validateLocks(root, findings, reportedCircuits, strict);
   validateEda(root, manifest, findings);
   validateVisualizationProject(root, manifest ? { visualization: manifest.visualization } : null, findings);
+  validateEnclosureProject(root, findings);
   validateOrders(root, findings);
   findings.push(...validateDatasheets(root));
   findings.push(...validateNormalizedDatasheets(root));
@@ -3221,6 +3223,8 @@ export type CreateProjectOptions = {
   edaGitPolicy?: ProjectGitPolicy;
   /** Optional visualization adapter (`none` default or `blender`). */
   visualizationAdapter?: (typeof VISUALIZATION_ADAPTER_IDS)[number];
+  /** Optional 3D-printed enclosure adapter (`none` default or `build123d`). */
+  enclosureAdapter?: EnclosureAdapterId;
   /** Create a starter netlist at `circuits/<variant>.yaml` (workspace scaffold passes the default). */
   variantName?: string;
   /**
@@ -3262,6 +3266,12 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
   if (!(VISUALIZATION_ADAPTER_IDS as readonly string[]).includes(visualizationAdapter)) {
     throw new Error(
       `visualizationAdapter must be one of: ${VISUALIZATION_ADAPTER_IDS.join(', ')} (got: ${String(visualizationAdapter)})`,
+    );
+  }
+  const enclosureAdapter = options.enclosureAdapter ?? 'none';
+  if (!(ENCLOSURE_ADAPTER_IDS as readonly string[]).includes(enclosureAdapter)) {
+    throw new Error(
+      `enclosureAdapter must be one of: ${ENCLOSURE_ADAPTER_IDS.join(', ')} (got: ${String(enclosureAdapter)})`,
     );
   }
   const buildMedium = options.buildMedium;
@@ -3369,6 +3379,9 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
         }).trimEnd();
         text = text.replace(/^(visualizer:\s*\n(?:\s+.*\n)+)/m, `$1\n${visBlock}\n`);
       }
+    }
+    if (rel === 'hwb.yaml' && enclosureAdapter !== 'none') {
+      text = `${text.trimEnd()}\n\n${stringifyYaml({ enclosure: { adapter: enclosureAdapter } })}`;
     }
     if (rel === 'eda/manifest.yaml') {
       text = text

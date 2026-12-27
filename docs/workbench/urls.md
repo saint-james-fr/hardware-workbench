@@ -85,7 +85,7 @@ because the workspace owns the chrome.
 ```
 
 - Pages (`PageId`): `projects`, `kickoff`, `settings`, `home`, `spec`, `bom`, `schematic`,
-  `bredbord`, `bench`, `pcb`, `renders`, `history`, `artifacts`.
+  `bredbord`, `bench`, `pcb`, `enclosure`, `renders`, `history`, `artifacts`.
 - `projects`, `kickoff`, `settings` are workspace-level: `project`/`variant` are dropped.
 - Project pages require a project; missing/invalid `page` falls back to `home` when a project is
   set, otherwise `projects`.

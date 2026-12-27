@@ -41,7 +41,7 @@ Existing read APIs still serve project summaries/details/content:
 
 | Method | Path | Auth | Body / query | Response |
 | --- | --- | --- | --- | --- |
-| GET | `/api/workspace/projects/:id/content?path=<rel>` | public | project-relative path (known groups + `assets/`, `pcb/`, `visualization/`, `hwb.yaml`, `doc-locks.json`) | raw file bytes + content type |
+| GET | `/api/workspace/projects/:id/content?path=<rel>` | public | project-relative path (known groups + `assets/`, `pcb/`, `visualization/`, `mechanical/`, `hwb.yaml`, `doc-locks.json`) | raw file bytes + content type |
 | GET | `/api/workspace/projects/:id/overview?variant=<id>` | public | optional variant | `WorkspaceOverview` (BOM summary scoped to variant; stages/history project-wide) |
 | GET | `/api/workspace/projects/:id/spec` | public | — | `SpecWorkspaceView` |
 | GET | `/api/workspace/projects/:id/bench` | public | optional variant | `BenchWorkspaceView` (scenarios scoped to the variant + project-wide ones) |
@@ -304,7 +304,7 @@ image. The server enforces PNG/JPEG/WebP/GIF only (magic-byte sniff; SVG/HTML an
 are rejected), a 10 MB limit, and content-addressed storage under `assets/notes/` using the first
 16 hex chars of SHA-256 (re-uploading the same image dedupes). The existing content routes serve
 assets with image content types and `X-Content-Type-Options: nosniff` (the project content route
-allows `assets/`; the workspace content route includes `assets`, `notes` and `visualization` groups).
+allows `assets/`; the workspace content route includes `assets`, `notes`, `visualization` and `mechanical` groups).
 
 `assets/notes/*` files are indexed as artifacts (`group: "notes"`, `kind: "image"`). Agents can
 read them directly from the project folder; the workspace UI uses `api.contentUrl(projectId, path)`
