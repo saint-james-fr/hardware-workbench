@@ -24,7 +24,7 @@ export function applyEmbedClasses(doc: Document = document, search: string = loc
 }
 
 /** Elements hidden/disabled in embed mode (matched by src/embed/embed.css and DOM cleanup). */
-export const EMBED_HIDDEN_SELECTORS = [
+const EMBED_HIDDEN_SELECTORS = [
   '#home',
   '.bar1 .name',
   '#proj-ctx',
@@ -45,9 +45,6 @@ export const EMBED_HIDDEN_SELECTORS = [
   '#menu-main [data-circuit-library]',
   '#menu-main > .msep',
 ] as const;
-
-/** Menu entries kept in embed mode (everything else under `#menu-main` is file/project/library chrome). */
-export const EMBED_KEPT_MENU_LABELS = ['Settings', 'Shortcuts'] as const;
 
 /**
  * Hides and disables non-desk chrome in embed mode. CSS does this from first paint; this also sets

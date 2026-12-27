@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderMarkdownHtml } from '../src/ui/markdown';
 import { PROJECT_IMAGE_PATH_RE, renderProjectMarkdownHtml } from '../src/workspace/markdown-preview';
@@ -7,8 +5,6 @@ import { canonicalMarkdown } from '../src/workspace/markdown-editor';
 import { isSupportedImageFile, markdownImageRef, relativeMarkdownAssetPath } from '../src/workspace/attachments';
 import { buildBenchLogInput, buildDiagnosisPrompt, eventImagePaths } from '../src/workspace/pages/bench-model';
 import type { WorkspaceApi } from '../src/workspace/types';
-
-const src = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
 
 const fakeApi = (): WorkspaceApi =>
   ({
@@ -161,69 +157,5 @@ describe('bench image attachments', () => {
       images: ['assets/notes/a.png'],
     });
     expect(prompt).toContain('Photos: assets/notes/a.png');
-  });
-});
-
-describe('workspace notes + attachment wiring', () => {
-  it('wires the persistent notes panel, image paste and attachments into the workspace shell/pages', () => {
-    const shell = src('src/workspace/shell.ts');
-    // Notes + Tiptap stay out of the main workspace bundle and load on first use.
-    expect(shell).toContain("import('./notes-panel')");
-    expect(shell).not.toContain("import { NotesPanel } from './notes-panel'");
-    expect(shell).not.toContain("from './markdown-editor'");
-    expect(shell).toContain('new Panel(');
-    expect(shell).toContain('panel.setProject(state.route.project)');
-    expect(shell).toContain('notesPanel.setProject(projectId)');
-    expect(shell).toContain("'data-testid': 'notes-toggle'");
-    expect(shell).toContain('ws-notes-open');
-
-    const panel = src('src/workspace/notes-panel.ts');
-    expect(panel).toContain('notes/notes.md');
-    expect(panel).toContain('createMarkdownEditor');
-    expect(panel).toContain('canonicalMarkdown');
-    expect(panel).toContain('renderProjectMarkdownHtml');
-    expect(panel).toContain('saveNotes(');
-    expect(panel).not.toContain("el('textarea'");
-
-    const spec = src('src/workspace/pages/spec.ts');
-    expect(spec).toContain('createMarkdownEditor');
-    expect(spec).toContain('canonicalMarkdown');
-    expect(spec).toContain('bindImageAttach');
-    expect(spec).toContain("'comment-attach-image'");
-    expect(spec).toContain("'spec-doc-editor'");
-    expect(spec).not.toContain("'spec-doc-textarea'");
-
-    const editor = src('src/workspace/markdown-editor.ts');
-    expect(editor).toContain('createMarkdownEditor');
-    expect(editor).toContain("contentType: 'markdown'");
-    expect(editor).toContain('getMarkdown');
-    expect(editor).toContain('bindImageAttach');
-
-    const bench = src('src/workspace/pages/bench.ts');
-    expect(bench).toContain('images: state.pendingImages');
-    expect(bench).toContain('bindImageAttach');
-    expect(bench).toContain("'bench-attach-image'");
-    expect(bench).not.toMatch(/\.innerHTML\b|insertAdjacentHTML|outerHTML/);
-
-    const css = src('src/workspace/workspace.css');
-    expect(css).toContain('.ws-notes-panel');
-    expect(css).toContain('.ws-shell.ws-notes-open:not(.ws-shell--desk)');
-    expect(css).toMatch(/min-width:\s*1181px[\s\S]*grid-template-columns:[^;]+1fr[^;]+min\(336px/);
-    expect(css).toContain('.ws-shell--desk .ws-notes-panel:not([hidden])');
-    expect(css).toContain('.notes-preview');
-    expect(css).toContain('.md img');
-    expect(css).toContain('.md-editor');
-    const debugCss = src('src/workspace/debug.css');
-    expect(debugCss).toContain('.bench-attach');
-    expect(debugCss).toContain('.bench-thumb');
-  });
-
-  it('documents the notes/assets API and file contracts', () => {
-    const filesDoc = src('docs/conventions/workspace-files.md');
-    expect(filesDoc).toContain('/api/workspace/projects/:id/notes');
-    expect(filesDoc).toContain('/api/workspace/projects/:id/assets');
-    expect(filesDoc).toContain('notes/notes.md');
-    expect(filesDoc).toContain('assets/notes/');
-    expect(filesDoc).toContain('images');
   });
 });

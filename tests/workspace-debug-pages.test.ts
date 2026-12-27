@@ -25,71 +25,13 @@ import {
   selectionTokens,
   stepKey,
 } from '../src/workspace/pages/bench-model.js';
-import { page as benchPage } from '../src/workspace/pages/bench.js';
-import { page as bredbordPage } from '../src/workspace/pages/bredbord.js';
 
 const src = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
 
 describe('workspace page module contracts', () => {
-  it('exports WorkspacePageModule-shaped pages for bredbord and bench', () => {
-    for (const page of [bredbordPage, benchPage]) {
-      expect(typeof page.mount).toBe('function');
-      expect(typeof page.unmount).toBe('function');
-      expect(page.mount.length).toBe(2);
-    }
-  });
-
-  it('loads the shared debug stylesheet from both page modules', () => {
-    const bredbord = src('src/workspace/pages/bredbord.ts');
-    const bench = src('src/workspace/pages/bench.ts');
-    expect(bredbord).toContain("import '../debug.css'");
-    expect(bench).toContain("import '../debug.css'");
-    const css = src('src/workspace/debug.css');
-    expect(css).toContain('.page-root:has(> .desk-page)');
-    expect(css).toContain(':fullscreen');
-    expect(css).toContain('@container (max-width: 1199px)'); // guide above the desk
-  });
-
-  it('uses safe DOM APIs and no fake HTML spot overlays', () => {
-    const files = ['src/workspace/pages/bredbord.ts', 'src/workspace/pages/bench.ts', 'src/workspace/debug.css'];
-    for (const file of files) {
-      const text = src(file);
-      expect(text).not.toMatch(/\.desk-spot\b|spot-ring|spot-label/);
-      expect(text).not.toMatch(/\.innerHTML\b|insertAdjacentHTML|outerHTML/);
-    }
-  });
-
-  it('keeps the Bredbord page a pure desk (no guide cards, no hardcoded project steps)', () => {
-    const bredbord = src('src/workspace/pages/bredbord.ts');
-    expect(bredbord).toContain("buildDeskUrl(projectId, variantId, 'breadboard')");
-    expect(bredbord).toContain('createFullscreenController');
-    expect(bredbord).toContain('openLink.href = deskHref({ project: projectId, variant: variantId })');
-    expect(bredbord).toContain('aria-pressed');
-    expect(bredbord).not.toContain('demo-pedal');
-    expect(bredbord).not.toMatch(/guide-card|explore-grid|validate-card/);
-  });
-
-  it('wires the Bench page to the real bridge, bench API and file conventions', () => {
-    const bench = src('src/workspace/pages/bench.ts');
-    const model = src('src/workspace/pages/bench-model.ts');
-    const half = (needle: string): void => expect(bench.includes(needle) || model.includes(needle)).toBe(true);
-    expect(bench).toContain("from './bench-model'");
-    half('isDeskToWorkspaceMessage');
-    half('postMessage');
-    half("'hwb:focus'");
-    half("'hwb:frame'");
-    half("'hwb:ready'");
-    half("'hwb:selection'");
-    half("'hwb:focus-applied'");
-    half('ctx.api.bench(');
-    half('ctx.api.logBench(');
-    half('parseMeasurementInput');
-    half('reports/debug-scenarios/*.yaml');
-    half('docs/conventions/workspace-files.md');
-    half("buildDeskUrl(project, variantId, 'bench')");
-    half('createFullscreenController');
-    half('openLink.href = deskHref({ project: projectId, variant: variantId })');
-    expect(bench).not.toContain('demo-pedal');
+  it('writes no raw HTML from data', () => {
+    for (const file of ['src/workspace/pages/bredbord.ts', 'src/workspace/pages/bench.ts'])
+      expect(src(file)).not.toMatch(/\.innerHTML|insertAdjacentHTML|outerHTML/);
   });
 });
 

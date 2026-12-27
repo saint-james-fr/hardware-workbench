@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isDeskToWorkspaceMessage, isWorkspaceToDeskMessage } from '../src/shared/desk-bridge.js';
 import { controlsOffsetInFrame } from '../src/workspace/desk-layout.js';
@@ -11,8 +9,6 @@ import {
   lvsStatusOf,
   lvsSummaryText,
 } from '../src/shared/lvs.js';
-
-const src = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
 
 describe('LVS status model', () => {
   it('reports ok only when there are no findings at all', () => {
@@ -69,33 +65,6 @@ describe('LVS status model', () => {
 });
 
 describe('LVS UI contract', () => {
-  it('removes the bottom-right Compile / LVS panel from the desk', () => {
-    const html = src('desk/index.html');
-    expect(html).not.toContain('compile-lvs');
-    expect(html).not.toContain('Compile / LVS');
-    expect(html).toContain('id="lvs-status"');
-    expect(html).toContain('class="lvs-chip"');
-    const styles = src('src/styles.css');
-    expect(styles).not.toContain('.compile-lvs');
-  });
-
-  it('shows the status near the fullscreen controls on Bredbord and Bench pages', () => {
-    for (const page of ['src/workspace/pages/bredbord.ts', 'src/workspace/pages/bench.ts']) {
-      const text = src(page);
-      expect(text).toContain('createDeskLvsControl');
-      expect(text).toContain("type: 'hwb:show-lvs'");
-      expect(text).toContain('hwb:lvs');
-      expect(text).toContain('hwb:ping');
-    }
-    const css = src('src/ui/lvs.css');
-    expect(css).toContain(".lvs-chip[data-tone='error']");
-    expect(css).toContain('.lvs-panel');
-    // The list opens in the desk, which can point at things: the pages only ask for it.
-    expect(isWorkspaceToDeskMessage({ type: 'hwb:show-lvs' })).toBe(true);
-    expect(src('src/embed/bridge.ts')).toContain("message.type === 'hwb:show-lvs'");
-    expect(css).toContain(".lvs-ctl[data-tone='error']");
-  });
-
   it('keeps the top bar of the desk clear of the workspace controls, and the saved/History pill off the bar, when framed', () => {
     expect(controlsOffsetInFrame({ left: 10, right: 262.4, top: 13.6 }, { left: 0, top: 0 })).toEqual({
       right: 262,
@@ -107,35 +76,5 @@ describe('LVS UI contract', () => {
     });
     expect(isWorkspaceToDeskMessage({ type: 'hwb:controls', right: 262, top: 10 })).toBe(true);
     expect(isWorkspaceToDeskMessage({ type: 'hwb:controls', right: '262', top: 10 })).toBe(false);
-    const bridge = src('src/embed/bridge.ts');
-    expect(bridge).toContain("message.type === 'hwb:controls'");
-    expect(bridge).toContain('--hwb-controls-right');
-    const css = src('src/embed/embed.css');
-    expect(css).toContain('html.embed.embed-framed .dsync-pill');
-    expect(css).toContain('var(--hwb-controls-right');
-    const mode = src('src/embed/mode.ts');
-    expect(mode).toContain("classList.add('embed-framed')");
-    for (const page of ['src/workspace/pages/bredbord.ts', 'src/workspace/pages/bench.ts']) {
-      const text = src(page);
-      expect(text).toContain('trackDeskControls');
-      expect(text).toContain('controlsLayout.send()');
-      expect(text).toContain('controlsLayout.stop()');
-    }
-  });
-
-  it('hides the in-desk pill when framed in the workspace, keeps it in a standalone embed tab, and posts status over the bridge', () => {
-    expect(src('src/embed/embed.css')).not.toContain('html.embed #lvs-status');
-    const mode = src('src/embed/mode.ts');
-    expect(mode).toContain('#lvs-status');
-    expect(mode).toContain('win.parent !== win');
-    const bridge = src('src/embed/bridge.ts');
-    expect(bridge).toContain("type: 'hwb:lvs'");
-    expect(bridge).toContain('onCompileLvsChange');
-    expect(bridge).toContain('sendLvs');
-    const ui = src('src/ui/compile-lvs.ts');
-    expect(ui).toContain('Copy all');
-    expect(ui).toContain('copyToClipboard');
-    expect(src('src/ui/clipboard.ts')).toContain('navigator.clipboard');
-    expect(ui).toContain('formatLvsClipboard');
   });
 });

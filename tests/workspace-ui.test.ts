@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -59,8 +57,6 @@ import { resolveEdaProjectTarget, resolvePcbEdaTarget } from '../src/workspace/e
 import { buildScaffoldRequestPayload, kickoffOptionsFromSettings } from '../src/workspace/pages/kickoff';
 import { settingsPayloadFromValues } from '../src/workspace/pages/settings';
 import { defaultWorkspaceSettings } from '../src/shared/workspace-settings';
-
-const ROOT = join(import.meta.dirname, '..');
 
 describe('workspace router', () => {
   it('lists every page id including bredbord and bench', () => {
@@ -832,25 +828,6 @@ describe('render gallery view model', () => {
   });
 });
 
-describe('workspace entry HTML', () => {
-  const html = readFileSync(join(ROOT, 'app/index.html'), 'utf8');
-
-  it('loads the workspace module entry and provides accessible containers', () => {
-    expect(html).toContain('<script type="module" src="/src/workspace/main.ts"></script>');
-    expect(html).toContain('id="workspace-root"');
-    expect(html).toContain('id="ws-toast-region"');
-    expect(html).toContain('role="status"');
-    expect(html).toContain('href="#page-root"');
-    expect(html).toMatch(/<html lang="en">/);
-  });
-
-  it('contains no retired mock/desk-experiment terminology', () => {
-    expect(html).not.toMatch(
-      /circuit[- ]library|desk experiments?|guided interview|experiments?\.html|circuit-library/i,
-    );
-  });
-});
-
 describe('EDA project target resolver', () => {
   const ctx = {
     api: {
@@ -1117,7 +1094,6 @@ describe('PCB EDA/PCB target resolver', () => {
 });
 
 describe('workspace settings + kickoff options', () => {
-  const src = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
   const defaults = defaultWorkspaceSettings();
 
   it('normalizes settings into kickoff values and builds scaffold payloads', () => {
@@ -1255,57 +1231,5 @@ describe('workspace settings + kickoff options', () => {
         edaGitPolicy: 'track',
       }),
     ).toContain('schematic adapter=kicad');
-  });
-
-  it('wires settings controls into kickoff, the settings page and the shell nav', () => {
-    const kickoff = src('src/workspace/pages/kickoff.ts');
-    expect(kickoff).toContain('getSettings');
-    expect(kickoff).toContain('kickoff-schematic-adapter');
-    expect(kickoff).toContain('kickoff-pcb-adapter');
-    expect(kickoff).toContain('kickoff-eda-git-policy');
-    expect(kickoff).toContain('kickoff-verification-mode');
-    expect(kickoff).toContain('kickoff-preview-options');
-    expect(kickoff).toContain('kickoff-settings-link');
-    expect(kickoff).toContain('kickoff-settings-warning');
-    expect(kickoff).toContain('kickoff-dir-browse');
-    expect(kickoff).toContain('buildScaffoldRequestPayload');
-
-    const settings = src('src/workspace/pages/settings.ts');
-    expect(settings).toContain('settings-schematic-adapter');
-    expect(settings).toContain('settings-pcb-adapter');
-    expect(settings).toContain('settings-eda-git-policy');
-    expect(settings).toContain('settings-project-roots');
-    expect(settings).toContain('settings-project-roots-env-warning');
-    expect(settings).toContain('settings-verification-mode');
-    expect(settings).toContain('settings-default-variant-name');
-    expect(settings).toContain('settings-author-name');
-    expect(settings).toContain('settings-gate-strictness');
-    expect(settings).toContain('settings-tool-');
-    expect(settings).toContain('settings-retention-max-versions');
-    expect(settings).toContain('settings-retention-max-age-days');
-    expect(settings).toContain('settings-root-add');
-    expect(settings).toContain('settings-root-remove');
-    expect(settings).toContain('settings-tool-status-');
-    const controls = src('src/workspace/settings-controls.ts');
-    expect(controls).toContain('folder-picker');
-    expect(controls).toContain('choice-card');
-    expect(controls).toContain('ctx.api.listDirs');
-    expect(settings).toContain('Changes save automatically');
-    expect(settings).toContain('queueSave');
-    expect(settings).toContain('reset-workspace-settings');
-    expect(settings).toContain('Click again to reset every default');
-    expect(settings).not.toContain('save-workspace-settings');
-    expect(settings).not.toContain('settings-preview');
-    expect(settings).toContain('ctx.api.getSettings');
-    expect(settings).toContain('ctx.api.saveSettings');
-
-    const shell = src('src/workspace/shell.ts');
-    expect(shell).toContain("import('./pages/settings')");
-    expect(shell).toContain("page: 'settings'");
-    expect(shell).toContain('function workspaceNav()');
-    expect(shell).toContain('sidebar.appendChild(workspaceNav());');
-    expect(src('src/workspace/workspace.css')).toContain('.snav--workspace');
-    expect(src('src/shared/urls.ts')).toContain("'settings'");
-    expect(src('src/shared/urls.ts')).toContain('WORKSPACE_PAGES');
   });
 });

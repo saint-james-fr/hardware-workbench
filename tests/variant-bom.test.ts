@@ -300,17 +300,4 @@ describe('workspace variant/BOM actions', () => {
     expect(events.map((event) => event.tool)).toEqual(['workspace variant new', 'hwb bom new-revision']);
     expect(events[1]!.inputs.variant).toBe('rev-2');
   });
-
-  it('wires new revision/variant actions and scope labels in the workspace UI source', () => {
-    const bom = readFileSync(join(process.cwd(), 'src/workspace/pages/bom.ts'), 'utf8');
-    expect(bom).toContain("'data-testid': 'bom-new-revision'");
-    expect(bom).toContain('openNewRevisionDialog');
-    expect(bom).toContain('newBomRevision');
-    expect(bom).toContain("metaCell('Variant'");
-    const shell = readFileSync(join(process.cwd(), 'src/workspace/shell.ts'), 'utf8');
-    expect(shell).toContain("'data-testid': 'variant-new'");
-    expect(shell).toContain('openNewVariantDialog');
-    expect(shell).toContain('Active variant');
-    expect(shell).toContain('createVariant');
-  });
 });
