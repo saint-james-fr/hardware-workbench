@@ -200,6 +200,11 @@ export class Desk {
     scene.add(this.mesh, table);
   }
 
+  /** The dark theme dims the mat's own colour; boards and parts keep theirs. */
+  setDark(dark: boolean): void {
+    this.material.color.setHex(dark ? 0x343538 : 0xffffff);
+  }
+
   /** The graphics card lost what was drawn into the light and shadow pictures: draw them again. */
   redrawAll(): void {
     this.lightStale = true;

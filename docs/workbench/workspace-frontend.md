@@ -34,10 +34,10 @@ or alone. Old links and design-lab mock URLs redirect ([urls.md](./urls.md)).
 | `schematic` | interactive schematic viewer drawn live from the variant netlist (including desk-skipped/PCB-only netlists via the symbolic doc path; generic SMD/DIP packages supported) + `Save PDF to project` (saves `reports/schematic/<variant>-schematic.pdf`) + `Download PDF` + agent-driven EDA handoff prompt; details collapsed |
 | `bredbord` | **pure 3D desk** (full-bleed real visualizer, fullscreen, no explanatory cards). **PCB-only variants** (effective desk skip from project `desk`/`build_medium` or variant `meta.layout`/`meta.desk`) show an intentional empty state with links to Schematic/PCB/Project configuration instead of a failing auto-place embed — see [circuit-desk.md](../conventions/circuit-desk.md). The Breadboard page is hidden from project nav for skip variants. |
 | `bench` | **debugging bench**: visible scenario navigator, steps/instrument guidance, logged results + live 3D desk; **checklist-only** (no desk pane/iframe, no Show on desk/desk selection) for PCB-only variants |
-| `pcb` | PCB & fab: `Open EasyEDA/KiCad project` + `Open EasyEDA/KiCad PCB` links and folder reveal, variant-scoped `Files & exports` list (PCB source, manifest, versioned exports with sha256/timestamps, other-revision files), board preview PDF/image viewer, DRC chip, collapsed agent handoff prompt, and a fab checklist where “Done” needs evidence for this variant. Order: status, checklist, files, preview, handoff |
+| `pcb` | PCB & fab: `Open EasyEDA/KiCad project` + `Open EasyEDA/KiCad PCB` links and folder reveal, variant-scoped `Files & exports` list (PCB source, manifest, versioned exports with timestamps, other-revision files), **Gerbers in 3D** viewer, board preview PDF/image viewer, DRC chip, collapsed agent handoff prompt, and a fab checklist where “Done” needs evidence for this variant. Order: status, checklist, Gerbers in 3D, files, preview, handoff |
 | `renders` | **render gallery**: card grid of product renders from `visualization/manifest.yaml` (variant-keyed or root exports; synced, unverified, missing-file and hash-mismatch states) plus unsynced working drafts under `visualization.output_dir`; drafts associate to a variant when under a variant-scoped output dir/`renders/<variant>/...`; strict variant scope (**This variant** only matching-variant entries; project-wide entries under **All variants**; a variant without renders says so and shows all; counts follow the scope), kind chips, manifest/drafts source filter and search; variant-association/manifest warnings; click opens a keyboard-navigable lightbox (←/→/Escape) with media, revision, timestamp, size, path and sha256 copy actions; unconfigured/empty state shows the `hwb visualization sync` command; read-only page over `overview.renders` |
 | `history` | compact timeline + Copy resume prompt + Log files tab |
-| `artifacts` | file index with search/stage filter/sort and open links (includes the `visualization/` group) |
+| `artifacts` | file index with search/stage filter/sort and open links (includes the `visualization/` and `mechanical/` groups) |
 
 All other pages share the standard bounded content width; `bredbord`/`bench` use full-width desk
 surfaces so page widths are consistent. URL state is deep-linkable (History API + popstate); all
@@ -204,14 +204,22 @@ into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Tok
   (an EasyEDA `.epcb2` opens its sibling `.eprj3` project; KiCad `.kicad_pcb` opens PCB Editor)
   and `Reveal folder` opens the PCB source folder. The visible
   **Files & exports** card lists the active variant's PCB source, EDA project, manifest and
-  versioned exports (kind, size, updated, short sha256, Open) with unlisted active-revision files
+  versioned exports (kind, size, updated, Open; full path and sha256 in the tooltip) with unlisted active-revision files
   and other-revision files kept separate; **Copy file list** copies the project dir + paths.
   **Board preview** embeds active-revision `board-preview-*.pdf` exports (or preview images when
+  **Gerbers in 3D** opens the active variant's Gerber zips in the bundled VisualGerber page (3D/2D, layers,
+  nets, measuring, exports); it has no card when the variant has no Gerber zip. **Layers & settings** shows the
+  side panel of the viewer. The wheel scrolls our page until the person clicks in the viewer. Its fab check is a
+  second opinion and does not replace `hwb pcb fab-check`.
   no revision PDF exists) with native PDF multipage navigation. Readiness (`pcbReadiness`)
   detects both EasyEDA `.epcb2` and KiCad `.kicad_pcb` / manifest `pcb.source`, and the DRC chip
   reads `pcb.drc` or the versioned DRC report export. The agent handoff prompt is collapsed
   `<details>`; handoff/manifest details are a collapsed disclosure.
 - **Fullscreen**: both pages request fullscreen on the desk surface wrapper (not the shell);
+- **Light and dark**: the button at the right of the top bar switches the theme of the whole app, the desk and the
+  Gerber viewer. Without a choice, the app follows the system. `src/ui/theme.ts` sets `data-theme` on `<html>` and
+  keeps the choice in the browser (`hwb-theme`); `src/theme.css` holds the dark value of every colour token. Use
+  tokens in CSS, never a fixed colour; `tests/theme.test.ts` fails when a token has no dark value.
   Esc/exit button work; `aria-pressed`/labels update.
 - **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/
   project bar/docs/bench drawers and all non-desk menu entries (New circuit, Open file,

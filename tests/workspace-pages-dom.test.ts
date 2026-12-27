@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspacePageModule } from '../src/workspace/types';
 import {
   cleanupWorkspaceDomFixtures,
@@ -12,6 +12,8 @@ import {
 } from './helpers/workspace-dom';
 
 const teardownDom = installWorkspaceDom();
+const deleteDatabase = vi.fn();
+vi.stubGlobal('indexedDB', { deleteDatabase }); // happy-dom has none
 const { page: benchPage } = await import('../src/workspace/pages/bench');
 const { page: bredbordPage } = await import('../src/workspace/pages/bredbord');
 const { page: bomPage } = await import('../src/workspace/pages/bom');
@@ -442,7 +444,7 @@ describe('workspace pages mount through WorkspacePageModule', () => {
       sourceRow?.click();
       await flushDom();
       expect(fixture.calls.openInApp.filter((path) => path === 'eda/kicad/board.kicad_pcb').length).toBe(2);
-      expect(fixture.rootEl.textContent).toContain('PCB files of other variants and revisions (1)');
+      expect(fixture.rootEl.textContent).toContain('Other variants and revisions (1)');
       expect(fixture.rootEl.textContent).toContain('DRC 0 errors');
       expect(fixture.rootEl.querySelector('[data-testid="pcb-preview"]')).toBeTruthy();
 
@@ -458,3 +460,7 @@ describe('workspace pages mount through WorkspacePageModule', () => {
     }
   });
 });
+      expect(fixture.rootEl.querySelector('[data-testid="pcb-gerber-select"]')).toBeNull(); // one zip: nothing to pick
+      const viewer = fixture.rootEl.querySelector('[data-testid="pcb-gerber-frame"]');
+      expect(viewer?.getAttribute('src')).toBe('/gerber-viewer/index.html');
+      expect(deleteDatabase).toHaveBeenCalledWith('gerber3d');

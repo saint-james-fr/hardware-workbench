@@ -518,6 +518,7 @@ code,
   border-color: var(--ink-3);
   color: var(--ink);
 }
+.btn[aria-pressed='true'],
 .notes-toggle[aria-pressed='true'] {
   border-color: var(--ink-3);
   background: var(--raised);
@@ -673,7 +674,7 @@ code,
   border-color: var(--ink);
 }
 .btn.primary:hover {
-  background: #33302b;
+  background: color-mix(in srgb, var(--ink) 88%, var(--bar));
 }
 .btn.ghost {
   border-color: transparent;
@@ -686,7 +687,7 @@ code,
 }
 .btn.danger {
   color: var(--bad);
-  border-color: rgba(176, 42, 32, 0.35);
+  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
 }
 .btn.sm {
   min-height: 26px;
@@ -1990,11 +1991,11 @@ table.data tr.hl td {
 }
 .toast-ok {
   background: var(--ok);
-  color: #fff;
+  color: var(--bar);
 }
 .toast-bad {
   background: var(--bad);
-  color: #fff;
+  color: var(--bar);
 }
 .toast-warn {
   background: var(--warn-bg);

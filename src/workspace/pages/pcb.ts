@@ -14,6 +14,7 @@ import {
 } from '../pcb-handoff-prompt';
 import { PAGE_LABELS } from '../router';
 import { buildPcbFilesView, pcbDrcOf, type PcbFileRow, type PcbFilesView } from '../pcb-model';
+import { buildGerberCard } from '../gerber-view';
 import { buildPreviewCard } from '../preview-card';
 import {
   asRecord,
@@ -36,8 +37,7 @@ import {
 let alive = false;
 let mountSeq = 0;
 
-const PAGE_LEAD =
-  'See what is checked on the board of this variant, open its files, and hand the layout work to your agent.';
+const PAGE_LEAD = 'Check the board, open its files, and hand the layout to your agent.';
 
 function pcbAdapter(overview: WorkspaceOverview): string | null {
   const manifestAdapter = overview.pcb?.manifest?.adapter;
@@ -254,15 +254,21 @@ function statusStrip(overview: WorkspaceOverview, circuitPath: string | null, fi
   return strip;
 }
 
-function fileRow(row: PcbFileRow, onOpen?: () => void): HTMLElement {
+/** One file. Files of another revision show their folder, because it names the revision. */
+function fileRow(row: PcbFileRow, onOpen?: () => void, otherRevision = false): HTMLElement {
   const metaParts = [row.label];
   if (row.bytes !== null) metaParts.push(formatBytes(row.bytes));
   if (row.updatedAt) metaParts.push(`updated ${formatTimestamp(row.updatedAt)}`);
-  if (row.sha256) metaParts.push(`sha256 ${row.sha256.slice(0, 12)}…`);
   if (!row.exists) metaParts.push('missing on disk');
   const info = el('span', { class: 'file-info' });
-  info.appendChild(el('span', { class: 'name' }, row.path));
-  const meta = el('span', { class: 'meta', title: row.sha256 ?? undefined }, metaParts.join(' · '));
+  info.appendChild(
+    el('span', { class: 'name', title: row.path }, otherRevision ? row.path : row.path.split('/').pop()),
+  );
+  const meta = el(
+    'span',
+    { class: 'meta', title: row.sha256 ? `sha256 ${row.sha256}` : undefined },
+    metaParts.join(' · '),
+  );
   info.appendChild(meta);
   const badge = fileBadge(row.path, row.kind);
   const right = el('span', { class: 'file-right' });
@@ -318,9 +324,10 @@ function fileList(
   rows: PcbFileRow[],
   testId: string,
   onOpenFor?: (row: PcbFileRow) => (() => void) | undefined,
+  otherRevision = false,
 ): HTMLElement {
   const list = el('div', { class: 'file-list', 'data-testid': testId });
-  for (const row of rows) list.appendChild(fileRow(row, onOpenFor?.(row)));
+  for (const row of rows) list.appendChild(fileRow(row, onOpenFor?.(row), otherRevision));
   return list;
 }
 
@@ -386,8 +393,8 @@ function filesCard(
   }
   if (files.other.length > 0) {
     const other = el('details', { class: 'ws-schem-prompt', 'data-testid': 'pcb-other-files' });
-    other.appendChild(el('summary', {}, `PCB files of other variants and revisions (${files.other.length})`));
-    other.appendChild(fileList(files.other, 'pcb-other-files-list', rowOpen));
+    other.appendChild(el('summary', {}, `Other variants and revisions (${files.other.length})`));
+    other.appendChild(fileList(files.other, 'pcb-other-files-list', rowOpen, true));
     card.appendChild(other);
   }
   return card;
@@ -415,14 +422,6 @@ function handoffCard(
   card.appendChild(sectionTitle(title, titleRow));
 
   card.appendChild(el('p', { class: 'meta-line' }, handoffStatusLine(overview, circuitPath, adapter)));
-  card.appendChild(
-    el(
-      'p',
-      { class: 'meta-line' },
-      `Your agent does the layout work in ${isKicad ? 'KiCad' : adapter === 'easyeda-mcp' ? 'EasyEDA Pro' : 'the PCB tool'}. This page only shows the result.`,
-    ),
-  );
-
   const actions = el('div', { class: 'actions' });
   const copyBtn = el(
     'button',
@@ -582,6 +581,8 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
   const stack = el('div', { class: 'stack' });
   stack.appendChild(statusStrip(overview, circuitPath, files));
   stack.appendChild(fabChecklistCard(ctx, overview, circuitPath, files));
+  const gerbers = buildGerberCard(ctx, files.primary);
+  if (gerbers) stack.appendChild(gerbers);
   stack.appendChild(filesCard(ctx, overview, files, target));
   const preview = buildPreviewCard(ctx, projectId, files.previews, {
     title: 'Board preview',
@@ -593,19 +594,6 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
     stack.appendChild(handoffCard(ctx, overview, circuitPath, target));
   }
   stack.appendChild(detailsCard(ctx, overview, circuitPath, target));
-  stack.appendChild(
-    el(
-      'p',
-      { class: 'meta-line' },
-      'All files, datasheets and reports are indexed in ',
-      el('a', { href: ctx.hrefFor('artifacts') }, 'Artifacts'),
-      '. The circuit is on ',
-      el('a', { href: ctx.hrefFor('schematic') }, PAGE_LABELS.schematic),
-      ' and the 3D desk on ',
-      el('a', { href: ctx.hrefFor('bredbord') }, PAGE_LABELS.bredbord),
-      '.',
-    ),
-  );
   root.replaceChildren(head(ctx, overview, circuitPath), stack);
 }
 

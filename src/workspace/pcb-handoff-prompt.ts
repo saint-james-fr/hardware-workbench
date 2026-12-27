@@ -29,6 +29,8 @@ const adapterKind = (adapter: string | null | undefined): AdapterKind => {
   return 'other';
 };
 
+const baseName = (path: string): string => path.split('/').pop() ?? path;
+
 export function buildPcbChecklist(input: {
   readiness: PcbReadiness | null | undefined;
   variantId: string | null;
@@ -58,7 +60,7 @@ export function buildPcbChecklist(input: {
     sub: otherSource
       ? `Made from ${source}, not from ${input.circuitPath ?? 'this variant'}`
       : source !== null
-        ? `Made from ${source}`
+        ? "Made from this variant's netlist"
         : 'No schematic is recorded for this variant in eda/manifest.yaml',
     state: r?.schematicReady === true && source !== null && !otherSource ? 'ok' : 'unknown',
   });
@@ -66,7 +68,7 @@ export function buildPcbChecklist(input: {
   steps.push({
     id: 'pcb-layout',
     title: `Board file in ${tool}`,
-    sub: hasBoard ? (r?.pcbPath ?? '') : 'No board file exists for this variant',
+    sub: hasBoard ? baseName(r?.pcbPath ?? '') : 'No board file exists for this variant',
     state: hasBoard ? 'ok' : 'unknown',
   });
 
@@ -74,7 +76,7 @@ export function buildPcbChecklist(input: {
     id: 'drc',
     title: 'Design rule check (DRC)',
     sub: input.drc
-      ? `${input.drc.label}, recorded for ${revision}`
+      ? `${input.drc.label}, ${revision}`
       : `No result recorded for ${revision}. ${kind === 'kicad' ? 'Run kicad-cli pcb drc' : `Run the DRC in ${tool}`} and record it in eda/manifest.yaml`,
     state: !hasBoard || !input.drc ? 'unknown' : input.drc.ok ? 'ok' : 'fail',
   });
@@ -88,7 +90,7 @@ export function buildPcbChecklist(input: {
       kind === 'easyeda'
         ? 'KiCad only. For EasyEDA, do the same checks by hand and record them in the HEA report'
         : fab
-          ? `${fabCommand}: ${count(fab.errors, 'error')}, ${count(fab.warnings, 'warning')}`
+          ? `${count(fab.errors, 'error')}, ${count(fab.warnings, 'warning')}`
           : `Run ${fabCommand}`,
     state: !fab ? 'unknown' : fab.status === 'pass' ? 'ok' : 'fail',
   });
@@ -97,7 +99,7 @@ export function buildPcbChecklist(input: {
     id: 'fab-export',
     title: 'Gerber files',
     sub: input.gerbers.length
-      ? input.gerbers.join(', ')
+      ? input.gerbers.map(baseName).join(', ')
       : `No Gerber file recorded for ${revision}. Add it with hwb pcb export-sync`,
     state: input.gerbers.length ? 'ok' : 'unknown',
   });
@@ -106,25 +108,21 @@ export function buildPcbChecklist(input: {
   steps.push({
     id: 'fab-check-bundle',
     title: 'Fab check on the upload folder',
-    sub:
-      kind === 'easyeda'
-        ? 'Check the exact files you upload by hand'
-        : `Run it yourself on the exact folder you upload: ${fabCommand} --bundle <folder>`,
+    sub: kind === 'easyeda' ? 'Check the exact files you upload by hand' : `Run ${fabCommand} --bundle <folder>`,
     state: 'unknown',
   });
 
   steps.push({
     id: 'jlc-csv',
     title: 'JLCPCB board spec (no parts)',
-    sub:
-      input.jlcExport ?? `Not exported for BOM revision ${input.bomRevision ?? '(none)'}. Use Exports on the BOM page`,
+    sub: input.jlcExport ?? `Not exported for BOM ${input.bomRevision ?? '(none)'}. Use Exports on the BOM page`,
     state: input.jlcExport ? 'ok' : 'unknown',
   });
 
   steps.push({
     id: 'order',
     title: 'Attach the PCB order',
-    sub: 'After you checked the fit, the DRC and the fab files yourself. Use Attach order on the BOM page',
+    sub: 'After your own check of the fit, DRC and fab files. Use Attach order on the BOM page',
     state: 'optional',
   });
 

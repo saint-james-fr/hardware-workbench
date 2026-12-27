@@ -170,7 +170,7 @@ export function checkbox(on: boolean, label: string | HTMLElement, toggle: (on: 
   b.setAttribute('role', 'checkbox');
   b.setAttribute('aria-checked', String(on));
   const box = el('i');
-  box.innerHTML = pxSVG('check', '#fff');
+  box.innerHTML = pxSVG('check', 'var(--bar)');
   b.append(box, typeof label === 'string' ? document.createTextNode(label) : label);
   b.addEventListener('click', () => toggle(b.getAttribute('aria-checked') !== 'true'));
   return b;

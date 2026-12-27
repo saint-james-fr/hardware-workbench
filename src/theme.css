@@ -1,0 +1,53 @@
+/* Dark theme of the application and the 3D desk: the same tokens as their `:root`, with other values.
+   src/ui/theme.ts sets `data-theme`; the inline script in app/ and desk/index.html does it before the first paint. */
+:root[data-theme='dark'] {
+  --ink: #ece8e1;
+  --ink-2: #bdb6ab;
+  --ink-3: #a0988c;
+  --line: rgba(236, 232, 225, 0.12);
+  --line-2: rgba(236, 232, 225, 0.24);
+  --bar: #171614;
+  --card: #211f1c;
+  --raised: #2d2a26;
+  --press: #3a3631;
+  --desk: #1b1a18;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --ok: #6cc796;
+  --ok-bg: #1b3326;
+  --warn: #e6b05a;
+  --warn-bg: #382b13;
+  --bad: #f0938a;
+  --bad-bg: #43231f;
+  --info: #8ab7ec;
+  --info-bg: #1d2c40;
+  --accent-bg: #3b2f12;
+  --stage-kickoff: #a3aec2;
+  --stage-spec: #7fb0ea;
+  --stage-bom: #5cc4b8;
+  --stage-eda: #bb9be8;
+  --stage-bredbord: #74c493;
+  --stage-pcb: #e59a6c;
+  --stage-release: #d3b35c;
+  --stage-neutral: #a0988c;
+  color-scheme: dark;
+}
+
+/* The schematic is drawn on paper for PDF and screen alike; on a dark screen it is shown inverted, hues kept. */
+:root[data-theme='dark'] .ws-schem-sheet svg {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+
+/* Code editor */
+:root[data-theme='dark'] .t-c {
+  color: #a0988c;
+}
+:root[data-theme='dark'] .t-l {
+  color: #7fc9a3;
+}
+:root[data-theme='dark'] .t-n {
+  color: #e8a374;
+}
+:root[data-theme='dark'] .t-d {
+  color: #a5b8d9;
+}

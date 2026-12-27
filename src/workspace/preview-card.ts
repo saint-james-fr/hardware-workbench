@@ -33,7 +33,7 @@ export const buildPreviewCard = (
     'data-testid': `${testId}-select`,
   }) as HTMLSelectElement;
   for (const entry of entries) {
-    select.appendChild(el('option', { value: entry.path }, `${shortLabel(entry.path)} — ${entry.path}`));
+    select.appendChild(el('option', { value: entry.path }, shortLabel(entry.path)));
   }
   const openLink = el(
     'a',

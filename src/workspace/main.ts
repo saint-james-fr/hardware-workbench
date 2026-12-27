@@ -1,10 +1,13 @@
 // Workspace SPA entry point: mounted from workspace/index.html via Vite's MPA build.
 
 import './workspace.css';
+import '../theme.css';
+import { startTheme } from '../ui/theme';
 import { createWorkspaceApi } from './api';
 import { mountWorkspaceShell } from './shell';
 
 function boot(): void {
+  startTheme();
   const root = document.getElementById('workspace-root');
   if (!root) {
     console.error('Workspace root container (#workspace-root) is missing.');

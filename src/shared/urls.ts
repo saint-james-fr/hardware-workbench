@@ -3,6 +3,7 @@
 // Surfaces
 //   /app/       — the application (workspace SPA): /app/?page=<id>&project=<id>&variant=<id>
 //   /desk/      — 3D breadboard desk + simulator: standalone, and embedded by the Bredbord and Bench pages
+//   /gerber-viewer/ — bundled third-party Gerber viewer, framed by the PCB page
 //   /api/...    — dev APIs (see apiUrls)
 //
 // Rules
@@ -24,6 +25,8 @@ const enc = (value: string): string => encodeURIComponent(value);
 
 export const DESK_PATH = '/desk/';
 export const WORKSPACE_PATH = '/app/';
+/** Bundled VisualGerber page (static, from `public/`). Vite serves no directory index there. */
+export const GERBER_VIEWER_PATH = '/gerber-viewer/index.html';
 
 export const API_BASE = {
   projects: '/api/projects',

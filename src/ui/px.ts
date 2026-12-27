@@ -491,7 +491,7 @@ export function paintIcons(scope: ParentNode = document): void {
     const name = el.dataset.ic as PixelIcon;
     if (PX[name]) el.innerHTML = pxSVG(name);
   });
-  scope.querySelectorAll<HTMLElement>('.cb > i:empty').forEach((i) => (i.innerHTML = pxSVG('check', '#fff')));
+  scope.querySelectorAll<HTMLElement>('.cb > i:empty').forEach((i) => (i.innerHTML = pxSVG('check', 'var(--bar)')));
 }
 
 /** A colour darkened (k < 1) or lightened. */
@@ -540,7 +540,7 @@ export function wireIcon(color: string): string {
 export function logoSVG(svg: SVGSVGElement): void {
   svg.setAttribute('viewBox', '0 0 45 11');
   svg.setAttribute('shape-rendering', 'crispEdges');
-  svg.setAttribute('fill', INK);
+  svg.setAttribute('fill', 'var(--ink)');
   svg.innerHTML =
     `<rect x="0" y="0" width="45" height="1" fill="${RED}"/><rect x="0" y="10" width="45" height="1" fill="${BLUE}"/>` +
     rects(SILK, 3);

@@ -15,10 +15,21 @@
       Paint the correct background before the stylesheet loads so there is no
       flash of white/wrong colour on first render (especially on Android WebView).
       These values must stay in sync with --bar and --desk in src/styles.css.
-      The app is light-only (color-scheme: light in CSS), so no dark variant here.
+      The dark values must stay in sync with src/theme.css.
     -->
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#fbfaf7" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Before the first paint; src/ui/theme.ts has the same rule.
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem('hwb-theme');
+        } catch {}
+        if (theme !== 'light' && theme !== 'dark')
+          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
     <style>
       html,
       body {
@@ -29,6 +40,14 @@
       .desk,
       #viewport {
         background: #e9e7e1;
+      }
+      [data-theme='dark'],
+      [data-theme='dark'] body {
+        background: #171614;
+      }
+      [data-theme='dark'] .desk,
+      [data-theme='dark'] #viewport {
+        background: #1b1a18;
       }
     </style>
     <link

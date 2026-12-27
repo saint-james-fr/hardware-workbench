@@ -25,6 +25,9 @@ import { readSetting, writeSetting } from './settings';
 /** A probe's colour, as its head on the desk, for CSS and the canvas. */
 const probeCss = (i: number): string => `#${PROBE_COLORS[i % PROBE_COLORS.length].toString(16).padStart(6, '0')}`;
 
+/** A theme colour (src/styles.css, src/theme.css) for the canvas. */
+const css = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
 const RULER = 22;
 const LANE = 40;
 const MIN_SPAN = 1e-6;
@@ -641,24 +644,24 @@ export class Dock {
     g.textBaseline = 'alphabetic';
     for (let t = Math.ceil(start / step) * step; t <= end + 1e-12; t += step) {
       const x = Math.round(xOf(t)) + 0.5;
-      g.fillStyle = 'rgba(31,29,26,.06)';
+      g.fillStyle = css('--line');
       g.fillRect(x - 0.5, 16, 1, h - 16);
-      g.fillStyle = '#6a645b';
+      g.fillStyle = css('--ink-3');
       if (t >= 0) g.fillText(formatSpan(+t.toPrecision(6)), x + 4, 15);
     }
-    g.fillStyle = 'rgba(31,29,26,.10)';
+    g.fillStyle = css('--line');
     g.fillRect(0, RULER, w, 1);
 
     probes.forEach((p, i) => {
       const top = RULER + i * LANE;
-      g.fillStyle = 'rgba(31,29,26,.10)';
+      g.fillStyle = css('--line');
       g.fillRect(0, top + LANE, w, 1);
       const trace = this.sim.traces.get(p.id);
       if (trace?.t.length) this.trace(trace, start, end, xOf, top + 9, top + 31, top + 20, probeCss(i));
     });
     if (!this.sim.isOn && !probes.some((p) => this.sim.traces.get(p.id)?.t.length)) {
       g.font = canvasFont('ui', 400, 12.5);
-      g.fillStyle = '#6a645b';
+      g.fillStyle = css('--ink-3');
       g.textAlign = 'center';
       g.fillText('Turn the power on to see what each probe sees', w / 2, RULER + (probes.length * LANE) / 2 + 4);
       g.textAlign = 'start';
@@ -667,18 +670,18 @@ export class Dock {
     if (this.marker !== null) {
       const x = Math.round(xOf(this.marker)) + 0.5;
       if (x >= 0 && x <= w) {
-        g.strokeStyle = '#1f1d1a';
+        g.strokeStyle = css('--ink');
         g.setLineDash([4, 3]);
         g.beginPath();
         g.moveTo(x, 0);
         g.lineTo(x, h);
         g.stroke();
         g.setLineDash([]);
-        g.fillStyle = '#1f1d1a';
+        g.fillStyle = css('--ink');
         g.beginPath();
         g.roundRect(x - 7, 2, 14, 14, 2);
         g.fill();
-        g.fillStyle = '#fff';
+        g.fillStyle = css('--bar');
         g.font = canvasFont('code', 400, 10);
         g.textAlign = 'center';
         g.fillText('M', x, 13);
@@ -688,17 +691,17 @@ export class Dock {
     const at = this.cursorTime();
     if (at === null) return;
     const x = Math.round(xOf(at)) + 0.5;
-    g.fillStyle = '#6a645b';
+    g.fillStyle = css('--ink-3');
     g.fillRect(x - 0.5, 0, 1, h);
     const label = formatSpan(at) + (this.marker !== null ? `, ${formatSpan(at - this.marker)} from M` : '');
     g.font = canvasFont('ui', 400, 11);
     const tw = g.measureText(label).width + 12;
     const lx = Math.min(x + 6, w - tw - 2);
-    g.fillStyle = '#1f1d1a';
+    g.fillStyle = css('--ink');
     g.beginPath();
     g.roundRect(lx, 2, tw, 16, 3);
     g.fill();
-    g.fillStyle = '#fff';
+    g.fillStyle = css('--bar');
     g.fillText(label, lx + 6, 14);
   }
 
@@ -752,7 +755,7 @@ export class Dock {
     }
     g.stroke();
     if (!loose.length) return;
-    g.strokeStyle = '#6a645b';
+    g.strokeStyle = css('--ink-3');
     g.setLineDash([3, 3]);
     g.beginPath();
     for (const [a, b] of loose) {

@@ -26,6 +26,8 @@ const FLAT_FROM = Math.cos(THREE.MathUtils.degToRad(18));
 // Mostly one strong light from above, little fill: shapes get shading and shadows, and lit LEDs
 // and segments stand out against a scene that isn't evenly bright all over.
 const SCENE = { background: 0xe9e7e1, sky: 0xffffff, ground: 0xcfcac0, hemi: 0.28, env: 0.32, key: 1.6 };
+/** `--desk` of the dark theme (src/theme.css). */
+const DARK_BACKGROUND = 0x1b1a18;
 
 export interface ViewOptions {
   /** Low graphics: simpler wires and never more than one pixel drawn per screen pixel. */
@@ -124,6 +126,9 @@ export class View {
     this.desk = new Desk(r, s, this.key, this.hemi);
     s.add(this.world, this.overlay);
     this.lightScene();
+    new MutationObserver(() => this.lightScene()).observe(document.documentElement, {
+      attributeFilter: ['data-theme'],
+    });
 
     const c = (this.controls = new OrbitControls(this.camera, canvas));
     c.enableDamping = true;
@@ -166,8 +171,10 @@ export class View {
 
   private lightScene(): void {
     const t = SCENE;
-    this.background.setHex(t.background);
-    (this.scene.fog as THREE.Fog).color.setHex(t.background);
+    const dark = document.documentElement.dataset.theme === 'dark';
+    this.background.setHex(dark ? DARK_BACKGROUND : t.background);
+    (this.scene.fog as THREE.Fog).color.copy(this.background);
+    this.desk.setDark(dark);
     this.hemi.color.setHex(t.sky);
     this.hemi.groundColor.setHex(t.ground);
     this.hemi.intensity = t.hemi;

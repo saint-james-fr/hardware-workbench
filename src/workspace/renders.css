@@ -129,7 +129,7 @@
   transform: translateY(-1px);
 }
 .render-card--warn {
-  border-color: rgba(176, 42, 32, 0.28);
+  border-color: color-mix(in srgb, var(--bad) 28%, transparent);
 }
 .render-thumb {
   position: relative;
@@ -137,7 +137,7 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: radial-gradient(circle at 30% 20%, #f6f4ef 0%, #e7e3db 55%, #d9d4ca 100%);
+  background: radial-gradient(circle at 30% 20%, var(--raised) 0%, var(--press) 100%);
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
@@ -172,23 +172,23 @@
   pointer-events: none;
 }
 .render-badges .status-chip {
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
   backdrop-filter: blur(4px);
 }
 .render-badges .status-chip.ok {
-  background: rgba(228, 243, 234, 0.94);
+  background: color-mix(in srgb, var(--ok-bg) 94%, transparent);
 }
 .render-badges .status-chip.warn {
-  background: rgba(251, 240, 220, 0.95);
+  background: color-mix(in srgb, var(--warn-bg) 95%, transparent);
 }
 .render-badges .status-chip.bad {
-  background: rgba(249, 228, 225, 0.95);
+  background: color-mix(in srgb, var(--bad-bg) 95%, transparent);
 }
 .render-tag {
   margin-left: auto;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(31, 29, 26, 0.72);
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
   color: var(--bar);
   font-size: var(--fs-meta);
   font-weight: var(--fw-medium);
@@ -207,7 +207,7 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgba(31, 29, 26, 0.72);
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
   color: var(--bar);
   font-size: 14px;
   padding-left: 2px;

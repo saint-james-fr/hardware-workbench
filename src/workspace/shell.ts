@@ -37,6 +37,7 @@ import {
 import { isValidVariantName } from '../shared/workspace-settings';
 import { copyToClipboard } from '../ui/clipboard';
 import type { NotesPanel } from './notes-panel';
+import { currentTheme, setTheme } from '../ui/theme';
 
 // Static dynamic-import map so Vite bundles every page module.
 const pageLoaders: Record<PageId, () => Promise<{ page: WorkspacePageModule }>> = {
@@ -736,7 +737,20 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       button.addEventListener('click', () => togglePalette());
       actions.appendChild(button);
     }
-    if (actions.childNodes.length) topbar.appendChild(actions);
+    const themeBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'notes-toggle',
+        'data-testid': 'theme-toggle',
+        title: 'Switch between light and dark',
+        'aria-label': 'Switch between light and dark',
+      },
+      icon('theme'),
+    );
+    themeBtn.addEventListener('click', () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
+    actions.appendChild(themeBtn);
+    topbar.appendChild(actions);
   }
 
   /** Re-render a part of the chrome and put the keyboard focus back on the same control. */

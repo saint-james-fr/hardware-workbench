@@ -294,11 +294,11 @@
 }
 .bench-desk-status[data-tone='warn'] {
   background: var(--bad);
-  color: #fff;
+  color: var(--bar);
 }
 .bench-desk-status[data-tone='ok'] {
-  background: color-mix(in srgb, var(--ok) 88%, #000);
-  color: #fff;
+  background: var(--ok);
+  color: var(--bar);
 }
 
 /* ------------------------------------------------------------------ */

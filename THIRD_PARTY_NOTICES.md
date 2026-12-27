@@ -15,6 +15,13 @@ Bredbord is MIT licensed (see `LICENSE`). It builds on the work below; each keep
 
 The full license texts ship with each package in `node_modules/<name>/LICENSE`.
 
+## Gerber viewer
+
+`public/gerber-viewer/` is an unmodified copy of `index.html` from
+[VisualGerber](https://github.com/WeSpeakEnglish/VisualGerber) (commit `298316f`), MIT, © 2026 Aleksei Tertychnyi.
+Its license and those of the libraries inside it (three.js, JSZip, pako) are in the same folder. To update it, copy
+the new `index.html` and run `npm test`.
+
 ## Fonts
 
 Atkinson Hyperlegible Next and Mono, Barlow Semi Condensed and Sometype Mono are bundled from the

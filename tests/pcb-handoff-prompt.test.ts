@@ -83,7 +83,7 @@ describe('pcb handoff prompt', () => {
     const failed = buildPcbChecklist({ ...noEvidence, readiness: board('fail') }).find((s) => s.id === 'fab-check');
     expect(failed).toMatchObject({
       state: 'fail',
-      sub: 'hwb pcb fab-check --variant prototype-v1: 3 errors, 1 warning',
+      sub: '3 errors, 1 warning',
     });
   });
 
@@ -156,7 +156,7 @@ describe('pcb handoff prompt', () => {
     expect(steps[1]).toMatchObject({
       id: 'pcb-layout',
       title: 'Board file in KiCad',
-      sub: 'eda/kicad/board.kicad_pcb',
+      sub: 'board.kicad_pcb',
       state: 'ok',
     });
     expect(steps[2]?.sub).toContain('kicad-cli pcb drc');

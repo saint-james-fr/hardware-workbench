@@ -112,7 +112,7 @@ textarea {
   caret-color: var(--ink);
 }
 html {
-  scrollbar-color: rgba(31, 29, 26, 0.28) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent;
 }
 kbd {
   font: 400 11px/1 var(--mono);
@@ -309,10 +309,10 @@ kbd {
 .grp > button.on {
   background: var(--raised);
   color: var(--ink);
-  box-shadow: inset 0 1px 2px rgba(31, 29, 26, 0.12);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 .grp > button:disabled {
-  color: rgba(31, 29, 26, 0.28);
+  color: color-mix(in srgb, var(--ink) 28%, transparent);
   cursor: default;
 }
 .grp .w {
@@ -378,7 +378,7 @@ kbd {
 .running .power {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--bar);
 }
 /* circuit time and speed in one button: the time, then the speed it runs at */
 .grp .clock {
@@ -896,7 +896,7 @@ kbd {
   position: fixed;
   z-index: 50;
   pointer-events: none;
-  background: rgba(31, 29, 26, 0.05);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   border: 1px dashed var(--ink);
 }
 
@@ -1479,7 +1479,7 @@ select[data-dd] {
 .flag.on {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--bar);
 }
 .reading {
   font: 500 30px/40px var(--font);
@@ -1682,10 +1682,10 @@ select[data-dd] {
 .segs .lit {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--bar);
 }
 .segs .lit small {
-  color: #c9c4ba;
+  color: color-mix(in srgb, var(--bar) 78%, var(--ink));
 }
 .serial {
   margin: 0;
@@ -1764,13 +1764,13 @@ select[data-dd] {
   padding: 0 14px;
   border-radius: var(--r);
   background: var(--ink);
-  color: #fff;
+  color: var(--bar);
   font-weight: 500;
   white-space: nowrap;
   transition: background-color 0.15s var(--ease);
 }
 .primary:hover {
-  background: #3a3631;
+  background: color-mix(in srgb, var(--ink) 86%, var(--bar));
 }
 a.primary {
   display: inline-flex;
@@ -1785,7 +1785,7 @@ a.primary {
   bottom: calc(var(--dh) + 16px);
   transform: translateX(-50%);
   background: var(--ink);
-  color: #fff;
+  color: var(--bar);
   padding: 6px 6px 6px 14px;
   border-radius: var(--r);
   display: none;
@@ -1798,7 +1798,7 @@ a.primary {
   display: flex;
 }
 .hint button {
-  color: #d8d4cc;
+  color: color-mix(in srgb, var(--bar) 84%, var(--ink));
   height: 26px;
   padding: 0 8px;
   border-radius: calc(var(--r) - 2px);
@@ -1807,11 +1807,11 @@ a.primary {
   gap: 6px;
 }
 .hint button:hover {
-  background: #3a3631;
-  color: #fff;
+  background: color-mix(in srgb, var(--ink) 86%, var(--bar));
+  color: var(--bar);
 }
 .hint kbd {
-  color: #a9a399;
+  color: color-mix(in srgb, var(--bar) 62%, var(--ink));
 }
 
 /* a short message: after a keyboard toggle, or what something just did */
@@ -1822,7 +1822,7 @@ a.primary {
   transform: translate(-50%, -6px);
   max-width: min(560px, calc(100% - var(--pw) - 120px));
   background: var(--ink);
-  color: #fff;
+  color: var(--bar);
   padding: 6px 12px;
   border-radius: var(--r);
   opacity: 0;
@@ -2057,7 +2057,7 @@ a.primary {
 .hold.held {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--bar);
 }
 .hold.tagonly {
   min-width: 0;
@@ -2386,7 +2386,7 @@ a.primary {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-bottom: 1px solid rgba(31, 29, 26, 0.05);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .bus td.n {
   color: var(--ink-3);
@@ -2493,7 +2493,7 @@ a.primary {
 }
 .gutter div.err {
   background: var(--ink);
-  color: #fff;
+  color: var(--bar);
 }
 .code {
   position: relative;
@@ -2526,7 +2526,7 @@ a.primary {
   outline: none;
 }
 .code textarea::selection {
-  background: rgba(31, 29, 26, 0.16);
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
   color: transparent;
 }
 .errband {
@@ -2656,7 +2656,7 @@ a.primary {
   position: fixed;
   z-index: 100;
   background: var(--ink);
-  color: #fff;
+  color: var(--bar);
   font-size: 12px;
   padding: 4px 8px;
   border-radius: 4px;
@@ -2670,7 +2670,7 @@ a.primary {
   display: flex;
 }
 .tip kbd {
-  color: #a9a399;
+  color: color-mix(in srgb, var(--bar) 62%, var(--ink));
 }
 
 /* ---------- loading, and when the desk can't start ---------- */
@@ -3295,10 +3295,10 @@ a.primary {
   border: 1px solid var(--line);
 }
 .bench-step.pass {
-  border-color: rgba(29, 122, 75, 0.35);
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
 }
 .bench-step.fail {
-  border-color: rgba(176, 42, 32, 0.35);
+  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
 }
 .bench-step-head {
   display: flex;

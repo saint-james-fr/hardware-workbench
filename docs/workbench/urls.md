@@ -11,6 +11,7 @@ builders/parsers from there). Tests: `tests/urls.test.ts` plus the existing embe
 | Root | `/` | redirects to `/app/` |
 | Application | `/app/` | the harness web app: every project page (`?page=<id>&project=<id>&variant=<id>`) |
 | 3D desk | `/desk/` | breadboard desk + simulator: standalone for circuit files, and framed by the Bredbord and Bench pages |
+| Gerber viewer | `/gerber-viewer/index.html` | bundled third-party page (`public/gerber-viewer/`), framed by the PCB & fab page |
 | Dev APIs | `/api/projects`, `/api/workspace`, `/api/desk`, `/api/circuits`, `/api/workspaces` | built through `apiUrls` |
 
 The application frames the desk instead of containing it because the desk is a full-screen 3D page with

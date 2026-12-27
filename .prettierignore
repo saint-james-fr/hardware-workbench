@@ -1,5 +1,6 @@
 dist
 .cache
 docs
+public/gerber-viewer
 *.md
 package-lock.json

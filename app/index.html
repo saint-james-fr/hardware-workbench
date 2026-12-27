@@ -9,17 +9,32 @@
       content="Project-first hardware workspace: spec and decisions, BOM, schematic/EDA, breadboard, bench, PCB, history and artifacts."
     />
     <!-- Dev server injects <meta name="hwb-workspace-token" content="..."> here for write requests. -->
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#fbfaf7" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Before the first paint; src/ui/theme.ts has the same rule.
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem('hwb-theme');
+        } catch {}
+        if (theme !== 'light' && theme !== 'dark')
+          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
     <style>
       html,
       body {
         margin: 0;
         background: #fbfaf7;
       }
+      [data-theme='dark'],
+      [data-theme='dark'] body {
+        background: #171614;
+      }
       .ws-boot {
         padding: 24px;
-        color: #57524a;
+        color: #8a8377;
         font:
           400 13px/1.5 system-ui,
           sans-serif;

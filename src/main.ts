@@ -1,11 +1,14 @@
 import './styles.css';
+import './theme.css';
 import './embed/embed.css';
 import { applyEmbedClasses, guardEmbedFileShortcuts, sanitizeEmbedUrl } from './embed/mode';
 import { loadFonts } from './fonts';
 import { nextPaint, paintChrome, startLoading, webglAvailable } from './loading';
 import { parseDeskUrl } from './shared/urls';
+import { startTheme } from './ui/theme';
 
 function start(): void {
+  startTheme();
   const loading = startLoading();
   // Canvas text (part labels, the scope and meter faces) is drawn during boot, so the fonts must be in first.
   if (!webglAvailable()) loading.fail('3d');

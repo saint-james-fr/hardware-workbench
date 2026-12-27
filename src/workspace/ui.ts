@@ -155,6 +155,7 @@ const ICON_BODIES: Record<string, string> = {
   plus: '<path d="M8 3v10M3 8h10"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   up: '<path d="M8 13V3M4 6.5 8 2.5l4 4"/>',
+  theme: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>',
   terminal: '<path d="M2 3.5h12v9H2zM4.5 6.5 6.5 8 4.5 9.5M8 10h3.5"/>',
 };
 
