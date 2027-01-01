@@ -170,3 +170,31 @@ export const parseNetlistYaml = (text: string): Netlist => {
   if (typeof doc !== 'object') fail('The file does not describe a circuit');
   return docToNetlist(doc);
 };
+
+/** The part refs a YAML text declares; none when it can't be read. */
+export const netlistPartRefs = (text: string): string[] => {
+  try {
+    return Object.keys(((parseYaml(text) ?? {}) as NetlistDoc).parts ?? {});
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * The netlist part of a YAML text, as a key to compare by: parts without their desk position, nets,
+ * unconnected. Unreadable text is its own key, so it never passes for an unchanged netlist.
+ */
+export const netlistIntent = (text: string): string => {
+  try {
+    const doc = (parseYaml(text) ?? {}) as NetlistDoc;
+    const parts = Object.fromEntries(
+      Object.entries(doc.parts ?? {}).map(([ref, spec]) => {
+        const { offBoard: _o, ...rest } = spec ?? {};
+        return [ref, rest];
+      }),
+    );
+    return JSON.stringify({ parts, nets: doc.nets ?? {}, unconnected: doc.unconnected ?? [] });
+  } catch {
+    return text;
+  }
+};

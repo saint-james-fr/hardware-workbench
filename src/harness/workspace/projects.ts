@@ -1,5 +1,6 @@
 // Workspace settings + project lifecycle (scaffold / delete / project roots).
 
+import { atomicWriteFile } from '../atomic-write';
 import {
   existsSync,
   mkdirSync,
@@ -44,7 +45,7 @@ import {
 } from '../../shared/build-config';
 import type { ProjectSummary } from '../../shared/project-types';
 import type { ScaffoldRequest, ScaffoldResult } from '../../shared/workspace-types';
-import { WorkspaceDataError, atomicWriteFile, realpathOfExistingAncestor } from './common';
+import { WorkspaceDataError, realpathOfExistingAncestor } from './common';
 import { isNonEmptyString, isRecord } from '../../shared/guards';
 
 export type ScaffoldOptions = {

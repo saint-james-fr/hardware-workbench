@@ -100,6 +100,21 @@ const hasTrailingNewline = (file: string): boolean => {
 };
 
 /**
+ * Runs `task` while holding the lock of `file` (the same hidden sibling the appends use), so a
+ * read-change-rewrite of it can't lose what another process writes meanwhile. Not reentrant.
+ */
+export const withFileLock = <T>(file: string, task: () => T): T => {
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const release = acquireLock(join(dir, `.${basename(file)}.lock`), DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STALE_LOCK_MS);
+  try {
+    return task();
+  } finally {
+    release();
+  }
+};
+
+/**
  * Append one JSON record as a single line to an append-only JSONL file.
  * Creates parent directories as needed and never rewrites existing bytes.
  */

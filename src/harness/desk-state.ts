@@ -11,10 +11,11 @@
 // watcher or on the next read), and restores (`restore`, never destructive).
 
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { CircuitDoc } from '../engine/circuit.js';
+import { netlistIntent, netlistPartRefs } from '../engine/compile/intent/parse-doc.js';
 import type {
   DeskAuthor,
   DeskSaveResult,
@@ -23,17 +24,11 @@ import type {
   DeskVersion,
   DeskVersionContent,
 } from '../shared/desk-types.js';
+import { atomicWriteFile } from './atomic-write.js';
+import { readProjectBuildDefaults } from './build-config.js';
+import { withFileLock } from './jsonl.js';
 
 export type { DeskAuthor, DeskSidecar, DeskState, DeskVersion };
-
-const yamlPartRefs = (yaml: string): string[] => {
-  try {
-    const doc = (parseYaml(yaml) ?? {}) as { parts?: Record<string, unknown> };
-    return Object.keys(doc.parts ?? {});
-  } catch {
-    return [];
-  }
-};
 
 export class DeskStateError extends Error {
   constructor(
@@ -51,13 +46,6 @@ export const sha256 = (text: string): string => createHash('sha256').update(text
 
 /** Human autosaves this close together (and unnamed) fold into one version, like a Docs session. */
 export const COALESCE_MS = 30_000;
-
-const atomicWrite = (file: string, content: string): void => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  writeFileSync(tmp, content, 'utf8');
-  renameSync(tmp, file);
-};
 
 const safeVariantId = (variant: string): string => {
   if (!/^[\w.-]+$/.test(variant)) throw new DeskStateError(400, 'BAD_VARIANT', `Invalid variant id: ${variant}`);
@@ -81,6 +69,13 @@ export const variantFiles = (projectDir: string, variant: string, yamlPath: stri
   };
 };
 
+/** A variant's YAML from its id alone (what the CLI and agents give): `.yaml`, or `.yml` if that's the file. */
+export const variantYamlPath = (projectDir: string, variant: string): string => {
+  const yml = `circuits/${safeVariantId(variant)}.yml`;
+  const yaml = `circuits/${variant}.yaml`;
+  return !existsSync(path.join(projectDir, yaml)) && existsSync(path.join(projectDir, yml)) ? yml : yaml;
+};
+
 // ---- history store ----
 
 const indexFile = (files: VariantFiles): string => path.join(files.historyDir, 'index.jsonl');
@@ -89,7 +84,7 @@ const objectFile = (files: VariantFiles, hash: string): string => path.join(file
 const putObject = (files: VariantFiles, text: string): string => {
   const hash = sha256(text);
   const file = objectFile(files, hash);
-  if (!existsSync(file)) atomicWrite(file, text);
+  if (!existsSync(file)) atomicWriteFile(file, text);
   return hash;
 };
 
@@ -115,8 +110,11 @@ export const listVersionsFor = (files: VariantFiles): DeskVersion[] => {
 };
 
 const writeIndex = (files: VariantFiles, versions: DeskVersion[]): void => {
-  atomicWrite(indexFile(files), versions.map((v) => JSON.stringify(v)).join('\n') + (versions.length ? '\n' : ''));
+  atomicWriteFile(indexFile(files), versions.map((v) => JSON.stringify(v)).join('\n') + (versions.length ? '\n' : ''));
 };
+
+/** Everything that reads the index to rewrite it: two writers at once would lose each other's line. */
+const withIndex = <T>(files: VariantFiles, task: () => T): T => withFileLock(indexFile(files), task);
 
 const newVersionId = (): string => `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
 
@@ -126,15 +124,19 @@ export type DeskRetention = {
   maxAgeDays?: number;
 };
 
-export type RecordInput = {
+/** `now` is for tests; `retention` prunes the history as it grows. */
+export type HistoryOptions = { now?: Date; retention?: DeskRetention };
+
+export type RecordInput = HistoryOptions & {
   yaml: string;
   sidecarJson: string | null;
   author: DeskAuthor;
   summary?: string;
   message?: string;
   restoredFrom?: string;
-  now?: Date;
-  retention?: DeskRetention;
+  clientId?: string;
+  /** A step the user has to be able to go back to: never folded into the version before it. */
+  ownVersion?: boolean;
 };
 
 /**
@@ -189,57 +191,43 @@ export const pruneVersions = (
 };
 
 /**
- * Appends a version (or folds it into the last one: same content → nothing new; a human autosave
- * within {@link COALESCE_MS} of an unnamed human version → that version is updated).
+ * Appends a version (or folds it into the last one: same content → nothing new; an autosave of the
+ * same desk within {@link COALESCE_MS} of its own unnamed version → that version is updated).
  */
-export const recordVersion = (files: VariantFiles, input: RecordInput): DeskVersion => {
+export const recordVersion = (files: VariantFiles, input: RecordInput): DeskVersion =>
+  withIndex(files, () => appendVersion(files, input));
+
+const appendVersion = (files: VariantFiles, input: RecordInput): DeskVersion => {
   const versions = listVersionsFor(files);
-  const last = versions[versions.length - 1];
+  const last = versions.at(-1);
   const yamlHash = putObject(files, input.yaml);
   const sidecarHash = input.sidecarJson === null ? null : putObject(files, input.sidecarJson);
   if (last && last.yamlHash === yamlHash && last.sidecarHash === sidecarHash && input.author !== 'restore') return last;
-  const prevYaml = last ? getObject(files, last.yamlHash) : null;
   const now = input.now ?? new Date();
-  const summary = input.summary ?? summarizeChange(prevYaml, input.yaml, last?.sidecarHash !== sidecarHash);
-  const coalesce =
+  const fold =
     last !== undefined &&
+    input.ownVersion !== true &&
     input.author === 'human' &&
     last.author === 'human' &&
     last.label === undefined &&
+    last.clientId === input.clientId &&
     now.getTime() - Date.parse(last.ts) < COALESCE_MS;
-  if (coalesce) {
-    const before = versions.length >= 2 ? versions[versions.length - 2] : undefined;
-    const base = before ? getObject(files, before.yamlHash) : null;
-    const merged: DeskVersion = {
-      ...last,
-      ts: now.toISOString(),
-      yamlHash,
-      sidecarHash,
-      summary: summarizeChange(base, input.yaml, before?.sidecarHash !== sidecarHash),
-    };
-    versions[versions.length - 1] = merged;
-    if (input.retention) {
-      const kept = pruneVersions(files, versions, input.retention, now);
-      writeIndex(files, kept);
-    } else {
-      writeIndex(files, versions);
-    }
-    return merged;
-  }
+  if (fold) versions.pop();
+  const before = versions.at(-1);
+  const summary =
+    input.summary ??
+    summarizeChange(before ? getObject(files, before.yamlHash) : null, input.yaml, before?.sidecarHash !== sidecarHash);
   const version: DeskVersion = {
-    id: newVersionId(),
+    ...(fold ? last : { id: newVersionId(), author: input.author }),
     ts: now.toISOString(),
-    author: input.author,
     yamlHash,
     sidecarHash,
     summary,
     ...(input.message ? { message: input.message } : {}),
     ...(input.restoredFrom ? { restoredFrom: input.restoredFrom } : {}),
+    ...(input.clientId ? { clientId: input.clientId } : {}),
   };
-  mkdirSync(files.historyDir, { recursive: true });
-  versions.push(version);
-  const finalVersions = input.retention ? pruneVersions(files, versions, input.retention, now) : versions;
-  writeIndex(files, finalVersions);
+  writeIndex(files, pruneVersions(files, [...versions, version], input.retention ?? {}, now));
   return version;
 };
 
@@ -332,24 +320,41 @@ const readSidecar = (file: string): DeskSidecar | null => {
   }
 };
 
+/** The sidecar on disk as history stores it, if it still goes with this YAML text. */
+const freshSidecarJson = (files: VariantFiles, yaml: string): string | null => {
+  const sidecar = readSidecar(files.sidecarAbs);
+  return sidecar !== null && sidecar.yamlHash === sha256(yaml) ? historySidecar(sidecar) : null;
+};
+
+/** Writes the desk document that goes with a YAML text; returns it as history stores it. */
+const writeSidecar = (files: VariantFiles, yaml: string, doc: CircuitDoc, now = new Date()): string => {
+  const yamlHash = sha256(yaml);
+  const sidecar: DeskSidecar = {
+    version: 1,
+    yamlHash,
+    savedAt: now.toISOString(),
+    yamlParts: netlistPartRefs(yaml),
+    doc,
+  };
+  atomicWriteFile(files.sidecarAbs, `${JSON.stringify(sidecar)}\n`);
+  return historySidecar({ yamlHash, doc });
+};
+
 /**
  * If the YAML on disk isn't the head version (someone edited the file directly), records it as an
  * `external` version. Returns the new version, or null when nothing changed.
  */
-export const syncExternal = (files: VariantFiles, now?: Date, retention?: DeskRetention): DeskVersion | null => {
+export const syncExternal = (files: VariantFiles, options: HistoryOptions = {}): DeskVersion | null => {
   if (!existsSync(files.yamlAbs)) return null;
   const yaml = readFileSync(files.yamlAbs, 'utf8');
   const head = listVersionsFor(files).at(-1);
   if (head && head.yamlHash === sha256(yaml)) return null;
-  const sidecar = readSidecar(files.sidecarAbs);
-  const fresh = sidecar !== null && sidecar.yamlHash === sha256(yaml);
   return recordVersion(files, {
     yaml,
-    sidecarJson: fresh ? historySidecar(sidecar) : null,
+    sidecarJson: freshSidecarJson(files, yaml),
     author: 'external',
     ...(head ? {} : { summary: 'First version' }),
-    ...(now ? { now } : {}),
-    ...(retention ? { retention } : {}),
+    ...options,
   });
 };
 
@@ -361,55 +366,47 @@ export const readDeskState = (
 ): DeskState => {
   const files = variantFiles(projectDir, variant, yamlPath);
   if (!existsSync(files.yamlAbs)) throw new DeskStateError(404, 'NO_VARIANT', `Missing ${files.yamlPath}`);
-  syncExternal(files, undefined, options.retention);
+  syncExternal(files, options);
   const yaml = readFileSync(files.yamlAbs, 'utf8');
   const yamlHash = sha256(yaml);
   const sidecar = readSidecar(files.sidecarAbs);
+  const stale = sidecar !== null && sidecar.yamlHash !== yamlHash ? sidecar : null;
   return {
     variant,
     yamlPath: files.yamlPath,
     yaml,
     yamlHash,
     sidecar: sidecar && sidecar.yamlHash === yamlHash ? sidecar : null,
-    staleSidecar: sidecar && sidecar.yamlHash !== yamlHash ? sidecar : null,
+    staleSidecar: stale,
+    staleYaml: stale && getObject(files, stale.yamlHash),
+    build: readProjectBuildDefaults(projectDir),
     head: listVersionsFor(files).at(-1) ?? null,
   };
 };
 
-const intentOf = (text: string): string => {
-  const s = sections(text);
-  if (s === null) return '';
-  const parts = Object.fromEntries(
-    Object.entries(s.parts).map(([k, v]) => {
-      const { offBoard: _o, ...rest } = v ?? {};
-      return [k, rest];
-    }),
-  );
-  return JSON.stringify({ parts, nets: s.nets, unconnected: s.unconnected });
-};
-
-export type SaveInput = {
+export type SaveInput = HistoryOptions & {
   yaml: string;
   doc: CircuitDoc;
   /** The YAML hash the desk last loaded or saved; a different hash on disk is a conflict (409). */
   baseHash: string;
-  author?: DeskAuthor;
+  clientId?: string;
   /** Allow the netlist itself (`parts`/`nets`/`unconnected`) to change ("Update netlist from desk"). */
   allowIntent?: boolean;
-  now?: Date;
-  retention?: DeskRetention;
 };
 
-export type SaveResult = DeskSaveResult;
-
 /** Writes the desk's YAML layout + sidecar atomically and records the version. */
-export const saveDeskState = (projectDir: string, variant: string, yamlPath: string, input: SaveInput): SaveResult => {
+export const saveDeskState = (
+  projectDir: string,
+  variant: string,
+  yamlPath: string,
+  input: SaveInput,
+): DeskSaveResult => {
   const files = variantFiles(projectDir, variant, yamlPath);
   if (!existsSync(files.yamlAbs)) throw new DeskStateError(404, 'NO_VARIANT', `Missing ${files.yamlPath}`);
   const current = readFileSync(files.yamlAbs, 'utf8');
   const currentHash = sha256(current);
   if (currentHash !== input.baseHash) {
-    syncExternal(files, undefined, input.retention);
+    syncExternal(files, { retention: input.retention });
     throw new DeskStateError(409, 'DESK_CONFLICT', `${files.yamlPath} changed since the desk loaded it`, {
       yamlHash: currentHash,
     });
@@ -419,37 +416,27 @@ export const saveDeskState = (projectDir: string, variant: string, yamlPath: str
   } catch (error) {
     throw new DeskStateError(400, 'BAD_YAML', error instanceof Error ? error.message : String(error));
   }
-  if (!input.allowIntent && intentOf(current) !== intentOf(input.yaml)) {
+  if (!input.allowIntent && netlistIntent(current) !== netlistIntent(input.yaml)) {
     throw new DeskStateError(
       422,
       'INTENT_CHANGED',
       'A desk autosave may only change the layout (placement, wires, boards, off-board positions); use "Update netlist from desk" to change the netlist',
     );
   }
-  const yamlHash = sha256(input.yaml);
-  const sidecar: DeskSidecar = {
-    version: 1,
-    yamlHash,
-    savedAt: (input.now ?? new Date()).toISOString(),
-    yamlParts: yamlPartRefs(input.yaml),
-    doc: input.doc,
-  };
-  const sidecarJson = `${JSON.stringify(sidecar)}\n`;
-  if (input.yaml !== current) atomicWrite(files.yamlAbs, input.yaml);
-  atomicWrite(files.sidecarAbs, sidecarJson);
+  if (input.yaml !== current) atomicWriteFile(files.yamlAbs, input.yaml);
   const version = recordVersion(files, {
     yaml: input.yaml,
-    sidecarJson: historySidecar({ yamlHash, doc: input.doc }),
-    author: input.author ?? 'human',
-    ...(input.now ? { now: input.now } : {}),
-    ...(input.retention ? { retention: input.retention } : {}),
+    sidecarJson: writeSidecar(files, input.yaml, input.doc, input.now),
+    author: 'human',
+    clientId: input.clientId,
+    ownVersion: input.allowIntent,
+    now: input.now,
+    retention: input.retention,
   });
-  return { yamlHash, version };
+  return { yamlHash: sha256(input.yaml), version };
 };
 
-export type VersionContent = DeskVersionContent;
-
-export const readVersion = (projectDir: string, variant: string, yamlPath: string, id: string): VersionContent => {
+export const readVersion = (projectDir: string, variant: string, yamlPath: string, id: string): DeskVersionContent => {
   const files = variantFiles(projectDir, variant, yamlPath);
   const version = listVersionsFor(files).find((v) => v.id === id);
   if (!version) throw new DeskStateError(404, 'NO_VERSION', `No version ${id}`);
@@ -474,7 +461,7 @@ export const listVersions = (
   options: { retention?: DeskRetention } = {},
 ): DeskVersion[] => {
   const files = variantFiles(projectDir, variant, yamlPath);
-  if (existsSync(files.yamlAbs)) syncExternal(files, undefined, options.retention);
+  syncExternal(files, options);
   return listVersionsFor(files).reverse();
 };
 
@@ -484,36 +471,22 @@ export const restoreVersion = (
   variant: string,
   yamlPath: string,
   id: string,
-  now?: Date,
-  retention?: DeskRetention,
-): SaveResult => {
+  options: HistoryOptions = {},
+): DeskSaveResult => {
   const files = variantFiles(projectDir, variant, yamlPath);
-  syncExternal(files, undefined, retention);
+  if (!existsSync(files.yamlAbs)) throw new DeskStateError(404, 'NO_VARIANT', `Missing ${files.yamlPath}`);
+  syncExternal(files, { retention: options.retention });
   const { version, yaml, doc } = readVersion(projectDir, variant, yamlPath, id);
-  const yamlHash = sha256(yaml);
-  atomicWrite(files.yamlAbs, yaml);
-  let sidecarJson: string | null = null;
-  if (doc) {
-    const sidecar: DeskSidecar = {
-      version: 1,
-      yamlHash,
-      savedAt: (now ?? new Date()).toISOString(),
-      yamlParts: yamlPartRefs(yaml),
-      doc,
-    };
-    atomicWrite(files.sidecarAbs, `${JSON.stringify(sidecar)}\n`);
-    sidecarJson = historySidecar({ yamlHash, doc });
-  }
+  atomicWriteFile(files.yamlAbs, yaml);
   const restored = recordVersion(files, {
     yaml,
-    sidecarJson,
+    sidecarJson: doc ? writeSidecar(files, yaml, doc, options.now) : null,
     author: 'restore',
     summary: `Restored the version of ${new Date(version.ts).toLocaleString('en-GB')}${version.label ? ` (“${version.label}”)` : ''}`,
     restoredFrom: version.id,
-    ...(now ? { now } : {}),
-    ...(retention ? { retention } : {}),
+    ...options,
   });
-  return { yamlHash, version: restored };
+  return { yamlHash: sha256(yaml), version: restored };
 };
 
 /** Names (or un-names, with an empty label) a version. */
@@ -525,14 +498,16 @@ export const labelVersion = (
   label: string,
 ): DeskVersion => {
   const files = variantFiles(projectDir, variant, yamlPath);
-  const versions = listVersionsFor(files);
-  const i = versions.findIndex((v) => v.id === id);
-  if (i < 0) throw new DeskStateError(404, 'NO_VERSION', `No version ${id}`);
-  const trimmed = label.trim().slice(0, 120);
-  const { label: _old, ...rest } = versions[i]!;
-  versions[i] = trimmed ? { ...rest, label: trimmed } : rest;
-  writeIndex(files, versions);
-  return versions[i]!;
+  return withIndex(files, () => {
+    const versions = listVersionsFor(files);
+    const i = versions.findIndex((v) => v.id === id);
+    if (i < 0) throw new DeskStateError(404, 'NO_VERSION', `No version ${id}`);
+    const trimmed = label.trim().slice(0, 120);
+    const { label: _old, ...rest } = versions[i]!;
+    versions[i] = trimmed ? { ...rest, label: trimmed } : rest;
+    writeIndex(files, versions);
+    return versions[i]!;
+  });
 };
 
 /**
@@ -544,28 +519,26 @@ export const commitAgentVersion = (
   variant: string,
   yamlPath: string,
   message: string,
-  now?: Date,
-  retention?: DeskRetention,
+  options: HistoryOptions = {},
 ): DeskVersion => {
   const files = variantFiles(projectDir, variant, yamlPath);
   if (!existsSync(files.yamlAbs)) throw new DeskStateError(404, 'NO_VARIANT', `Missing ${files.yamlPath}`);
   const yaml = readFileSync(files.yamlAbs, 'utf8');
-  const versions = listVersionsFor(files);
-  const head = versions.at(-1);
-  if (head && head.yamlHash === sha256(yaml) && head.author === 'external') {
-    versions[versions.length - 1] = { ...head, author: 'agent', ...(message ? { message } : {}) };
-    writeIndex(files, versions);
-    return versions[versions.length - 1]!;
-  }
-  const sidecar = readSidecar(files.sidecarAbs);
-  const fresh = sidecar !== null && sidecar.yamlHash === sha256(yaml);
-  return recordVersion(files, {
-    yaml,
-    sidecarJson: fresh ? historySidecar(sidecar) : null,
-    author: 'agent',
-    message,
-    ...(now ? { now } : {}),
-    ...(retention ? { retention } : {}),
+  return withIndex(files, () => {
+    const versions = listVersionsFor(files);
+    const head = versions.at(-1);
+    if (head && head.yamlHash === sha256(yaml) && head.author === 'external') {
+      const claimed: DeskVersion = { ...head, author: 'agent', ...(message ? { message } : {}) };
+      writeIndex(files, [...versions.slice(0, -1), claimed]);
+      return claimed;
+    }
+    return appendVersion(files, {
+      yaml,
+      sidecarJson: freshSidecarJson(files, yaml),
+      author: 'agent',
+      message,
+      ...options,
+    });
   });
 };
 

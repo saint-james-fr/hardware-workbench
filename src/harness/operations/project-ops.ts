@@ -3,7 +3,14 @@ import { dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { buildPartsCatalog, formatPartsCatalogMarkdown } from '../catalog.ts';
-import { commitAgentVersion, labelVersion, listVersions, restoreVersion, type DeskRetention } from '../desk-state.ts';
+import {
+  commitAgentVersion,
+  labelVersion,
+  listVersions,
+  restoreVersion,
+  variantYamlPath,
+  type DeskRetention,
+} from '../desk-state.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../project.ts';
 import { resolveInsideRoot } from '../safe-path.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../status.ts';
@@ -140,7 +147,7 @@ export const projectOperations = [
     annotations: READ_ONLY,
     run: ({ projectDir, variant }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
-      const versions = listVersions(dir, variant, `circuits/${variant}.yaml`, { retention: retentionOf() });
+      const versions = listVersions(dir, variant, variantYamlPath(dir, variant), { retention: retentionOf() });
       const lines = versions.map(
         (version) =>
           `${version.id}  ${version.ts}  ${version.author}  ${version.label ? `[${version.label}] ` : ''}${version.message ?? version.summary}`,
@@ -164,8 +171,8 @@ export const projectOperations = [
     annotations: WRITE_NON_DESTRUCTIVE,
     run: ({ projectDir, variant, message }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
-      const version = commitAgentVersion(dir, variant, `circuits/${variant}.yaml`, message, undefined, retentionOf());
-      const artifact = `circuits/${variant}.yaml`;
+      const artifact = variantYamlPath(dir, variant);
+      const version = commitAgentVersion(dir, variant, artifact, message, { retention: retentionOf() });
       const sha256 = sha256Artifact(join(dir, artifact));
       appendToolEvent(dir, {
         tool: ctx.toolLogName,
@@ -197,8 +204,8 @@ export const projectOperations = [
     annotations: WRITE,
     run: ({ projectDir, variant, versionId }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
-      const result = restoreVersion(dir, variant, `circuits/${variant}.yaml`, versionId, undefined, retentionOf());
-      const artifact = `circuits/${variant}.yaml`;
+      const artifact = variantYamlPath(dir, variant);
+      const result = restoreVersion(dir, variant, artifact, versionId, { retention: retentionOf() });
       const sha256 = sha256Artifact(join(dir, artifact));
       appendToolEvent(dir, {
         tool: ctx.toolLogName,
@@ -231,7 +238,7 @@ export const projectOperations = [
     annotations: WRITE_NON_DESTRUCTIVE,
     run: ({ projectDir, variant, versionId, label }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
-      const version = labelVersion(dir, variant, `circuits/${variant}.yaml`, versionId, label);
+      const version = labelVersion(dir, variant, variantYamlPath(dir, variant), versionId, label);
       const artifact = `.hwb/desk-history/${variant}/index.jsonl`;
       const sha256 = sha256Artifact(join(dir, artifact));
       appendToolEvent(dir, {

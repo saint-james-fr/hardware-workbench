@@ -1,15 +1,10 @@
 import { parse as parseYaml, parseDocument, isMap, isSeq, YAMLMap, YAMLSeq, type Document } from 'yaml';
 import type { CircuitDoc, HoleRef, PartDoc } from '../../circuit.js';
+import type { LvsFinding } from '../../../shared/lvs.js';
 import { formatHole, type Hole } from '../board/layout.js';
 import { extractNets } from '../lvs/extract.js';
 import { loadPinnedGeometry } from '../intent/load.js';
-import { runLvs } from '../lvs/lvs.js';
-import {
-  boardOptionsFromDoc,
-  defaultBoardIdFromDoc,
-  type NetlistDoc,
-  type PlacementValue,
-} from '../intent/parse-doc.js';
+import { boardOptionsFromDoc, type NetlistDoc, type PlacementValue } from '../intent/parse-doc.js';
 import { FLEXIBLE_TYPES, RIGID_TYPES, rigidDef, type PartSpec } from '../intent/parts-from-spec.js';
 import { parseFarads, parseOhms } from '../intent/values.js';
 import { pinHole, type RigidPlacement } from '../layout/parts-types.js';
@@ -225,15 +220,6 @@ export const patchYamlLayout = (text: string, layout: YamlLayout): string => {
   return doc.toString({ lineWidth: 0 });
 };
 
-/** Removes the desk layout (back to a netlist-only file the solver lays out). */
-export const stripYamlLayout = (text: string): string => {
-  const doc = parseDocument(text);
-  doc.delete('placement');
-  doc.delete('wires');
-  doc.deleteIn(['meta', 'layout']);
-  return doc.toString({ lineWidth: 0 });
-};
-
 const yamlValue = (spec: PartSpec): number | undefined => {
   if (spec.value === undefined) return undefined;
   try {
@@ -267,8 +253,17 @@ export const formatSiValue = (value: number, kind: 'ohm' | 'farad'): string => {
   return `${Number((value / scale).toPrecision(3))}${suffix}`;
 };
 
-/** Compares the desk with the netlist after the layout has been written into `yamlText`. */
-export const deskDrift = (desk: CircuitDoc, yamlText: string, layout: YamlLayout): DeskDrift => {
+/**
+ * Compares the desk with the netlist after the layout has been written into `yamlText`. `findings` is
+ * LVS of that text as written (not of what reconcile would make of it); errors about a part taken off
+ * the desk say nothing more than that it's gone.
+ */
+export const deskDrift = (
+  desk: CircuitDoc,
+  yamlText: string,
+  layout: YamlLayout,
+  findings: readonly LvsFinding[],
+): DeskDrift => {
   const netlist = (parseYaml(yamlText) ?? {}) as NetlistDoc;
   const parts = netlist.parts ?? {};
   const deskParts = new Map(desk.parts.map((p) => [p.id, p]));
@@ -282,34 +277,17 @@ export const deskDrift = (desk: CircuitDoc, yamlText: string, layout: YamlLayout
       values.push({ ref, desk: formatSiValue(part.value, kind), yaml: String(spec.value) });
     }
   }
-  let lvs: DeskDrift['lvs'] = [];
-  try {
-    // LVS on the human's arrangement as saved, not on what reconcile would make of it.
-    const circuit = loadPinnedGeometry(yamlText);
-    const removed = new Set(Object.keys(parts).filter((r) => !deskParts.has(r)));
-    lvs = runLvsLite(circuit, netlist, removed);
-  } catch (error) {
-    lvs = [{ code: 'compile', ref: '', message: error instanceof Error ? error.message : String(error) }];
-  }
+  const removedParts = Object.keys(parts).filter((ref) => !deskParts.has(ref));
+  const lvs = findings
+    .filter((f) => f.severity === 'error' && !removedParts.some((r) => f.ref === r || f.ref.startsWith(`${r}.`)))
+    .map((f) => ({ code: f.code, ref: f.ref, message: f.message }));
   return {
     deskOnlyParts: desk.parts.filter((p) => parts[p.id] === undefined).map((p) => p.id),
-    removedParts: Object.keys(parts).filter((ref) => !deskParts.has(ref)),
+    removedParts,
     values,
     lvs,
     unexpressed: layout.unexpressed,
   };
-};
-
-const runLvsLite = (
-  circuit: ReturnType<typeof loadPinnedGeometry>,
-  netlist: NetlistDoc,
-  removed: ReadonlySet<string>,
-): DeskDrift['lvs'] => {
-  const result = runLvs(circuit, boardOptionsFromDoc(netlist));
-  return result.findings
-    .filter((f) => f.severity === 'error')
-    .filter((f) => ![...removed].some((r) => f.ref === r || f.ref.startsWith(`${r}.`)))
-    .map((f) => ({ code: f.code, ref: f.ref, message: f.message }));
 };
 
 /**
@@ -384,5 +362,3 @@ export const netlistFromDesk = (desk: CircuitDoc, yamlText: string): string => {
   doc.set('unconnected', flowSeq(doc, unconnected));
   return doc.toString({ lineWidth: 0 });
 };
-
-export { defaultBoardIdFromDoc };
