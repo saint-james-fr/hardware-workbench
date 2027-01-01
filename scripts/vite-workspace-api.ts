@@ -373,7 +373,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               json(
                 res,
                 200,
-                readWorkspaceOverview(project, root, {
+                readWorkspaceOverview(project, {
                   variantId: url.searchParams.get('variant'),
                 }),
               );

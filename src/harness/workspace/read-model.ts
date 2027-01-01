@@ -1034,11 +1034,8 @@ const makeStage = (
 /** Aggregate the project overview view from real files on disk. */
 export const readWorkspaceOverview = (
   project: ProjectSummary,
-  repoRoot: string | null = null,
   options: OverviewOptions = {},
 ): WorkspaceOverview => {
-  // Variant mirror paths are already resolved by findProject()/projectDetail() against repoRoot.
-  void repoRoot;
   const detail = projectDetail(project, { light: true });
   const projectDir = project.dir;
   const variantId = options.variantId ?? detail.variants[0]?.id ?? null;

@@ -12,7 +12,7 @@ Google Doc.
 | --- | --- | --- | --- |
 | `circuits/<variant>.yaml` | Netlist (`parts`, `nets`, `unconnected`) + desk-pinned layout (`placement`, `wires`, `meta.desk.boards`, `parts.<ref>.offBoard`, `meta.layout: desk`) | Agents (netlist), the desk (layout only) | tracked |
 | `circuits/<variant>.desk.json` | Desk sidecar: the whole desk document + `yamlHash` of the YAML it matches + `yamlParts` | The desk | tracked |
-| `.hwb/desk-history/<variant>/index.jsonl` | One line per version `{id, ts, author, yamlHash, sidecarHash, summary, label?, message?, restoredFrom?}` | Dev server, `hwb desk`, MCP | ignored |
+| `.hwb/desk-history/<variant>/index.jsonl` | One line per version `{id, ts, author, yamlHash, sidecarHash, summary, label?, message?, restoredFrom?, clientId?}` | Dev server, `hwb desk`, MCP | ignored |
 | `.hwb/desk-history/<variant>/objects/<sha256>` | Content-addressed YAML texts and sidecar JSONs (stored once) | same | ignored |
 
 The YAML stays the electrical truth: `npm run lvs`, `hwb context`, MCP `netlist_lvs`, schematic/PCB
@@ -43,7 +43,12 @@ YAML and carries those details over by stable keys (part ref, a wire's two holes
   desk-pinned file unless `layoutReset: true`.
 - **Concurrency.** Saves carry `baseHash`; a changed file returns 409, the desk takes in the other
   change (their netlist, this desk's layout) and saves again. Bredbord and Bench iframes converge
-  through SSE.
+  through SSE, and a desk that reconnects reads the files again. What the YAML doesn't say (parts added
+  on the desk, values changed there) is kept when the YAML changes under it. Two programs never write one
+  history index at the same time (file lock).
+- **Nothing unsaved is dropped silently.** After a failed save the page asks before you leave. When the
+  server restarted, the desk takes the new token by itself and saves again. A save that fails is retried,
+  and the status pill says why it failed.
 - **Retention.** Workspace Settings → History retention (`retention.deskHistoryMaxVersions` default
   100, `retention.deskHistoryMaxAgeDays` default 90; `0` disables a limit) prunes oldest unlabeled
   versions when a version is recorded and deletes unreferenced objects; the newest and named versions
@@ -53,7 +58,7 @@ YAML and carries those details over by stable keys (part ref, a wire's two holes
 
 | Author | When |
 | --- | --- |
-| `human` | Desk autosave (~0.7 s after an edit). Saves within 30 s fold into one version unless it is named. |
+| `human` | Desk autosave (~0.7 s after an edit). Saves of one open desk within 30 s fold into one version unless it is named. |
 | `agent` | `hwb desk commit --variant <id> --message "…"` or MCP `hwb_desk_commit` (re-attributes the matching `external` version). |
 | `external` | The file changed outside the desk (editor, agent shell); noticed by the dev-server watcher or on the next read. |
 | `restore` | A past version put back; nothing is deleted. |

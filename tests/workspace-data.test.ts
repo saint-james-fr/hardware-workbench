@@ -99,7 +99,7 @@ describe('workspace overview aggregation', () => {
       ].join('\n'),
     );
 
-    const overview = readWorkspaceOverview(summaryFor(project), null, { variantId: 'prototype-v1' });
+    const overview = readWorkspaceOverview(summaryFor(project), { variantId: 'prototype-v1' });
     const gallery = overview.renders;
     expect(gallery).toBeTruthy();
     expect(gallery).toMatchObject({
@@ -165,7 +165,7 @@ describe('workspace overview aggregation', () => {
     expect(served.contentType).toBe('image/png');
     expect(served.data.toString('utf8')).toBe('hero-bytes');
 
-    const otherVariant = readWorkspaceOverview(summaryFor(project), null, { variantId: 'other-variant' });
+    const otherVariant = readWorkspaceOverview(summaryFor(project), { variantId: 'other-variant' });
     expect(otherVariant.renders?.activeVariant).toBe('other-variant');
     expect(otherVariant.renders?.revision).toBeNull();
     expect(otherVariant.renders?.entries.map((entry) => entry.variant)).toContain('prototype-v1');
@@ -271,7 +271,7 @@ describe('workspace overview aggregation', () => {
       `${JSON.stringify({ id: 'c1', ts: '2026-12-19T00:11:00Z', by: 'agent', doc: 'spec/goals.md', body: 'add detail' })}\n`,
     );
 
-    const overview = readWorkspaceOverview(summaryFor(project), null, { now: '2026-12-19T12:00:00Z' });
+    const overview = readWorkspaceOverview(summaryFor(project), { now: '2026-12-19T12:00:00Z' });
     expect(overview.projectId).toBe('ws-overview');
     expect(overview.variantId).toBe('prototype-v1');
     expect(overview.generatedAt).toBe('2026-12-19T12:00:00Z');
@@ -422,7 +422,7 @@ describe('workspace overview aggregation', () => {
     writeFileSync(join(project, 'pcb/versions/pcb-v1/board.zip'), 'zip', 'utf8');
     writeFileSync(join(project, 'pcb/versions/pcb-v1/drc-report.txt'), '** Found 0 DRC violations **\n', 'utf8');
 
-    const overview = readWorkspaceOverview(summaryFor(project), null, { variantId: 'prototype-v1' });
+    const overview = readWorkspaceOverview(summaryFor(project), { variantId: 'prototype-v1' });
     expect(overview.pcb).toMatchObject({
       revision: 'pcb-v1',
       status: 'ready',
@@ -1583,7 +1583,7 @@ describe('notes notebook + image assets', () => {
     expect(readProjectDocs(project).some((d) => d.path === 'notes/notes.md' && d.group === 'notes')).toBe(true);
     expect(readWorkspaceContent(project, 'notes/notes.md').contentType).toContain('text/markdown');
 
-    const overview = readWorkspaceOverview(summaryFor(project), null, { now: '2026-12-19T12:00:00Z' });
+    const overview = readWorkspaceOverview(summaryFor(project), { now: '2026-12-19T12:00:00Z' });
     expect(overview.artifacts.some((a) => a.path === 'notes/notes.md' && a.group === 'notes')).toBe(true);
     expect(overview.artifacts.some((a) => a.path === asset.path && a.kind === 'image' && a.group === 'notes')).toBe(
       true,

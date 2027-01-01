@@ -41,6 +41,13 @@ Do not create a new brainstorm when the answer already exists in ranks 1–5.
 
 ## 1. Snapshot — 2026-12-18 09:56 CET (HWB v1 PROOF VALIDATED; G2 closed by PO)
 
+> **Latest — 2027-01-01 full code review and its fixes (asked by the PO, branch `review-fixes`):** 242 findings. Fixed first:
+> desk edits that could be lost, LVS repairing a file before checking it, bad PCB exports shown as good, drafts lost on a page
+> change, files reachable outside their project. Removed: the Bench panel of the desk, the Docs drawer (only Locks is left),
+> `hwb bom migrate`, the SKiDL interpreter setting, the Pico worker mode. An agent asks before it edits a frozen doc, and a
+> decision it records for a person carries `via: agent`. Not done on purpose: the 3-board Clocker perfboard is not regenerated,
+> and CI does not run the enclosure geometry test.
+>
 > **Latest — 2026-12-27 redesign of the workspace pages (asked by the PO, branch `ui-redesign`):** the same page header, menus,
 > tabs, sizes and icons on every page; shorter texts; repeated cards, buttons and chips removed; a project menu in the sidebar;
 > long lists show their first rows; the phone layout works. Tests that only searched the source for words are gone. Checked in

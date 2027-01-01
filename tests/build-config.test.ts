@@ -100,7 +100,7 @@ describe('project scaffold + workspace config', () => {
     const summary = findProject([base], 'pcb-only', null)!;
     expect(summary.variants[0]!.deskLayoutMode).toBe('skip');
     expect(summary.variants[0]!.buildMedium).toBe('pcb');
-    const overview = readWorkspaceOverview(summary, null, { variantId: 'prototype-v1' });
+    const overview = readWorkspaceOverview(summary, { variantId: 'prototype-v1' });
     expect(overview.buildConfig?.effective.deskSkipped).toBe(true);
     const stage = overview.stages.find((row) => row.id === 'bredbord')!;
     expect(stage.state).toBe('skipped');
