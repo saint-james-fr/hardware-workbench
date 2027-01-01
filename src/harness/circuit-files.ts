@@ -3,16 +3,16 @@ import { join, relative } from 'node:path';
 
 /**
  * Every circuit of a project as a sorted `circuits/…` path: `.yaml` and `.yml`, subfolders included,
- * without `library.yaml` and hidden files.
+ * without `library.yaml` and hidden files. `circuitsDir` is for a project that names another folder.
  */
-export const listCircuitFiles = (projectDir: string): string[] => {
-  const dir = join(projectDir, 'circuits');
+export const listCircuitFiles = (projectDir: string, circuitsDir = 'circuits'): string[] => {
+  const dir = join(projectDir, circuitsDir);
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter(
       (entry) => !entry.isDirectory() && /\.ya?ml$/i.test(entry.name) && !/^(\..*|library\.ya?ml)$/i.test(entry.name),
     )
-    .map((entry) => `circuits/${relative(dir, join(entry.parentPath, entry.name)).replaceAll('\\', '/')}`)
+    .map((entry) => `${circuitsDir}/${relative(dir, join(entry.parentPath, entry.name)).replaceAll('\\', '/')}`)
     .sort();
 };
 

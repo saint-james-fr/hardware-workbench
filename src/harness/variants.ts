@@ -111,10 +111,8 @@ export const createProjectVariant = (projectDir: string, options: CreateVariantO
       );
     }
     if (!isRecord(parsed)) throw new Error(`circuits/${fromId}.yaml root must be an object`);
-    document = { ...parsed };
-    for (const key of Object.keys(document)) delete document[key];
     const source = parsed;
-    document.name = requestedName ?? `${projectName} — ${id}`;
+    document = { name: requestedName ?? `${projectName} — ${id}` };
     document.parts = isRecord(source.parts) ? structuredCloneCompat(source.parts) : {};
     document.nets = isRecord(source.nets) ? structuredCloneCompat(source.nets) : {};
     document.unconnected = Array.isArray(source.unconnected) ? structuredCloneCompat(source.unconnected) : [];
