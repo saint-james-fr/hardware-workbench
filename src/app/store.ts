@@ -3,6 +3,7 @@
 // desk that lives until it's saved to a file.
 
 import { emptyDoc, type CircuitDoc } from '../engine/circuit';
+import { PARTS } from '../engine/parts';
 
 const HISTORY_LIMIT = 200;
 
@@ -147,13 +148,35 @@ export class Store {
  * into one from the history: undo takes back edits, not things the circuit or its user did with it.
  */
 function keepSwitches(current: CircuitDoc, target: CircuitDoc): CircuitDoc {
-  const parts = new Map(current.parts.map((p) => [p.id, p]));
-  for (const p of target.parts) {
-    const now = parts.get(p.id);
-    if (!now) continue;
-    p.state = now.state;
-    if (now.data === undefined) delete p.data;
-    else p.data = now.data;
-  }
+  const each = <T extends { id: string }>(
+    now: readonly T[] | undefined,
+    then: readonly T[] | undefined,
+    keep: (n: T, t: T) => void,
+  ) => {
+    const byId = new Map(now?.map((o) => [o.id, o]));
+    for (const t of then ?? []) {
+      const n = byId.get(t.id);
+      if (n) keep(n, t);
+    }
+  };
+  each(current.parts, target.parts, (now, part) => {
+    // A Pico's program is typed in and saved, which is an edit; a memory chip's is what the circuit wrote.
+    if (PARTS[part.def]?.kind === 'pico') return;
+    part.state = now.state;
+    // The bytes and the assembly they came from go together.
+    for (const key of ['data', 'source'] as const) {
+      if (now[key] === undefined) delete part[key];
+      else part[key] = now[key];
+    }
+  });
+  // A bench instrument is where it was, set as it is now.
+  const settings = <T extends { id: string; x: number; z: number }>(now: T, then: T): void => {
+    const { x, z } = then;
+    for (const key of Object.keys(then)) delete (then as Record<string, unknown>)[key];
+    Object.assign(then, structuredClone(now), { x, z });
+  };
+  each(current.supplies, target.supplies, settings);
+  each(current.meters, target.meters, settings);
+  each(current.scopes, target.scopes, settings);
   return target;
 }

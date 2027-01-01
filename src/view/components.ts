@@ -66,6 +66,9 @@ function cached(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeom
   return g;
 }
 
+/** For printing laid on a surface: drawn just in front of it, so the two don't flicker. */
+const DECAL = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } as const;
+
 // ---- DIP chips ----
 
 const SEAT = 0.6;
@@ -83,9 +86,7 @@ function decalMaterial(def: DipDef, length: number, width: number): THREE.Materi
     m = new THREE.MeshStandardMaterial({
       map: chipTopTexture(def.label, length - 0.9, width - 0.9),
       roughness: 0.55,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      ...DECAL,
     });
     decalMaterials.set(def.id, m);
   }
@@ -242,16 +243,12 @@ function bobPieces(_def: DipDef, pins: readonly V[]): Piece[] {
   bobTopMaterial ??= new THREE.MeshStandardMaterial({
     map: bobTopTexture(BOB.length, BOB.width, bobPins()),
     roughness: 0.5,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    ...DECAL,
   });
   bobChipMaterial ??= new THREE.MeshStandardMaterial({
     map: chipTopTexture('TLP2355', BOB.chipLen - 0.5, BOB.chipWid - 0.5),
     roughness: 0.55,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    ...DECAL,
   });
   return [
     {
@@ -312,7 +309,7 @@ const ledShape = (size: number): { flange: number; body: number; straight: numbe
   LED_SHAPES[size] ?? LED_SHAPES[5];
 const ledTop = (size: number): number => LED_BASE + 1 + ledShape(size).straight + ledShape(size).body;
 
-function ledBody(size: number): THREE.BufferGeometry {
+export function ledBody(size: number): THREE.BufferGeometry {
   return cached(`led-body-${size}`, () => {
     const s = ledShape(size);
     const shoulder = LED_BASE + 1 + s.straight;
@@ -729,9 +726,7 @@ function capacitorPieces(def: CapacitorDef, pins: readonly V[], farads: number):
       decal = new THREE.MeshStandardMaterial({
         map: capacitorCodeTexture(code),
         roughness: 0.6,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
+        ...DECAL,
       });
       codeMaterials.set(code, decal);
     }
@@ -1307,9 +1302,7 @@ function sipModulePieces(def: SipDef, pins: readonly V[]): Piece[] {
       new THREE.MeshStandardMaterial({
         map: chipTopTexture(def.label, length - 0.6, SIP_MODULE.depth - 0.6),
         roughness: 0.55,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
+        ...DECAL,
       }),
       body,
       body,
@@ -1650,9 +1643,7 @@ function switchPieces(n: number, pins: readonly V[], state: number): Piece[] {
     decal = new THREE.MeshStandardMaterial({
       map: dipSwitchTexture(n, length - 0.8, width - 0.8),
       roughness: 0.5,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      ...DECAL,
     });
     switchDecals.set(n, decal);
   }
@@ -1803,9 +1794,7 @@ function nanoPieces(pins: readonly V[]): Piece[] {
   nanoDecal ??= new THREE.MeshStandardMaterial({
     map: nanoTopTexture(NANO.length - 0.4, NANO.width - 0.4, nanoPins()),
     roughness: 0.5,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    ...DECAL,
   });
   const pieces: Piece[] = [
     { key: 'nano-pcb', geometry: g.pcb, material: nanoPcbMaterial, matrix },
@@ -1911,9 +1900,7 @@ function picoPieces(pins: readonly V[]): Piece[] {
   picoDecal ??= new THREE.MeshStandardMaterial({
     map: picoTopTexture(PICO.length - 0.4, PICO.width - 0.4, picoPins()),
     roughness: 0.5,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    ...DECAL,
   });
   return [
     { key: 'pico-pcb', geometry: g.pcb, material: picoPcbMaterial, matrix },
@@ -2336,28 +2323,19 @@ export function partObstacles(def: PartDef, pins: readonly V[], options: PartOpt
         boxObstacle(c.x - BAR.length / 2, c.x + BAR.length / 2, c.z - BAR.width / 2, c.z + BAR.width / 2, H + BAR.top),
       ];
     }
-    case 'network': {
+    case 'network':
+    case 'sip': {
       // Turned or not, it stands along its row.
       const a = pins[0];
       const b = pins[pins.length - 1];
       const along = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
       const c = centroid(pins);
       const half = (pins.length * PITCH) / 2;
-      const t = SIP.thick / 2 + 0.2;
+      const [thick, height] = def.kind === 'sip' ? [SIP_MODULE.depth, SIP_MODULE.height] : [SIP.thick, SIP.height];
+      const t = thick / 2 + 0.2;
       return along
-        ? [boxObstacle(c.x - half, c.x + half, c.z - t, c.z + t, H + 0.6 + SIP.height)]
-        : [boxObstacle(c.x - t, c.x + t, c.z - half, c.z + half, H + 0.6 + SIP.height)];
-    }
-    case 'sip': {
-      const a = pins[0];
-      const b = pins[pins.length - 1];
-      const along = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
-      const c = centroid(pins);
-      const half = (pins.length * PITCH) / 2;
-      const t = SIP_MODULE.depth / 2 + 0.2;
-      return along
-        ? [boxObstacle(c.x - half, c.x + half, c.z - t, c.z + t, H + 0.6 + SIP_MODULE.height)]
-        : [boxObstacle(c.x - t, c.x + t, c.z - half, c.z + half, H + 0.6 + SIP_MODULE.height)];
+        ? [boxObstacle(c.x - half, c.x + half, c.z - t, c.z + t, H + 0.6 + height)]
+        : [boxObstacle(c.x - t, c.x + t, c.z - half, c.z + half, H + 0.6 + height)];
     }
     case 'lcd': {
       // It rides on its header, its board reaching out to the screen side (away from the
@@ -2437,11 +2415,6 @@ export function partObstacles(def: PartDef, pins: readonly V[], options: PartOpt
       ];
     }
   }
-}
-
-/** The LED lens, for drawing it lit up. */
-export function ledLensGeometry(size: number): THREE.BufferGeometry {
-  return ledBody(size);
 }
 
 /** Middle of an LED's dome in its local frame, where the glow sits. */

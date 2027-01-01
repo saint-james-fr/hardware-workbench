@@ -14,7 +14,7 @@ import {
   type BoardType,
   type Railed,
 } from './breadboard';
-import { allocId, type BoardDoc, type CircuitDoc, type HoleRef, type Id } from './circuit';
+import { allocId, withoutBenchLeads, type BoardDoc, type CircuitDoc, type HoleRef, type Id } from './circuit';
 import { PARTS } from './parts';
 
 /** Boards whose rails can be pulled off. */
@@ -101,6 +101,19 @@ export function rejoinRails(doc: CircuitDoc, id: Id): boolean {
   // Anything clipped to the rails is clipped to the whole board now.
   for (const b of doc.boards) if (b.on && gone.has(b.on)) b.on = id;
   return true;
+}
+
+/**
+ * The desk as it is saved, exported and checked. Picking a rail takes it apart from its board on the
+ * screen only: a rail still exactly in its place is part of the board. Temporary Bench leads stay out.
+ */
+export function settledDesk(doc: CircuitDoc): CircuitDoc {
+  const kept = withoutBenchLeads(doc);
+  const cores = kept.boards.filter((b) => pieceOf(b.type)?.piece === 'core').map((b) => b.id);
+  if (!cores.length) return kept;
+  const whole = structuredClone(kept);
+  for (const id of cores) rejoinRails(whole, id);
+  return whole;
 }
 
 /** Moves hole references to another board (same hole names) where `to` says so. */

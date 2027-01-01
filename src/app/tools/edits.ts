@@ -12,7 +12,15 @@ import {
   railType,
   type BoardType,
 } from '../../engine/breadboard';
-import { allocId, type CircuitDoc, type HoleRef, type Id, type ScopeDoc, type SupplyDoc } from '../../engine/circuit';
+import {
+  allocId,
+  type CircuitDoc,
+  type HoleRef,
+  type Id,
+  type PartDoc,
+  type ScopeDoc,
+  type SupplyDoc,
+} from '../../engine/circuit';
 import { clippedTo, clipTarget, rejoinRails } from '../../engine/rails';
 import { DEFAULT_TRIGGER, type ScopeTrigger } from '../../engine/scope';
 import { SUPPLY_MAX_AMPS, SUPPLY_MAX_VOLTS, SUPPLY_MIN_AMPS } from '../../engine/supply';
@@ -108,6 +116,30 @@ export function boardWouldMove(doc: CircuitDoc, id: Id, at: { x: number; z: numb
   return b.x !== at.x || b.z !== at.z || (isRailStrip(b.type) && clipTarget(doc.boards, b) !== b.on);
 }
 
+/** What stands on the desk by itself under `id`: a bench instrument, or a part with a place of its own (a panel jack). */
+export function standing(
+  doc: CircuitDoc,
+  id: Id,
+): { kind: 'supply' | 'meter' | 'scope' | 'part'; at: { x: number; z: number } } | undefined {
+  const named = <T extends { id: Id }>(list: readonly T[] | undefined): T | undefined => list?.find((o) => o.id === id);
+  const supply = named(doc.supplies);
+  if (supply) return { kind: 'supply', at: supply };
+  const meter = named(doc.meters);
+  if (meter) return { kind: 'meter', at: meter };
+  const scope = named(doc.scopes);
+  if (scope) return { kind: 'scope', at: scope };
+  const part = named(doc.parts);
+  return part?.x !== undefined && part.z !== undefined
+    ? { kind: 'part', at: part as PartDoc & { x: number; z: number } }
+    : undefined;
+}
+
+/** Moves what stands on the desk under `id`. */
+export function placeStanding(doc: CircuitDoc, id: Id, to: { x: number; z: number }): void {
+  const at = standing(doc, id)?.at;
+  if (at) Object.assign(at, { x: to.x, z: to.z });
+}
+
 /** Removes one selected thing, and what goes with it: a board's parts, wires and rails; an instrument's leads. */
 export function deleteItem(doc: CircuitDoc, sel: ItemRef): void {
   const offBench = (id: Id): void => {
@@ -121,7 +153,8 @@ export function deleteItem(doc: CircuitDoc, sel: ItemRef): void {
       return;
     case 'part':
       doc.parts = doc.parts.filter((p) => p.id !== sel.id);
-      return;
+      // A panel jack has terminals of its own, with leads on them.
+      return offBench(sel.id);
     case 'supply':
       doc.supplies = (doc.supplies ?? []).filter((s) => s.id !== sel.id);
       return offBench(sel.id);
@@ -142,10 +175,14 @@ export function deleteItem(doc: CircuitDoc, sel: ItemRef): void {
   }
 }
 
-/** Whether any part leg or wire end on board `id` would have no hole on a board of `type`. */
+/** Whether any part leg, wire end, probe or note on board `id` would have no hole on a board of `type`. */
 function holesInUse(doc: CircuitDoc, id: Id, type: BoardType): boolean {
   const spec = boardSpec(type);
-  const refs = [...doc.parts.flatMap((p) => p.pins), ...doc.wires.flatMap((w) => [w.a, w.b])];
+  const refs = [
+    ...doc.parts.flatMap((p) => p.pins),
+    ...doc.wires.flatMap((w) => [w.a, w.b]),
+    ...[...(doc.probes ?? []), ...(doc.notes ?? [])].map((o) => o.at),
+  ];
   return refs.some((r) => r.board === id && !spec.hole(r.hole));
 }
 

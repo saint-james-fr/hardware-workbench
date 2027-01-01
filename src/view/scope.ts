@@ -8,6 +8,17 @@
 import * as THREE from 'three';
 import { canvasFont } from '../fonts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {
+  CASE_R,
+  caseMaterial,
+  finishPanel,
+  footMaterial,
+  frontPanel,
+  panelGeometry,
+  printedPanel,
+  PX,
+  ventMaterial,
+} from './bench-case';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Id, ScopeDoc } from '../engine/circuit';
 import {
@@ -35,17 +46,15 @@ import {
 import { knobCap, knobCapMaterial, knobMark, knobMaterial, knurledKnob, markMaterial } from './supply';
 
 const FRONT = S.z / 2;
-/** Corner radius of the case. */
-const CASE_R = 4.5;
 /** The panel on the flat of the case front, clear of its rounded edges. */
-const PANEL = { w: S.x - 2 * CASE_R - 2, h: S.y - 2 * CASE_R - 2, y: S.y / 2 + 2, r: 3 };
-const PX = 10;
+const PANEL = frontPanel(S);
 
 // Front panel positions are x across from the centre and y up from the desk, mm.
 const RIGHT = PANEL.w / 2;
 const TOP = PANEL.y + PANEL.h / 2;
 const BOTTOM = PANEL.y - PANEL.h / 2;
 
+const KNOB_R = 5.6;
 /** How far a knob stands out of the panel. */
 const KNOB_DEPTH = 6;
 /** How far a button stands out. */
@@ -60,10 +69,10 @@ const COLUMN_X = RIGHT - 27;
 // The four knobs in a grid, all one size: time and level in a row, each over a volts knob, which
 // is over its input.
 export const SCOPE_KNOBS: Record<ScopeKnob, { x: number; y: number; r: number }> = {
-  time: { x: SCOPE_TERMINALS.CH1.x, y: TOP - 34.5, r: 5.6 },
-  level: { x: SCOPE_TERMINALS.CH2.x, y: TOP - 34.5, r: 5.6 },
-  volts1: { x: SCOPE_TERMINALS.CH1.x, y: TOP - 57.5, r: 5.6 },
-  volts2: { x: SCOPE_TERMINALS.CH2.x, y: TOP - 57.5, r: 5.6 },
+  time: { x: SCOPE_TERMINALS.CH1.x, y: TOP - 34.5, r: KNOB_R },
+  level: { x: SCOPE_TERMINALS.CH2.x, y: TOP - 34.5, r: KNOB_R },
+  volts1: { x: SCOPE_TERMINALS.CH1.x, y: TOP - 57.5, r: KNOB_R },
+  volts2: { x: SCOPE_TERMINALS.CH2.x, y: TOP - 57.5, r: KNOB_R },
 };
 export const SCOPE_BUTTONS: Record<ScopeButton, { x: number; y: number; w: number; h: number }> = {
   run: { x: COLUMN_X - 15, y: TOP - 13.5, w: 12, h: 6.5 },
@@ -421,9 +430,6 @@ function drawScreen(
 
 /* ----------------------------------------------------------------------------- parts --- */
 
-const caseMaterial = new THREE.MeshStandardMaterial({ color: 0xdedcd6, roughness: 0.55 });
-const footMaterial = new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.9 });
-const ventMaterial = new THREE.MeshStandardMaterial({ color: 0xa9a7a1, roughness: 0.8 });
 const glassMaterial = new THREE.MeshStandardMaterial({
   color: 0x0b0c0d,
   roughness: 0.08,
@@ -454,9 +460,9 @@ let shared: {
   panelMaterial: THREE.MeshStandardMaterial;
   feet: THREE.BufferGeometry;
   vents: THREE.BufferGeometry;
-  knobs: Record<ScopeKnob, THREE.BufferGeometry>;
-  knobCaps: Record<ScopeKnob, THREE.BufferGeometry>;
-  marks: Record<ScopeKnob, THREE.BufferGeometry>;
+  knob: THREE.BufferGeometry;
+  knobCap: THREE.BufferGeometry;
+  mark: THREE.BufferGeometry;
   button: THREE.BufferGeometry;
   buttonLight: THREE.BufferGeometry;
   bnc: THREE.BufferGeometry;
@@ -467,17 +473,7 @@ let shared: {
 
 /** The front panel's printing: control names, input labels, and a frame around the display. */
 function panelTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = PANEL.w * PX;
-  canvas.height = PANEL.h * PX;
-  const g = canvas.getContext('2d')!;
-  const X = (x: number): number => (x + PANEL.w / 2) * PX;
-  const Y = (y: number): number => (PANEL.y + PANEL.h / 2 - y) * PX;
-  const font = (weight: number, mm: number): string => canvasFont('label', weight, mm * PX);
-  g.fillStyle = '#26282c';
-  g.fillRect(0, 0, canvas.width, canvas.height);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
+  const { g, X, Y, font } = printedPanel(PANEL);
   const label = (text: string, x: number, y: number, color = '#b4b9c0', mm = 2.1): void => {
     g.fillStyle = color;
     g.font = font(700, mm);
@@ -504,43 +500,7 @@ function panelTexture(): THREE.CanvasTexture {
   g.beginPath();
   g.roundRect(X(COLUMN_X - 23.5), Y(TOP - 2.2), 47 * PX, (PANEL.h - 4.4) * PX, 1.5 * PX);
   g.stroke();
-  // A raised frame around the display.
-  g.fillStyle = '#1a1b1e';
-  const pad = 1.4;
-  g.beginPath();
-  g.roundRect(
-    X(DISPLAY.x - DISPLAY.w / 2 - pad),
-    Y(DISPLAY.y + DISPLAY.h / 2 + pad),
-    (DISPLAY.w + 2 * pad) * PX,
-    (DISPLAY.h + 2 * pad) * PX,
-    1.6 * PX,
-  );
-  g.fill();
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-/** The front panel: a rounded rectangle, its UVs spanning the printed texture. */
-function panelGeometry(): THREE.BufferGeometry {
-  const { w, h, r } = PANEL;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2 + r, -h / 2);
-  shape.lineTo(w / 2 - r, -h / 2);
-  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-  shape.lineTo(w / 2, h / 2 - r);
-  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-  shape.lineTo(-w / 2 + r, h / 2);
-  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-  shape.lineTo(-w / 2, -h / 2 + r);
-  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-  const geometry = new THREE.ShapeGeometry(shape, 8);
-  // A shape's UVs are its own millimetres: bring them to 0..1.
-  const pos = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h + 0.5);
-  return geometry.translate(0, PANEL.y, FRONT + 0.05);
+  return finishPanel(g, PANEL, DISPLAY);
 }
 
 /** A BNC socket's metal, at about two thirds the size of a real one: hex nut, hollow barrel and bayonet studs. */
@@ -572,22 +532,16 @@ function geometries(): NonNullable<typeof shared> {
   const vents = Array.from({ length: 9 }, (_, k) =>
     new THREE.BoxGeometry(S.x * 0.42, 0.3, 1.1).translate(0, S.y + 2.0, -S.z / 2 + 20 + k * 4.5),
   );
-  const per = <T>(make: (k: ScopeKnob, r: number) => T): Record<ScopeKnob, T> => ({
-    time: make('time', SCOPE_KNOBS.time.r),
-    level: make('level', SCOPE_KNOBS.level.r),
-    volts1: make('volts1', SCOPE_KNOBS.volts1.r),
-    volts2: make('volts2', SCOPE_KNOBS.volts2.r),
-  });
   shared = {
     body: new RoundedBoxGeometry(S.x, S.y, S.z, 5, CASE_R).translate(0, S.y / 2 + 2, 0),
-    panel: panelGeometry(),
+    panel: panelGeometry(PANEL, FRONT),
     panelMaterial: new THREE.MeshStandardMaterial({ map: panelTexture(), roughness: 0.62 }),
     feet: mergeGeometries(feet)!,
     vents: mergeGeometries(vents)!,
     // The same knurled metal knobs as the bench supply's.
-    knobs: per((_, r) => knurledKnob(r, KNOB_DEPTH)),
-    knobCaps: per((_, r) => knobCap(r, KNOB_DEPTH)),
-    marks: per((_, r) => knobMark(r, KNOB_DEPTH)),
+    knob: knurledKnob(KNOB_R, KNOB_DEPTH),
+    knobCap: knobCap(KNOB_R, KNOB_DEPTH),
+    mark: knobMark(KNOB_R, KNOB_DEPTH),
     button: new RoundedBoxGeometry(SCOPE_BUTTONS.run.w, SCOPE_BUTTONS.run.h, BUTTON_DEPTH, 2, 1).translate(
       0,
       0,
@@ -667,9 +621,9 @@ class ScopeModel {
 
     for (const k of Object.keys(SCOPE_KNOBS) as ScopeKnob[]) {
       const group = new THREE.Group();
-      add(g.knobs[k], knobMaterial, group);
-      add(g.knobCaps[k], knobCapMaterial, group);
-      add(g.marks[k], markMaterial, group);
+      add(g.knob, knobMaterial, group);
+      add(g.knobCap, knobCapMaterial, group);
+      add(g.mark, markMaterial, group);
       group.position.set(SCOPE_KNOBS[k].x, SCOPE_KNOBS[k].y, FRONT);
       this.root.add(group);
       this.knobs[k] = group;

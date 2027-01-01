@@ -91,14 +91,8 @@ export class Highlights {
           container.add(this.pieceBoxes(pieces, SELECTED));
           continue;
         }
-        const part = this.sync.partOutline(id);
-        const board = this.sync.boardBounds(id);
-        const box = part ?? board;
-        if (box) {
-          box.expandByScalar(part ? PART_PAD : 0.7);
-          box.min.y = part ? Math.max(box.min.y, H + 0.05) : Math.max(box.min.y, 0.05);
-          boxes.push(box);
-        }
+        const box = this.outline(id);
+        if (box) boxes.push(box);
       }
       if (boxes.length) container.add(boxShell(boxes, SELECTED));
       return container.children.length ? container : null;
@@ -117,38 +111,24 @@ export class Highlights {
       const geometry = owned(new THREE.SphereGeometry(small ? 0.75 : 1.15, 16, 10));
       const fill = owned(new THREE.MeshBasicMaterial({ color: palette.accent, depthTest: false }));
       const ring = owned(new THREE.MeshBasicMaterial({ color: palette.mark, depthTest: false }));
-      if (mids.length) {
-        const dot = owned(new THREE.SphereGeometry(0.8, 16, 10));
-        for (const p of mids) {
-          const outer = new THREE.Mesh(dot, ring);
+      const balls = (at: readonly THREE.Vector3[], ball: THREE.BufferGeometry): void => {
+        for (const p of at) {
+          const outer = new THREE.Mesh(ball, ring);
           outer.position.copy(p);
           outer.scale.setScalar(1.25);
-          const inner = new THREE.Mesh(dot, fill);
+          const inner = new THREE.Mesh(ball, fill);
           inner.position.copy(p);
           outer.renderOrder = 8;
           inner.renderOrder = 9;
           group.add(outer, inner);
         }
-      }
-      for (const p of points) {
-        const outer = new THREE.Mesh(geometry, ring);
-        outer.position.copy(p);
-        outer.scale.setScalar(1.25);
-        const inner = new THREE.Mesh(geometry, fill);
-        inner.position.copy(p);
-        outer.renderOrder = 8;
-        inner.renderOrder = 9;
-        group.add(outer, inner);
-      }
+      };
+      if (mids.length) balls(mids, owned(new THREE.SphereGeometry(0.8, 16, 10)));
+      balls(points, geometry);
       return group;
     });
   }
 
-  /**
-   * Amber glow round the legs whose pins are pointed at on the card's pin list. Each leg gets a
-   * see-through column from the hole up past its shoulder, and a fainter copy drawn over everything,
-   * so a leg on the far side of a chip still shows through the body.
-   */
   /** Orange ties along breadboard strips on the traced net (conductive row, no jumper). */
   setStripTrace(segments: readonly { a: THREE.Vector3; b: THREE.Vector3 }[]): void {
     const key = segments.map((s) => `${s.a.x},${s.a.y},${s.a.z}-${s.b.x},${s.b.y},${s.b.z}`).join(';');
@@ -181,6 +161,11 @@ export class Highlights {
     });
   }
 
+  /**
+   * Amber glow round the legs whose pins are pointed at on the card's pin list. Each leg gets a
+   * see-through column from the hole up past its shoulder, and a fainter copy drawn over everything,
+   * so a leg on the far side of a chip still shows through the body.
+   */
   setPins(points: readonly THREE.Vector3[], path = false): void {
     const key = `${path ? 'p' : 'n'}|${points.map((p) => `${p.x},${p.y},${p.z}`).join(';')}`;
     this.replace(this.pins, key, () => {
@@ -246,20 +231,23 @@ export class Highlights {
       if (!id) return null;
       const pieces = this.boardPieces(id);
       if (pieces) return this.pieceBoxes(pieces, look);
-      const part = this.sync.partOutline(id);
-      const box =
-        part ??
-        this.sync.supplyBounds(id) ??
-        this.sync.meterBounds(id) ??
-        this.sync.scopeBounds(id) ??
-        this.sync.boardBounds(id);
+      const box = this.outline(id);
       if (!box) return null;
-      // A part's box hugs its body; anything else gets a little more room. Nothing dips below the
-      // board's surface (or the desk).
-      box.expandByScalar(part ? PART_PAD : 0.7);
-      box.min.y = part ? Math.max(box.min.y, H + 0.05) : Math.max(box.min.y, 0.05);
       return boxShell([box], look);
     });
+  }
+
+  /**
+   * The box to draw round something. A part's hugs its body; anything else gets a little more room.
+   * Nothing dips below the board's surface (or the desk).
+   */
+  private outline(id: Id): THREE.Box3 | undefined {
+    const part = this.sync.partOutline(id);
+    const box = part ?? this.sync.itemBounds(id);
+    if (!box) return undefined;
+    box.expandByScalar(part ? PART_PAD : 0.7);
+    box.min.y = part ? Math.max(box.min.y, H + 0.05) : Math.max(box.min.y, 0.05);
+    return box;
   }
 
   /**

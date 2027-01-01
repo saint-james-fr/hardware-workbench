@@ -2,6 +2,7 @@
 // instanced draw call, so a desk full of parts costs a handful of draw calls instead of hundreds.
 
 import * as THREE from 'three';
+import { fade, solidLook } from './materials';
 
 /** One mesh-worth of a part: shared geometry and material, placed by a matrix. */
 export interface Piece {
@@ -49,11 +50,10 @@ export class InstanceBatcher {
       list.forEach((p, i) => mesh.setMatrixAt(i, p.matrix));
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
-      const transparent = (Array.isArray(material) ? material : [material]).some((m) => m.transparent);
       const materials = Array.isArray(material) ? material : [material];
       // A contact shadow is drawn on the board, not cast from it.
       mesh.castShadow = !materials.some((m) => m.userData.noShadow);
-      mesh.receiveShadow = !transparent;
+      mesh.receiveShadow = !materials.some((m) => solidLook(m).transparent);
       // Boards go after the parts and wires on them, so the depth test skips what those cover
       // instead of shading it twice; the desk goes after the boards.
       if (list[0].key.startsWith('board-')) mesh.renderOrder = 0.5;
@@ -75,14 +75,7 @@ export class InstanceBatcher {
   private applyDim(factor: number): void {
     for (const mesh of this.meshes) {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of materials) {
-        if (!('opacity' in m)) continue;
-        const mat = m as THREE.MeshStandardMaterial & { userData: { deskDimBase?: number } };
-        if (mat.userData.deskDimBase === undefined) mat.userData.deskDimBase = mat.opacity ?? 1;
-        mat.transparent = factor < 1 || mat.transparent;
-        mat.opacity = mat.userData.deskDimBase * factor;
-        mat.needsUpdate = true;
-      }
+      for (const m of materials) fade(m, factor);
     }
   }
 }

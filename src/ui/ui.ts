@@ -42,7 +42,7 @@ import { logoSVG, paintIcons, pxSVG, snapPixels, wireIcon } from './px';
 import { SelectionBar } from './selection-bar';
 import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
-import { withoutBenchLeads } from '../engine/circuit';
+import { settledDesk } from '../engine/rails';
 import { compileFromYaml } from '../engine/compile/pipeline';
 import { clearCompileLvs, installCompileLvs, lvsSheetHeight, showCompileLvs } from './compile-lvs';
 import { lvsFocus } from '../app/lvs-focus';
@@ -298,14 +298,15 @@ export class UI {
   /** Checks the desk again if its content (not only a switch) changed, or (`force`) the netlist did. */
   private recheck(force = false): void {
     if (this.deskSync === null && this.scratchNetlist === null) return clearCompileLvs();
-    if (!force && shape(this.store.doc) === this.checkedShape) return;
+    if (!force && shape(settledDesk(this.store.doc)) === this.checkedShape) return;
     window.clearTimeout(this.checkTimer);
     this.checkTimer = window.setTimeout(() => {
       const netlist = this.deskSync?.netlist ?? this.scratchNetlist;
-      this.checkedShape = shape(this.store.doc);
+      const desk = settledDesk(this.store.doc);
+      this.checkedShape = shape(desk);
       // A past version being looked at has its own netlist: it isn't checked.
       if (netlist === null || this.store.peeking) return clearCompileLvs();
-      const { drift, findings } = checkDesk(withoutBenchLeads(this.store.doc), netlist);
+      const { drift, findings } = checkDesk(desk, netlist);
       showCompileLvs(findings);
       this.deskSyncUI.setDrift(this.deskSync ? drift : null);
     });
@@ -1000,7 +1001,7 @@ export class UI {
   }
 
   private saveToFile(): void {
-    const doc = withoutBenchLeads(this.store.doc);
+    const doc = settledDesk(this.store.doc);
     const json = JSON.stringify(doc, null, 2);
     download(`${safeFileName(doc.name, 'circuit')}.breadboard.json`, new Blob([json], { type: 'application/json' }));
     this.store.markSaved();

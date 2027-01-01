@@ -117,9 +117,7 @@ export class Markers {
   setPathNet(on: boolean): void {
     if (this.pathNet === on) return;
     this.pathNet = on;
-    this.net.geometry = on ? this.netPathGeometry : this.netGeometry;
-    this.net.material = on ? this.netPathMaterial : this.netMaterials[this.level];
-    this.net.renderOrder = on ? 9 : 4;
+    this.styleNet();
   }
 
   setNet(points: readonly THREE.Vector3[]): void {
@@ -127,12 +125,8 @@ export class Markers {
       this.group.remove(this.net);
       this.net.dispose();
       this.net = this.makeNet(2 ** Math.ceil(Math.log2(points.length)));
+      this.styleNet();
       this.group.add(this.net);
-      if (this.pathNet) {
-        this.net.geometry = this.netPathGeometry;
-        this.net.material = this.netPathMaterial;
-        this.net.renderOrder = 9;
-      }
     }
     const lift = this.pathNet ? LIFT * 0.95 : LIFT * 0.8;
     const scale = this.pathNet ? 1.04 : 1;
@@ -149,7 +143,14 @@ export class Markers {
 
   setLevel(level: NetLevel): void {
     this.level = level;
-    this.net.material = this.netMaterials[level];
+    this.styleNet();
+  }
+
+  /** The rings of a traced net stay orange whatever the level; the hovered hole's show the level. */
+  private styleNet(): void {
+    this.net.geometry = this.pathNet ? this.netPathGeometry : this.netGeometry;
+    this.net.material = this.pathNet ? this.netPathMaterial : this.netMaterials[this.level];
+    this.net.renderOrder = this.pathNet ? 9 : 4;
   }
 
   private makeNet(capacity: number): THREE.InstancedMesh {

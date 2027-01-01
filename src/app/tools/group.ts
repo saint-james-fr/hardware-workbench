@@ -173,7 +173,12 @@ export function pasteTarget(fit: Fit, clip: GroupClip, to: THREE.Vector3): Paste
     return pins as HoleRef[];
   });
   const wires = clip.wires.map(
-    (w) => w.ends.map((e) => (e instanceof THREE.Vector3 ? land(e) : e)) as [HoleRef, HoleRef],
+    (w) =>
+      w.ends.map((e) => {
+        if (e instanceof THREE.Vector3) return land(e);
+        if (!fit.sync.holeWorld(e)) reason ??= 'The instrument one of its leads was on is gone';
+        return e;
+      }) as [HoleRef, HoleRef],
   );
   if (!reason && wires.some(([a, b]) => sameHole(a, b))) reason = 'A wire would have both ends in one hole';
   return { dx, dz, parts, wires, reason };

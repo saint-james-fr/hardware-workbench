@@ -458,7 +458,6 @@ export class View {
   private visibleArea(): { aspect: number; covered: number; below: number; visible: number } {
     const w = this.canvas.clientWidth || 1;
     const h = this.canvas.clientHeight || 1;
-    // A picture keeps the 4:3 middle of the canvas (see `picture`), whatever panels the app has up.
     const covered = THREE.MathUtils.clamp(this.coveredRight(), 0, w / 2);
     const below = THREE.MathUtils.clamp(this.coveredBottom(), 0, h / 2);
     return { aspect: (w - covered) / (h - below), covered, below, visible: (h - below) / h };

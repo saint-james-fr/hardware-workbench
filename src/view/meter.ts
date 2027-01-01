@@ -25,6 +25,7 @@ import {
   type MeterInputs,
   type MeterMode,
 } from '../engine/meter';
+import { roundedRect } from './geometry';
 import { boxObstacle, type Obstacle } from './routing';
 
 /** Slices along its length that a meter's sloping top is stepped into, for wires to keep out of. */
@@ -100,22 +101,6 @@ function merge(parts: Part[]): THREE.BufferGeometry {
 }
 
 const at = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z);
-
-function roundedRect(w: number, h: number, r: number): THREE.Shape {
-  const x = -w / 2;
-  const y = -h / 2;
-  const s = new THREE.Shape();
-  s.moveTo(x + r, y);
-  s.lineTo(x + w - r, y);
-  s.quadraticCurveTo(x + w, y, x + w, y + r);
-  s.lineTo(x + w, y + h - r);
-  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  s.lineTo(x + r, y + h);
-  s.quadraticCurveTo(x, y + h, x, y + h - r);
-  s.lineTo(x, y + r);
-  s.quadraticCurveTo(x, y, x + r, y);
-  return s;
-}
 
 /** Holster outline: rounded corners, the long sides drawn in a little at the middle for grip. */
 function holsterShape(w: number, l: number, r: number, waist: number): THREE.Shape {
@@ -783,11 +768,6 @@ export interface MeterHit {
 export class MeterLayer extends THREE.Group {
   private readonly models = new Map<Id, MeterModel>();
   private readonly rc = new THREE.Raycaster();
-
-  /** Alias so it can be used wherever the other layers expose `.group`. */
-  get group(): THREE.Group {
-    return this;
-  }
 
   /** Create, move and remove models to match the document. */
   update(docs: readonly MeterDoc[]): void {

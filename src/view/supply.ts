@@ -5,6 +5,17 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {
+  CASE_R,
+  caseMaterial,
+  finishPanel,
+  footMaterial,
+  frontPanel,
+  panelGeometry,
+  printedPanel,
+  PX,
+  ventMaterial,
+} from './bench-case';
 import { canvasFont } from '../fonts';
 import type { Id, SupplyDoc } from '../engine/circuit';
 import { boxObstacle, type Obstacle } from './routing';
@@ -17,8 +28,6 @@ import {
 } from '../engine/supply';
 
 const FRONT = S.z / 2;
-/** Corner radius of the case. */
-const CASE_R = 4.5;
 // Front panel positions are x across from the centre and y up from the desk, mm.
 /** Knob centres on the front panel. */
 export const SUPPLY_KNOBS = { volts: { x: 8, y: 18 }, limit: { x: 27, y: 18 } } as const;
@@ -52,8 +61,7 @@ const TICK = { from: KNOB_R + 1.1, major: KNOB_R + 2.6, minor: KNOB_R + 1.9 };
 const DISPLAY = { x: 0, y: 40.5, w: 66, h: 12 };
 const LED_AT = { x: -6, y: 18 };
 /** The panel on the flat of the case front, clear of its rounded edges. */
-const PANEL = { w: S.x - 2 * CASE_R - 2, h: S.y - 2 * CASE_R - 2, y: S.y / 2 + 2, r: 3 };
-const PX = 10;
+const PANEL = frontPanel(S);
 
 /** What the display shows. */
 export interface SupplyShown {
@@ -65,9 +73,6 @@ export interface SupplyShown {
   cc: boolean;
 }
 
-const caseMaterial = new THREE.MeshStandardMaterial({ color: 0xdedcd6, roughness: 0.55 });
-const footMaterial = new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.9 });
-const ventMaterial = new THREE.MeshStandardMaterial({ color: 0xa9a7a1, roughness: 0.8 });
 /** The bench instruments' knobs: brushed metal, a polished cap, and a dark line to show where they point. */
 export const knobMaterial = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 0.85, roughness: 0.32 });
 export const knobCapMaterial = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.9, roughness: 0.22 });
@@ -129,19 +134,9 @@ let shared: {
 
 /** The front panel's printing: knob scales, labels, and a frame around the display. */
 function panelTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = PANEL.w * PX;
-  canvas.height = PANEL.h * PX;
-  const g = canvas.getContext('2d')!;
-  const X = (x: number): number => (x + PANEL.w / 2) * PX;
-  const Y = (y: number): number => (PANEL.y + PANEL.h / 2 - y) * PX;
-  g.fillStyle = '#26282c';
-  g.fillRect(0, 0, canvas.width, canvas.height);
+  const { g, X, Y, font } = printedPanel(PANEL);
   g.fillStyle = '#9ca1a8';
   g.strokeStyle = '#6f747b';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  const font = (weight: number, mm: number): string => canvasFont('label', weight, mm * PX);
   for (const [name, at] of Object.entries(SUPPLY_KNOBS)) {
     // A scale of ticks around each knob, its name above it.
     for (let k = 0; k <= 20; k++) {
@@ -164,50 +159,14 @@ function panelTexture(): THREE.CanvasTexture {
   g.fillText('−', X(SUPPLY_TERMINALS['-'].x), Y(SUPPLY_TERMINALS['-'].y + 7));
   g.font = font(600, 2.1);
   g.fillText('CV/CC', X(LED_AT.x), Y(LED_AT.y + 4.4));
-  // A raised frame around the display.
-  g.fillStyle = '#1a1b1e';
-  const pad = 1.4;
-  g.beginPath();
-  g.roundRect(
-    X(DISPLAY.x - DISPLAY.w / 2 - pad),
-    Y(DISPLAY.y + DISPLAY.h / 2 + pad),
-    (DISPLAY.w + 2 * pad) * PX,
-    (DISPLAY.h + 2 * pad) * PX,
-    1.6 * PX,
-  );
-  g.fill();
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-/** The front panel: a rounded rectangle, its UVs spanning the printed texture. */
-function panelGeometry(): THREE.BufferGeometry {
-  const { w, h, r } = PANEL;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2 + r, -h / 2);
-  shape.lineTo(w / 2 - r, -h / 2);
-  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-  shape.lineTo(w / 2, h / 2 - r);
-  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-  shape.lineTo(-w / 2 + r, h / 2);
-  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-  shape.lineTo(-w / 2, -h / 2 + r);
-  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-  const geometry = new THREE.ShapeGeometry(shape, 8);
-  // A shape's UVs are its own millimetres: bring them to 0..1.
-  const pos = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h + 0.5);
-  return geometry.translate(0, PANEL.y, FRONT + 0.05);
+  return finishPanel(g, PANEL, DISPLAY);
 }
 
 function geometries(): NonNullable<typeof shared> {
   if (shared) return shared;
   shared = {
     body: new RoundedBoxGeometry(S.x, S.y, S.z, 5, CASE_R).translate(0, S.y / 2 + 2, 0),
-    panel: panelGeometry(),
+    panel: panelGeometry(PANEL, FRONT),
     panelMaterial: new THREE.MeshStandardMaterial({ map: panelTexture(), roughness: 0.62 }),
     foot: new THREE.CylinderGeometry(5, 5.5, 2, 20).translate(0, 1, 0),
     vent: new THREE.BoxGeometry(S.x * 0.42, 0.3, 1.1),
@@ -408,8 +367,9 @@ export class SupplyLayer {
   }
 
   /** Grows `box` to take in every supply, or just `only`. */
-  expand(box: THREE.Box3, only?: SupplyDoc): void {
-    for (const doc of only ? [only] : this.docs) {
+  expand(box: THREE.Box3, only?: Id): void {
+    for (const doc of this.docs) {
+      if (only && doc.id !== only) continue;
       box.expandByPoint(new THREE.Vector3(doc.x - S.x / 2, 0, doc.z - S.z / 2));
       box.expandByPoint(new THREE.Vector3(doc.x + S.x / 2, S.y, doc.z + FRONT + 10));
     }
