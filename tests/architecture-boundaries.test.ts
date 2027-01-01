@@ -24,14 +24,14 @@ const listTsFiles = (dir: string): string[] => {
 const resolveImport = (fromFile: string, spec: string, files: Set<string>): string | null => {
   if (!spec.startsWith('.')) return null;
   const base = resolve(dirname(fromFile), spec);
-  const candidates = [base, `${base}.ts`, join(base, 'index.ts')];
+  const candidates = [base, `${base}.ts`, base.replace(/\.js$/, '.ts'), join(base, 'index.ts')];
   return candidates.find((candidate) => files.has(candidate)) ?? null;
 };
 
 const collectEdges = (files: string[], mode: 'all' | 'runtime'): ImportEdge[] => {
   const fileSet = new Set(files);
   const edges: ImportEdge[] = [];
-  const pattern = /^(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/gm;
+  const pattern = /^(?:import|export)\s+(type\s+)?(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/gm;
   const dynamicPattern = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
@@ -95,17 +95,27 @@ describe('architecture dependency rules', () => {
         'src/workspace/',
       ]),
     ).toEqual([]);
-    const threeImports = allEdges.filter(
-      (edge) =>
-        edge.from.startsWith('src/engine/') && (edge.to.startsWith('src/view/') || edge.to.startsWith('src/ui/')),
-    );
-    expect(threeImports).toEqual([]);
   });
 
   it('keeps all engine code free of presentation/app/harness layers', () => {
     expect(
       importsFrom(allEdges, 'src/engine/', ['src/view/', 'src/ui/', 'src/app/', 'src/harness/', 'src/workspace/']),
     ).toEqual([]);
+  });
+
+  it('keeps Three.js out of engine, harness and shared', () => {
+    const nodeSafe = files.filter((file) => /^src\/(engine|harness|shared)\//.test(relative(ROOT, file)));
+    expect(nodeSafe.length).toBeGreaterThan(50);
+    expect(
+      nodeSafe
+        .filter((file) => /['"]three(\/[^'"]*)?['"]/.test(readFileSync(file, 'utf8')))
+        .map((file) => relative(ROOT, file)),
+    ).toEqual([]);
+  });
+
+  it('follows imports written with and without an extension', () => {
+    const fromPipeline = allEdges.filter((edge) => edge.from === 'src/engine/compile/pipeline.ts');
+    expect(fromPipeline.map((edge) => edge.to)).toContain('src/engine/compile/lvs/placement.ts');
   });
 
   it('keeps harness Node-safe: no ui/view/app/workspace imports', () => {
