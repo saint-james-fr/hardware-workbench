@@ -3,7 +3,7 @@
 
 import '../schematic.css';
 import type { PcbReadiness, WorkspaceOverview } from '../../shared/workspace-types';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import { resolvePcbEdaTarget, type PcbEdaTarget } from '../eda-target';
 import { edaOpenButton, openEdaFileWithToast } from '../eda-open';
 import {
@@ -35,7 +35,6 @@ import {
   statusChip,
 } from '../ui';
 
-let alive = false;
 let mountSeq = 0;
 
 function pcbAdapter(overview: WorkspaceOverview): string | null {
@@ -50,7 +49,7 @@ function pcbAdapter(overview: WorkspaceOverview): string | null {
   );
 }
 
-function variantCircuitPath(overview: WorkspaceOverview, ctx: WorkspacePageContext): string | null {
+function variantCircuitPath(overview: WorkspaceOverview, ctx: ProjectPageContext): string | null {
   const variantId = ctx.variantId ?? overview.variantId;
   const variant = overview.project.variants?.find((v) => v.id === variantId);
   return variant?.path ?? (variantId ? `circuits/${variantId}.yaml` : null);
@@ -126,7 +125,7 @@ const dirnameOf = (rel: string): string => {
 };
 
 function handoffPromptFor(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   circuitPath: string | null,
   target: PcbEdaTarget,
@@ -164,7 +163,7 @@ function handoffPromptFor(
 }
 
 function revealButton(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   projectId: string,
   folder: string,
   opts: { className?: string; testId?: string; label?: string } = {},
@@ -191,7 +190,7 @@ function revealButton(
 }
 
 function head(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview | null,
   opts: { status?: Array<HTMLElement | null>; lead?: string } = {},
 ): HTMLElement {
@@ -309,7 +308,7 @@ function fileList(
 }
 
 function filesCard(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   files: PcbFilesView,
   target: PcbEdaTarget,
@@ -378,7 +377,7 @@ function filesCard(
 }
 
 function handoffCard(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   circuitPath: string | null,
   target: PcbEdaTarget,
@@ -422,7 +421,7 @@ const STEP_BADGE: Record<PcbChecklistStep['state'], () => HTMLElement> = {
 };
 
 function fabChecklistCard(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   circuitPath: string | null,
   files: PcbFilesView,
@@ -466,7 +465,7 @@ function fabChecklistCard(
 }
 
 function detailsCard(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   circuitPath: string | null,
   target: PcbEdaTarget,
@@ -547,7 +546,7 @@ function detailsCard(
   return details;
 }
 
-function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: WorkspaceOverview): void {
+function renderPcb(root: HTMLElement, ctx: ProjectPageContext, overview: WorkspaceOverview): void {
   const projectId = overview.projectId || ctx.projectId || '';
   const circuitPath = variantCircuitPath(overview, ctx);
   const variantId = ctx.variantId ?? overview.variantId ?? null;
@@ -585,27 +584,16 @@ function renderPcb(root: HTMLElement, ctx: WorkspacePageContext, overview: Works
   );
 }
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
   const projectId = ctx.projectId;
-  if (!projectId) {
-    root.replaceChildren(
-      head(ctx, null),
-      errorBlock('No project selected.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
   const token = ++mountSeq;
-  alive = true;
   root.replaceChildren(head(ctx, null), loadingBlock('Loading…'));
   try {
     const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     renderPcb(root, ctx, overview);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       head(ctx, null),
@@ -618,11 +606,8 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    return load(root, ctx);
-  },
+  mount: load,
   unmount() {
-    alive = false;
     mountSeq += 1;
   },
 };

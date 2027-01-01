@@ -3,7 +3,7 @@
 // All writes go through the token-protected workspace API; unsaved drafts survive reloads.
 
 import type { SpecDocView, SpecWorkspaceView } from '../../shared/workspace-types';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import { canonicalMarkdown, createMarkdownEditor, type MarkdownEditorHandle } from '../markdown-editor';
 import { bindImageAttach, pickImage } from '../attachments';
 import { PAGE_LABELS } from '../router';
@@ -31,24 +31,49 @@ import {
   splitCsv,
 } from './spec-model';
 
-/** Unsaved documents by project and path: they survive page changes, and leaving the app asks first. */
-const allDrafts = new Map<string, Map<string, SpecDraft>>();
 type SpecDraft = {
   content: string;
   /** The saved text the edit started from. */
   base: string;
 };
+type CommentDraft = { quote: string; body: string; images: string[]; sending: boolean; error: string | null };
+type DecisionDraft = { values: Record<string, string>; sending: boolean; error: string | null };
+/** What a person typed and did not save yet, documents and comments by path. */
+type ProjectDrafts = {
+  docs: Map<string, SpecDraft>;
+  comments: Map<string, CommentDraft>;
+  decision: DecisionDraft;
+};
+
+/** By project: drafts survive page changes, and leaving the app asks first. */
+const allDrafts = new Map<string, ProjectDrafts>();
+
+const projectDrafts = (projectId: string): ProjectDrafts => {
+  let drafts = allDrafts.get(projectId);
+  if (!drafts) {
+    drafts = { docs: new Map(), comments: new Map(), decision: { values: {}, sending: false, error: null } };
+    allDrafts.set(projectId, drafts);
+  }
+  return drafts;
+};
+
+const hasText = (values: string[]): boolean => values.some((value) => value.trim() !== '');
+const commentPending = (draft: CommentDraft): boolean => draft.images.length > 0 || hasText([draft.quote, draft.body]);
+const decisionPending = (draft: DecisionDraft): boolean => hasText(Object.values(draft.values));
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', (event) => {
-    if ([...allDrafts.values()].some((drafts) => drafts.size > 0)) event.preventDefault();
+    const pending = [...allDrafts.values()].some(
+      (drafts) =>
+        drafts.docs.size > 0 || [...drafts.comments.values()].some(commentPending) || decisionPending(drafts.decision),
+    );
+    if (pending) event.preventDefault();
   });
 }
 
 /** Decisions that show before "Show older". */
 const DECISIONS_SHOWN = 10;
 
-let alive = false;
 let mountSeq = 0;
 let unmountCleanup: (() => void) | null = null;
 
@@ -57,40 +82,26 @@ type SpecState = {
   loading: boolean;
   loadError: string | null;
   selectedPath: string | null;
-  drafts: Map<string, SpecDraft>;
   busy: 'save' | 'lock' | null;
   addingDecision: boolean;
   docError: string | null;
 };
 
-async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
-  if (!ctx.projectId) {
-    root.replaceChildren(
-      pageHead({ title: PAGE_LABELS.spec, lead: SPEC_PAGE_LEAD }),
-      errorBlock('No project selected. Choose a project from Projects.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
-  const projectId: string = ctx.projectId;
+async function mount(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
+  const { projectId } = ctx;
 
   const token = ++mountSeq;
-  alive = true;
-  const drafts = allDrafts.get(projectId) ?? new Map<string, SpecDraft>();
-  allDrafts.set(projectId, drafts);
+  const drafts = projectDrafts(projectId);
   const state: SpecState = {
     view: null,
     loading: true,
     loadError: null,
     selectedPath: null,
-    drafts,
     busy: null,
-    addingDecision: false,
+    addingDecision: decisionPending(drafts.decision),
     docError: null,
   };
-  const isCurrent = (): boolean => alive && token === mountSeq;
+  const isCurrent = (): boolean => token === mountSeq;
   const toast = (message: string, tone?: 'info' | 'ok' | 'warn' | 'bad'): void => ctx.toast(message, tone);
   const cleanups: Array<() => void> = [];
   const clearCleanups = (): void => {
@@ -108,14 +119,11 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     const docs = view.docs ?? [];
     if (!state.selectedPath || !docs.some((doc) => doc.path === state.selectedPath)) {
       const preferred =
-        docs.find((doc) => state.drafts.has(doc.path)) ??
+        docs.find((doc) => drafts.docs.has(doc.path)) ??
         docs.find((doc) => doc.path === 'spec/goals.md') ??
         docs[0] ??
         null;
       state.selectedPath = preferred?.path ?? null;
-    }
-    for (const path of Array.from(state.drafts.keys())) {
-      if (!docs.some((doc) => doc.path === path)) state.drafts.delete(path);
     }
   }
 
@@ -137,6 +145,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   }
 
   async function reloadAfterMutation(): Promise<void> {
+    if (!isCurrent()) return;
     try {
       const view = await ctx.api.spec(projectId);
       if (!isCurrent()) return;
@@ -145,10 +154,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       reconcileSelection(view);
     } catch (error) {
       if (!isCurrent()) return;
-      ctx.toast(
-        `Saved, but could not reload spec data: ${error instanceof Error ? error.message : String(error)}`,
-        'warn',
-      );
+      ctx.toast(`Could not reload spec data: ${error instanceof Error ? error.message : String(error)}`, 'warn');
     }
     try {
       await ctx.refreshShell();
@@ -230,7 +236,7 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         },
         el('span', {}, doc.path.replace(/^spec\//, '') || doc.title || doc.path),
       );
-      if (state.drafts.has(doc.path)) button.appendChild(el('span', { class: 'doc-nav-state' }, 'unsaved'));
+      if (drafts.docs.has(doc.path)) button.appendChild(el('span', { class: 'doc-nav-state' }, 'unsaved'));
       else if (docEdited) button.appendChild(el('span', { class: 'doc-nav-state' }, 'edited'));
       if (docLocked) button.appendChild(el('span', { class: 'doc-nav-state' }, 'frozen'));
       button.addEventListener('click', () => {
@@ -239,6 +245,21 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         render();
       });
       nav.appendChild(button);
+    }
+    const orphans = [...drafts.docs].filter(([path]) => !docs.some((doc) => doc.path === path));
+    if (orphans.length) nav.appendChild(el('div', { class: 'dn-label dn-label-gap' }, 'Unsaved, file removed'));
+    for (const [path, draft] of orphans) {
+      const copyText = el('button', { type: 'button', class: 'btn sm' }, 'Copy text');
+      copyText.addEventListener('click', () => void copyWithToast(ctx, draft.content, 'Text copied'));
+      const discard = el('button', { type: 'button', class: 'btn sm' }, 'Discard');
+      discard.addEventListener('click', () => {
+        drafts.docs.delete(path);
+        render();
+      });
+      nav.append(
+        el('p', { class: 'mut small', 'data-orphan-draft': path }, path),
+        el('div', { class: 'actions' }, copyText, discard),
+      );
     }
     // Newest first; `#decision-N` keeps the place in the log, so old links still work.
     const decisions = view.decisions.map((decision, index) => ({ decision, id: `decision-${index + 1}` })).reverse();
@@ -288,14 +309,14 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       const doc = selectedDoc;
       const docLock = doc.lock ?? lockedMap[doc.path] ?? null;
       const locked = doc.locked === true || lockedMap[doc.path]?.locked === true;
-      const draft = state.drafts.get(doc.path) ?? null;
+      const draft = drafts.docs.get(doc.path) ?? null;
       const draftValue = draft?.content ?? doc.content;
 
       const docHead = el('div', { class: 'card-h' });
       const leftHead = el('div', { class: 'row wrap' });
       leftHead.appendChild(el('h2', { class: 'mono spec-doc-path' }, doc.path));
       const editedChip = el('span', { class: 'doc-state edited' }, 'Edited');
-      editedChip.hidden = !(state.drafts.has(doc.path) || (doc.edited && !locked));
+      editedChip.hidden = !(drafts.docs.has(doc.path) || (doc.edited && !locked));
       leftHead.appendChild(editedChip);
       if (locked) leftHead.appendChild(el('span', { class: 'doc-state frozen' }, 'Frozen'));
       docHead.appendChild(leftHead);
@@ -376,8 +397,8 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         if (!editorHandle) return;
         const current = editorHandle.getMarkdown();
         dirty = current !== savedCanonical;
-        if (dirty) state.drafts.set(doc.path, { content: current, base: draft?.base ?? doc.content });
-        else state.drafts.delete(doc.path);
+        if (dirty) drafts.docs.set(doc.path, { content: current, base: draft?.base ?? doc.content });
+        else drafts.docs.delete(doc.path);
         editedChip.hidden = !(dirty || (doc.edited && !locked));
         editedChip.textContent = dirty ? 'Unsaved changes' : 'Edited';
         saveBtn.disabled = locked || !dirty || state.busy !== null;
@@ -401,28 +422,28 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         lockBtn.disabled = true;
         saveBtn.textContent = 'Saving…';
         try {
-          const saved = await ctx.api.saveSpec(projectId, { path: doc.path, content });
+          const saved = await ctx.api.saveSpec(projectId, { path: doc.path, content, baseContent: doc.content });
           // Keep what was typed while the save was running.
-          const latest = state.drafts.get(doc.path);
+          const latest = drafts.docs.get(doc.path);
           if (latest && latest.content !== content) latest.base = saved.doc.content;
-          else state.drafts.delete(doc.path);
-          if (!isCurrent()) return;
+          else drafts.docs.delete(doc.path);
           state.busy = null;
           ctx.toast('Document saved', 'ok');
           await reloadAfterMutation();
         } catch (error) {
-          if (!isCurrent()) return;
           state.busy = null;
           state.docError = error instanceof Error ? error.message : String(error);
           ctx.toast(`Could not save document: ${state.docError}`, 'bad');
-          render();
+          // The file holds newer text: show that the next save replaces it.
+          if ((error as { status?: number }).status === 409) await reloadAfterMutation();
+          else render();
         }
       }
 
       saveBtn.addEventListener('click', () => void doSave());
       cancelBtn.addEventListener('click', () => {
         if (locked || state.busy) return;
-        state.drafts.delete(doc.path);
+        drafts.docs.delete(doc.path);
         state.docError = null;
         render();
       });
@@ -549,6 +570,14 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       });
       const quoteId = 'spec-comment-quote';
       const quoteField = el('div', { class: 'field' });
+      const comment: CommentDraft = drafts.comments.get(doc.path) ?? {
+        quote: '',
+        body: '',
+        images: [],
+        sending: false,
+        error: null,
+      };
+      drafts.comments.set(doc.path, comment);
       const quoteInput = el('input', {
         id: quoteId,
         type: 'text',
@@ -564,7 +593,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         placeholder: 'Add a comment for the agent…',
       }) as HTMLTextAreaElement;
       bodyField.append(el('label', { for: bodyId }, 'Comment'), bodyInput);
-      const pendingImages: string[] = [];
+      quoteInput.value = comment.quote;
+      bodyInput.value = comment.body;
+      commentForm.addEventListener('input', () => {
+        comment.quote = quoteInput.value;
+        comment.body = bodyInput.value;
+      });
+      const pendingImages = comment.images;
       const attachRow = el('div', { class: 'comment-attach-row' });
       const commentAttachBtn = el(
         'button',
@@ -603,11 +638,14 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       };
       const addPendingImage = (assetPath: string): void => {
         if (!pendingImages.includes(assetPath)) pendingImages.push(assetPath);
-        renderPendingImages();
+        // The page may have been rebuilt while the image was uploading.
+        if (pendingHost.isConnected) renderPendingImages();
+        else render();
       };
+      renderPendingImages();
       commentAttachBtn.addEventListener('click', () => {
         void pickImage(ctx.api, projectId, toast).then((asset) => {
-          if (asset && isCurrent()) addPendingImage(asset.path);
+          if (asset) addPendingImage(asset.path);
         });
       });
       bindImageAttach({
@@ -622,12 +660,14 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         el('span', { class: 'mut small' }, 'Paste or drop images into the comment'),
         pendingHost,
       );
-      const commentError = el('p', { class: 'form-error', role: 'alert', hidden: true });
+      const commentError = el('p', { class: 'form-error', role: 'alert' }, comment.error ?? '');
+      commentError.hidden = comment.error === null;
       const addCommentBtn = el(
         'button',
         { type: 'submit', class: 'btn sm', 'data-testid': 'add-comment' },
-        'Add comment',
+        comment.sending ? 'Adding…' : 'Add comment',
       ) as HTMLButtonElement;
+      addCommentBtn.disabled = comment.sending;
       commentForm.append(
         quoteField,
         bodyField,
@@ -635,10 +675,9 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
         commentError,
         el('div', { class: 'actions' }, addCommentBtn),
       );
-      let commenting = false;
       commentForm.addEventListener('submit', (event) => {
         event.preventDefault();
-        if (commenting) return;
+        if (comment.sending) return;
         const bodyText = bodyInput.value.trim();
         if (!bodyText) {
           commentError.textContent = 'Write a comment before adding it.';
@@ -647,7 +686,9 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
           return;
         }
         const quote = quoteInput.value.trim();
-        commenting = true;
+        const sent = { quote: comment.quote, body: comment.body, images: [...comment.images] };
+        comment.sending = true;
+        comment.error = null;
         addCommentBtn.disabled = true;
         addCommentBtn.textContent = 'Adding…';
         commentError.hidden = true;
@@ -657,26 +698,23 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
               doc: doc.path,
               body: bodyText,
               ...(quote ? { quote } : {}),
-              ...(pendingImages.length ? { images: pendingImages.slice() } : {}),
+              ...(sent.images.length ? { images: sent.images } : {}),
             });
-            if (!isCurrent()) return;
-            pendingImages.length = 0;
-            bodyInput.value = '';
-            quoteInput.value = '';
-            commenting = false;
-            addCommentBtn.disabled = false;
-            addCommentBtn.textContent = 'Add comment';
+            comment.sending = false;
+            // Keep what was typed while the comment was being sent.
+            if (comment.quote === sent.quote) comment.quote = '';
+            if (comment.body === sent.body) comment.body = '';
+            for (const path of sent.images) {
+              const index = comment.images.indexOf(path);
+              if (index >= 0) comment.images.splice(index, 1);
+            }
             ctx.toast('Comment added — visible to agents on next read', 'ok');
             await reloadAfterMutation();
           } catch (error) {
-            if (!isCurrent()) return;
-            commenting = false;
-            addCommentBtn.disabled = false;
-            addCommentBtn.textContent = 'Add comment';
-            const message = error instanceof Error ? error.message : String(error);
-            commentError.textContent = message;
-            commentError.hidden = false;
-            ctx.toast(`Could not add comment: ${message}`, 'bad');
+            comment.sending = false;
+            comment.error = error instanceof Error ? error.message : String(error);
+            ctx.toast(`Could not add comment: ${comment.error}`, 'bad');
+            render();
           }
         })();
       });
@@ -738,7 +776,9 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       item.appendChild(dBody);
 
       const meta: string[] = [];
-      if (decision.by !== undefined && String(decision.by).trim()) meta.push(String(decision.by).trim());
+      if (decision.by !== undefined && String(decision.by).trim()) {
+        meta.push(`${String(decision.by).trim()}${decision.via === 'agent' ? ', written by an agent' : ''}`);
+      }
       if (Array.isArray(decision.refs)) {
         for (const ref of decision.refs) {
           const clean = String(ref).trim();
@@ -824,17 +864,24 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       makeField('spec-decision-rejected', 'Rejected alternatives (comma separated)', rejectedInput),
       makeField('spec-decision-refs', 'References (comma separated)', refsInput),
     );
-    const decisionError = el('p', { class: 'form-error', role: 'alert', hidden: true });
+    const decisionDraft = drafts.decision;
+    const decisionInputs = [topicInput, decisionInput, rejectedInput, refsInput, sceneInput];
+    for (const input of decisionInputs) input.value = decisionDraft.values[input.id] ?? '';
+    decisionForm.addEventListener('input', () => {
+      for (const input of decisionInputs) decisionDraft.values[input.id] = input.value;
+    });
+    const decisionError = el('p', { class: 'form-error', role: 'alert' }, decisionDraft.error ?? '');
+    decisionError.hidden = decisionDraft.error === null;
     const addDecisionBtn = el(
       'button',
       { type: 'submit', class: 'btn sm primary', 'data-testid': 'add-decision' },
-      'Add decision',
+      decisionDraft.sending ? 'Adding…' : 'Add decision',
     ) as HTMLButtonElement;
+    addDecisionBtn.disabled = decisionDraft.sending;
     decisionForm.append(grid, decisionError, el('div', { class: 'actions' }, addDecisionBtn));
-    let addingDecision = false;
     decisionForm.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (addingDecision) return;
+      if (decisionDraft.sending) return;
       const topic = topicInput.value.trim();
       const decisionText = decisionInput.value.trim();
       decisionError.hidden = true;
@@ -864,7 +911,9 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
       }
       const rejected = splitCsv(rejectedInput.value);
       const refs = splitCsv(refsInput.value);
-      addingDecision = true;
+      const sent = { ...decisionDraft.values };
+      decisionDraft.sending = true;
+      decisionDraft.error = null;
       addDecisionBtn.disabled = true;
       addDecisionBtn.textContent = 'Adding…';
       void (async () => {
@@ -876,27 +925,18 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
             ...(refs.length ? { refs } : {}),
             ...(scene !== undefined ? { scene } : {}),
           });
-          if (!isCurrent()) return;
-          state.addingDecision = false;
-          addingDecision = false;
-          addDecisionBtn.disabled = false;
-          addDecisionBtn.textContent = 'Add decision';
-          topicInput.value = '';
-          decisionInput.value = '';
-          rejectedInput.value = '';
-          refsInput.value = '';
-          sceneInput.value = '';
+          decisionDraft.sending = false;
+          for (const [id, value] of Object.entries(sent)) {
+            if (decisionDraft.values[id] === value) delete decisionDraft.values[id];
+          }
+          state.addingDecision = decisionPending(decisionDraft);
           ctx.toast('Decision added — decisions/log.jsonl updated', 'ok');
           await reloadAfterMutation();
         } catch (error) {
-          if (!isCurrent()) return;
-          addingDecision = false;
-          addDecisionBtn.disabled = false;
-          addDecisionBtn.textContent = 'Add decision';
-          const message = error instanceof Error ? error.message : String(error);
-          decisionError.textContent = message;
-          decisionError.hidden = false;
-          ctx.toast(`Could not add decision: ${message}`, 'bad');
+          decisionDraft.sending = false;
+          decisionDraft.error = error instanceof Error ? error.message : String(error);
+          ctx.toast(`Could not add decision: ${decisionDraft.error}`, 'bad');
+          render();
         }
       })();
     });
@@ -945,13 +985,6 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 
     const layout = el('div', { class: 'doc-shell' });
     layout.append(nav, center, rail);
-    // A render rebuilds the forms: carry over a comment or a decision that is still being written.
-    for (const old of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-      '[id^="spec-comment-"], [id^="spec-decision-"]',
-    )) {
-      const next = layout.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${old.id}`);
-      if (next && next.form?.dataset.doc === old.form?.dataset.doc) next.value = old.value;
-    }
     root.replaceChildren(head, layout);
   }
 
@@ -962,7 +995,6 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 export const page: WorkspacePageModule = {
   mount,
   unmount() {
-    alive = false;
     mountSeq += 1;
     unmountCleanup?.();
     unmountCleanup = null;

@@ -58,9 +58,9 @@ and content types as the workspace content route).
 | GET | `/api/workspace/settings` | public | — | `{ settings, defaults, toolsStatus, envOverride, effectiveRoots }` (`WorkspaceSettings` + detected local toolchain availability/versions) |
 | PUT | `/api/workspace/settings` | token | partial `WorkspaceSettings` (fields omitted merge from current) | `{ settings, toolsStatus, envOverride, effectiveRoots }` |
 | POST | `/api/workspace/scaffold` | token | `{ dir, name?, adapters?, edaGitPolicy?, verificationMode? }` | `{ id, dir, name }` |
-| PUT | `/api/workspace/projects/:id/spec?path=<spec/...md>` | token | `{ path?, content, summary? }` | `{ doc: SpecDocView }` |
+| PUT | `/api/workspace/projects/:id/spec?path=<spec/...md>` | token | `{ path?, content, baseContent?, summary? }` | `{ doc: SpecDocView }`, or 409 `DOC_CHANGED` |
 | GET | `/api/workspace/projects/:id/notes` | public | — | `ProjectNotes` (`path`, `content`, `exists`, `updatedAt`) |
-| PUT | `/api/workspace/projects/:id/notes` | token | `{ content, summary? }` | `ProjectNotes` (atomic `notes/notes.md` + `doc.edit` session event) |
+| PUT | `/api/workspace/projects/:id/notes` | token | `{ content, baseContent?, summary? }` or `{ append, summary? }` | `ProjectNotes`, or 409 `DOC_CHANGED` (atomic `notes/notes.md` + `doc.edit` session event) |
 | POST | `/api/workspace/projects/:id/assets` | token | `{ dataUrl }` | `{ asset: WorkspaceAsset }` (`path`, `url`, `sha256`, `bytes`, `contentType`) |
 | POST | `/api/workspace/projects/:id/comments` | token | `{ doc, body, quote?, parent?, images? }` | `{ comment: DocComment }` |
 | PUT | `/api/workspace/projects/:id/doc-lock?path=<doc>` | token | `{ locked, note? }` | `{ lock: DocLock, docLocks }` |
@@ -297,6 +297,11 @@ atomically and appends a validate-compatible `doc.edit` event to `events/session
 panel (`src/workspace/notes-panel.ts`) renders a safe markdown preview, edits markdown as rendered
 rich text (and serializes it back to plain markdown), and
 appends dated `## <UTC timestamp> · human` blocks from its composer.
+
+Agents write the same files directly, so a save must not remove their text: `append` adds one note after
+whatever the file holds at that moment, and `baseContent` (the text the page showed) makes the server answer
+409 `DOC_CHANGED` when the file holds another one. The page then keeps the draft, shows that the file changed,
+and the next save replaces it. Spec saves work the same way.
 
 Images embedded in `notes/notes.md` and `spec/*.md` use project-relative markdown image syntax
 resolved relative to the markdown file, e.g. `![scope trace](../assets/notes/7c1e9a4b2d10.png)`.

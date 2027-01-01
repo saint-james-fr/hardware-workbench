@@ -5,7 +5,7 @@
 import '../renders.css';
 import type { RenderEntry, RenderGalleryView, WorkspaceOverview } from '../../shared/workspace-types';
 import { PAGE_LABELS } from '../../shared/urls';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import {
   copyWithToast,
   el,
@@ -28,7 +28,6 @@ import {
   type RenderVariantScope,
 } from '../render-model';
 
-let alive = false;
 let mountSeq = 0;
 let closeLightbox: (() => void) | null = null;
 
@@ -102,7 +101,7 @@ function mediaNode(entry: RenderEntry, opts: { lightbox?: boolean } = {}): HTMLE
   return renderFallback(entry, opts.lightbox === true);
 }
 
-function buildCard(entry: RenderEntry, ctx: WorkspacePageContext, onOpen: (entry: RenderEntry) => void): HTMLElement {
+function buildCard(entry: RenderEntry, ctx: ProjectPageContext, onOpen: (entry: RenderEntry) => void): HTMLElement {
   const meta = statusLabel(entry);
   const card = el('article', {
     class: `render-card${entry.status === 'missing' || entry.status === 'hash-mismatch' ? ' render-card--warn' : ''}`,
@@ -155,7 +154,7 @@ function buildCard(entry: RenderEntry, ctx: WorkspacePageContext, onOpen: (entry
   return card;
 }
 
-function metaRow(key: string, value: string, copyText?: string, ctx?: WorkspacePageContext): HTMLElement {
+function metaRow(key: string, value: string, copyText?: string, ctx?: ProjectPageContext): HTMLElement {
   const row = el('div', { class: 'render-lightbox-meta-row' });
   row.appendChild(el('span', { class: 'k' }, key));
   const val = el('span', { class: 'v mono' }, value);
@@ -168,7 +167,7 @@ function metaRow(key: string, value: string, copyText?: string, ctx?: WorkspaceP
   return row;
 }
 
-function openLightbox(ctx: WorkspacePageContext, entries: RenderEntry[], startIndex: number): void {
+function openLightbox(ctx: ProjectPageContext, entries: RenderEntry[], startIndex: number): void {
   closeLightbox?.();
   let index = startIndex;
   const stepButton = (delta: number, label: string, iconName: string, testId: string): HTMLButtonElement => {
@@ -251,7 +250,7 @@ function openLightbox(ctx: WorkspacePageContext, entries: RenderEntry[], startIn
 }
 
 function emptyState(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   gallery: RenderGalleryView,
   overview: WorkspaceOverview,
   onRefresh: () => void,
@@ -297,7 +296,7 @@ function emptyState(
 
 function renderOverview(
   root: HTMLElement,
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   gallery: RenderGalleryView,
   onRefresh: () => void,
@@ -493,27 +492,16 @@ function renderOverview(
   root.replaceChildren(pageHeader, galleryCard);
 }
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext, fresh = false): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext, fresh = false): Promise<void> {
   const projectId = ctx.projectId;
   const onRefresh = (): void => {
     void load(root, ctx, true);
   };
-  if (!projectId) {
-    root.replaceChildren(
-      rendersHead(),
-      errorBlock('No project selected. Choose a project from Projects.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
   const token = ++mountSeq;
-  alive = true;
   root.replaceChildren(rendersHead(), loadingBlock('Loading renders…'));
   try {
     const overview = await loadPageOverview(ctx, projectId, ctx.variantId, fresh);
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const gallery: RenderGalleryView = overview.renders ?? {
       configured: false,
       adapter: 'none',
@@ -528,7 +516,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext, fresh = false)
     };
     renderOverview(root, ctx, overview, gallery, onRefresh);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       rendersHead(),
@@ -541,11 +529,8 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext, fresh = false)
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    return load(root, ctx);
-  },
+  mount: load,
   unmount() {
-    alive = false;
     mountSeq += 1;
     closeLightbox?.();
   },

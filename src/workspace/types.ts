@@ -107,6 +107,9 @@ export type WorkspacePageContext = {
   hrefFor(page: PageId, options?: { project?: string | null; variant?: string | null }): string;
 };
 
+/** What a page inside a project gets: `normalizeWorkspaceRoute` sends a route without a project to Projects. */
+export type ProjectPageContext = WorkspacePageContext & { projectId: string };
+
 export type WorkspacePageModule = {
   mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> | void;
   unmount?(): void;

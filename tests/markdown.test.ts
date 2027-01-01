@@ -47,4 +47,24 @@ describe('project docs markdown renderer', () => {
     expect(html).toContain('href="https://github.com/saint-james-fr/hardware-workbench"');
     expect(html).toContain('target="_blank"');
   });
+
+  it('never lets an image or a link break out of an attribute', () => {
+    const resolve = { resolveImage: (href: string) => `/content/${href}`, resolveLink: (href: string) => ({ href }) };
+    const attacks = [
+      '![[x](../assets/none.png)](https://x/onerror=window.PWN=1//)',
+      '![[a](../assets/x.png)](https://x/onerror=globalThis.PWNED\\(1\\)//)',
+      '[x](![a](https://x/onerror=alert//))',
+      '![a](https://x/a.png) \uE0040\uE005 [b](\uE0040\uE005)',
+    ];
+    for (const attack of attacks) {
+      // No tag may start inside an attribute value.
+      expect(renderMarkdownHtml(attack, resolve), attack).not.toMatch(/="[^"<>]*</);
+    }
+  });
+
+  it('keeps an image inside a link', () => {
+    expect(
+      renderMarkdownHtml('[![status](https://x/a.png)](https://x/build)', { resolveImage: (href) => href }),
+    ).toMatch(/<a [^>]*href="https:\/\/x\/build"[^>]*><img src="https:\/\/x\/a\.png" alt="status"[^>]*><\/a>/);
+  });
 });

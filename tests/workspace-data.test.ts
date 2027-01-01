@@ -1418,6 +1418,9 @@ describe('workspace settings and scaffold defaults', () => {
     expect(comment.actor).toBe(actor);
     const lock = setDocLock(project, 'spec/goals.md', { locked: true }, { actor });
     expect(lock.lock.actor).toBe(actor);
+    // Freezing another document rewrites the file: the first author stays in it.
+    setDocLock(project, 'spec/open-questions.md', { locked: true });
+    expect(readDocLocks(project)['spec/goals.md']?.actor).toBe(actor);
     const bench = appendWorkspaceBenchEvent(project, { step: 1, result: 'pass' }, { actor });
     expect(bench.actor).toBe(actor);
     writeWorkspaceNotes(project, { content: '# Notes\n' }, { actor });

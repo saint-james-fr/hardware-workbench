@@ -4,7 +4,7 @@
 
 import '../debug.css';
 import { icon } from '../ui';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
 import { isTrustedDeskEvent } from '../desk-message';
 import { trackDeskControls } from '../desk-layout';
@@ -25,29 +25,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
+function mountBredbord(root: HTMLElement, ctx: ProjectPageContext): void {
   cleanup?.();
 
   const projectId = ctx.projectId;
   const variantId = ctx.variantId;
   const wrapper = el('div', 'desk-page desk-page--bredbord');
   wrapper.dataset.page = 'bredbord';
-  wrapper.dataset.project = projectId ?? '';
+  wrapper.dataset.project = projectId;
   wrapper.dataset.variant = variantId ?? '';
-
-  if (!projectId) {
-    const empty = el('div', 'desk-empty');
-    empty.append(el('p', '', 'Select a project to open its 3D desk.'));
-    const link = el('a', 'desk-link', 'Projects');
-    link.href = ctx.hrefFor('projects');
-    empty.append(link);
-    wrapper.append(empty);
-    root.replaceChildren(wrapper);
-    cleanup = () => {
-      wrapper.remove();
-    };
-    return;
-  }
 
   const variantMeta = variantId
     ? ctx.project?.variants.find((entry) => entry.id === variantId)
@@ -162,9 +148,7 @@ function mountBredbord(root: HTMLElement, ctx: WorkspacePageContext): void {
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    mountBredbord(root, ctx);
-  },
+  mount: mountBredbord,
   unmount() {
     cleanup?.();
     cleanup = null;

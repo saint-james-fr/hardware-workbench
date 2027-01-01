@@ -1132,6 +1132,8 @@ describe('workspace settings + kickoff options', () => {
           pcb: 'easyeda-mcp',
           edaGitPolicy: 'ignore',
           verificationMode: 'desk-analysis',
+          buildMedium: null,
+          deskMode: null,
         },
       }),
     ).toEqual({
@@ -1139,6 +1141,9 @@ describe('workspace settings + kickoff options', () => {
       adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
       edaGitPolicy: 'ignore',
       verificationMode: 'desk-analysis',
+      // "Not set" must reach the server: a missing key means the default of the settings.
+      buildMedium: null,
+      deskMode: null,
     });
     expect(
       buildScaffoldRequestPayload({

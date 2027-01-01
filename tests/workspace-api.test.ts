@@ -1182,6 +1182,24 @@ const PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n3sAAAAASUVORK5CYII=';
 
 describe('workspaceApi notes + assets + image attachments', () => {
+  it('refuses a save that started from an older text, and adds a note after the current one', async () => {
+    const { project, middleware } = setupProject();
+    const put = async (url: string, body: unknown) =>
+      invoke(middleware, { method: 'PUT', url, headers: jsonHeaders(TOKEN), body: JSON.stringify(body) });
+    const notes = '/api/workspace/projects/ws-api/notes';
+    const spec = `/api/workspace/projects/ws-api/spec?path=${encodeURIComponent('spec/goals.md')}`;
+    const file = join(project, 'notes/notes.md');
+
+    expect((await put(notes, { content: 'one\n', baseContent: '' })).status).toBe(200);
+    for (const url of [notes, spec]) {
+      const stale = await put(url, { content: 'mine', baseContent: 'older text' });
+      expect(stale.status).toBe(409);
+      expect(parse<{ code: string }>(stale.body).code).toBe('DOC_CHANGED');
+    }
+    expect((await put(notes, { append: 'two\n' })).status).toBe(200);
+    expect(readFileSync(file, 'utf8')).toBe('one\n\ntwo\n');
+  });
+
   it('reads/writes notes and uploads assets behind the workspace token', async () => {
     const { project, middleware } = setupProject();
 

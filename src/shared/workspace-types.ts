@@ -462,6 +462,8 @@ export type DecisionEntry = {
   ts?: string;
   kind?: string;
   by?: string;
+  /** An agent wrote down a decision that the human made. */
+  via?: 'agent';
   /** Configured human author name (`actor` field), when set in workspace settings. */
   actor?: string;
   topic?: string;
@@ -628,10 +630,10 @@ export type ScaffoldRequest = {
   edaGitPolicy?: EdaGitPolicy;
   /** Optional verification mode override; default comes from workspace settings. */
   verificationMode?: VerificationMode;
-  /** Optional project default build medium override; default comes from workspace settings. */
-  buildMedium?: BuildMedium;
-  /** Optional project default desk mode override; default comes from workspace settings. */
-  deskMode?: DeskMode;
+  /** Optional project default build medium; missing: from workspace settings, `null`: not set. */
+  buildMedium?: BuildMedium | null;
+  /** Optional project default desk mode; missing: from workspace settings, `null`: not set. */
+  deskMode?: DeskMode | null;
   /** Optional project default SMD assembly strategy override. */
   assembly?: AssemblyConfig;
 };
@@ -676,6 +678,8 @@ export type ScaffoldResult = {
 export type DocEditRequest = {
   path: string;
   content: string;
+  /** The text the page showed: when the file holds another one, the save is refused (409 `DOC_CHANGED`). */
+  baseContent?: string;
   summary?: string;
 };
 
@@ -735,7 +739,7 @@ export type ProjectNotes = {
   updatedAt: string | null;
 };
 
-export type NotesEditRequest = {
-  content: string;
-  summary?: string;
-};
+/** The whole notebook, or one note to add after whatever the file holds now. */
+export type NotesEditRequest = { summary?: string } & (
+  { content: string; /** As in `DocEditRequest`. */ baseContent?: string } | { append: string }
+);

@@ -6,7 +6,7 @@
 
 import '../debug.css';
 import { icon } from '../ui';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import type { BenchWorkspaceView, DebugProbePoint, DebugScenarioView } from '../../shared/workspace-types';
 import type {
   DeskFocus,
@@ -70,30 +70,16 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
+function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
   cleanup?.();
 
   const projectId = ctx.projectId;
   const variantId = ctx.variantId;
   const wrapper = el('div', 'desk-page desk-page--bench');
   wrapper.dataset.page = 'bench';
-  wrapper.dataset.project = projectId ?? '';
+  wrapper.dataset.project = projectId;
   wrapper.dataset.variant = variantId ?? '';
 
-  if (!projectId) {
-    const empty = el('div', 'desk-empty');
-    empty.append(el('p', '', 'Select a project to start a bench debugging session.'));
-    const link = el('a', 'desk-link', 'Projects');
-    link.href = ctx.hrefFor('projects');
-    empty.append(link);
-    wrapper.append(empty);
-    root.replaceChildren(wrapper);
-    cleanup = () => {
-      wrapper.remove();
-    };
-    return;
-  }
-  const project: string = projectId;
   const variantMeta = variantId
     ? ctx.project?.variants.find((entry) => entry.id === variantId)
     : ctx.project?.variants[0];
@@ -351,7 +337,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     const scenario = currentScenario();
     const step = currentStep();
     const text = buildSelectionPrompt({
-      projectId: project,
+      projectId,
       variantId,
       scenario: scenario ? { id: scenario.id, title: scenario.title } : null,
       step: step ? { step: step.step, title: step.title } : null,
@@ -371,7 +357,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     if (!scenario || !step) return null;
     const lastResult = typeof step.lastEvent?.result === 'string' ? step.lastEvent.result : (step.status ?? null);
     return buildDiagnosisPrompt({
-      projectId: project,
+      projectId,
       variantId,
       scenario: {
         id: scenario.id,
@@ -450,7 +436,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         selection: state.selection,
         images: state.pendingImages,
       });
-      await ctx.api.logBench(project, input);
+      await ctx.api.logBench(projectId, input);
       if (!alive) return false;
       state.reading = '';
       state.note = '';
@@ -536,12 +522,12 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     for (const imagePath of images) {
       const thumb = el('div', 'bench-thumb');
       const link = el('a');
-      link.href = ctx.api.contentUrl(project, imagePath);
+      link.href = ctx.api.contentUrl(projectId, imagePath);
       link.target = '_blank';
       link.rel = 'noopener';
       link.title = imagePath;
       const img = el('img');
-      img.src = ctx.api.contentUrl(project, imagePath);
+      img.src = ctx.api.contentUrl(projectId, imagePath);
       img.alt = 'Step photo attachment';
       img.loading = 'lazy';
       link.append(img);
@@ -635,7 +621,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
       attachBtn,
     );
     attachBtn.addEventListener('click', () => {
-      void pickImage(ctx.api, project, (message, tone) => ctx.toast(message, tone)).then((asset) => {
+      void pickImage(ctx.api, projectId, (message, tone) => ctx.toast(message, tone)).then((asset) => {
         if (asset && alive) addPendingImage(asset.path);
       });
     });
@@ -643,14 +629,14 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     bindImageAttach({
       target: attach,
       api: ctx.api,
-      projectId: project,
+      projectId,
       toast: (message, tone) => ctx.toast(message, tone),
       onAsset: (asset) => addPendingImage(asset.path),
     });
     bindImageAttach({
       target: noteInput,
       api: ctx.api,
-      projectId: project,
+      projectId,
       toast: (message, tone) => ctx.toast(message, tone),
       onAsset: (asset) => addPendingImage(asset.path),
     });
@@ -911,12 +897,12 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         const row = el('div', 'bench-last-images');
         for (const imagePath of eventImages) {
           const link = el('a');
-          link.href = ctx.api.contentUrl(project, imagePath);
+          link.href = ctx.api.contentUrl(projectId, imagePath);
           link.target = '_blank';
           link.rel = 'noopener';
           link.title = imagePath;
           const img = el('img');
-          img.src = ctx.api.contentUrl(project, imagePath);
+          img.src = ctx.api.contentUrl(projectId, imagePath);
           img.alt = 'Step photo attachment';
           img.loading = 'lazy';
           link.append(img);
@@ -1164,12 +1150,12 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
           const imageRow = el('div', 'bench-log-images');
           for (const imagePath of eventImages) {
             const link = el('a');
-            link.href = ctx.api.contentUrl(project, imagePath);
+            link.href = ctx.api.contentUrl(projectId, imagePath);
             link.target = '_blank';
             link.rel = 'noopener';
             link.title = imagePath;
             const img = el('img');
-            img.src = ctx.api.contentUrl(project, imagePath);
+            img.src = ctx.api.contentUrl(projectId, imagePath);
             img.alt = 'Step photo attachment';
             img.loading = 'lazy';
             link.append(img);
@@ -1236,7 +1222,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     state.loading = true;
     if (!state.view) renderGuide();
     try {
-      const view = await ctx.api.bench(project, variantId);
+      const view = await ctx.api.bench(projectId, variantId);
       if (!alive || seq !== loadSeq) return;
       state.view = view;
       state.error = null;
@@ -1324,7 +1310,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   frame.addEventListener('load', onFrameLoad);
   frame.addEventListener('error', onFrameError);
   if (!deskSkipped) {
-    frame.src = buildDeskUrl(project, variantId, 'bench');
+    frame.src = buildDeskUrl(projectId, variantId, 'bench');
     startRetry();
   }
   renderGuide();
@@ -1344,9 +1330,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    mountBench(root, ctx);
-  },
+  mount: mountBench,
   unmount() {
     cleanup?.();
     cleanup = null;
