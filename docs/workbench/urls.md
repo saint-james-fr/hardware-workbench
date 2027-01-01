@@ -90,8 +90,7 @@ because the workspace owns the chrome.
 - `buildWorkspaceHref(page, { project, variant, hash })` / `workspaceRouteHref(route, { hash })`
   build canonical hrefs; `parseWorkspaceRoute`, `routeToSearch`, `routeFromHref`,
   `normalizeWorkspaceRoute` parse/normalize.
-- `src/workspace/router.ts` re-exports the pure contract; `src/harness/workspace-data.ts` uses the
-  same builders for stage hrefs.
+- `src/harness/workspace-data.ts` uses the same builders for stage hrefs.
 
 ## API + asset builders (`apiUrls`, `assetUrls`)
 
@@ -105,8 +104,7 @@ All path segments and query values are `encodeURIComponent`-encoded:
 - Circuit library / agent-out workspaces: `circuits`, `circuitContent`, `circuitNetlist`,
   `circuitDeskJson`, `agentWorkspaces`, `agentWorkspace`.
 - Static assets: `assetUrls.picoFirmware(name, base)`.
-- `src/workspace/api.ts` exposes `workspaceUrls` as aliases onto `apiUrls`;
-  `src/shared/project-links.ts` `projectContentUrl` uses `apiUrls.projectContent`.
+- `src/workspace/api.ts` and `projectContentUrl` of `src/shared/project-links.ts` build on `apiUrls`.
 
 ## Rules for new code
 

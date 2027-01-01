@@ -36,16 +36,16 @@ import {
   icon,
   loadPageOverview,
   loadingBlock,
-  openModal,
+  closeFormDialog,
+  field,
+  openFormDialog,
   pageHead,
   safeHttpUrl,
-  setFieldError,
   type TabDef,
   type TabsController,
 } from '../ui';
 
 let mountSeq = 0;
-let closeActiveModal: (() => void) | null = null;
 
 const itemsViewStorage = (): Storage | null => {
   try {
@@ -1038,85 +1038,10 @@ function renderBom(
   root.replaceChildren(headNode, controller.element);
 }
 
-const field = (label: string, control: HTMLElement, hint?: string): HTMLElement =>
-  el(
-    'div',
-    { class: 'field' },
-    el('label', { for: control.id }, label),
-    control,
-    hint && el('p', { class: 'meta-line' }, hint),
-  );
-
 const revisionOptions = (versions: BomVersionSummary[], selected: string | null): HTMLElement[] =>
   newestFirst(versions).map(({ revision }) =>
     el('option', { value: revision, selected: revision === selected }, revision),
   );
-
-/** Modal form: `check` returns the first invalid control and its message; an error from `submit` stays in the form. */
-function openFormDialog(options: {
-  title: string;
-  content: Node[];
-  submitLabel: string;
-  busyLabel: string;
-  testId: string;
-  check: () => [control: HTMLElement, message: string] | null;
-  submit: () => Promise<void>;
-}): void {
-  closeActiveModal?.();
-  const openerId = (document.activeElement as HTMLElement | null)?.dataset.testid;
-  const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
-  const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel');
-  const submitBtn = el(
-    'button',
-    { type: 'submit', class: 'btn primary', 'data-testid': options.testId },
-    options.submitLabel,
-  );
-  const form = el(
-    'form',
-    { class: 'stack', novalidate: true },
-    options.content,
-    errorEl,
-    el('div', { class: 'ws-modal-actions' }, cancelBtn, submitBtn),
-  );
-  let invalid: HTMLElement | null = null;
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (submitBtn.disabled) return;
-    if (invalid) setFieldError(invalid, '');
-    errorEl.hidden = true;
-    const problem = options.check();
-    invalid = problem?.[0] ?? null;
-    if (problem) {
-      setFieldError(...problem);
-      problem[0].focus();
-      return;
-    }
-    submitBtn.disabled = true;
-    submitBtn.textContent = options.busyLabel;
-    options
-      .submit()
-      .then(() => close())
-      .catch((error: unknown) => {
-        submitBtn.disabled = false;
-        submitBtn.textContent = options.submitLabel;
-        errorEl.textContent = error instanceof Error ? error.message : String(error);
-        errorEl.hidden = false;
-      });
-  });
-  const { close } = openModal({
-    title: options.title,
-    body: form,
-    onClose: () => {
-      closeActiveModal = null;
-      // The page is drawn again after a submit: return focus to the new copy of the button.
-      if (openerId && !document.activeElement?.closest('[data-testid]')) {
-        document.querySelector<HTMLElement>(`[data-testid="${openerId}"]`)?.focus();
-      }
-    },
-  });
-  closeActiveModal = close;
-  cancelBtn.addEventListener('click', close);
-}
 
 type DialogOptions<Result, Extra extends unknown[] = []> = {
   ctx: ProjectPageContext;
@@ -1146,6 +1071,7 @@ function openNewRevisionDialog(options: DialogOptions<BomRevisionCreateResult>):
   );
   const revision = el('input', { id: 'bom-new-id', type: 'text', placeholder: 'YYYY-MM-DD-a' });
   openFormDialog({
+    toast: ctx.toast,
     title: forVariant('New BOM revision', variant),
     content: [
       field('Reason', reason),
@@ -1172,6 +1098,7 @@ function openImportDialog(options: DialogOptions<BomImportUploadResult, [fileNam
   const { ctx, projectId, variant, defaultRevision, onDone } = options;
   const input = el('input', { id: 'bom-import-file', type: 'file', accept: '.csv,.json' });
   openFormDialog({
+    toast: ctx.toast,
     title: forVariant('Import supplier BOM', variant),
     content: [
       el(
@@ -1235,6 +1162,7 @@ function openOrderDialog(options: DialogOptions<OrderAttachUploadResult, [bomRev
   const orderId = el('input', { id: 'bom-order-id', type: 'text', placeholder: 'YYYY-MM-DD-vendor' });
   const note = el('input', { id: 'bom-order-note', type: 'text' });
   openFormDialog({
+    toast: ctx.toast,
     title: forVariant('Attach order', variant),
     content: [
       field('Order files (PDF, CSV, image)', files, 'The files are copied to the orders/ folder of the project.'),
@@ -1465,7 +1393,6 @@ export const page: WorkspacePageModule = {
   unmount() {
     mountSeq += 1;
     dismissThumbPreview();
-    closeActiveModal?.();
-    closeActiveModal = null;
+    closeFormDialog();
   },
 };

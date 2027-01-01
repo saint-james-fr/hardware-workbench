@@ -11,7 +11,7 @@ import {
   type DeskMode,
 } from '../../shared/build-config';
 import type { PageId, ProjectPageContext, WorkspacePageModule } from '../types';
-import { PAGE_LABELS, stagePage } from '../router';
+import { PAGE_LABELS, stagePage } from '../../shared/urls';
 import {
   STAGE_ORDER,
   buildResumePrompt,
@@ -308,11 +308,7 @@ function renderOverview(root: HTMLElement, ctx: ProjectPageContext, overview: Wo
   const name = ctx.project?.name ?? project.name;
   const tagline = projectTagline(ctx.project) ?? projectTagline(project);
   const stages = orderedStages(overview.stages ?? []);
-  const needsYou: NeedsItem[] = overview.needsYou?.length
-    ? overview.needsYou
-    : overview.project.needsYou?.length
-      ? overview.project.needsYou
-      : (ctx.project?.needsYou ?? []);
+  const needsYou: NeedsItem[] = overview.needsYou;
   const recent = (overview.recent?.length ? overview.recent : (overview.history ?? [])).slice(0, 8);
   const variantLabel = ctx.variantId ?? overview.variantId ?? '—';
   const adapters = {

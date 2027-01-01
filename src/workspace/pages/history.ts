@@ -3,7 +3,7 @@
 
 import type { ArtifactEntry, HistoryEvent, WorkspaceOverview } from '../../shared/workspace-types';
 import type { ProjectPageContext, WorkspacePageModule } from '../types';
-import { PAGE_LABELS } from '../router';
+import { PAGE_LABELS } from '../../shared/urls';
 import {
   buildResumePrompt,
   clampText,
@@ -90,7 +90,7 @@ function head(ctx: ProjectPageContext, overview: WorkspaceOverview | null): HTML
     dir,
     variantId: ctx.variantId,
     docs: overview?.project.docs ?? ctx.project?.docs,
-    needsYou: overview?.needsYou ?? overview?.project.needsYou ?? ctx.project?.needsYou,
+    needsYou: overview?.needsYou ?? ctx.project?.needsYou,
   });
   const copyBtn = el(
     'button',
