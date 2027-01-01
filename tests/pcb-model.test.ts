@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { ArtifactEntry, WorkspaceOverview } from '../src/shared/workspace-types';
 import {
   buildPcbFilesView,
-  pcbDrcOf,
-  pcbDrcStatus,
   selectPcbPreviews,
   variantOfPath,
 } from '../src/workspace/pcb-model';
+import { pcbDrcStatus } from '../src/shared/pcb-drc';
 
 const artifact = (path: string, extra: Partial<ArtifactEntry> = {}): ArtifactEntry => ({
   path,
@@ -174,24 +173,14 @@ describe('pcb model', () => {
     expect(variantOfPath('reports/schematic/domain.pdf', ids)).toBeNull();
   });
 
-  it('reads a DRC result recorded per board and reports the worst one', () => {
-    const withDrc = (drc: unknown): WorkspaceOverview => {
-      const base = overview();
-      return { ...base, pcb: { ...base.pcb!, drc: null, manifest: { pcb: { drc } } } };
-    };
-    expect(pcbDrcOf(withDrc({ main: '0 errors / 0 warnings / 0 unconnected' }))?.ok).toBe(true);
-    expect(pcbDrcOf(withDrc({ main: '0 errors', faceplate: '2 errors' }))).toEqual({
-      ok: false,
-      label: 'DRC 2 errors',
-    });
-    expect(pcbDrcOf(withDrc({ main: '0 errors / 0 warnings / 3 unconnected' }))?.ok).toBe(false);
-    expect(pcbDrcOf(withDrc({ erc: '0 errors' }))).toBeNull();
-  });
-
   it('normalizes DRC results into chips', () => {
     expect(pcbDrcStatus(null)).toBeNull();
     expect(pcbDrcStatus('Found 0 DRC violations')).toEqual({ ok: true, label: 'DRC 0 errors' });
     expect(pcbDrcStatus('0 errors')).toEqual({ ok: true, label: 'DRC 0 errors' });
     expect(pcbDrcStatus('Found 2 DRC violations')).toEqual({ ok: false, label: 'DRC 2 errors' });
+    expect(pcbDrcStatus('0 errors / 0 warnings / 0 unconnected')?.ok).toBe(true);
+    expect(pcbDrcStatus('0 errors / 0 warnings / 3 unconnected')).toEqual({ ok: false, label: 'DRC 3 unconnected' });
+    expect(pcbDrcStatus('Found 0 DRC violations, 1 parity errors')).toEqual({ ok: false, label: 'DRC 1 error' });
+    expect(pcbDrcStatus('3 violations, 0 errors')?.ok).toBe(false);
   });
 });

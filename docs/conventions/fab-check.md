@@ -74,7 +74,9 @@ Schema: `fabConstraintsSchema` in `src/harness/fab-check.ts`.
 | `FAB_FIRMWARE_PIN` | firmware GPIO differs from the board, or a connected GPIO has no firmware |
 | `FAB_HARDWARE_COUNT`, `FAB_BOM_FOOTPRINT` | hardware is short, or the BOM orders another package |
 | `FAB_CPL_CENTROID`, `_COVERAGE`, `_ROTATION`, `_ROTATION_UNCONFIRMED` | position file errors |
-| `FAB_ZIP_DRILL`, `FAB_BUNDLE_STALE`, `FAB_CHECKSUMS` | the upload folder is incomplete, old or altered |
+| `FAB_BOM_LCSC` | the JLC BOM orders another LCSC number than the BOM revision (`lcsc`, or `mpn` when it is a C-number, or `spec/footprint-assignments.yaml`) |
+| `FAB_ZIP_DRILL` | a declared board (`source`, `faceplate_source`) has no Gerber ZIP, a layer or drill file is missing, or pads, holes and round cut-outs sit elsewhere than on the board. Files keep KiCad's names (`<board>-F_Cu.gtl`) and absolute coordinates |
+| `FAB_BUNDLE_STALE`, `FAB_CHECKSUMS` | the upload folder is old or altered |
 
 `checks.<code>: not-run` in the JSON is not a pass. Without `--bundle` the bundle codes are `not-run`.
 

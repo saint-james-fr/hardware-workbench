@@ -2,6 +2,7 @@
 // Kept free of DOM globals so Node tests can import it safely.
 
 import type { ArtifactEntry, PcbExportRow, WorkspaceOverview } from '../shared/workspace-types';
+import { pcbDrcStatus, type PcbDrcChip } from '../shared/pcb-drc';
 import { apiUrls } from '../shared/urls';
 import { findArtifactByPath } from './view-utils';
 import { isRecord } from '../shared/guards';
@@ -346,34 +347,6 @@ export function buildPcbFilesView(
   };
 }
 
-export type PcbDrcChip = { ok: boolean; label: string };
-
-/** The DRC result recorded for the active variant; `pcb.drc` may hold one text or one text per board. */
-export function pcbDrcOf(overview: WorkspaceOverview): PcbDrcChip | null {
-  const text = overview.pcb?.drc ?? overview.pcbReadiness?.drc;
-  if (text) return pcbDrcStatus(text);
-  const pcb = isRecord(overview.pcb?.manifest?.pcb) ? overview.pcb.manifest.pcb : null;
-  if (!isRecord(pcb?.drc)) return null;
-  const chips = Object.entries(pcb.drc)
-    .filter(([board, value]) => board !== 'erc' && typeof value === 'string')
-    .map(([, value]) => pcbDrcStatus(value as string))
-    .filter((chip): chip is PcbDrcChip => chip !== null);
-  return chips.find((chip) => !chip.ok) ?? chips[0] ?? null;
-}
-
-/** Normalize a DRC summary into a status chip; null when no DRC result exists. */
-export function pcbDrcStatus(drc: string | null | undefined): PcbDrcChip | null {
-  const text = (drc ?? '').trim();
-  if (!text) return null;
-  const open = /\b([1-9]\d*)\s+unconnected/i.exec(text);
-  if (open) return { ok: false, label: `DRC ${open[1]} unconnected` };
-  if (/found\s+0\s+drc\s+violations|\b0\s+(fatalError\/)?errors?\b|\b0\s+violations?\b/i.test(text)) {
-    return { ok: true, label: 'DRC 0 errors' };
-  }
-  const count = /\b(\d+)\s+(?:drc\s+)?violations?|\b(\d+)\s+(?:fatalError\/)?errors?\b/i.exec(text);
-  if (count) {
-    const n = count[1] ?? count[2] ?? '?';
-    return { ok: false, label: `DRC ${n} error${n === '1' ? '' : 's'}` };
-  }
-  return { ok: false, label: text.length > 48 ? `${text.slice(0, 47)}…` : text };
-}
+/** The DRC result of the active variant's current revision. */
+export const pcbDrcOf = (overview: WorkspaceOverview): PcbDrcChip | null =>
+  pcbDrcStatus(overview.pcb?.drc ?? overview.pcbReadiness?.drc);

@@ -196,7 +196,8 @@ describe('variant-scoped EDA config', () => {
     expect(manifest.variants['kicad-variant'].exports).toHaveLength(1);
     expect(manifest.variants['easyeda-variant'].exports).toEqual([]);
     expect(pcbEmitReport(project, 'kicad-variant').gerberPresent).toBe(true);
-    expect(pcbEmitReport(project, 'kicad-variant').status).toBe('ready');
+    // The waiver lets the files in; it does not make the failing board ready.
+    expect(pcbEmitReport(project, 'kicad-variant')).toMatchObject({ status: 'draft', fabCheck: { status: 'fail' } });
     expect(pcbEmitReport(project, 'easyeda-variant').gerberPresent).toBe(false);
   });
 
