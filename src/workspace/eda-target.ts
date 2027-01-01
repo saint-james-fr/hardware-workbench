@@ -26,7 +26,7 @@ export type EdaProjectTarget = {
   kind: 'easyeda' | 'kicad' | 'url' | 'none';
 };
 
-const dirnameOf = (rel: string): string => {
+export const dirnameOf = (rel: string): string => {
   const clean = rel.replace(/\/+$/, '');
   const idx = clean.lastIndexOf('/');
   return idx > 0 ? clean.slice(0, idx) : clean;
@@ -149,15 +149,7 @@ export function resolvePcbEdaTarget(
   const docPaths = new Set(docs.map((doc) => doc.path));
   const readiness = overview.pcbReadiness ?? null;
   const pcbSummary = overview.pcb ?? null;
-  const manifestObject = isRecord(pcbSummary?.manifest) ? pcbSummary.manifest : null;
-  const adapter =
-    overview.effectiveEda?.adapters?.pcb ??
-    readiness?.adapter ??
-    nonEmpty(manifestObject?.adapter) ??
-    overview.project?.adapters?.pcb ??
-    overview.project?.adapters?.schematic ??
-    overview.schematic?.adapter ??
-    null;
+  const adapter = overview.effectiveEda.adapters.pcb;
 
   const declaredSource =
     nonEmpty(pcbSummary?.source) ?? nonEmpty(readiness?.pcbSource) ?? manifestPcbSource(pcbSummary?.manifest);
@@ -193,13 +185,13 @@ export function resolvePcbEdaTarget(
     pcbPath ? dirnameOf(pcbPath) : null,
   ].filter((value): value is string => value !== null);
 
-  if (!pcbPath) {
+  // Only without a declared board: a folder is often shared, and a board of another variant must never open here.
+  if (!candidatePcbPath) {
     const exts = family === 'easyeda' ? ['.epcb2'] : family === 'kicad' ? ['.kicad_pcb'] : ['.epcb2', '.kicad_pcb'];
     for (const folder of projectDirCandidates) {
       const hit = mainDoc(folderScoped(edaDocs, folder), exts, null);
       if (hit) {
         pcbPath = hit.path;
-        missingSource = null;
         break;
       }
     }

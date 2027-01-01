@@ -4,14 +4,10 @@
 import '../schematic.css';
 import type { PcbReadiness, WorkspaceOverview } from '../../shared/workspace-types';
 import type { ProjectPageContext, WorkspacePageModule } from '../types';
-import { resolvePcbEdaTarget, type PcbEdaTarget } from '../eda-target';
-import { edaOpenButton, openEdaFileWithToast } from '../eda-open';
-import {
-  buildPcbChecklist,
-  buildPcbHandoffPrompt,
-  detectPcbHandoffMode,
-  type PcbChecklistStep,
-} from '../pcb-handoff-prompt';
+import { dirnameOf, resolvePcbEdaTarget, type PcbEdaTarget } from '../eda-target';
+import { edaOpenButton, handoffPromptCard, manifestSummary, openEdaFileWithToast, revealButton } from '../eda-open';
+import { adapterKind } from '../handoff-prompt';
+import { buildPcbChecklist, buildPcbHandoffPrompt, type PcbChecklistStep } from '../pcb-handoff-prompt';
 import { PAGE_LABELS } from '../../shared/urls';
 import { buildPcbFilesView, pcbDrcOf, type PcbFileRow, type PcbFilesView } from '../pcb-model';
 import { buildGerberCard } from '../gerber-view';
@@ -29,7 +25,6 @@ import {
   kvRow,
   loadingBlock,
   loadPageOverview,
-  manifestRows,
   pageHead,
   sectionTitle,
   statusChip,
@@ -37,17 +32,8 @@ import {
 
 let mountSeq = 0;
 
-function pcbAdapter(overview: WorkspaceOverview): string | null {
-  const manifestAdapter = overview.pcb?.manifest?.adapter;
-  return (
-    overview.effectiveEda?.adapters?.pcb ??
-    overview.pcbReadiness?.adapter ??
-    (typeof manifestAdapter === 'string' && manifestAdapter.trim() ? manifestAdapter.trim() : null) ??
-    overview.project.adapters?.pcb ??
-    overview.project.adapters?.schematic ??
-    null
-  );
-}
+/** The harness decides; the page must not guess another tool. */
+const pcbAdapter = (overview: WorkspaceOverview): string | null => overview.effectiveEda.adapters.pcb;
 
 function variantCircuitPath(overview: WorkspaceOverview, ctx: ProjectPageContext): string | null {
   const variantId = ctx.variantId ?? overview.variantId;
@@ -105,25 +91,6 @@ function boardChip(readiness: PcbReadiness | null): HTMLElement {
   return statusChip(readiness.gerberPresent ? 'Board and exports' : 'Board, no exports yet', '', true);
 }
 
-function handoffStatusLine(overview: WorkspaceOverview, circuitPath: string | null, adapter: string | null): string {
-  const readiness = overview.pcbReadiness ?? null;
-  const mode = detectPcbHandoffMode(readiness);
-  if (readiness?.message?.trim()) return readiness.message.trim();
-  const manifestStatus = overview.pcb?.status?.trim();
-  if (manifestStatus) return manifestStatus;
-  if (!adapter) return 'No PCB tool is set for this project (adapters.pcb in hwb.yaml).';
-  if (mode === 'existing-pcb' && readiness?.pcbPath) {
-    return `${readiness.pcbPath} exists. Its check results are in eda/manifest.yaml.`;
-  }
-  return `No board for ${circuitPath ?? 'this variant'} yet. Give the prompt below to your agent.`;
-}
-
-const dirnameOf = (rel: string): string => {
-  const clean = rel.replace(/\/+$/, '');
-  const idx = clean.lastIndexOf('/');
-  return idx > 0 ? clean.slice(0, idx) : clean;
-};
-
 function handoffPromptFor(
   ctx: ProjectPageContext,
   overview: WorkspaceOverview,
@@ -138,9 +105,8 @@ function handoffPromptFor(
     overview.project.edaManifest?.git_policy;
   const edaGitPolicy = typeof gitPolicyRaw === 'string' && gitPolicyRaw.trim() ? gitPolicyRaw.trim() : null;
   const pcbPath = target.pcbPath ?? target.missingSource ?? readiness?.pcbPath ?? overview.pcb?.source ?? null;
-  const kicadFamily = adapter === 'kicad' || adapter === 'skidl' || /kicad/i.test(adapter ?? '');
   const edaProjectDir =
-    kicadFamily && pcbPath
+    adapterKind(adapter) === 'kicad' && pcbPath
       ? dirnameOf(pcbPath)
       : (overview.pcb?.projectDir ?? overview.effectiveEda?.projectDir ?? overview.schematic?.projectPath ?? null);
   return buildPcbHandoffPrompt({
@@ -153,40 +119,12 @@ function handoffPromptFor(
     edaProjectDir,
     edaProjectName: overview.effectiveEda?.projectName ?? null,
     readiness,
-    mode: detectPcbHandoffMode(readiness),
     bomRevision: overview.bom?.revision ?? overview.project.bomRevision ?? null,
     hasJlcExport: jlcExportOf(overview) !== null,
     edaGitPolicy,
     locks: overview.project.locks,
     needsYou: overview.needsYou,
   });
-}
-
-function revealButton(
-  ctx: ProjectPageContext,
-  projectId: string,
-  folder: string,
-  opts: { className?: string; testId?: string; label?: string } = {},
-): HTMLButtonElement {
-  const label = opts.label ?? `${folder} · Reveal in Finder`;
-  const button = el(
-    'button',
-    {
-      type: 'button',
-      class: opts.className ?? 'datasheet-link',
-      ...(opts.testId ? { 'data-testid': opts.testId } : {}),
-    },
-    label,
-  ) as HTMLButtonElement;
-  button.addEventListener('click', () => {
-    void ctx.api
-      .revealPath(projectId, folder)
-      .then(() => ctx.toast(`Opened ${folder} in Finder`, 'ok'))
-      .catch((error: unknown) =>
-        ctx.toast(`Could not open folder: ${error instanceof Error ? error.message : String(error)}`, 'warn'),
-      );
-  });
-  return button;
 }
 
 function head(
@@ -384,32 +322,14 @@ function handoffCard(
 ): HTMLElement {
   const adapter = pcbAdapter(overview);
   const prompt = handoffPromptFor(ctx, overview, circuitPath, target);
-  const isKicad = adapter === 'kicad' || adapter === 'skidl' || /kicad/i.test(adapter ?? '');
-
-  const card = el('section', { class: 'card pad stack-sm ws-schem-handoff', 'data-testid': 'pcb-handoff' });
-  const title =
-    adapter === 'easyeda-mcp' ? 'Hand over to EasyEDA' : isKicad ? 'Hand over to KiCad' : 'Hand over to your agent';
-  card.appendChild(sectionTitle(title));
-
-  card.appendChild(el('p', { class: 'meta-line' }, handoffStatusLine(overview, circuitPath, adapter)));
-  const actions = el('div', { class: 'actions' });
-  const copyBtn = el(
-    'button',
-    { type: 'button', class: 'btn sm', 'data-testid': 'pcb-copy-handoff-prompt' },
-    'Copy agent prompt',
-  );
-  copyBtn.addEventListener('click', () => {
-    void copyWithToast(ctx, prompt, 'PCB handoff copied');
+  const tool = adapterKind(adapter);
+  return handoffPromptCard(ctx, {
+    testId: 'pcb',
+    title: `Hand over to ${{ easyeda: 'EasyEDA', kicad: 'KiCad', other: 'your agent' }[tool]}`,
+    status: overview.pcbReadiness?.message ?? 'The status of the PCB could not be read.',
+    prompt,
+    copied: 'PCB handoff copied',
   });
-  actions.appendChild(copyBtn);
-  card.appendChild(actions);
-
-  const details = el('details', { class: 'ws-schem-prompt', 'data-testid': 'pcb-handoff-prompt' });
-  details.appendChild(el('summary', {}, 'Agent handoff prompt'));
-  details.appendChild(el('p', { class: 'small mut' }, 'Paste this into your agent.'));
-  details.appendChild(el('pre', { class: 'ws-schem-prompt-text' }, prompt));
-  card.appendChild(details);
-  return card;
 }
 
 const STEP_BADGE: Record<PcbChecklistStep['state'], () => HTMLElement> = {
@@ -536,13 +456,7 @@ function detailsCard(
   }
   details.appendChild(kv);
 
-  const manifest = manifestRows(summary?.manifest, 10);
-  if (manifest.length) {
-    details.appendChild(el('div', { class: 'field-label' }, 'Manifest summary'));
-    const manifestKv = el('div', { class: 'kv' });
-    for (const row of manifest) manifestKv.appendChild(kvRow(row.key, row.value, { mono: true }));
-    details.appendChild(manifestKv);
-  }
+  details.append(...manifestSummary(summary?.manifest));
   return details;
 }
 

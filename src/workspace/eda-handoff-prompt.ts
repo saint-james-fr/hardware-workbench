@@ -1,18 +1,7 @@
 // Agent handoff prompt for the EDA adapter step. Kept in its own module (not workspace/ui.ts) so
 // the schematic page does not depend on the big shared UI module's cache and stays easy to test.
 
-export type HandoffLockSummary = {
-  ref: string;
-  mpn?: string | null;
-  status?: string | null;
-  effectiveStatus?: string | null;
-  staleReason?: string | null;
-};
-
-export type HandoffNeedsYouItem = {
-  title: string;
-  detail?: string | null;
-};
+import { joinForward, needsYouLines, summarizeLocks, type HandoffLock, type HandoffNeed } from './handoff-prompt';
 
 export type EdaHandoffPromptInput = {
   projectId?: string | null;
@@ -32,46 +21,9 @@ export type EdaHandoffPromptInput = {
   stale?: boolean;
   bomRevision?: string | null;
   edaGitPolicy?: string | null;
-  locks?: HandoffLockSummary[] | null;
-  needsYou?: HandoffNeedsYouItem[] | null;
+  locks?: HandoffLock[] | null;
+  needsYou?: HandoffNeed[] | null;
 };
-
-function joinForward(base: string, rel: string): string {
-  const cleanRel = rel.replace(/\\/g, '/').replace(/^\/+/, '');
-  if (!base || /^<.*>$/.test(base.trim())) return cleanRel;
-  if (/^\//.test(rel)) return rel.replace(/\\/g, '/');
-  return `${base.replace(/\\/g, '/').replace(/\/+$/, '')}/${cleanRel}`;
-}
-
-function summarizeLocks(locks: HandoffLockSummary[] | null | undefined): {
-  line: string;
-  hasBlockers: boolean;
-} {
-  if (!locks || locks.length === 0) {
-    return {
-      line: 'none recorded yet (verify pinouts with `hardware-datasheet` + `hardware-pin-bridge` before placing ICs)',
-      hasBlockers: false,
-    };
-  }
-  const locked: string[] = [];
-  const attention: string[] = [];
-  for (const lock of locks) {
-    const state = (lock.effectiveStatus || lock.status || 'unknown').toLowerCase();
-    if (state === 'locked') {
-      locked.push(lock.ref);
-    } else {
-      const detail = lock.staleReason ? `${state}: ${lock.staleReason}` : state;
-      attention.push(`${lock.ref}${lock.mpn ? ` (${lock.mpn})` : ''} [${detail}]`);
-    }
-  }
-  if (attention.length === 0) {
-    return { line: `${locked.length} human-locked (${locked.join(', ')})`, hasBlockers: false };
-  }
-  return {
-    line: `${locked.length} locked; ${attention.length} need attention — ${attention.join(', ')}`,
-    hasBlockers: true,
-  };
-}
 
 export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
   const name = input.name || input.projectId || 'project';
@@ -81,6 +33,7 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
   const circuit = input.circuitPath || `circuits/${variant}.yaml`;
   const edaDir = input.edaProjectDir || `eda/${name}`;
   const edaName = input.edaProjectName || name;
+  const variantFlag = input.variantId ? ` --variant ${variant}` : '';
   const defaultEprj = `${edaDir.replace(/\/+$/, '')}/${edaName}.eprj3`;
   const targetEprjRel = input.primaryPath && input.primaryPath.endsWith('.eprj3') ? input.primaryPath : defaultEprj;
   const targetEprjAbs = joinForward(dir, targetEprjRel);
@@ -90,7 +43,10 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
       ? 'update existing EDA project'
       : 'create new EDA project';
 
-  const lockInfo = summarizeLocks(input.locks);
+  const lockInfo = summarizeLocks(
+    input.locks,
+    'none recorded yet (verify pinouts with `hardware-datasheet` + `hardware-pin-bridge` before placing ICs)',
+  );
   const skills = ['.agents/skills/hardware-eda-sync/SKILL.md', '.agents/skills/hardware-pin-bridge/SKILL.md'];
   if (lockInfo.hasBlockers || !input.locks?.length) {
     skills.push('.agents/skills/hardware-datasheet/SKILL.md');
@@ -112,7 +68,7 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
   lines.push('## Read first (skills & project state)');
   lines.push(`- Read skills first: ${skills.map((s) => `\`${s}\``).join(', ')}.`);
   lines.push(
-    `- Run cold-start checks (CLI or \`hwb_*\` MCP): \`hwb status ${dir}\`, \`hwb validate ${dir}\`, and \`hwb schematic emit --project ${dir}\`.`,
+    `- Run cold-start checks (CLI or \`hwb_*\` MCP): \`hwb status ${dir}\`, \`hwb validate ${dir}\`, and \`hwb schematic emit --project ${dir}${variantFlag}\`.`,
   );
   lines.push(
     `- Read source files: \`hwb.yaml\`, \`spec/schematic-plan.md\`, \`${circuit}\` (source of truth), \`eda/manifest.yaml\`, \`locks/*.yaml\`, and \`events/tool.jsonl\`.`,
@@ -136,13 +92,7 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
       `- Stale notice: \`eda/manifest.yaml\` currently tracks \`${input.manifestSourceNetlist}\`, not \`${circuit}\` — reconcile schematic and manifest to \`${circuit}\`.`,
     );
   }
-  if (input.needsYou && input.needsYou.length > 0) {
-    const items = input.needsYou
-      .slice(0, 4)
-      .map((item) => (item.detail ? `${item.title} (${item.detail})` : item.title))
-      .join('; ');
-    lines.push(`- Open human items: ${items}`);
-  }
+  lines.push(...needsYouLines(input.needsYou));
   lines.push('');
 
   lines.push('## Hard rules & stop conditions');
@@ -208,7 +158,7 @@ export function buildEdaHandoffPrompt(input: EdaHandoffPromptInput): string {
     '- Append meaningful commands/results to `events/tool.jsonl` and any schematic/part choices to `decisions/log.jsonl`. Respect `hwb.yaml` `eda.git_policy`.',
   );
   lines.push(
-    `- Re-run \`hwb validate ${dir}\` and \`hwb schematic emit --project ${dir}\` to confirm the schematic gate is green.`,
+    `- Re-run \`hwb validate ${dir}\` and \`hwb schematic emit --project ${dir}${variantFlag}\` to confirm the schematic gate is green.`,
   );
   lines.push(
     '- Report back: EDA project path, netlist parity counts, schematic DRC summary, updated manifest/export paths + sha256, and any open lock/gate blockers.',

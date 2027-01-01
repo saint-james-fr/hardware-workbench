@@ -592,7 +592,7 @@ export type WorkspaceOverview = {
   recent: HistoryEvent[];
   history: HistoryEvent[];
   artifacts: ArtifactEntry[];
-  renders?: RenderGalleryView | null;
+  renders: RenderGalleryView;
   enclosure?: EnclosureView | null;
   bom: BomSummary | null;
   schematic: SchematicSummary | null;

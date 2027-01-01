@@ -15,6 +15,7 @@ import type {
   WorkspaceOverview,
   WorkspaceUploadFile,
 } from '../../shared/workspace-types';
+import { fileToDataUrl } from '../attachments';
 import { PAGE_LABELS, supplierUrls } from '../../shared/urls';
 import { groupBomItems, type BomItemGroup, type BomViewMode } from '../bom-group';
 import {
@@ -75,18 +76,6 @@ function artifactHref(
     artifacts,
     value,
     contentUrl: (path) => ctx.api.contentUrl(projectId, path),
-  });
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
-    reader.onload = () => {
-      if (typeof reader.result === 'string') resolve(reader.result);
-      else reject(new Error(`Could not read ${file.name}`));
-    };
-    reader.readAsDataURL(file);
   });
 }
 
@@ -1246,6 +1235,8 @@ async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
     } catch {
       ctx.toast('Saved, but the page could not be refreshed. Reload it to see the change.', 'warn');
     }
+    // Only now: a revision chosen during the read would be replaced by its answer.
+    state.busyAction = null;
     render();
   };
   const dialogOptions = () => ({
@@ -1315,7 +1306,6 @@ async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
               revision: state.view.selected?.revision ?? state.view.currentRevision ?? null,
             })
             .then(async (result) => {
-              state.busyAction = null;
               await refresh(state.view.selected?.revision ?? null);
               focusExports();
               ctx.toast(`Exported ${result.artifact.split('/').pop() ?? result.artifact}`, 'ok');

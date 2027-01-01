@@ -78,5 +78,5 @@ passes, then verify again headless. A netlist export is empty until the placed p
   (`FAB_ERC_VACUOUS`). Schematic parity proves nothing about the netlist that both sides came from.
 - **Before `hwb pcb export-sync`** of Gerber, drill or CPL files: `hwb pcb fab-check --variant <id>` must
   pass, and `--variant` is required in a project with variants. A new export of the same file replaces its
-  hash in the manifest.
+  hash in the manifest. Record `pcb.drc` after the sync: a new revision clears the old result.
 - Order URLs and the DRC sign-off stay with a person.

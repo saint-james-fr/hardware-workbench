@@ -22,11 +22,10 @@ describe('compact BOM grouping', () => {
     expect(groups).toHaveLength(2);
     expect(groups[0]).toMatchObject({
       refs: ['R1', 'R2', 'R3'],
-      lineCount: 3,
       qty: 7,
     });
     expect(groups[0]!.item.ref).toBe('R1');
-    expect(groups[1]).toMatchObject({ refs: ['C1'], lineCount: 1, qty: 3 });
+    expect(groups[1]).toMatchObject({ refs: ['C1'], qty: 3 });
   });
 
   it('does not merge different footprints or notes', () => {

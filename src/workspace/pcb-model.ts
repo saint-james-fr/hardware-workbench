@@ -1,11 +1,10 @@
 // Pure PCB page view-model helpers: variant-scoped file list, preview selection and DRC chips.
 // Kept free of DOM globals so Node tests can import it safely.
 
-import type { ArtifactEntry, PcbExportRow, WorkspaceOverview } from '../shared/workspace-types';
+import type { ArtifactEntry, WorkspaceOverview } from '../shared/workspace-types';
 import { pcbDrcStatus, type PcbDrcChip } from '../shared/pcb-drc';
 import { apiUrls } from '../shared/urls';
-import { findArtifactByPath } from './view-utils';
-import { isRecord } from '../shared/guards';
+import { fileTypeLabel, findArtifactByPath } from './view-utils';
 
 /** The variant a file path names. The longest id wins: `v1-tap.pdf` belongs to `v1-tap`, not to `v1`. */
 export const variantOfPath = (path: string, variantIds: readonly string[]): string | null => {
@@ -73,58 +72,6 @@ export const pcbKindLabel = (kind: string): string => {
   const known = KIND_LABELS[clean.toLowerCase()];
   if (known) return known;
   return clean.replace(/[-_]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
-};
-
-const fileTypeLabel = (path: string): string => {
-  const base = path.split(/[?#]/)[0]?.split('/').pop() ?? path;
-  const dot = base.lastIndexOf('.');
-  if (dot > 0 && dot < base.length - 1) {
-    const ext = base.slice(dot + 1).toUpperCase();
-    return ext.length <= 6 ? ext : ext.slice(0, 6);
-  }
-  return 'FILE';
-};
-
-const manifestExportRows = (manifest: Record<string, unknown> | null | undefined): PcbExportRow[] => {
-  if (!isRecord(manifest)) return [];
-  const rows: PcbExportRow[] = [];
-  const push = (row: PcbExportRow): void => {
-    if (!row.path) return;
-    if (rows.some((existing) => existing.path === row.path && existing.kind === row.kind)) return;
-    rows.push(row);
-  };
-  if (Array.isArray(manifest.exports)) {
-    for (const raw of manifest.exports) {
-      if (!isRecord(raw)) continue;
-      const pathValue = typeof raw.path === 'string' ? raw.path.trim() : '';
-      const kind = typeof raw.kind === 'string' ? raw.kind.trim() : '';
-      const isPcb =
-        /gerber|pick.?and.?place|pcb|jlc|drc|board|drill/i.test(kind) ||
-        pathValue.startsWith('pcb/') ||
-        /pcb/i.test(pathValue);
-      if (!isPcb) continue;
-      push({
-        kind,
-        path: pathValue,
-        sha256: typeof raw.sha256 === 'string' && raw.sha256.trim() ? raw.sha256.trim() : null,
-        ts: typeof raw.ts === 'string' && raw.ts.trim() ? raw.ts.trim() : null,
-      });
-    }
-  }
-  const pcb = isRecord(manifest.pcb) ? manifest.pcb : null;
-  if (pcb && isRecord(pcb.exports)) {
-    for (const [kind, value] of Object.entries(pcb.exports)) {
-      if (typeof value !== 'string' || !value.trim()) continue;
-      push({ kind, path: value.trim(), sha256: null, ts: null });
-    }
-  }
-  return rows;
-};
-
-const exportRowsFor = (overview: WorkspaceOverview): PcbExportRow[] => {
-  const fromSummary = overview.pcb?.exportRows ?? [];
-  if (fromSummary.length > 0) return fromSummary;
-  return manifestExportRows(overview.pcb?.manifest);
 };
 
 export const isPcbPreviewArtifact = (artifact: ArtifactEntry): boolean => {
@@ -221,13 +168,12 @@ export function buildPcbFilesView(
     kind?: string;
     sha256?: string | null;
     updatedAt?: string | null;
-    forceMissing?: boolean;
   }): void => {
     const rel = input.path.trim();
     if (!rel || seen.has(`${input.role}:${rel}`)) return;
     seen.add(`${input.role}:${rel}`);
     const artifact = artifactFor(rel);
-    const present = input.forceMissing ? false : exists(rel);
+    const present = exists(rel);
     rows.push({
       path: rel,
       role: input.role,
@@ -242,18 +188,7 @@ export function buildPcbFilesView(
   };
 
   const sourcePath = sources.pcbPath?.trim() || readiness?.pcbPath?.trim() || summary?.source?.trim() || null;
-  const adapter =
-    overview.effectiveEda?.adapters?.pcb ??
-    readiness?.adapter ??
-    overview.project?.adapters?.pcb ??
-    overview.schematic?.adapter ??
-    null;
-  let sourceMissing = false;
-  if (sourcePath) {
-    if (sources.pcbPath) sourceMissing = !exists(sources.pcbPath);
-    else if (readiness?.pcbPath === sourcePath) sourceMissing = readiness.pcbExists !== true;
-    else sourceMissing = !exists(sourcePath);
-  }
+  const adapter = overview.effectiveEda.adapters.pcb;
   if (sourcePath) {
     const isEasyeda = adapter === 'easyeda-mcp' || /\.epcb2$/i.test(sourcePath);
     addRow({
@@ -261,7 +196,6 @@ export function buildPcbFilesView(
       role: 'pcb-source',
       label: isEasyeda ? 'PCB document' : 'PCB source',
       kind: 'pcb-source',
-      forceMissing: sourceMissing,
     });
   }
 
@@ -286,8 +220,7 @@ export function buildPcbFilesView(
     });
   }
 
-  const exportRows = exportRowsFor(overview);
-  for (const row of exportRows) {
+  for (const row of summary?.exportRows ?? []) {
     addRow({
       path: row.path,
       role: /board[-_ ]?preview/i.test(row.path) || /preview/i.test(row.kind) ? 'preview' : 'export',
@@ -313,17 +246,13 @@ export function buildPcbFilesView(
     }
   }
 
-  const primary = rows;
-  const primaryPaths = new Set(primary.map((row) => row.path));
+  const primaryPaths = new Set(rows.map((row) => row.path));
   const other: PcbFileRow[] = [];
-  const otherSeen = new Set<string>();
   for (const artifact of artifacts) {
     if (!artifact.path.startsWith('pcb/')) continue;
     if (primaryPaths.has(artifact.path)) continue;
     if (activePrefix && artifact.path.startsWith(activePrefix)) continue;
     if (artifact.path === 'pcb/versions/.gitkeep') continue;
-    if (otherSeen.has(artifact.path)) continue;
-    otherSeen.add(artifact.path);
     other.push({
       path: artifact.path,
       role: isPcbPreviewArtifact(artifact) ? 'preview' : 'other',
@@ -340,10 +269,10 @@ export function buildPcbFilesView(
   const previews = selectPcbPreviews(artifacts, variantId, revision, variantIdsOf(overview));
   return {
     revision,
-    primary,
+    primary: rows,
     other,
     previews,
-    latestUpdatedAt: latestIso(primary.map((row) => row.updatedAt)),
+    latestUpdatedAt: latestIso(rows.map((row) => row.updatedAt)),
   };
 }
 

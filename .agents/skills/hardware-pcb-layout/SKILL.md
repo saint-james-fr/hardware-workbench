@@ -66,7 +66,8 @@ Work that has gone wrong before:
   `create-board-outline.mjs`, `place-align-components.mjs`, `auto-route-pcb.mjs`,
   `pcb-3d-preview.mjs`. `jlc-library-footprints.mjs` gives the JLC library pads, pin names and CPL rotation
   offset of the ordered parts, also for KiCad boards
-- Iterate place/route → **PCB DRC** until clean; record `pcb.drc` in manifest
+- Iterate place/route → **PCB DRC** until clean; record `pcb.drc` in the manifest **after** `hwb pcb export-sync`
+  (syncing a new revision clears the old result)
 - Verify the **real 2D/3D/export state** (not just VLab placement summaries): polygon board
   outlines vs component Y signs can disagree, and VLab placement reports can report the opposite
   sign / units (mil vs mm). Use `pcb-3d-preview.mjs` (`openPcb3DPreview` +

@@ -3,14 +3,9 @@
 // desk surface wrapper and open-in-new-tab. Project/variant context comes from the workspace shell.
 
 import '../debug.css';
-import { icon } from '../ui';
 import type { ProjectPageContext, WorkspacePageModule } from '../types';
-import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
-import { isTrustedDeskEvent } from '../desk-message';
-import { trackDeskControls } from '../desk-layout';
-import { createDeskLvsControl } from '../lvs-status';
-import { buildDeskUrl, deskHref, PAGE_LABELS } from '../../shared/urls';
-import type { WorkspaceToDeskMessage } from '../../shared/desk-bridge';
+import { mountDeskFrame } from '../desk-frame';
+import { buildDeskUrl, PAGE_LABELS } from '../../shared/urls';
 
 let cleanup: (() => void) | null = null;
 
@@ -72,62 +67,17 @@ function mountBredbord(root: HTMLElement, ctx: ProjectPageContext): void {
   const surface = el('section', 'desk-surface desk-surface--bredbord');
   surface.setAttribute('aria-label', `Live 3D desk for ${projectId}${variantId ? ` (${variantId})` : ''}`);
 
-  const frame = el('iframe', 'desk-frame');
-  frame.title = deskIframeTitle(projectId, variantId);
-  frame.setAttribute('allow', 'fullscreen; clipboard-read; clipboard-write');
-  frame.setAttribute('allowfullscreen', '');
-
   const loading = el('p', 'desk-loading', 'Loading 3D desk…');
   loading.setAttribute('role', 'status');
   loading.setAttribute('aria-live', 'polite');
 
-  const controls = el('div', 'desk-controls');
-  controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', 'Desk view controls');
-
-  const fsButton = el('button', 'desk-ctl desk-fs-btn');
-  fsButton.type = 'button';
-  fsButton.setAttribute('aria-pressed', 'false');
-  const fsLabel = el('span', 'desk-ctl-label', 'Fullscreen');
-  fsLabel.dataset.fsLabel = '';
-  fsButton.append(icon('fullscreen'), fsLabel);
-
-  const openLink = el('a', 'desk-ctl desk-open-link');
-  openLink.href = deskHref({ project: projectId, variant: variantId });
-  openLink.target = '_blank';
-  openLink.rel = 'noopener';
-  openLink.setAttribute('aria-label', 'Open full desk in a new tab');
-  openLink.title = 'Open full desk in a new tab';
-  openLink.append(icon('external'), el('span', 'desk-ctl-label', 'Open full desk'));
-
-  const lvsControl = createDeskLvsControl(() => sendDesk({ type: 'hwb:show-lvs' }));
-  controls.append(fsButton, lvsControl.button, openLink);
-  surface.append(frame, loading, controls);
   wrapper.append(heading, surface);
   root.replaceChildren(wrapper);
-
-  const controlsLayout = trackDeskControls(frame, controls);
-
-  const sendDesk = (msg: WorkspaceToDeskMessage): void => {
-    const win = frame.contentWindow;
-    if (!win) return;
-    try {
-      win.postMessage(msg, window.location.origin);
-    } catch {
-      /* ignore cross-frame races */
-    }
-  };
-
-  const onMessage = (event: MessageEvent): void => {
-    if (!isTrustedDeskEvent(event, window.location.origin, frame.contentWindow)) return;
-    if (event.data.type === 'hwb:ready') controlsLayout.send();
-    else if (event.data.type === 'hwb:lvs') lvsControl.setStatus(event.data.status);
-  };
-  window.addEventListener('message', onMessage);
+  const { frame, send, stop } = mountDeskFrame(surface, ctx, { frameClass: 'desk-frame', status: loading });
 
   frame.addEventListener('load', () => {
     loading.hidden = true;
-    sendDesk({ type: 'hwb:ping' });
+    send({ type: 'hwb:ping' });
   });
   frame.addEventListener('error', () => {
     loading.hidden = false;
@@ -135,14 +85,8 @@ function mountBredbord(root: HTMLElement, ctx: ProjectPageContext): void {
   });
   frame.src = url;
 
-  const fullscreen: FullscreenController = createFullscreenController(surface, fsButton, {
-    toast: ctx.toast,
-  });
-
   cleanup = () => {
-    window.removeEventListener('message', onMessage);
-    controlsLayout.stop();
-    fullscreen.destroy();
+    stop();
     wrapper.remove();
   };
 }

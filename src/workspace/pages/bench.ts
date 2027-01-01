@@ -5,7 +5,7 @@
 // overlays, no in-app chat: all scenario/result data stays file-backed.
 
 import '../debug.css';
-import { icon } from '../ui';
+import { copyWithToast, icon } from '../ui';
 import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import type { BenchWorkspaceView, DebugProbePoint, DebugScenarioView } from '../../shared/workspace-types';
 import type {
@@ -13,15 +13,13 @@ import type {
   DeskMeterReading,
   DeskProbePlacement,
   DeskSelection,
+  DeskToWorkspaceMessage,
   WorkspaceToDeskMessage,
 } from '../../shared/desk-bridge';
-import { isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
 import { benchStepKind, evaluateBenchMeasurement, formatTypedExpect, parseReading } from '../../shared/bench-checklist';
-import { buildDeskUrl, deskHref } from '../../shared/urls';
+import { buildDeskUrl } from '../../shared/urls';
 import { bindImageAttach, pickImage } from '../attachments';
-import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
-import { trackDeskControls } from '../desk-layout';
-import { createDeskLvsControl } from '../lvs-status';
+import { mountDeskFrame } from '../desk-frame';
 
 import {
   METER_MODE_DETAILS,
@@ -133,37 +131,10 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
   const deskPane = el('section', 'bench-desk-pane');
   deskPane.setAttribute('aria-label', 'Live 3D desk');
 
-  const frame = el('iframe', 'desk-frame bench-desk-frame');
-  frame.title = deskIframeTitle(projectId, variantId);
-  frame.setAttribute('allow', 'fullscreen; clipboard-read; clipboard-write');
-  frame.setAttribute('allowfullscreen', '');
-
-  const deskControls = el('div', 'desk-controls');
-  deskControls.setAttribute('role', 'group');
-  deskControls.setAttribute('aria-label', 'Desk view controls');
-
-  const fsButton = el('button', 'desk-ctl desk-fs-btn');
-  fsButton.type = 'button';
-  fsButton.setAttribute('aria-pressed', 'false');
-  const fsLabel = el('span', 'desk-ctl-label', 'Fullscreen');
-  fsLabel.dataset.fsLabel = '';
-  fsButton.append(icon('fullscreen'), fsLabel);
-
-  const openLink = el('a', 'desk-ctl desk-open-link');
-  openLink.href = deskHref({ project: projectId, variant: variantId });
-  openLink.target = '_blank';
-  openLink.rel = 'noopener';
-  openLink.setAttribute('aria-label', 'Open full desk in a new tab');
-  openLink.title = 'Open full desk in a new tab';
-  openLink.append(icon('external'), el('span', 'desk-ctl-label', 'Open full desk'));
-
   const deskStatus = el('p', 'bench-desk-status', 'Connecting to desk…');
   deskStatus.setAttribute('role', 'status');
   deskStatus.setAttribute('aria-live', 'polite');
 
-  const lvsControl = createDeskLvsControl(() => sendDesk({ type: 'hwb:show-lvs' }));
-  deskControls.append(fsButton, lvsControl.button, openLink);
-  deskPane.append(frame, deskStatus, deskControls);
   if (deskSkipped) {
     layout.classList.add('bench-layout--guide-only');
     layout.append(guide);
@@ -173,11 +144,12 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
   wrapper.append(layout);
   root.replaceChildren(wrapper);
 
-  const controlsLayout = trackDeskControls(frame, deskControls);
-
-  const fullscreen: FullscreenController = createFullscreenController(deskPane, fsButton, {
-    toast: ctx.toast,
+  const desk = mountDeskFrame(deskPane, ctx, {
+    frameClass: 'desk-frame bench-desk-frame',
+    status: deskStatus,
+    onMessage: onDeskMessage,
   });
+  const { frame } = desk;
 
   function setDeskStatus(text: string, tone?: 'ok' | 'warn'): void {
     deskStatus.textContent = text;
@@ -192,14 +164,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
   }
 
   function sendDesk(msg: WorkspaceToDeskMessage): void {
-    if (deskSkipped) return;
-    const win = frame.contentWindow;
-    if (!win) return;
-    try {
-      win.postMessage(msg, window.location.origin);
-    } catch {
-      /* ignore cross-frame races */
-    }
+    if (!deskSkipped) desk.send(msg);
   }
 
   function startRetry(): void {
@@ -230,6 +195,15 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     return scenarioSteps(scenario).find((s) => stepKey(s.step) === state.activeStepKey) ?? null;
   }
 
+  /** What was typed for a step never moves to another one. */
+  function clearStepInput(): void {
+    state.reading = '';
+    state.note = '';
+    state.pendingImages = [];
+    state.diagnosis = null;
+    state.diagnosisStepKey = null;
+  }
+
   function reconcileState(): void {
     const scenarios = state.view?.scenarios ?? [];
     const existing = state.scenarioId ? scenarios.find((s) => s.id === state.scenarioId) : undefined;
@@ -241,8 +215,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
       if (preferredId !== state.scenarioId) {
         state.scenarioId = preferredId;
         state.activeStepKey = null;
-        state.diagnosis = null;
-        state.diagnosisStepKey = null;
+        clearStepInput();
       }
     }
     const scenario = currentScenario();
@@ -254,8 +227,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     const keys = steps.map((s) => stepKey(s.step));
     if (!state.activeStepKey || !keys.includes(state.activeStepKey)) {
       state.activeStepKey = defaultStepKey(steps);
-      state.diagnosis = null;
-      state.diagnosisStepKey = null;
+      clearStepInput();
     }
   }
 
@@ -343,12 +315,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
       step: step ? { step: step.step, title: step.title } : null,
       selection: state.selection,
     });
-    try {
-      await ctx.copy(text);
-      ctx.toast('Selection copied for the agent', 'ok');
-    } catch {
-      ctx.toast('Could not copy selection to the clipboard', 'warn');
-    }
+    await copyWithToast(ctx, text, 'Selection copied for the agent');
   }
 
   function buildDiagnosisForActiveStep(): string | null {
@@ -403,11 +370,11 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     if (state.logging) return;
     const prompt = buildDiagnosisForActiveStep();
     if (!prompt) return;
+    const key = state.activeStepKey;
     const ok = await logResult('fail', prompt);
-    if (!ok) {
-      const step = currentStep();
+    if (!ok && state.activeStepKey === key) {
       state.diagnosis = prompt;
-      state.diagnosisStepKey = step ? stepKey(step.step) : null;
+      state.diagnosisStepKey = key;
       renderGuide({ focusTarget: 'diagnosis' });
     }
     try {
@@ -438,12 +405,13 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
       });
       await ctx.api.logBench(projectId, input);
       if (!alive) return false;
-      state.reading = '';
-      state.note = '';
-      state.pendingImages = [];
-      state.diagnosis = diagnosis ?? null;
-      state.diagnosisStepKey = diagnosis ? stepKey(step.step) : null;
-      if (nextKey) state.activeStepKey = nextKey;
+      // Another step was opened during the save: what was typed there stays.
+      if (state.activeStepKey === stepKey(step.step)) {
+        clearStepInput();
+        state.diagnosis = diagnosis ?? null;
+        state.diagnosisStepKey = diagnosis ? stepKey(step.step) : null;
+        if (nextKey) state.activeStepKey = nextKey;
+      }
       await reload({ focusTarget: diagnosis && !nextKey ? 'diagnosis' : 'step' });
       ctx.toast(
         diagnosis
@@ -517,27 +485,32 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     return button;
   }
 
+  function photoLink(imagePath: string): HTMLAnchorElement {
+    const link = el('a');
+    link.href = ctx.api.contentUrl(projectId, imagePath);
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.title = imagePath;
+    const img = el('img');
+    img.src = link.href;
+    img.alt = 'Step photo attachment';
+    img.loading = 'lazy';
+    link.append(img);
+    return link;
+  }
+
   function renderBenchImages(images: string[], onRemove?: () => void): HTMLElement {
     const row = el('div', 'bench-thumbs');
     for (const imagePath of images) {
       const thumb = el('div', 'bench-thumb');
-      const link = el('a');
-      link.href = ctx.api.contentUrl(projectId, imagePath);
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.title = imagePath;
-      const img = el('img');
-      img.src = ctx.api.contentUrl(projectId, imagePath);
-      img.alt = 'Step photo attachment';
-      img.loading = 'lazy';
-      link.append(img);
+      const link = photoLink(imagePath);
       thumb.append(link, el('span', 'bench-thumb-path', imagePath));
       const remove = el('button', 'bench-thumb-remove');
       remove.append(icon('close'));
       remove.type = 'button';
       remove.setAttribute('aria-label', `Remove image ${imagePath}`);
       remove.addEventListener('click', () => {
-        state.pendingImages = state.pendingImages.filter((item) => item !== imagePath);
+        images.splice(images.indexOf(imagePath), 1);
         onRemove?.();
       });
       thumb.append(remove);
@@ -609,10 +582,16 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
       const row = renderBenchImages(state.pendingImages, () => renderThumbs());
       attach.replaceChildren(attachHead, row);
     };
+    const images = state.pendingImages;
     const addPendingImage = (assetPath: string): void => {
       if (!alive) return;
-      if (!state.pendingImages.includes(assetPath)) state.pendingImages.push(assetPath);
-      renderThumbs();
+      if (state.pendingImages !== images) {
+        ctx.toast(`The step changed during the upload: ${assetPath} is not attached. Attach it again.`, 'warn');
+        return;
+      }
+      if (!images.includes(assetPath)) images.push(assetPath);
+      if (attach.isConnected) renderThumbs();
+      else renderGuide();
       ctx.toast(`Image attached: ${assetPath}`, 'ok');
     };
     attachHead.append(
@@ -700,10 +679,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     const code = el('code', 'bench-path', SCENARIO_DIR);
     empty.append(code);
     const copyPath = textButton('Copy folder path', 'btn sm', () => {
-      void ctx
-        .copy(SCENARIO_DIR)
-        .then(() => ctx.toast('Folder path copied', 'ok'))
-        .catch(() => ctx.toast('Could not copy the folder path', 'warn'));
+      void copyWithToast(ctx, SCENARIO_DIR, 'Folder path copied');
     });
     empty.append(copyPath);
     header.append(empty);
@@ -854,16 +830,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
       rows.append(row);
     };
     if (hasProbes || modeInfo) {
-      const redJack = modeInfo
-        ? modeInfo.jack === 'mA'
-          ? 'mA'
-          : modeInfo.jack === 'A'
-            ? '10 A'
-            : modeInfo.jack === 'V'
-              ? 'V Ω'
-              : null
-        : null;
-      addRow('red', 'Red', redJack, probes.red);
+      addRow('red', 'Red', modeInfo?.jackLabel ?? null, probes.red);
       addRow('black', 'Black', modeInfo ? 'COM' : null, probes.black);
     }
     setup.append(rows);
@@ -896,17 +863,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
       if (eventImages.length) {
         const row = el('div', 'bench-last-images');
         for (const imagePath of eventImages) {
-          const link = el('a');
-          link.href = ctx.api.contentUrl(projectId, imagePath);
-          link.target = '_blank';
-          link.rel = 'noopener';
-          link.title = imagePath;
-          const img = el('img');
-          img.src = ctx.api.contentUrl(projectId, imagePath);
-          img.alt = 'Step photo attachment';
-          img.loading = 'lazy';
-          link.append(img);
-          row.append(link);
+          row.append(photoLink(imagePath));
         }
         expect.append(row);
       }
@@ -1149,17 +1106,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
         if (eventImages.length) {
           const imageRow = el('div', 'bench-log-images');
           for (const imagePath of eventImages) {
-            const link = el('a');
-            link.href = ctx.api.contentUrl(projectId, imagePath);
-            link.target = '_blank';
-            link.rel = 'noopener';
-            link.title = imagePath;
-            const img = el('img');
-            img.src = ctx.api.contentUrl(projectId, imagePath);
-            img.alt = 'Step photo attachment';
-            img.loading = 'lazy';
-            link.append(img);
-            imageRow.append(link);
+            imageRow.append(photoLink(imagePath));
           }
           row.append(imageRow);
         }
@@ -1192,11 +1139,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
       return;
     }
     state.activeStepKey = key;
-    state.reading = '';
-    state.note = '';
-    state.pendingImages = [];
-    state.diagnosis = null;
-    state.diagnosisStepKey = null;
+    clearStepInput();
     state.probePlacements = [];
     renderGuide({ focusTarget: 'step' });
     sendFocusForActiveStep();
@@ -1206,11 +1149,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     if (state.scenarioId === id) return;
     state.scenarioId = id;
     state.activeStepKey = null;
-    state.reading = '';
-    state.note = '';
-    state.pendingImages = [];
-    state.diagnosis = null;
-    state.diagnosisStepKey = null;
+    clearStepInput();
     state.probePlacements = [];
     reconcileState();
     renderGuide({ focusTarget: 'step' });
@@ -1239,14 +1178,10 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     }
   }
 
-  function onMessage(event: MessageEvent): void {
-    if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
-    if (!isDeskToWorkspaceMessage(event.data)) return;
-    const msg = event.data;
+  function onDeskMessage(msg: DeskToWorkspaceMessage): void {
     if (msg.type === 'hwb:ready') {
       state.deskReady = true;
       clearRetry();
-      controlsLayout.send();
       setDeskStatus('Desk connected', 'ok');
       sendDesk({ type: 'hwb:focus', focus: state.currentFocus });
     } else if (msg.type === 'hwb:selection') {
@@ -1275,8 +1210,6 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     } else if (msg.type === 'hwb:meter-reading') {
       state.meterReading = msg.reading;
       updateMeterDisplays();
-    } else if (msg.type === 'hwb:lvs') {
-      lvsControl.setStatus(msg.status);
     } else if (msg.type === 'hwb:focus-applied') {
       state.deskReady = true;
       clearRetry();
@@ -1306,7 +1239,6 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     setDeskStatus('Could not load the 3D desk embed', 'warn');
   }
 
-  window.addEventListener('message', onMessage);
   frame.addEventListener('load', onFrameLoad);
   frame.addEventListener('error', onFrameError);
   if (!deskSkipped) {
@@ -1320,9 +1252,7 @@ function mountBench(root: HTMLElement, ctx: ProjectPageContext): void {
     alive = false;
     loadSeq += 1;
     clearRetry();
-    controlsLayout.stop();
-    fullscreen.destroy();
-    window.removeEventListener('message', onMessage);
+    desk.stop();
     frame.removeEventListener('load', onFrameLoad);
     frame.removeEventListener('error', onFrameError);
     wrapper.remove();

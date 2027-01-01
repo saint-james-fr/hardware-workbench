@@ -1082,6 +1082,21 @@ describe('PCB EDA/PCB target resolver', () => {
     expect(target.pcbUrl).toBeNull();
     expect(target.missingSource).toBe('eda/kicad/missing.kicad_pcb');
   });
+
+  it('never opens the board of another variant in the same folder', () => {
+    const target = resolvePcbEdaTarget(
+      pcbOverview([{ path: 'eda/shared/variant-a.kicad_pcb', group: 'eda' }], {
+        adapter: 'kicad',
+        projectDir: 'eda/shared',
+        pcb: { source: 'eda/shared/variant-b.kicad_pcb' },
+        readiness: { pcbPath: 'eda/shared/variant-b.kicad_pcb', pcbExists: false },
+      }),
+      'demo',
+      ctx,
+    );
+    expect(target.pcbPath).toBeNull();
+    expect(target.missingSource).toBe('eda/shared/variant-b.kicad_pcb');
+  });
 });
 
 describe('workspace settings + kickoff options', () => {

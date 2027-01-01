@@ -148,6 +148,8 @@ describe('workspace schematic emit', () => {
     expect(prompt).toContain('skidl-circuit-design');
     expect(prompt).toContain('1 human-locked (U1)');
     expect(prompt).toContain('BOM revision `2026-12-18-b`');
+    // Without the variant the command answers for the default one.
+    expect(prompt.match(/hwb schematic emit --project \/tmp\/clocker --variant perfboard/g)).toHaveLength(2);
     expect(prompt).not.toContain('easyeda-cli.mjs');
   });
 });

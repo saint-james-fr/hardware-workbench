@@ -18,8 +18,6 @@ export type BenchScenarioStep = DebugStep & {
   lastEvent?: Record<string, unknown> | null;
 };
 
-export { isTrustedDeskEvent } from '../desk-message';
-
 export function scenarioSteps(scenario: DebugScenarioView): BenchScenarioStep[] {
   return scenario.steps as unknown as BenchScenarioStep[];
 }
@@ -33,7 +31,8 @@ export type ProbeLabelInput = {
 export type MeterModeDetail = {
   label: string;
   jack: 'V' | 'mA' | 'A' | null;
-  jackLabel: string;
+  /** The print next to the jack. */
+  jackLabel: string | null;
   hint: string;
 };
 
@@ -42,7 +41,7 @@ export const METER_MODE_DETAILS: Record<string, MeterModeDetail> = {
   off: {
     label: 'Off',
     jack: null,
-    jackLabel: '—',
+    jackLabel: null,
     hint: 'The multimeter is switched off; select an active mode to take a reading.',
   },
   dcv: {
@@ -144,10 +143,7 @@ export function formatProbeLabel(point: ProbeLabelInput | null | undefined): str
 }
 
 /** Focus to send to the desk for a step: probes first, then first ref, else clear. */
-export function buildDeskFocusForStep(
-  step: DebugStep | null | undefined,
-  fallbackRefs: readonly string[] = [],
-): DeskFocus {
+export function buildDeskFocusForStep(step: DebugStep | null | undefined): DeskFocus {
   if (!step) return { kind: 'clear' };
   const red = mapDebugProbeToDesk(step.probes?.red);
   if (red) {
@@ -162,8 +158,6 @@ export function buildDeskFocusForStep(
   const refs = Array.isArray(step.refs) ? step.refs : [];
   const ref = refs.find((r): r is string => typeof r === 'string' && r.trim().length > 0);
   if (ref) return { kind: 'part', ref: ref.trim() };
-  const fallback = fallbackRefs.find((r): r is string => typeof r === 'string' && r.trim().length > 0);
-  if (fallback) return { kind: 'part', ref: fallback.trim() };
   return { kind: 'clear' };
 }
 

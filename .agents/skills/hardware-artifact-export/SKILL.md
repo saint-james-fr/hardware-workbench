@@ -94,7 +94,8 @@ to the clean bundle. Use the **manifest's declared export keys/paths** where pre
 - Register/re-hash project exports and manifest with
   `hwb pcb export-sync --revision <rev> --file <abs>:<kind> [...] --variant <id> --project <project>`
   (or MCP `hwb_pcb_export_sync`), then update `pcb.bom_revision` and `schematic.bom_revision` in
-  `eda/manifest.yaml` if the BOM revision changed; run `hwb validate`.
+  `eda/manifest.yaml` if the BOM revision changed. Write the DRC result in `pcb.drc` only now: syncing a new
+  revision clears the old one. Run `hwb validate`.
 
 **BOM / sourcing exports:**
 
