@@ -3,6 +3,9 @@ import type { DeclaredNet, OffBoardPart } from '../layout/types.js';
 import type { FlexiblePart, RigidPart } from '../layout/parts-types.js';
 import type { Render } from '../layout/types.js';
 
+/** The board every solver works on; the loader maps the document's main board onto it and back. */
+export const SOLVE_BOARD_ID = 'b1';
+
 export type NetlistRigid = { ref: string; def: RigidPart };
 export type NetlistFlexible = { ref: string; def: FlexiblePart; render: Render };
 export type NetlistOffBoard = OffBoardPart;

@@ -1,15 +1,12 @@
-import { boardProfile, nodeId, type BoardOptions, type MainHole } from '../board/layout.js';
+import { boardProfile, holeExists, nodeId, type BoardOptions, type MainHole } from '../board/layout.js';
 import type { Row } from '../board/spec.js';
-import { anchorInBounds } from '../lvs/clearance-geometry.js';
 import { pinHole, type RigidPlacement } from '../layout/parts-types.js';
-import type { Netlist } from './netlist.js';
+import { SOLVE_BOARD_ID, type Netlist } from './netlist.js';
 import { Occupancy } from './occupancy.js';
 
 const fail = (message: string): never => {
   throw new Error(message);
 };
-
-const SOLVE_BOARD_ID = 'b1';
 
 const overlaps = (a: RigidPlacement, b: RigidPlacement, board: BoardOptions): boolean => {
   if (a.boardId !== b.boardId) return false;
@@ -26,10 +23,12 @@ const overlaps = (a: RigidPlacement, b: RigidPlacement, board: BoardOptions): bo
   });
 };
 
-const fitsBoard = (placement: RigidPlacement, columns: number): boolean => {
-  if (!anchorInBounds(placement.anchor.col, columns)) return false;
+/** Every pin in a hole of the board, and no two rows of pins on the same strips (a DIP all in one half). */
+const fitsBoard = (placement: RigidPlacement, board: BoardOptions): boolean => {
   try {
-    return placement.def.pins.every((pin) => anchorInBounds(pinHole(placement, pin.id).col, columns));
+    const holes = placement.def.pins.map((pin) => pinHole(placement, pin.id));
+    if (!holes.every((hole) => holeExists(placement.boardId, hole, board))) return false;
+    return new Set(holes.map((hole) => nodeId(hole, board))).size === holes.length;
   } catch {
     return false;
   }
@@ -40,7 +39,6 @@ const tryAnchor = (
   item: Netlist['rigid'][number],
   anchor: MainHole,
   placed: readonly RigidPlacement[],
-  columns: number,
   board: BoardOptions,
   blockedNodes: ReadonlySet<string>,
 ): RigidPlacement | null => {
@@ -50,7 +48,7 @@ const tryAnchor = (
     boardId: SOLVE_BOARD_ID,
     anchor,
   };
-  if (!fitsBoard(candidate, columns)) return null;
+  if (!fitsBoard(candidate, board)) return null;
   if (placed.some((other) => overlaps(candidate, other, board))) return null;
   if (
     blockedNodes.size > 0 &&
@@ -66,14 +64,13 @@ const scanAnchor = (
   rows: readonly Row[],
   colFrom: number,
   colTo: number,
-  columns: number,
   board: BoardOptions,
   blockedNodes: ReadonlySet<string>,
 ): RigidPlacement =>
   (() => {
     for (let col = colFrom; col <= colTo; col++) {
       for (const row of rows) {
-        const hit = tryAnchor(item, { kind: 'main', col, row }, placed, columns, board, blockedNodes);
+        const hit = tryAnchor(item, { kind: 'main', col, row }, placed, board, blockedNodes);
         if (hit !== null) return hit;
       }
     }
@@ -150,10 +147,10 @@ export const placeRigidParts = (
     // An incremental solve may find the usual window full: fall back to the whole board.
     let placement: RigidPlacement;
     try {
-      placement = scanAnchor(item, placed, win.rows, win.from, win.to, columns, netlist.board, blockedNodes);
+      placement = scanAnchor(item, placed, win.rows, win.from, win.to, netlist.board, blockedNodes);
     } catch (error) {
       if (fixed.length === 0) throw error;
-      placement = scanAnchor(item, placed, ['f', 'e', 'g', 'd'], 1, columns, columns, netlist.board, blockedNodes);
+      placement = scanAnchor(item, placed, ['f', 'e', 'g', 'd'], 1, columns, netlist.board, blockedNodes);
     }
     const occ = new Occupancy();
     for (const p of placed.filter((q) => q.boardId === SOLVE_BOARD_ID)) occ.claimRigid(p);

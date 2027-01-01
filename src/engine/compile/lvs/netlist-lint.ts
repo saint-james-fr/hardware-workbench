@@ -1,6 +1,5 @@
 import type { Netlist } from '../solve/netlist.js';
 import type { Finding } from './placement.js';
-import type { Extraction } from './extract.js';
 
 const allPins = (netlist: Netlist): Set<string> => {
   const pins = new Set<string>();
@@ -16,16 +15,13 @@ const allPins = (netlist: Netlist): Set<string> => {
   return pins;
 };
 
-const emptyExtraction = (): Extraction => ({
-  nets: [],
-  netOfPin: new Map(),
-  netOfNode: new Map(),
-  unplaced: [],
-});
-
-/** Net members that no part has, or that two nets both claim. Records each pin's net in `declaredOf`. */
-export const lintNetPins = (
+/**
+ * What is wrong with the netlist itself, whatever the layout: pins no part has, pins claimed twice, pins
+ * both in a net and declared unconnected. Records each pin's net in `declaredOf`.
+ */
+export const lintNets = (
   nets: Netlist['nets'],
+  unconnected: Netlist['unconnected'],
   known: ReadonlySet<string>,
 ): { findings: Finding[]; declaredOf: Map<string, string> } => {
   const findings: Finding[] = [];
@@ -54,18 +50,7 @@ export const lintNetPins = (
       declaredOf.set(pin, net.name);
     }
   }
-  return { findings, declaredOf };
-};
-
-/**
- * Vérifie un YAML « netlist seule » sans placement : pattes connues, pas de
- * double déclaration, unconnected, et séparation GND / GND_ISO au niveau déclaré.
- */
-export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; extraction: Extraction } => {
-  const known = allPins(netlist);
-  const { findings, declaredOf } = lintNetPins(netlist.nets, known);
-
-  for (const pin of netlist.unconnected) {
+  for (const pin of unconnected) {
     if (!known.has(pin)) {
       findings.push({
         severity: 'error',
@@ -84,8 +69,8 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
     }
   }
 
-  const gndPins = new Set(netlist.nets.find((n) => n.name === 'GND')?.pins ?? []);
-  const isoPins = new Set(netlist.nets.find((n) => n.name === 'GND_ISO')?.pins ?? []);
+  const gndPins = new Set(nets.find((n) => n.name === 'GND')?.pins ?? []);
+  const isoPins = new Set(nets.find((n) => n.name === 'GND_ISO')?.pins ?? []);
   for (const pin of gndPins) {
     if (isoPins.has(pin)) {
       findings.push({
@@ -97,5 +82,9 @@ export const lintDeclaredNetlist = (netlist: Netlist): { findings: Finding[]; ex
     }
   }
 
-  return { findings, extraction: emptyExtraction() };
+  return { findings, declaredOf };
 };
+
+/** The same for a netlist that is not laid out: a PCB-only variant, or one that could not be placed. */
+export const lintDeclaredNetlist = (netlist: Netlist): Finding[] =>
+  lintNets(netlist.nets, netlist.unconnected, allPins(netlist)).findings;

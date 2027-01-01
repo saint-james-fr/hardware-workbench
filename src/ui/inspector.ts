@@ -315,9 +315,9 @@ export class Inspector {
     const desk = deskTraceFor(this.deps.store.doc);
     const pinKey = compilePinKey(part, def, this.tracePin.index);
     if (desk === null || holeLabelForPinKey(desk.circuit, pinKey) === '—') {
-      // Parts the netlist compiler does not know (buttons, displays): the hole is still a fact.
+      // Parts the netlist compiler does not know, or that are turned around: the hole is still a fact.
       const { hole, board } = part.pins[this.tracePin.index]!;
-      setText(host, `Hole ${hole} (${board}). Net trace does not cover this type of part.`);
+      setText(host, `Hole ${hole} (${board}). The net trace does not cover this part as it is placed.`);
       this.deps.tools.clearNetTraceFocus();
       return;
     }

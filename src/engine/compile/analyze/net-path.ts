@@ -1,14 +1,12 @@
 import { holeKey, sameHole, type CircuitDoc, type HoleRef, type Id } from '../../circuit.js';
-import { PARTS } from '../../parts.js';
+import { PARTS, pinIds } from '../../parts.js';
 import type { BoardOptions } from '../board/layout.js';
 import { formatHole, nodeId } from '../board/layout.js';
 import { LOWER_ROWS, UPPER_ROWS } from '../board/spec.js';
-import { boardHole, boardIdsInCircuit, endpointLabel } from '../layout/board-endpoint.js';
-import { pinHole } from '../layout/parts-types.js';
-import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
-import { parseHole, parsePinRef } from '../intent/hole-ref.js';
+import { boardIdsInCircuit, endpointLabel } from '../layout/board-endpoint.js';
+import type { Circuit, Endpoint } from '../layout/types.js';
+import { parseHole } from '../intent/hole-ref.js';
 import type { DeskTrace } from './desk-trace.js';
-import { holeLabelForPinKey } from './pin-keys.js';
 import { isOffBoardLabel, isUnplacedLabel, splitHoleLabel } from './hole-labels.js';
 import { compileHoleToRef } from '../emit/holes.js';
 
@@ -28,35 +26,6 @@ const graphNodeForLabel = (label: string, boardOpts: BoardOptions): string | nul
   } catch {
     return null;
   }
-};
-
-const graphNodeForEndpoint = (endpoint: Endpoint, boardOpts: BoardOptions): string => {
-  if (!isBoardHole(endpoint)) return `off:${endpoint.ref}`;
-  return `${endpoint.boardId}:${nodeId(endpoint.hole, boardOpts)}`;
-};
-
-const graphNodeForPin = (circuit: Circuit, desk: DeskTrace, pinKey: string): string | null => {
-  const hole = holeLabelForPinKey(circuit, pinKey);
-  if (isOffBoardLabel(hole)) return `off:${pinKey}`;
-  if (isUnplacedLabel(hole)) return null;
-
-  try {
-    const { part, pin } = parsePinRef(pinKey);
-    const rigid = circuit.rigid.find((p) => p.ref === part);
-    if (rigid !== undefined) {
-      return graphNodeForEndpoint(boardHole(rigid.boardId, pinHole(rigid, pin)), desk.boardOpts);
-    }
-    const flex = circuit.flexible.find((p) => p.ref === part);
-    if (flex !== undefined) {
-      const index = flex.def.leads.indexOf(pin as (typeof flex.def.leads)[number]);
-      if (index >= 0) {
-        return graphNodeForEndpoint(boardHole(flex.boardId, flex.at[index]!), desk.boardOpts);
-      }
-    }
-  } catch {
-    /* fallback */
-  }
-  return graphNodeForLabel(hole, desk.boardOpts);
 };
 
 type WireEdge = { from: string; to: string };
@@ -136,75 +105,10 @@ const stripSegmentsToRefs = (circuit: Circuit, segments: readonly StripSegment[]
     return a && b ? [{ a, b }] : [];
   });
 
-const buildWireGraph = (circuit: Circuit, boardOpts: BoardOptions): Map<string, { peer: string; wire: WireEdge }[]> => {
-  const adj = new Map<string, { peer: string; wire: WireEdge }[]>();
-  const link = (a: string, b: string, wire: WireEdge): void => {
-    const la = adj.get(a) ?? [];
-    la.push({ peer: b, wire });
-    adj.set(a, la);
-  };
-  for (const w of circuit.wires) {
-    const from = labelOfEndpoint(circuit, w.from);
-    const to = labelOfEndpoint(circuit, w.to);
-    const na = graphNodeForEndpoint(w.from, boardOpts);
-    const nb = graphNodeForEndpoint(w.to, boardOpts);
-    const edge = { from, to };
-    if (na !== nb) {
-      link(na, nb, edge);
-      link(nb, na, edge);
-    }
-  }
-  return adj;
-};
-
 export type NetPath = {
   wires: WireEdge[];
   /** Hole / terminal labels along the path (compile notation). */
   nodes: string[];
-};
-
-export const pathBetweenPins = (desk: DeskTrace, fromPinKey: string, toPinKey: string): NetPath | null => {
-  const start = graphNodeForPin(desk.circuit, desk, fromPinKey);
-  const goal = graphNodeForPin(desk.circuit, desk, toPinKey);
-  if (start === null || goal === null) return null;
-  if (start === goal) {
-    return {
-      wires: [],
-      nodes: [holeLabelForPinKey(desk.circuit, fromPinKey), holeLabelForPinKey(desk.circuit, toPinKey)],
-    };
-  }
-  const adj = buildWireGraph(desk.circuit, desk.boardOpts);
-  const prev = new Map<string, { node: string; wire: WireEdge }>();
-  const q = [start];
-  const seen = new Set([start]);
-  while (q.length > 0) {
-    const cur = q.shift()!;
-    if (cur === goal) break;
-    for (const { peer, wire } of adj.get(cur) ?? []) {
-      if (seen.has(peer)) continue;
-      seen.add(peer);
-      prev.set(peer, { node: cur, wire });
-      q.push(peer);
-    }
-  }
-  if (!seen.has(goal)) return null;
-  const wires: WireEdge[] = [];
-  let n = goal;
-  while (n !== start) {
-    const p = prev.get(n);
-    if (!p) return null;
-    wires.unshift(p.wire);
-    n = p.node;
-  }
-  const nodes = new Set<string>([
-    holeLabelForPinKey(desk.circuit, fromPinKey),
-    holeLabelForPinKey(desk.circuit, toPinKey),
-  ]);
-  for (const w of wires) {
-    nodes.add(w.from);
-    nodes.add(w.to);
-  }
-  return { wires, nodes: [...nodes] };
 };
 
 const netIdOfLabel = (desk: DeskTrace, label: string): string | undefined => {
@@ -288,20 +192,8 @@ export const partPinsFromCompileKeys = (doc: CircuitDoc, pinKeys: readonly strin
     if (!part) continue;
     const def = PARTS[part.def];
     if (!def) continue;
-    let pin = 0;
-    switch (def.kind) {
-      case 'led':
-      case 'diode':
-        pin = tail === 'a' ? 0 : 1;
-        break;
-      case 'jack':
-        pin = def.pinNames.indexOf(tail);
-        if (pin < 0) continue;
-        break;
-      default:
-        pin = Number(tail) - 1;
-        if (!Number.isFinite(pin) || pin < 0) continue;
-    }
+    const pin = pinIds(def).indexOf(tail);
+    if (pin < 0) continue;
     out.push({ id, pin });
   }
   return out;

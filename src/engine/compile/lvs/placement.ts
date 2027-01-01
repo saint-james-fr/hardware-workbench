@@ -1,4 +1,12 @@
-import { formatHole, holePosition, type BoardOptions, type Hole, type MainHole } from '../board/layout.js';
+import {
+  formatHole,
+  holeExists,
+  holePosition,
+  optionsForBoard,
+  type BoardOptions,
+  type Hole,
+  type MainHole,
+} from '../board/layout.js';
 import { RAVINE_SPAN } from '../board/spec.js';
 import { bodyBlocksHole, horizontalBodies } from './clearance-geometry.js';
 import { isDupontAgainstFlexLead, roomiestRowNear } from '../geometry/dupont-clearance.js';
@@ -10,6 +18,7 @@ export type Severity = 'error' | 'warning';
 
 /** Every check has one code. A union, so a comparison with a code that no longer exists does not compile. */
 export type FindingCode =
+  | 'LVS_DESK_SKIPPED'
   | 'body-over-hole'
   | 'center-gap'
   | 'crowded-hole'
@@ -17,6 +26,7 @@ export type FindingCode =
   | 'floating-pin'
   | 'hole-conflict'
   | 'isolation-bridge'
+  | 'joined-inside'
   | 'layout-reconciled'
   | 'lead-span-long'
   | 'lead-span-short'
@@ -121,11 +131,11 @@ const checkHorizontalBodyWireCrossing = (circuit: Circuit): Finding[] => {
   return findings;
 };
 
-const checkRigid = (placement: RigidPlacement): Finding[] => {
+const checkRigid = (placement: RigidPlacement, options: BoardOptions): Finding[] => {
   const findings: Finding[] = [];
-  let holes: Hole[];
+  let zs: number[];
   try {
-    holes = placement.def.pins.map((pin) => pinHole(placement, pin.id));
+    zs = placement.def.pins.map((pin) => holePosition(pinHole(placement, pin.id), options).z);
   } catch (error) {
     return [
       {
@@ -137,7 +147,6 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
     ];
   }
 
-  const zs = holes.map((hole) => holePosition(hole).z);
   const span = Math.max(...zs) - Math.min(...zs);
   if (round(span) !== round(placement.def.rowSpanMm)) {
     findings.push({
@@ -166,10 +175,13 @@ const checkRigid = (placement: RigidPlacement): Finding[] => {
 export const checkPlacement = (circuit: Circuit, options: BoardOptions = {}): Finding[] => {
   const findings: Finding[] = [];
 
-  for (const placement of circuit.rigid) findings.push(...checkRigid(placement));
+  for (const placement of circuit.rigid)
+    findings.push(...checkRigid(placement, optionsForBoard(options, placement.boardId)));
 
   for (const item of circuit.flexible) {
-    const span = distance(item.at[0], item.at[1], options);
+    const board = optionsForBoard(options, item.boardId);
+    if (!item.at.every((hole) => holeExists(item.boardId, hole, options))) continue;
+    const span = distance(item.at[0], item.at[1], board);
     if (span < item.def.minSpanMm - TOLERANCE) {
       findings.push({
         severity: 'error',

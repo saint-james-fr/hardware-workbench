@@ -15,8 +15,8 @@ import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext, type HwbContext } from './project.js';
 import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds, migrateLegacyBom } from './bom.js';
-import { projectDefaultsFromManifest, variantOverridesFromDoc } from './build-config.js';
-import { resolveEffectiveBuildConfig } from '../shared/build-config.js';
+import { projectDefaultsFromManifest } from './build-config.js';
+import { resolveEffectiveBuildConfig, variantOverridesFromDoc } from '../shared/build-config.js';
 import type {
   NeedsYouItem,
   ProjectDetail,
@@ -141,14 +141,12 @@ const scanVariants = (
         mirrorCandidate && repoRoot && existsSync(path.join(repoRoot, mirrorCandidate)) ? mirrorCandidate : null;
       const doc = raw as NetlistDoc | null;
       const effective = resolveEffectiveBuildConfig(projectDefaults, variantOverridesFromDoc(raw));
-      const rawMode = doc !== null && typeof doc === 'object' ? deskLayoutMode(doc) : ('auto' as const);
-      const layoutMode = effective.deskSkipped ? ('skip' as const) : rawMode === 'skip' ? ('auto' as const) : rawMode;
       out.push({
         id,
         name,
         path: pathInProject,
         kind: 'netlist',
-        deskLayoutMode: layoutMode,
+        deskLayoutMode: deskLayoutMode(doc ?? {}, projectDefaults),
         buildMedium: effective.buildMedium,
         buildMediumSource: effective.buildMediumSource,
         deskSource: effective.deskSource,

@@ -149,4 +149,22 @@ describe('project file operations', () => {
     expect(read.status, read.stderr).toBe(0);
     expect(read.stdout).toBe('# CLI goals\n');
   });
+
+  it('refuses a circuit_write that empties a desk-pinned layout, and writes one that keeps it', async () => {
+    const repoRoot = track(makeTempProject({ name: 'circuit-write' }));
+    const path = 'circuits/pinned.yaml';
+    const head = 'name: pinned\nmeta: { layout: desk }\nparts:\n  R1: { type: resistor, value: 1k }\nnets: {}\n';
+    const layout = 'placement:\n  R1: { a: 1a, b: 5a }\nwires:\n  - [1b, 5b]\n';
+    mkdirSync(join(repoRoot, 'circuits'), { recursive: true });
+    writeFileSync(join(repoRoot, path), head + layout);
+    const write = (yaml: string, layoutReset?: boolean) =>
+      runOperation('circuit_write', { path, yaml, layoutReset }, { repoRoot, caller: 'mcp' });
+
+    for (const lost of [head, `${head}placement:\nwires:\n`, `${head}placement: {}\nwires: []\n`]) {
+      expect((await write(lost)).structured).toMatchObject({ ok: false, code: 'DESK_LAYOUT_KEPT' });
+    }
+    expect(readFileSync(join(repoRoot, path), 'utf8')).toBe(head + layout);
+    expect((await write(head.replace('1k', '2k') + layout)).ok).toBe(true);
+    expect((await write(head, true)).ok).toBe(true);
+  });
 });

@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Circuit } from '../../src/engine/compile/layout/types';
-import { loadNetlist, NetlistError } from '../../src/engine/compile/intent/load';
+import { NetlistError } from '../../src/engine/compile/intent/errors';
+import { loadNetlist } from '../../src/engine/compile/intent/load';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 

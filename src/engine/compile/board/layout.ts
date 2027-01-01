@@ -1,19 +1,6 @@
-import { BB830_PROFILE, type CompileBoardProfile } from './profile.js';
-import {
-  COLUMNS,
-  PITCH,
-  RAIL_GROUP_GAP,
-  RAIL_GROUP_SIZE,
-  RAIL_HOLES,
-  RAIL_PAIR_SPACING,
-  RAIL_TO_MAIN,
-  RAVINE_SPAN,
-  ROWS,
-  UPPER_ROWS,
-  type Row,
-} from './spec.js';
-
-export type Point3 = { x: number; y: number; z: number };
+import { BB830_PROFILE, compileProfileOf, type CompileBoardProfile } from './profile.js';
+import { boardSpec, type BoardType } from '../../breadboard.js';
+import { ROWS, UPPER_ROWS, type Row } from './spec.js';
 
 export type Bank = 'top' | 'bottom';
 export type Polarity = '+' | '-';
@@ -47,66 +34,21 @@ export const perfColFromLetter = (letter: string): number => {
  */
 export type NodeId = string;
 
-/** Demi-largeur de la zone principale, de l'axe central au centre de la rangée `a`. */
-const MAIN_HALF_SPAN = (ROWS.length / 2 - 1) * PITCH + RAVINE_SPAN / 2;
-
-const RAIL_INNER_Z = MAIN_HALF_SPAN + RAIL_TO_MAIN;
-const RAIL_OUTER_Z = RAIL_INNER_Z + RAIL_PAIR_SPACING;
-
-const railSpan = (railHoles: number): number => {
-  const railGroups = railHoles / RAIL_GROUP_SIZE;
-  const railGroupPitch = (RAIL_GROUP_SIZE - 1) * PITCH + RAIL_GROUP_GAP;
-  return (railGroups - 1) * railGroupPitch + (RAIL_GROUP_SIZE - 1) * PITCH;
-};
-
-const RAIL_GROUP_PITCH = (RAIL_GROUP_SIZE - 1) * PITCH + RAIL_GROUP_GAP;
-
 export const isUpperRow = (row: Row): boolean => (UPPER_ROWS as readonly string[]).includes(row);
 
-export const rowZ = (row: Row): number => {
-  const i = ROWS.indexOf(row);
-  if (i < 0) throw new Error(`Unknown row ${row}`);
-  return i < 5 ? MAIN_HALF_SPAN - i * PITCH : -MAIN_HALF_SPAN + (ROWS.length - 1 - i) * PITCH;
+/** `30f` (compile YAML) → `f30` (bredbord saved hole name); `perf-az18` stays `A1`..`Z18`. */
+export const compileHoleToBredbordName = (hole: Hole): string => {
+  if (hole.kind === 'perf') return `${perfColLetter(hole.col)}${hole.row}`;
+  if (hole.kind === 'main') return `${hole.row}${hole.col}`;
+  return `${hole.bank === 'top' ? 'T' : 'B'}${hole.polarity}${hole.index}`;
 };
 
-export const colX = (col: number, columns: number = COLUMNS): number => {
-  if (!Number.isInteger(col) || col < 1 || col > columns) {
-    throw new RangeError(`Column ${col} is outside 1..${columns}`);
-  }
-  return (col - 1 - (columns - 1) / 2) * PITCH;
-};
-
-export const railHoleX = (index: number, railHoles: number = RAIL_HOLES): number => {
-  if (!Number.isInteger(index) || index < 1 || index > railHoles) {
-    throw new RangeError(`Rail hole ${index} is outside 1..${railHoles}`);
-  }
-  const span = railSpan(railHoles);
-  const group = Math.floor((index - 1) / RAIL_GROUP_SIZE);
-  const within = (index - 1) % RAIL_GROUP_SIZE;
-  return -span / 2 + group * RAIL_GROUP_PITCH + within * PITCH;
-};
-
-export const railZ = (bank: Bank, polarity: Polarity): number => {
-  const magnitude = polarity === '+' ? RAIL_OUTER_Z : RAIL_INNER_Z;
-  return bank === 'top' ? magnitude : -magnitude;
-};
-
-export const holePosition = (hole: Hole, options: BoardOptions = {}): Point3 => {
-  if (hole.kind === 'perf') {
-    return {
-      x: (hole.col - 1 - (PERF_COLS - 1) / 2) * PITCH,
-      y: 0,
-      z: ((PERF_ROWS - 1) / 2 - (hole.row - 1)) * PITCH,
-    };
-  }
-  const profile = boardProfile(options);
-  return hole.kind === 'main'
-    ? { x: colX(hole.col, profile.columns), y: 0, z: rowZ(hole.row) }
-    : {
-        x: railHoleX(hole.index, profile.railHoles),
-        y: 0,
-        z: railZ(hole.bank, hole.polarity),
-      };
+/** Where the desk has this hole, in mm from the middle of the board. */
+export const holePosition = (hole: Hole, options: BoardOptions = {}): { x: number; z: number } => {
+  const { kind } = boardProfile(options);
+  const found = boardSpec(kind).hole(compileHoleToBredbordName(hole));
+  if (found === undefined) throw new RangeError(`There is no hole ${formatHole(hole)} on a ${kind} board`);
+  return { x: found.x, z: found.z };
 };
 
 /**
@@ -114,9 +56,31 @@ export const holePosition = (hole: Hole, options: BoardOptions = {}): Point3 => 
  * deux moitiés ne sont alors pas reliées. Piège de debug classique, donc le
  * modèle le porte explicitement plutôt que de le supposer.
  */
-export type BoardOptions = { splitRails?: boolean; profile?: CompileBoardProfile };
+export type BoardOptions = {
+  splitRails?: boolean;
+  /** The board the solver works on. */
+  profile?: CompileBoardProfile;
+  /** Every board of the desk by id: with this given, a hole on any other board does not exist. */
+  boards?: ReadonlyMap<string, BoardType>;
+};
 
 export const boardProfile = (options: BoardOptions = {}): CompileBoardProfile => options.profile ?? BB830_PROFILE;
+
+/** The same options as they are for one board of the desk. */
+export const optionsForBoard = (options: BoardOptions, boardId: string): BoardOptions => {
+  const type = options.boards?.get(boardId);
+  if (type === undefined) return options;
+  return {
+    splitRails: options.splitRails === true || boardSpec(type).splitRails,
+    profile: compileProfileOf(type) ?? boardProfile(options),
+  };
+};
+
+export const holeExists = (boardId: string, hole: Hole, options: BoardOptions): boolean => {
+  const type = options.boards === undefined ? boardProfile(options).kind : options.boards.get(boardId);
+  if (type === undefined || (hole.kind === 'perf' && (hole.col < 1 || hole.col > PERF_COLS))) return false;
+  return boardSpec(type).hole(compileHoleToBredbordName(hole)) !== undefined;
+};
 
 export const nodeId = (hole: Hole, options: BoardOptions = {}): NodeId => {
   if (hole.kind === 'perf') {
@@ -133,30 +97,26 @@ export const nodeId = (hole: Hole, options: BoardOptions = {}): NodeId => {
 export const mainHolesOfNode = (col: number, half: 'u' | 'l'): MainHole[] =>
   (half === 'u' ? UPPER_ROWS : ROWS.slice(5)).map((row) => ({ kind: 'main', col, row }) as MainHole);
 
-export const allMainHoles = function* (): Generator<MainHole> {
-  for (let col = 1; col <= COLUMNS; col++) {
+export const allMainHoles = function* (columns: number): Generator<MainHole> {
+  for (let col = 1; col <= columns; col++) {
     for (const row of ROWS) yield { kind: 'main', col, row };
   }
 };
 
-/** Le trou de rail le plus proche d'une abscisse : on branche en face, pas au hasard. */
-export const nearestRailHole = (bank: Bank, polarity: Polarity, x: number, options: BoardOptions = {}): RailHole => {
-  const { railHoles } = boardProfile(options);
-  let best = 1;
-  let bestDistance = Infinity;
-  for (let index = 1; index <= railHoles; index++) {
-    const distance = Math.abs(railHoleX(index, railHoles) - x);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = index;
-    }
-  }
-  return { kind: 'rail', bank, polarity, index: best };
-};
-
-export const railNear = (bank: Bank, polarity: Polarity, col: number, options: BoardOptions = {}): RailHole => {
-  const { columns } = boardProfile(options);
-  return nearestRailHole(bank, polarity, colX(col, columns), options);
+/** The rail hole nearest to a column, among those that are free; the nearest one when none is. */
+export const railNear = (
+  bank: Bank,
+  polarity: Polarity,
+  col: number,
+  options: BoardOptions = {},
+  isTaken: (hole: RailHole) => boolean = () => false,
+): RailHole => {
+  const { columns, railHoles } = boardProfile(options);
+  const { x } = holePosition({ kind: 'main', col: Math.min(col, columns), row: 'a' }, options);
+  const holes = Array.from({ length: railHoles }, (_, i): RailHole => ({ kind: 'rail', bank, polarity, index: i + 1 }));
+  const away = (hole: RailHole): number => Math.abs(holePosition(hole, options).x - x);
+  holes.sort((a, b) => away(a) - away(b));
+  return holes.find((hole) => !isTaken(hole)) ?? holes[0]!;
 };
 
 export const formatHole = (hole: Hole): string =>
@@ -165,9 +125,3 @@ export const formatHole = (hole: Hole): string =>
     : hole.kind === 'main'
       ? `${hole.col}${hole.row}`
       : `${hole.bank}${hole.polarity}${hole.index}`;
-
-export const BOARD_GEOMETRY = {
-  MAIN_HALF_SPAN,
-  RAIL_INNER_Z,
-  RAIL_OUTER_Z,
-} as const;

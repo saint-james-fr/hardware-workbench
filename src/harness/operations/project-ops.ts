@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { buildPartsCatalog, formatPartsCatalogMarkdown } from '../catalog.ts';
 import {
@@ -22,6 +21,7 @@ import {
   expandHome,
   formatValidateFinding,
   makeOutcome,
+  refuseLayoutLoss,
   resolveProjectDir,
   resolveProjectOutputPath,
 } from './common.ts';
@@ -475,23 +475,9 @@ export const projectOperations = [
         throw new Error('Bench scenario writes must be YAML files under reports/debug-scenarios/');
       }
       const abs = resolveProjectOutputPath(dir, normalized, ['spec', 'circuits', 'notes', 'reports/debug-scenarios']);
-      if (normalized.startsWith('circuits/') && existsSync(abs) && input.layoutReset !== true) {
-        const before = parseYaml(readFileSync(abs, 'utf8'));
-        const after = parseYaml(input.content);
-        const pinned =
-          typeof before === 'object' &&
-          before !== null &&
-          (before as { meta?: { layout?: string } }).meta?.layout === 'desk';
-        const afterRecord = typeof after === 'object' && after !== null ? (after as Record<string, unknown>) : {};
-        if (pinned && (afterRecord.placement === undefined || afterRecord.wires === undefined)) {
-          return makeOutcome({
-            ok: false,
-            isError: true,
-            exitCode: 1,
-            data: { code: 'DESK_LAYOUT_KEPT' },
-            text: `Refused: ${normalized} holds a layout a human arranged on the desk (meta.layout: desk). Keep its placement/wires sections (edit parts/nets only; new parts are placed around them), or pass layoutReset: true to discard it.`,
-          });
-        }
+      if (normalized.startsWith('circuits/') && input.layoutReset !== true) {
+        const refused = refuseLayoutLoss(abs, input.content, normalized);
+        if (refused) return refused;
       }
       const bytes = Buffer.byteLength(input.content, 'utf8');
       mkdirSync(dirname(abs), { recursive: true });

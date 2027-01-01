@@ -21,7 +21,20 @@ Ship only YAML in your hardware repo; keep bredbord-specific extensions under
   working-directory: tools/hardware-workbench
 ```
 
-No browser or simulator required for LVS.
+No browser or simulator required for LVS. The `hwb.yaml` beside `circuits/` is read, so a PCB-only project skips the
+geometry check. The exit code is 1 when there is an error; warnings are printed only.
+
+## What LVS checks
+
+The file is checked exactly as written: nothing is moved or repaired first.
+
+| Group | Codes |
+| --- | --- |
+| Electrical | `open-net`, `short-circuit`, `isolation-bridge`, `nc-connected`, `joined-inside` (the part itself joins two nets) |
+| Names in the YAML | `unknown-pin`, `duplicate-pin`, `unconnected-in-net` |
+| Holes | `off-board` (no such hole on that board), `hole-conflict` (two leads in one hole), `pin-unplaced` |
+| Part position | `row-spacing`, `center-gap`, `body-over-hole`, `lead-span-short`, `lead-span-long`, `crowded-hole` |
+| Notices | `layout-reconciled` (the desk layout and the netlist no longer match), `LVS_DESK_SKIPPED` (no desk for this variant) |
 
 ## Project metadata (optional)
 

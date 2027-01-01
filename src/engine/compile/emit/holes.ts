@@ -1,14 +1,6 @@
-import { PERF_ROWS, perfColFromLetter, perfColLetter, type Hole } from '../board/layout.js';
+import { compileHoleToBredbordName, PERF_ROWS, perfColFromLetter, type Hole } from '../board/layout.js';
 import type { Row } from '../board/spec.js';
 import type { HoleRef } from '../../circuit.js';
-
-/** `30f` (compile YAML) → `f30` (bredbord saved hole name); `perf-az18` stays `A1`..`Z18`. */
-export const compileHoleToBredbordName = (hole: Hole): string => {
-  if (hole.kind === 'perf') return `${perfColLetter(hole.col)}${hole.row}`;
-  if (hole.kind === 'main') return `${hole.row}${hole.col}`;
-  const bank = hole.bank === 'top' ? 'T' : 'B';
-  return `${bank}${hole.polarity}${hole.index}`;
-};
 
 export const compileHoleToRef = (hole: Hole, boardId: string): HoleRef => ({
   board: boardId,

@@ -10,7 +10,7 @@ import {
 } from '../engine/compile/analyze/hole-labels.js';
 import { declaredNetForPin, holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
 import type { DeskTrace } from '../engine/compile/analyze/desk-trace.js';
-import { roleForNet } from '../engine/compile/layout/net-colors.js';
+import { roleForNet, roleToBredbordColor } from '../engine/compile/layout/net-colors.js';
 import { boardIdsInCircuit, endpointLabel } from '../engine/compile/layout/board-endpoint.js';
 import type { Circuit } from '../engine/compile/layout/types.js';
 import { parseHole } from '../engine/compile/intent/hole-ref.js';
@@ -18,22 +18,7 @@ import type { Extraction } from '../engine/compile/lvs/extract.js';
 import { el, setText } from './dom';
 import { WIRE_CSS } from './px';
 
-const netHex = (netName: string): string => {
-  const role = roleForNet(netName.split('/')[0]);
-  const color =
-    role === 'vcc'
-      ? 'red'
-      : role === 'gnd'
-        ? 'black'
-        : role === 'clock'
-          ? 'orange'
-          : role === 'data'
-            ? 'blue'
-            : role === 'signal'
-              ? 'yellow'
-              : 'green';
-  return WIRE_CSS[color];
-};
+const netHex = (netName: string): string => WIRE_CSS[roleToBredbordColor(roleForNet(netName.split('/')[0]))];
 
 const labelOfEndpoint = (circuit: Circuit, endpoint: Circuit['wires'][0]['from']): string =>
   endpointLabel(endpoint, boardIdsInCircuit(circuit).size > 1);

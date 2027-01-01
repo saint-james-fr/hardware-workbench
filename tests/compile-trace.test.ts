@@ -7,7 +7,6 @@ import { deskTraceFor } from '../src/engine/compile/analyze/desk-trace.js';
 import { compilePinKey, holeLabelForPinKey } from '../src/engine/compile/analyze/pin-keys.js';
 import {
   netFocusForPin,
-  pathBetweenPins,
   stripSegmentsOnExtractedNet,
   wiresOnExtractedNet,
 } from '../src/engine/compile/analyze/net-path.js';
@@ -49,10 +48,6 @@ describe('desk pin trace', () => {
     const local = localWiresForPin(desk!.circuit, desk!.boardOpts, d1Key, d1View!.hole);
     expect(local.length).toBeGreaterThan(0);
     expect(local.length).toBeLessThan(desk!.circuit.wires.length);
-
-    const path = pathBetweenPins(desk!, d1Key, 'U1.7');
-    expect(path).not.toBeNull();
-    expect(path!.wires.length).toBeGreaterThan(0);
 
     const gndWires = wiresOnExtractedNet(desk!, d1Key);
     expect(gndWires.length).toBeGreaterThan(0);

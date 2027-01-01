@@ -1,5 +1,5 @@
 import type { CircuitDoc, PartDoc } from '../../circuit.js';
-import type { PartDef } from '../../parts.js';
+import { pinIds, type PartDef } from '../../parts.js';
 import type { Hole } from '../board/layout.js';
 import { boardHole, boardIdsInCircuit, endpointLabel } from '../layout/board-endpoint.js';
 import { pinHole } from '../layout/parts-types.js';
@@ -7,27 +7,8 @@ import type { Circuit } from '../layout/types.js';
 import { HOLE_OFF_BOARD, HOLE_UNPLACED } from './hole-labels.js';
 
 /** Compile/LVS pin reference (`PICO.40`, `Rpd.1`, `J1.tip`). */
-export const compilePinKey = (part: PartDoc, def: PartDef, pinIndex: number): string => {
-  switch (def.kind) {
-    case 'dip':
-    case 'nano':
-    case 'sip':
-    case 'lcd':
-      return `${part.id}.${pinIndex + 1}`;
-    case 'jack':
-      return `${part.id}.${def.pinNames[pinIndex]}`;
-    case 'led':
-    case 'diode':
-      return `${part.id}.${pinIndex === 0 ? 'a' : 'k'}`;
-    case 'resistor':
-    case 'capacitor':
-    case 'transistor':
-    case 'network':
-      return `${part.id}.${pinIndex + 1}`;
-    default:
-      return `${part.id}.${pinIndex + 1}`;
-  }
-};
+export const compilePinKey = (part: PartDoc, def: PartDef, pinIndex: number): string =>
+  `${part.id}.${pinIds(def)[pinIndex]}`;
 
 /** Net name from imported YAML/`compileMeta` for this pin (not the merged extracted label). */
 export const declaredNetForPin = (doc: CircuitDoc, pinKey: string): string | null => {

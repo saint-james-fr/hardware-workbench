@@ -3,25 +3,13 @@
 // auto-place solve. Parts carry synthetic pin refs; declared nets are preserved verbatim.
 
 import { allocId, createDoc, type CircuitDoc, type PartDoc } from '../../circuit.js';
-import { PARTS, ensureGenericDip } from '../../parts.js';
+import { PARTS, ensureGenericDip, pinIds } from '../../parts.js';
 import type { Circuit } from '../layout/types.js';
 import { bredbordDefForYamlType } from '../catalog/registry.js';
-import { parseFarads, parseOhms } from '../intent/values.js';
+import { specValue } from '../intent/values.js';
 import type { PartSpec } from '../intent/parts-from-spec.js';
 import type { NetlistDoc } from '../intent/parse-doc.js';
 import { docToNetlist } from '../intent/parse-doc.js';
-import { pinIdsForPart } from '../../schematic/nets.js';
-
-const partValue = (spec: PartSpec): number | undefined => {
-  if (spec.value === undefined) return undefined;
-  if (spec.type === 'resistor' || spec.type === 'potentiometer') {
-    return typeof spec.value === 'number' ? spec.value : parseOhms(String(spec.value));
-  }
-  if ((spec.type === 'cap-ceramic' || spec.type === 'cap-electrolytic') && spec.value !== undefined) {
-    return parseFarads(spec.value);
-  }
-  return undefined;
-};
 
 const defIdFor = (ref: string, spec: PartSpec): string => {
   let mapped: string;
@@ -41,22 +29,8 @@ const defIdFor = (ref: string, spec: PartSpec): string => {
   throw new Error(`${ref}: YAML part type "${spec.type}" has no schematic part definition`);
 };
 
-export type SymbolicEmitResult = {
-  doc: CircuitDoc;
-  layout: Circuit;
-  lvs: {
-    findings: Array<{ severity: 'warning'; code: string; ref: string; message: string }>;
-    extraction: {
-      nets: [];
-      netOfPin: Map<string, string>;
-      netOfNode: Map<string, string>;
-      unplaced: [];
-    };
-  };
-};
-
 /** Build a drawable CircuitDoc for a desk-skipped netlist without requiring breadboard placement. */
-export const emitNetlistCircuitDoc = (doc: NetlistDoc): SymbolicEmitResult => {
+export const emitNetlistCircuitDoc = (doc: NetlistDoc): { doc: CircuitDoc; layout: Circuit } => {
   const netlist = docToNetlist(doc, true);
   const out = createDoc();
   out.name = netlist.name;
@@ -66,15 +40,14 @@ export const emitNetlistCircuitDoc = (doc: NetlistDoc): SymbolicEmitResult => {
 
   for (const [ref, spec] of Object.entries(doc.parts ?? {})) {
     const def = defIdFor(ref, spec);
-    const pinIds = pinIdsForPart({ def });
     const boardId = allocId(out, 'p');
     const part: PartDoc = {
       id: ref,
       def,
       // Synthetic pin holes unique per part/pin: declared nets provide connectivity, not desk clips.
-      pins: pinIds.map((pinId) => ({ board: boardId, hole: pinId })),
+      pins: pinIds(PARTS[def]!).map((pinId) => ({ board: boardId, hole: pinId })),
     };
-    const value = partValue(spec);
+    const value = specValue(spec);
     if (value !== undefined) part.value = value;
     if (spec.offBoard !== undefined) {
       part.x = spec.offBoard.x;
@@ -102,20 +75,5 @@ export const emitNetlistCircuitDoc = (doc: NetlistDoc): SymbolicEmitResult => {
     nets: [...netlist.nets],
     unconnected: [...netlist.unconnected],
   };
-  return {
-    doc: out,
-    layout,
-    lvs: {
-      findings: [
-        {
-          severity: 'warning',
-          code: 'LVS_DESK_SKIPPED',
-          ref: doc.name ?? 'circuit',
-          message:
-            '3D desk wiring check skipped (meta.layout: netlist or meta.desk: skip). Use schematic/PCB EDA verification for this variant.',
-        },
-      ],
-      extraction: { nets: [], netOfPin: new Map(), netOfNode: new Map(), unplaced: [] },
-    },
-  };
+  return { doc: out, layout };
 };

@@ -592,7 +592,6 @@
         "pins": ["Rled.2", "D1.a"]
       }
     ],
-    "unconnected": ["U1.6", "U1.8", "U1.11", "PICO.*"],
-    "boardKind": "bb830"
+    "unconnected": ["U1.6", "U1.8", "U1.11", "PICO.*"]
   }
 }

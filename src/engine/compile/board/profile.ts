@@ -1,4 +1,3 @@
-import type { BoardType } from '../../breadboard.js';
 import { COLUMNS, PERMA_FULL_COLUMNS, RAIL_HOLES } from './spec.js';
 
 /** Compile-time grid (hole naming); desk `BoardType` may differ visually (`perma1609`, `perma-full`). */
@@ -53,28 +52,14 @@ const BY_KIND: Readonly<Record<CompileBoardKind, CompileBoardProfile>> = {
   'perf-az18': PERF_AZ18_PROFILE,
 };
 
-export const profileForKind = (kind: string): CompileBoardProfile => {
-  if (kind === 'bb830' || kind === 'bb400' || kind === 'perma1609' || kind === 'perma-full' || kind === 'perf-az18') {
-    return BY_KIND[kind];
-  }
-  throw new Error(`Unknown board type "${kind}" (use bb830, bb400, perma1609, perma-full or perf-az18)`);
-};
+/** The grid of a desk board type, or null for one the compiler has no grid for (`mini`, a rail on its own…). */
+export const compileProfileOf = (type: string): CompileBoardProfile | null =>
+  Object.hasOwn(BY_KIND, type) ? BY_KIND[type as CompileBoardKind] : type === 'bb830-split' ? BB830_PROFILE : null;
 
-export const deskBoardTypeForProfile = (profile: CompileBoardProfile): BoardType => {
-  switch (profile.kind) {
-    case 'bb830':
-      return 'bb830';
-    case 'bb400':
-      return 'bb400';
-    case 'perma1609':
-      return 'perma1609';
-    case 'perma-full':
-      return 'perma-full';
-    case 'perf-az18':
-      return 'perf-az18';
-    default: {
-      const _exhaustive: never = profile.kind;
-      return _exhaustive;
-    }
+export const profileForKind = (kind: string): CompileBoardProfile => {
+  const profile = compileProfileOf(kind);
+  if (profile === null) {
+    throw new Error(`Unknown board type "${kind}" (use bb830, bb400, perma1609, perma-full or perf-az18)`);
   }
+  return profile;
 };

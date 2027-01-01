@@ -9,7 +9,7 @@ import {
   buttonPairs,
   PARTS,
   PICO_POWER,
-  pinCount,
+  pinIds,
   powerSideVolts,
   SEGMENT_NAMES,
   SEGMENT_PINS,
@@ -126,30 +126,6 @@ function declaredNetVoltage(name: string): number | null {
   return null;
 }
 
-/** Pin ids of a compiled part in `PartDoc.pins` order (YAML pin suffix → index). */
-export function pinIdsForPart(part: { def: string }): string[] {
-  const def = PARTS[part.def];
-  if (!def) return [];
-  switch (def.kind) {
-    case 'led':
-    case 'diode':
-      return ['a', 'k'];
-    case 'resistor':
-    case 'capacitor':
-      return ['1', '2'];
-    case 'jack':
-      return [...def.pinNames];
-    case 'transistor':
-    case 'pot':
-    case 'slide':
-      return ['1', '2', '3'];
-    default: {
-      const n = pinCount(def);
-      return Array.from({ length: n }, (_, i) => String(i + 1));
-    }
-  }
-}
-
 /**
  * Schematic nets for an EDA/PCB-authoritative netlist (`meta.layout: netlist`): use the declared
  * net names/pin membership directly, without needing a successful bredbord auto-place solve.
@@ -158,7 +134,9 @@ export function buildDeclaredNets(
   doc: CircuitDoc,
   declaredNets: readonly { name: string; pins: readonly string[] }[],
 ): SchNetlist {
-  const pinIds = new Map(doc.parts.map((part) => [part.id, pinIdsForPart(part)]));
+  const idsOf = new Map(
+    doc.parts.flatMap((part) => (PARTS[part.def] ? [[part.id, pinIds(PARTS[part.def])] as const] : [])),
+  );
   const nets: SchNet[] = [];
   const netOfKey = new Map<string, number>();
   for (const declared of declaredNets) {
@@ -168,7 +146,7 @@ export function buildDeclaredNets(
       if (dot <= 0) continue;
       const part = pinRef.slice(0, dot);
       const pinId = pinRef.slice(dot + 1);
-      const index = pinIds.get(part)?.indexOf(pinId) ?? -1;
+      const index = idsOf.get(part)?.indexOf(pinId) ?? -1;
       if (index < 0) continue;
       pins.push({ part, pin: index });
     }

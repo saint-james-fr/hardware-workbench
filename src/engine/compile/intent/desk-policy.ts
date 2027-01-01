@@ -1,8 +1,7 @@
 import { isNetlistOnly, type NetlistDoc } from './parse-doc.js';
 import {
-  isBuildMedium,
-  normalizeAssemblyConfig,
   resolveEffectiveBuildConfig,
+  variantOverridesFromDoc,
   type ProjectBuildDefaults,
 } from '../../../shared/build-config.js';
 
@@ -11,13 +10,6 @@ export type DeskLayoutMode = 'desk' | 'skip' | 'auto' | 'partial';
 /** A human desk layout is pinned in the variant YAML (`meta.layout: desk`). */
 export const isDeskPinned = (doc: NetlistDoc): boolean => doc.meta?.layout === 'desk';
 
-const variantOverrides = (doc: NetlistDoc) => ({
-  buildMedium: isBuildMedium(doc.meta?.build_medium) ? doc.meta.build_medium : null,
-  layout: doc.meta?.layout,
-  desk: doc.meta?.desk,
-  assembly: normalizeAssemblyConfig(doc.meta?.assembly),
-});
-
 /**
  * EDA- or PCB-authoritative netlist: no bredbord auto-place, desk, or geometry LVS.
  * Explicit: `meta.layout: netlist` or `meta.desk: skip` (or `meta.desk.skip: true`).
@@ -25,7 +17,7 @@ const variantOverrides = (doc: NetlistDoc) => ({
  * or `meta.desk: auto` keeps the desk on.
  */
 export const isDeskSkipped = (doc: NetlistDoc, project: ProjectBuildDefaults = {}): boolean =>
-  resolveEffectiveBuildConfig(project, variantOverrides(doc)).deskSkipped;
+  resolveEffectiveBuildConfig(project, variantOverridesFromDoc(doc)).deskSkipped;
 
 export const deskLayoutMode = (doc: NetlistDoc, project: ProjectBuildDefaults = {}): DeskLayoutMode => {
   if (isDeskSkipped(doc, project)) return 'skip';

@@ -13,9 +13,10 @@ import {
 } from '../board/layout.js';
 import type { Row } from '../board/spec.js';
 import type { FlexibleItem } from '../layout/types.js';
-import { ROW_SEQUENCE, pinHole, type RigidPlacement } from '../layout/parts-types.js';
+import { pinHole, type RigidPlacement } from '../layout/parts-types.js';
 import { parsePinRef } from '../intent/hole-ref.js';
-import type { Netlist } from './netlist.js';
+import { SOLVE_BOARD_ID, type Netlist } from './netlist.js';
+import { isGndFamily, isPowerFamily, mainRailPolarity } from './rails.js';
 import { netOfPin } from './pin-index.js';
 import { dupontLanding } from './landing.js';
 import { Occupancy, spanMm } from './occupancy.js';
@@ -24,18 +25,12 @@ const fail = (message: string): never => {
   throw new Error(message);
 };
 
-const SOLVE_BOARD_ID = 'b1';
-
 const narrowStartCol = (fromCol: number, columns: number, wideDefault: number): number =>
   columns <= 30 ? Math.min(columns - 3, Math.max(fromCol + 2, 24)) : Math.max(fromCol + 34, wideDefault);
 
-const isGndFamily = (name: string): boolean => /^(GND|VSS|AGND|GND_ISO)/i.test(name);
-const isPowerFamily = (name: string): boolean => /^(VBUS|VCC|\+5V|VSYS|3V3|\+5V_ISO)/i.test(name);
-
 const isRailDecoupleCap = (netA: string, netB: string): boolean => {
-  const gnd = (name: string): boolean => /^(GND|VSS|AGND)$/i.test(name);
-  const vbus = (name: string): boolean => /^(VBUS|VCC|\+5V|VSYS)$/i.test(name);
-  return (gnd(netA) && vbus(netB)) || (gnd(netB) && vbus(netA));
+  const [a, b] = [mainRailPolarity(netA), mainRailPolarity(netB)];
+  return a !== null && b !== null && a !== b;
 };
 
 const rigidPinHoles = (rigid: readonly RigidPlacement[], pinRefs: readonly string[]): MainHole[] =>
@@ -69,7 +64,6 @@ const expandMainEndpoints = (holes: readonly Hole[], occ: Occupancy, columns: nu
 };
 
 const spanOk = (def: FlexibleItem['def'], a: Hole, b: Hole, board: BoardOptions): boolean => {
-  if (a.kind !== 'main' || b.kind !== 'main') return true;
   if (nodeId(a, board) === nodeId(b, board)) return false;
   const span = spanMm(a, b, board);
   return span + 0.01 >= def.minSpanMm && span - 0.01 <= def.maxSpanMm;
@@ -88,14 +82,16 @@ const placeCapAcrossRails = (
   item: Netlist['flexible'][number],
   rigid: readonly RigidPlacement[],
   occ: Occupancy,
+  firstNet: string,
 ): FlexibleItem => {
   const vbusPins = netlist.nets.find((n) => isPowerFamily(n.name))?.pins ?? [];
   const anchors = rigidPinHoles(rigid, vbusPins);
   const cols = anchors.map((h) => h.col);
   const { columns } = boardProfile(netlist.board);
   const col = cols.length > 0 ? Math.max(...cols) : Math.min(30, columns);
-  const plus = railNear('top', '+', col, netlist.board);
-  const minus = railNear('top', '-', col, netlist.board);
+  const taken = (hole: Hole): boolean => occ.has(hole);
+  const plus = railNear('top', '+', col, netlist.board, taken);
+  const minus = railNear('top', '-', col, netlist.board, taken);
   if (occ.has(plus) || occ.has(minus)) {
     return fail(`auto-placement: no room for ${item.ref} on the rails at column ${col}`);
   }
@@ -103,7 +99,7 @@ const placeCapAcrossRails = (
     ref: item.ref,
     def: item.def,
     boardId: SOLVE_BOARD_ID,
-    at: [plus, minus],
+    at: mainRailPolarity(firstNet) === '-' ? [minus, plus] : [plus, minus],
     render: item.render,
   };
 };
@@ -240,21 +236,12 @@ const placeBySearch = (
   columns: number,
   board: BoardOptions,
 ): FlexibleItem | null => {
-  const allMainHoles = (): Hole[] => {
-    const holes: Hole[] = [];
-    for (let col = 1; col <= columns; col++) {
-      for (const row of ROW_SEQUENCE) {
-        holes.push({ kind: 'main', col, row });
-      }
-    }
-    return holes;
-  };
   // A net that only reaches an off-board terminal (jack tip, test lead) has no board
   // pins yet; let the lead land anywhere free and the router will wire it off-board.
   let endsA = endpointsForNet(netA, netlist, rigid, pinNets, board);
   let endsB = endpointsForNet(netB, netlist, rigid, pinNets, board);
-  if (endsA.length === 0) endsA = allMainHoles();
-  if (endsB.length === 0) endsB = allMainHoles();
+  if (endsA.length === 0) endsA = [...allMainHoles(columns)];
+  if (endsB.length === 0) endsB = [...allMainHoles(columns)];
   const [lead0, lead1] = item.def.leads;
   if (lead0 === undefined || lead1 === undefined) return null;
 
@@ -303,6 +290,8 @@ export const placeFlexibleParts = (
   fixed: readonly FlexibleItem[] = [],
   /** Wire ends already on the solve board: their holes and strips are off-limits to new leads. */
   wireHoles: readonly Hole[] = [],
+  /** The net each rail carries (see `railOwners`). */
+  rails: ReadonlyMap<string, string> = new Map(),
 ): FlexibleItem[] => {
   const pinNets = netOfPin(netlist.nets);
   const board = netlist.board;
@@ -315,8 +304,8 @@ export const placeFlexibleParts = (
   for (const f of onSolveBoard) occ.claimFlexible(f);
   const fixedRefs = new Set(fixed.map((f) => f.ref));
 
-  const nodeKey = (hole: Hole): string => (hole.kind === 'rail' ? `rail:${hole.polarity}` : nodeId(hole, board));
-  const nodeOwners = new Map<string, string>();
+  const nodeKey = (hole: Hole): string => nodeId(hole, board);
+  const nodeOwners = new Map<string, string>(rails);
   const claimNode = (hole: Hole, net: string | undefined): void => {
     if (net === undefined) return;
     const key = nodeKey(hole);
@@ -378,7 +367,7 @@ export const placeFlexibleParts = (
     if (nodeKey(a) === nodeKey(b)) return false;
     if (!nodeAllowed(a, netA) || !nodeAllowed(b, netB)) return false;
     if (occ.has(a) || occ.has(b)) return false;
-    if (a.kind === 'main' && b.kind === 'main' && !spanOk(item.def, a, b, board)) return false;
+    if (!spanOk(item.def, a, b, board)) return false;
     return true;
   };
 
@@ -388,8 +377,7 @@ export const placeFlexibleParts = (
     const candidatesFor = (net: string): Hole[] => {
       const out: Hole[] = [];
       const seenUnowned = new Set<string>();
-      for (const hole of allMainHoles()) {
-        if (hole.kind !== 'main') continue;
+      for (const hole of allMainHoles(columns)) {
         const key = nodeKey(hole);
         const owner = nodeOwners.get(key);
         if (owner !== undefined && owner !== net) continue;
@@ -412,10 +400,7 @@ export const placeFlexibleParts = (
           }
         }
       }
-      const existing = nodeOwners.get(net) === undefined ? 0 : 1;
-      if (existing === 0) return out;
-      // Prefer holes in nodes already on this net (fewer jumpers) while keeping free fallbacks.
-      return [...out].sort((a, _b) => (nodeOwners.get(nodeKey(a)) === net ? -1 : 0));
+      return out;
     };
     const endsA = candidatesFor(netA);
     const endsB = candidatesFor(netB);
@@ -439,13 +424,9 @@ export const placeFlexibleParts = (
   for (const spec of flexOrder) {
     const leadA = `${spec.ref}.${spec.def.leads[0]}`;
     const leadB = `${spec.ref}.${spec.def.leads[1]}`;
-    const netA = pinNets.get(leadA);
-    const netB = pinNets.get(leadB);
-    if (netA === undefined || netB === undefined) {
-      fail(`auto-placement: the pins of ${spec.ref} are in no net`);
-    }
-    const netLeft = netA as string;
-    const netRight = netB as string;
+    // A lead in no net still needs a strip of its own.
+    const netLeft = pinNets.get(leadA) ?? `__unconnected__:${leadA}`;
+    const netRight = pinNets.get(leadB) ?? `__unconnected__:${leadB}`;
 
     if (narrow) {
       const searched = placeBySearch(spec, netLeft, netRight, netlist, rigid, pinNets, occ, columns, board);
@@ -467,7 +448,7 @@ export const placeFlexibleParts = (
           if (!isRailDecoupleCap(netLeft, netRight)) {
             throw new Error('not a VBUS/GND rail cap');
           }
-          placed = placeCapAcrossRails(netlist, spec, rigid, occ);
+          placed = placeCapAcrossRails(netlist, spec, rigid, occ, netLeft);
         } catch {
           const vPins =
             netlist.nets.find((n) => isPowerFamily(n.name))?.pins ??

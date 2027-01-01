@@ -1,4 +1,4 @@
-import { compileHoleToBredbordName } from '../emit/holes.js';
+import { compileHoleToBredbordName } from '../board/layout.js';
 import { parseHole } from '../intent/hole-ref.js';
 
 export const HOLE_OFF_BOARD = 'off board';
@@ -12,8 +12,6 @@ export const splitHoleLabel = (label: string): { board: string | null; hole: str
 
 /** As printed on the desk: `f30`, or `f30 (board)` when the circuit uses several boards. */
 export const displayHoleLabel = (label: string): string => {
-  if (label === 'hors planche') return HOLE_OFF_BOARD;
-  if (label === 'non posée') return HOLE_UNPLACED;
   if (label === HOLE_OFF_BOARD || label === HOLE_UNPLACED || label === '—') return label;
   if (/^\w+\.\w+$/.test(label)) return label;
   const scoped = splitHoleLabel(label);
@@ -25,6 +23,6 @@ export const displayHoleLabel = (label: string): string => {
   }
 };
 
-export const isOffBoardLabel = (label: string): boolean => label === HOLE_OFF_BOARD || label === 'hors planche';
+export const isOffBoardLabel = (label: string): boolean => label === HOLE_OFF_BOARD;
 
-export const isUnplacedLabel = (label: string): boolean => label === HOLE_UNPLACED || label === 'non posée';
+export const isUnplacedLabel = (label: string): boolean => label === HOLE_UNPLACED;

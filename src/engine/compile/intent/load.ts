@@ -8,11 +8,10 @@ import {
   type OffBoardPart,
   type WirePlacement,
 } from '../layout/types.js';
-import { resolveClearance } from '../lvs/resolve-clearance.js';
-import { SOLVE_BOARD_ID, solveIncremental, solveNetlist } from '../solve/index.js';
-import { nodeId, type BoardOptions } from '../board/layout.js';
-
-import { pinHole } from '../layout/parts-types.js';
+import { terminalsOf } from '../lvs/extract.js';
+import { solveIncremental, solveNetlist } from '../solve/index.js';
+import { SOLVE_BOARD_ID, type Netlist } from '../solve/netlist.js';
+import { nodeId, optionsForBoard } from '../board/layout.js';
 import { NetlistError } from './errors.js';
 import { parseBoardScopedHole } from './hole-ref.js';
 import {
@@ -23,115 +22,144 @@ import {
   profileForBoardId,
   unpackPlacement,
   type NetlistDoc,
+  type PlacementValue,
 } from './parse-doc.js';
-import { isDeskPinned, isDeskSkipped } from './desk-policy.js';
-import { circuitForDeskSkipped } from '../solve/abstract-grid.js';
-import { FLEXIBLE_TYPES, RIGID_TYPES, flexibleDef, rigidDef } from './parts-from-spec.js';
+import { isDeskPinned } from './desk-policy.js';
+import { FLEXIBLE_TYPES, RIGID_TYPES, flexibleDef, rigidDef, type PartSpec } from './parts-from-spec.js';
 import type { RigidPlacement } from '../layout/parts-types.js';
-export { NetlistError } from './errors.js';
-export { parseFarads, parseOhms } from './values.js';
 
 const fail: (message: string) => never = (message) => {
   throw new NetlistError(message);
 };
 
-const circuitFromDoc = (doc: NetlistDoc): Circuit => {
-  if (isDeskSkipped(doc)) return circuitForDeskSkipped(doc);
-  if (isNetlistOnly(doc)) {
-    return solveNetlist(docToNetlist(doc));
-  }
-  if (isDeskPinned(doc)) return reconcileDeskLayout(doc);
-
-  const profileOf = (id: string) => profileForBoardId(doc, id);
-  const defaultBoardId = defaultBoardIdFromDoc(doc);
-  const multiBoard = deskBoardCount(doc) > 1;
-
-  const parts = doc.parts ?? fail('The "parts:" section is missing');
-  const placement = doc.placement ?? {};
-
-  const rigid: RigidPlacement[] = [];
-  const flexible: FlexibleItem[] = [];
-  const offBoard: OffBoardPart[] = [];
-
-  for (const [ref, spec] of Object.entries(parts)) {
-    if (spec.offBoard !== undefined) {
-      offBoard.push({
-        ref,
-        type: spec.type,
-        at: spec.offBoard,
-        terminals: spec.terminals ?? fail(`${ref}: an off-board part needs "terminals:"`),
-      });
-      continue;
-    }
-
-    const where = placement[ref];
-    if (where === undefined) {
-      fail(`${ref}: no placement. Remove the whole "placement" section to place parts automatically`);
-    }
-
-    const { boardId, at } = unpackPlacement(where, defaultBoardId);
-    if (multiBoard && boardId === defaultBoardId && typeof where !== 'object') {
-      const scoped = /^[a-z][a-z0-9-]*>/i.test(typeof at === 'string' ? at : (at[0] ?? ''));
-      if (!scoped) {
-        fail(`${ref}: there are several boards. Add "board: card-a" (or "card-a>30e") to the placement`);
-      }
-    }
-
-    if (RIGID_TYPES.has(spec.type)) {
-      if (typeof at !== 'string') fail(`${ref}: place this package with one anchor hole, for example "30f"`);
-      const scoped = parseBoardScopedHole(at, boardId, profileOf);
-      if (scoped.hole.kind === 'rail') {
-        fail(`${ref}: the anchor must be in the main area, not on a rail`);
-      }
-      rigid.push({ ref, def: rigidDef(ref, spec), boardId: scoped.boardId, anchor: scoped.hole });
-      continue;
-    }
-
-    if (FLEXIBLE_TYPES.has(spec.type)) {
-      if (!Array.isArray(at) || at.length !== 2) {
-        fail(`${ref}: place this part with its two holes, for example "[31j, bottom-27]"`);
-      }
-      const [first, second] = at;
-      if (first === undefined || second === undefined) fail(`${ref}: exactly two holes are needed`);
-      const a = parseBoardScopedHole(first, boardId, profileOf);
-      const b = parseBoardScopedHole(second, boardId, profileOf);
-      if (a.boardId !== b.boardId) {
-        fail(`${ref}: both leads must be on the same board`);
-      }
-      const { def, render } = flexibleDef(ref, spec);
-      flexible.push({
-        ref,
-        def,
-        boardId: a.boardId,
-        at: [a.hole, b.hole],
-        render,
-      });
-      continue;
-    }
-
-    fail(`${ref}: unknown part type "${spec.type}"`);
-  }
-
-  const offBoardTerminals = new Set(offBoard.flatMap((part) => part.terminals.map((t) => `${part.ref}.${t}`)));
-  const endpointOf = (_label: string, text: string): Endpoint => {
-    if (offBoardTerminals.has(text)) return { kind: 'off-board', ref: text };
-    const scoped = parseBoardScopedHole(text, defaultBoardId, profileOf);
-    return boardHole(scoped.boardId, scoped.hole);
+/** The solver works on `b1`: the main board is swapped onto it, and back with the same function. */
+const solveIds =
+  (doc: NetlistDoc): ((id: string) => string) =>
+  (id) => {
+    const main = defaultBoardIdFromDoc(doc);
+    return id === main ? SOLVE_BOARD_ID : id === SOLVE_BOARD_ID ? main : id;
   };
 
-  const wires: WirePlacement[] = (doc.wires ?? []).map(([from, to, mode], i) => {
-    const label = `wire #${i + 1}`;
-    if (from === undefined || to === undefined) fail(`${label}: two ends are needed`);
-    return {
-      from: endpointOf(label, from),
-      to: endpointOf(label, to),
-      role: 'signal',
-      ...(mode === 'solder' ? { solder: true } : {}),
-    };
-  });
+const renameBoards = (circuit: Circuit, rename: (id: string) => string): Circuit => {
+  const end = (endpoint: Endpoint): Endpoint =>
+    isBoardHole(endpoint) ? boardHole(rename(endpoint.boardId), endpoint.hole) : endpoint;
+  return {
+    ...circuit,
+    rigid: circuit.rigid.map((p) => ({ ...p, boardId: rename(p.boardId) })),
+    flexible: circuit.flexible.map((f) => ({ ...f, boardId: rename(f.boardId) })),
+    wires: circuit.wires.map((w) => ({ ...w, from: end(w.from), to: end(w.to) })),
+  };
+};
 
+const forSolver = (netlist: Netlist, rename: (id: string) => string): Netlist => ({
+  ...netlist,
+  board: {
+    ...netlist.board,
+    boards: new Map([...(netlist.board.boards ?? [])].map(([id, type]) => [rename(id), type])),
+  },
+});
+
+const circuitFromDoc = (doc: NetlistDoc): Circuit => {
+  if (isNetlistOnly(doc)) {
+    const rename = solveIds(doc);
+    return renameBoards(solveNetlist(forSolver(docToNetlist(doc), rename)), rename);
+  }
+  return isDeskPinned(doc) ? reconcileDeskLayout(doc) : writtenLayout(doc, fail);
+};
+
+type PlacedPart = { rigid: RigidPlacement } | { flexible: FlexibleItem };
+
+/** One part where the YAML puts it. */
+const readPart = (doc: NetlistDoc, ref: string, spec: PartSpec, where: PlacementValue): PlacedPart => {
+  const profileOf = (id: string) => profileForBoardId(doc, id);
+  const defaultBoardId = defaultBoardIdFromDoc(doc);
+  const { boardId, at } = unpackPlacement(where, defaultBoardId);
+  if (RIGID_TYPES.has(spec.type)) {
+    if (typeof at !== 'string') fail('place this package with one anchor hole, for example "30f"');
+    const { boardId: on, hole } = parseBoardScopedHole(at, boardId, profileOf);
+    if (hole.kind === 'rail') fail('the anchor must be in the main area, not on a rail');
+    return { rigid: { ref, def: rigidDef(ref, spec), boardId: on, anchor: hole } };
+  }
+  if (!FLEXIBLE_TYPES.has(spec.type)) fail(`unknown part type "${spec.type}"`);
+  const [first, second] = at;
+  if (!Array.isArray(at) || at.length !== 2 || first === undefined || second === undefined) {
+    fail('place this part with its two holes, for example "[31j, bottom-27]"');
+  }
+  const a = parseBoardScopedHole(first, boardId, profileOf);
+  const b = parseBoardScopedHole(second, boardId, profileOf);
+  if (a.boardId !== b.boardId) fail('both leads must be on the same board');
+  const { def, render } = flexibleDef(ref, spec);
+  return { flexible: { ref, def, boardId: a.boardId, at: [a.hole, b.hole], render } };
+};
+
+const readWire = (
+  doc: NetlistDoc,
+  [from, to, mode]: [string, string, 'solder'?],
+  terminals: ReadonlySet<string>,
+): WirePlacement => {
+  if (from === undefined || to === undefined) fail('two ends are needed');
+  const end = (text: string): Endpoint => {
+    if (terminals.has(text)) return { kind: 'off-board', ref: text };
+    if (/^[A-Za-z_][\w-]*\.[\w+-]+$/.test(text)) fail(`there is no terminal ${text}`);
+    const { boardId, hole } = parseBoardScopedHole(text, defaultBoardIdFromDoc(doc), (id) =>
+      profileForBoardId(doc, id),
+    );
+    return boardHole(boardId, hole);
+  };
+  return { from: end(from), to: end(to), role: 'signal', ...(mode === 'solder' ? { solder: true } : {}) };
+};
+
+/**
+ * Exactly what the layout says, nothing placed or routed. What cannot be read goes to `problem`: it throws,
+ * or notes it and the part or wire is left out.
+ */
+const writtenLayout = (doc: NetlistDoc, problem: (message: string) => void): Circuit => {
   const netlist = docToNetlist(doc);
-  const base: Circuit = {
+  const pinned = isDeskPinned(doc);
+  const severalBoards = deskBoardCount(doc) > 1;
+  const rigid: RigidPlacement[] = [];
+  const flexible: FlexibleItem[] = [];
+  const offBoard: OffBoardPart[] = [...netlist.offBoard];
+  const reading = <T>(label: string, read: () => T): T | undefined => {
+    try {
+      return read();
+    } catch (error) {
+      problem(`${label}${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+  };
+  for (const [ref, spec] of Object.entries(doc.parts ?? {})) {
+    if (spec.offBoard !== undefined) continue;
+    const where = doc.placement?.[ref];
+    if (where === undefined || where === null) {
+      problem(
+        pinned
+          ? `${ref}: new part, placed automatically`
+          : `${ref}: no placement. Remove the whole "placement" section to place parts automatically`,
+      );
+      continue;
+    }
+    if (!pinned && severalBoards && !(typeof where === 'object' && 'board' in where)) {
+      const first = typeof where === 'string' ? where : where[0];
+      if (!/^[a-z][a-z0-9-]*>/i.test(first)) {
+        problem(`${ref}: there are several boards. Add "board: card-a" (or "card-a>30e") to the placement`);
+        continue;
+      }
+    }
+    const placed = reading(`${ref}: ${pinned ? 'placed again, its placement was unreadable: ' : ''}`, () =>
+      readPart(doc, ref, spec, where),
+    );
+    if (placed === undefined) continue;
+    if ('rigid' in placed) rigid.push(placed.rigid);
+    else flexible.push(placed.flexible);
+  }
+
+  const terminals = new Set(netlist.offBoard.flatMap((p) => p.terminals.map((t) => `${p.ref}.${t}`)));
+  const wires = (doc.wires ?? []).flatMap((wire, i) => {
+    const label = `wire #${i + 1}${pinned ? ` ${wire[0]}↔${wire[1]} removed` : ''}: `;
+    return reading(label, () => readWire(doc, wire, terminals)) ?? [];
+  });
+  return {
     name: netlist.name,
     ...(netlist.source === undefined ? {} : { source: netlist.source }),
     rigid,
@@ -141,124 +169,33 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
     nets: [...netlist.nets],
     unconnected: [...netlist.unconnected],
   };
-
-  const { circuit, fixes } = resolveClearance(base);
-  return fixes.length === 0 ? circuit : { ...circuit, autoFixes: fixes };
 };
 
-export { isDeskPinned, isDeskSkipped } from './desk-policy.js';
-
-/**
- * `geometryOnly`: exactly what the layout says, nothing placed, routed or dropped (parts with no
- * placement are simply absent). That's what the desk's drift check runs LVS on.
- */
-const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => {
-  const netlist = docToNetlist(doc);
-  const profileOf = (id: string) => profileForBoardId(doc, id);
-  const defaultBoardId = defaultBoardIdFromDoc(doc);
-  const optionsOf = (boardId: string): BoardOptions => ({ ...netlist.board, profile: profileOf(boardId) });
-  // The solver works on `b1`: the main board is swapped onto it and back (an involution).
-  const swap = (id: string): string =>
-    geometryOnly ? id : id === defaultBoardId ? SOLVE_BOARD_ID : id === SOLVE_BOARD_ID ? defaultBoardId : id;
+/** A desk-pinned layout with the netlist's later edits: new parts are placed around it, missing wires routed. */
+const reconcileDeskLayout = (doc: NetlistDoc): Circuit => {
   const notes: string[] = [];
-  const placement = doc.placement ?? {};
-  const parts = doc.parts ?? {};
-
-  const rigid: RigidPlacement[] = [];
-  const flexible: FlexibleItem[] = [];
-  const offBoard: OffBoardPart[] = [];
-  for (const [ref, spec] of Object.entries(parts)) {
-    if (spec.offBoard !== undefined) {
-      offBoard.push({ ref, type: spec.type, at: spec.offBoard, terminals: spec.terminals ?? [] });
-      continue;
-    }
-    const where = placement[ref];
-    if (where === undefined) {
-      notes.push(`${ref}: new part, placed automatically`);
-      continue;
-    }
-    try {
-      const { boardId, at } = unpackPlacement(where, defaultBoardId);
-      if (RIGID_TYPES.has(spec.type)) {
-        if (typeof at !== 'string') throw new Error('one anchor hole expected');
-        const scoped = parseBoardScopedHole(at, boardId, profileOf);
-        if (scoped.hole.kind === 'rail') throw new Error('the anchor is on a rail');
-        rigid.push({ ref, def: rigidDef(ref, spec), boardId: swap(scoped.boardId), anchor: scoped.hole });
-      } else if (FLEXIBLE_TYPES.has(spec.type)) {
-        if (!Array.isArray(at) || at.length !== 2) throw new Error('two holes expected');
-        const a = parseBoardScopedHole(at[0]!, boardId, profileOf);
-        const b = parseBoardScopedHole(at[1]!, boardId, profileOf);
-        if (a.boardId !== b.boardId) throw new Error('leads on two boards');
-        const { def, render } = flexibleDef(ref, spec);
-        flexible.push({ ref, def, boardId: swap(a.boardId), at: [a.hole, b.hole], render });
-      }
-    } catch (error) {
-      notes.push(
-        `${ref}: placed again, its placement was unreadable (${error instanceof Error ? error.message : String(error)})`,
-      );
-    }
-  }
-
-  const terminals = new Set(netlist.offBoard.flatMap((p) => p.terminals.map((t) => `${p.ref}.${t}`)));
-  const wires: WirePlacement[] = [];
-  (doc.wires ?? []).forEach(([from, to, mode], i) => {
-    try {
-      const end = (text: string): Endpoint => {
-        if (terminals.has(text)) return { kind: 'off-board', ref: text };
-        if (/^[A-Za-z_][\w-]*\.[\w+-]+$/.test(text) && !/>/.test(text))
-          throw new Error(`terminal ${text} no longer exists`);
-        const scoped = parseBoardScopedHole(text, defaultBoardId, profileOf);
-        return boardHole(swap(scoped.boardId), scoped.hole);
-      };
-      wires.push({ from: end(from), to: end(to), role: 'signal', ...(mode === 'solder' ? { solder: true } : {}) });
-    } catch (error) {
-      notes.push(`wire #${i + 1} ${from}↔${to} removed (${error instanceof Error ? error.message : String(error)})`);
-    }
-  });
-
-  if (geometryOnly) {
-    return {
-      name: netlist.name,
-      ...(netlist.source === undefined ? {} : { source: netlist.source }),
-      rigid,
-      flexible,
-      offBoard,
-      wires,
-      nets: [...netlist.nets],
-      unconnected: [...netlist.unconnected],
-      ...(notes.length > 0 ? { reconciled: notes } : {}),
-    };
-  }
+  const written = writtenLayout(doc, (message) => notes.push(message));
+  const netlist = docToNetlist(doc);
 
   // A wire that now joins two different declared nets (an agent split or renamed them) would short
   // them: it goes, and the router reconnects whatever still needs it.
   const netOfPin = new Map(netlist.nets.flatMap((n) => n.pins.map((p) => [p, n.name] as const)));
-  const stripNets = new Map<string, Set<string>>();
   const stripOf = (end: Endpoint): string =>
-    isBoardHole(end) ? `${end.boardId}:${nodeId(end.hole, optionsOf(swap(end.boardId)))}` : `off:${end.ref}`;
-  const mark = (end: Endpoint, pin: string): void => {
+    isBoardHole(end)
+      ? `${end.boardId}:${nodeId(end.hole, optionsForBoard(netlist.board, end.boardId))}`
+      : `off:${end.ref}`;
+  const stripNets = new Map<string, Set<string>>();
+  for (const { endpoint, pin } of terminalsOf(written, netlist.board).terminals) {
     const net = netOfPin.get(pin);
-    if (net === undefined) return;
-    const key = stripOf(end);
+    if (net === undefined) continue;
+    const key = stripOf(endpoint);
     stripNets.set(key, (stripNets.get(key) ?? new Set()).add(net));
-  };
-  for (const p of rigid) {
-    for (const pin of p.def.pins) {
-      try {
-        mark(boardHole(p.boardId, pinHole(p, pin.id)), `${p.ref}.${pin.id}`);
-      } catch {
-        /* off the board: LVS reports it */
-      }
-    }
   }
-  for (const f of flexible) f.at.forEach((h, i) => mark(boardHole(f.boardId, h), `${f.ref}.${f.def.leads[i]}`));
-  for (const o of offBoard)
-    for (const t of o.terminals) mark({ kind: 'off-board', ref: `${o.ref}.${t}` }, `${o.ref}.${t}`);
   const single = (end: Endpoint): string | null => {
     const nets = stripNets.get(stripOf(end));
     return nets !== undefined && nets.size === 1 ? [...nets][0]! : null;
   };
-  const kept = wires.filter((w) => {
+  const wires = written.wires.filter((w) => {
     const a = single(w.from);
     const b = single(w.to);
     if (a === null || b === null || a === b) return true;
@@ -266,26 +203,24 @@ const reconcileDeskLayout = (doc: NetlistDoc, geometryOnly = false): Circuit => 
     return false;
   });
 
-  const solved = solveIncremental(netlist, { rigid, flexible, wires: kept, offBoard });
-  const back = (end: Endpoint): Endpoint => (isBoardHole(end) ? boardHole(swap(end.boardId), end.hole) : end);
-  return {
-    ...solved,
-    rigid: solved.rigid.map((p) => ({ ...p, boardId: swap(p.boardId) })),
-    flexible: solved.flexible.map((f) => ({ ...f, boardId: swap(f.boardId) })),
-    wires: solved.wires.map((w) => ({ ...w, from: back(w.from), to: back(w.to) })),
-    ...(notes.length > 0 ? { reconciled: notes } : {}),
-  };
+  const rename = solveIds(doc);
+  const solved = solveIncremental(forSolver(netlist, rename), renameBoards({ ...written, wires }, rename));
+  return { ...renameBoards(solved, rename), ...(notes.length > 0 ? { reconciled: notes } : {}) };
 };
 
-export const loadNetlist = (text: string): Circuit => {
+const readDoc = (text: string): NetlistDoc => {
   const doc: NetlistDoc = parseYaml(text) ?? fail('The file is empty or unreadable');
   if (typeof doc !== 'object') fail('The file does not describe a circuit');
-  return circuitFromDoc(doc);
+  return doc;
 };
+
+export const loadNetlist = (text: string): Circuit => circuitFromDoc(readDoc(text));
 
 /** A desk-pinned YAML exactly as laid out: no placing, routing or dropping (desk drift check). */
 export const loadPinnedGeometry = (text: string): Circuit => {
-  const doc: NetlistDoc = parseYaml(text) ?? fail('The file is empty or unreadable');
-  if (typeof doc !== 'object') fail('The file does not describe a circuit');
-  return isDeskPinned(doc) ? reconcileDeskLayout(doc, true) : circuitFromDoc(doc);
+  const doc = readDoc(text);
+  if (!isDeskPinned(doc)) return circuitFromDoc(doc);
+  const notes: string[] = [];
+  const written = writtenLayout(doc, (message) => notes.push(message));
+  return { ...written, ...(notes.length > 0 ? { reconciled: notes } : {}) };
 };

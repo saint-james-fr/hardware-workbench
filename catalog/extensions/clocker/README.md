@@ -17,18 +17,12 @@ isolation stage:
 | `card-b` | `perma1609` | RUN buffer (`U2`), MIDI IN (`U8`/`D2`/`J6`), MIDI OUT (`U10`/`Q1`/`J7`) | Full geometric LVS |
 | `board-iso` | `bb400` | `B0505S` SIP-4 (`U9` on MCU/bottom half; Vout jumpers across ravine), 5× `TLP2355` (`U3`–`U7`), `680 Ω`/`1 kΩ` stages, `J1`–`J5` (`bottom` rails = MCU, `top` rails = ISO) | Full geometric LVS |
 
-## Regenerate & compile (single command flow)
+## Check and compile
+
+The perfboard layout is edited by hand on the desk; it is not regenerated from KiCad.
 
 ```bash
-# 1. Import KiCad netlist (drops SKiDL NCNet N$* into unconnected, disjoint 3-board split)
-npx tsx scripts/kicad-net-to-bredbord-yaml.mts \
-  ../clocker/hardware/skidl/generated/perfboard/clocker-perfboard.net \
-  circuits/clocker/clocker-perfboard.netlist.yaml
-
-# 2. Deterministic strip-aware placement + routing (verifies LVS + clearance in-process)
-npx tsx scripts/build-clocker-perfboard-layout.mts
-
-# 3. Compile desk JSONs for bredbord 3D UI
+# Soldered 3-board perfboard
 npm run lvs -- circuits/clocker/clocker-perfboard-desk.yaml
 npm run compile -- circuits/clocker/clocker-perfboard-desk.yaml \
   -o agent-out/clocker-perfboard-desk.breadboard.json

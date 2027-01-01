@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseHole } from '../src/engine/compile/intent/hole-ref.js';
-import { bredbordNameToCompileHole, compileHoleToBredbordName } from '../src/engine/compile/emit/holes.js';
+import { compileHoleToBredbordName } from '../src/engine/compile/board/layout.js';
+import { bredbordNameToCompileHole } from '../src/engine/compile/emit/holes.js';
 
 describe('hole translation', () => {
   it('round-trips main holes', () => {

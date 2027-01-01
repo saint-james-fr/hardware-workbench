@@ -27,3 +27,12 @@ export const parseFarads = (value: string | number): number => {
 
   throw new NetlistError(`Unreadable capacitance value "${value}"`);
 };
+
+/** The value in ohms or farads of a part that has one. */
+export const specValue = (spec: { type: string; value?: string | number } | undefined): number | undefined => {
+  if (spec?.value === undefined) return undefined;
+  if (spec.type === 'resistor' || spec.type === 'potentiometer') {
+    return typeof spec.value === 'number' ? spec.value : parseOhms(spec.value);
+  }
+  return spec.type === 'cap-ceramic' || spec.type === 'cap-electrolytic' ? parseFarads(spec.value) : undefined;
+};

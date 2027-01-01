@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { assertValidBomRevisionId } from '../bom.ts';
 import { resolveProjectInputPath, resolveProjectOutput, resolveRepoFilePath } from '../safe-path.ts';
@@ -143,4 +144,28 @@ export const readNetlistInput = (ctx: OperationContext, input: { yaml?: string; 
 export const readRepoText = (ctx: OperationContext, relPath: string, write: boolean): string => {
   const abs = resolveRepoPath(ctx, relPath, { write });
   return readFileSync(abs, 'utf8');
+};
+
+const isFilled = (section: unknown): boolean =>
+  Array.isArray(section) ? section.length > 0 : isRecord(section) && Object.keys(section).length > 0;
+
+/**
+ * A refusal when new netlist text would throw away the layout a human arranged on the desk, null when it is safe
+ * to write. A section that was already empty may stay empty.
+ */
+export const refuseLayoutLoss = (abs: string, nextYaml: string, displayPath: string): OperationOutcome | null => {
+  if (!existsSync(abs)) return null;
+  const before: unknown = parseYaml(readFileSync(abs, 'utf8'));
+  if (!isRecord(before) || !isRecord(before.meta) || before.meta.layout !== 'desk') return null;
+  const after: unknown = parseYaml(nextYaml);
+  const kept = (section: string): boolean =>
+    !isFilled(before[section]) || (isRecord(after) && isFilled(after[section]));
+  if (kept('placement') && kept('wires')) return null;
+  return makeOutcome({
+    ok: false,
+    isError: true,
+    exitCode: 1,
+    data: { code: 'DESK_LAYOUT_KEPT' },
+    text: `Refused: ${displayPath} holds a layout a human arranged on the desk (meta.layout: desk). Keep its placement/wires sections (edit parts/nets only; new parts are placed around them), or pass layoutReset: true to discard it.`,
+  });
 };

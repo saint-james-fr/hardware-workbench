@@ -356,12 +356,10 @@ const DISPLAY_7SEG_NAMES: Readonly<Record<number, string>> = {
   10: 'g',
 };
 
-export const DISPLAY_7SEG = wideDip(10, DISPLAY_7SEG_NAMES, '7-seg display', {
-  width: 12.7,
-  depth: 15.24,
-  height: 8,
-  color: 0x1a1a1e,
-});
+export const DISPLAY_7SEG: RigidPart = {
+  ...wideDip(10, DISPLAY_7SEG_NAMES, '7-seg display', { width: 12.7, depth: 15.24, height: 8, color: 0x1a1a1e }),
+  joined: [['3', '8']],
+};
 
 /** 10-segment LED bar graph: pins 1–10 are anodes, pin 20 down to 11 the cathodes straight across. */
 const BARGRAPH_NAMES: Readonly<Record<number, string>> = Object.fromEntries([
@@ -394,6 +392,10 @@ export const BUTTON_6MM: RigidPart = {
     { id: '2', name: 'F1', dcol: 0, drow: 0 },
     { id: '3', name: 'E2', dcol: 2, drow: -1 },
     { id: '4', name: 'F2', dcol: 2, drow: 0 },
+  ],
+  joined: [
+    ['1', '2'],
+    ['3', '4'],
   ],
   rowSpanMm: 7.62,
   body: { width: 6, depth: 6, height: 5, color: 0x222226 },
@@ -434,12 +436,18 @@ export const DIP_SWITCH_4 = dip(8, dipSwitchNames(4), 'DIP switch (4)');
 export const DIP_SWITCH_8 = dip(16, dipSwitchNames(8), 'DIP switch (8)');
 
 /** Arduino Nano on a wide 0.6" DIP-30 footprint, pin order from desk NANO_PIN_NAMES. */
-export const NANO: RigidPart = wideDip(30, pinNamesRecord(NANO_PIN_NAMES), 'Arduino Nano', {
-  width: 45,
-  depth: 15.24,
-  height: 8,
-  color: 0x0f5f8a,
-});
+export const NANO: RigidPart = {
+  ...wideDip(30, pinNamesRecord(NANO_PIN_NAMES), 'Arduino Nano', {
+    width: 45,
+    depth: 15.24,
+    height: 8,
+    color: 0x0f5f8a,
+  }),
+  joined: [
+    ['4', '29'],
+    ['3', '28'],
+  ],
+};
 
 /**
  * MB102-style 4-pin power module: pins 1/2 = top +/−, 3/4 = bottom +/− (same net order as desk).
@@ -456,6 +464,7 @@ export const POWER_MODULE: RigidPart = {
     { id: '3', name: 'B+', dcol: 0, drow: -1 },
     { id: '4', name: 'B-', dcol: 1, drow: -1 },
   ],
+  joined: [['2', '4']],
   rowSpanMm: 7.62,
   body: { width: 14, depth: 10, height: 9, color: 0x2a2a2e },
 };
