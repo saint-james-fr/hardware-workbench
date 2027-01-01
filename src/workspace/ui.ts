@@ -719,10 +719,10 @@ export function needsTarget(
       };
     }
   }
-  // Locks are reviewed and signed in the project docs of the 3D desk, for PCB-only variants too.
+  // Locks are reviewed and signed in the Locks drawer of the 3D desk, for PCB-only variants too.
   if (target.startsWith('locks/')) {
     return {
-      href: deskHref({ project: ctx.projectId, variant: ctx.variantId, panel: 'docs' }),
+      href: deskHref({ project: ctx.projectId, variant: ctx.variantId, panel: 'locks' }),
       label,
       external: true,
     };

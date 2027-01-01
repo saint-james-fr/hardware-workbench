@@ -5,7 +5,6 @@ import { Simulation } from './app/simulation';
 import { Store } from './app/store';
 import { Tools } from './app/tools/tools';
 import { installDeskBridge } from './embed/bridge';
-import { cleanupEmbedChrome } from './embed/mode';
 import { UI } from './ui/ui';
 import { readSetting } from './ui/settings';
 import { DebugOverlay } from './view/debug-overlay';
@@ -20,7 +19,6 @@ const sync = new SceneSync(view, store);
 const sim = new Simulation(store, sync, view);
 const tools = new Tools(view, store, sync, sim, canvas);
 const ui = new UI(store, tools, view, sync, sim);
-cleanupEmbedChrome();
 view.fit(sync.boardsBox(), false);
 
 /**
@@ -28,11 +26,6 @@ view.fit(sync.boardsBox(), false);
  * shaders for what's there are compiled, so the desk shows ready to draw.
  */
 export const ready = ui.opened.then(() => view.warmUp());
-// A project load can unhide the project context bar; clean the embedded chrome again once it lands.
-void ready.then(
-  () => cleanupEmbedChrome(),
-  () => cleanupEmbedChrome(),
-);
 
 const debugOverlay = new DebugOverlay(view, store, sync);
 const hwbDesk = installDeskBridge({ store, tools, view, sync, overlay: debugOverlay, sim, ready });

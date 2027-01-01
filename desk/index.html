@@ -105,10 +105,8 @@
           >
             <span id="proj-label"></span><span class="ic sm" data-ic="chev"></span>
           </button>
-          <button type="button" class="proj-chip" id="docs-btn" data-tip="Project files, locks and datasheets">
-            Docs
-          </button>
-          <button type="button" class="proj-chip" id="bench-btn" data-tip="Bench checklist">Bench</button>
+          <button type="button" class="proj-chip" id="locks-btn" data-tip="Pinouts to check and sign">Locks</button>
+          <a class="proj-chip" id="bench-btn" data-tip="Open the Bench page">Bench</a>
           <div class="menu right" id="menu-proj" role="menu">
             <div class="mlabel">Projects and variants</div>
             <div id="menu-proj-list"></div>
@@ -180,23 +178,23 @@
             <button class="mi" role="menuitem" data-file="save">
               <span class="ic sm" data-ic="save"></span>Save to file<kbd>Ctrl S</kbd>
             </button>
-            <div class="msep" data-workspaces hidden></div>
-            <button class="mi" role="menuitem" data-file="workspace-save" data-workspaces hidden>
+            <div class="msep" data-workspaces></div>
+            <button class="mi" role="menuitem" data-file="workspace-save" data-workspaces>
               <span class="ic sm" data-ic="save"></span>Save to Saved desks…
             </button>
-            <div class="sub" data-workspaces hidden id="workspaces-sub">
+            <div class="sub" data-workspaces id="workspaces-sub">
               <button type="button" class="mi" role="menuitem" aria-haspopup="menu" id="workspaces-btn">
                 <span class="ic sm" data-ic="list"></span>Saved desks<span class="ic sm end" data-ic="chevl"></span>
               </button>
               <div class="menu pop" id="menu-workspaces-list" role="menu"></div>
             </div>
-            <div class="sub" data-circuit-library hidden id="circuit-library-sub">
+            <div class="sub" data-circuit-library id="circuit-library-sub">
               <button type="button" class="mi" role="menuitem" aria-haspopup="menu" id="circuit-library-btn">
                 <span class="ic sm" data-ic="list"></span>Circuit library<span class="ic sm end" data-ic="chevl"></span>
               </button>
               <div class="menu pop" id="menu-circuit-library" role="menu"></div>
             </div>
-            <div class="msep" data-circuit-library hidden></div>
+            <div class="msep" data-circuit-library></div>
             <div class="msep"></div>
             <div class="sub big">
               <button class="mi" role="menuitem" aria-haspopup="dialog">
@@ -512,37 +510,15 @@
     </div>
     <div class="tip" id="tip"></div>
     <div class="ghost" id="ghost"></div>
-    <aside class="docs-drawer" id="docs-drawer" hidden aria-label="Project docs">
+    <aside class="locks-drawer" id="locks-drawer" hidden aria-label="Physical-fact locks">
       <header class="drawer-head">
         <div>
-          <h4 data-docs-title>Project docs</h4>
-          <p class="mut">Read only. Edit the files themselves, or use the application.</p>
+          <h4 data-locks-title>Locks</h4>
+          <p class="mut">Check each pinout against its datasheet, then sign it. <span data-locks-count></span></p>
         </div>
-        <button type="button" class="btn" data-docs-close>Close</button>
+        <button type="button" class="btn" data-locks-close>Close</button>
       </header>
-      <div class="drawer-needs" data-docs-needs hidden></div>
-      <nav class="drawer-tabs" data-docs-tabs></nav>
-      <div class="drawer-split">
-        <div class="drawer-list" data-docs-list></div>
-        <div class="drawer-preview" data-docs-preview></div>
-      </div>
-    </aside>
-    <aside class="bench-panel" id="bench-panel" hidden aria-label="Bench checklist">
-      <header class="drawer-head">
-        <div>
-          <h4>Bench checklist</h4>
-          <p class="mut" data-bench-status></p>
-        </div>
-        <button type="button" class="btn" data-bench-close>Close</button>
-      </header>
-      <section class="bench-selection">
-        <div class="bench-sel-head">
-          <strong>Selection context</strong>
-          <button type="button" class="btn" data-bench-copy>Copy for agent</button>
-        </div>
-        <div data-bench-selection></div>
-      </section>
-      <div class="bench-steps" data-bench-steps></div>
+      <div class="drawer-locks" data-locks-list></div>
     </aside>
     <input type="file" id="import-file" accept=".json,application/json" hidden />
     <input type="file" id="import-yaml" accept=".yaml,.yml,text/yaml" hidden />

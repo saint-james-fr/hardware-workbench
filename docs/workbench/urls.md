@@ -48,7 +48,7 @@ Built with `deskHref(...)` / `buildDeskUrl(projectId, variantId, embed)` and par
 | `project=<projectId>` | linked hardware project |
 | `variant=<variantId>` | variant inside that project |
 | `embed=breadboard\|bench\|<other>` | workspace iframe embed mode (any non-empty value enables embed) |
-| `panel=docs` | open the project docs drawer after load |
+| `panel=locks` | open the Locks drawer after load |
 
 ### One-shot query params (consumed on load, then stripped)
 
@@ -75,7 +75,7 @@ project/variant/embed/panel state (used when a project variant loads).
 `embedModeOf(search)` classifies `embed`; `embedClasses(mode)` returns the `<html>` classes
 (`embed`, plus `embed-breadboard` / `embed-bench`). `src/embed/mode.ts` re-exports them and owns
 the DOM cleanup; `desk/index.html` mirrors the same class rules in its pre-paint inline script (keep
-in sync with `src/shared/urls.ts`). In embed mode `panel=docs` is stripped by `sanitizeEmbedUrl`
+in sync with `src/shared/urls.ts`). In embed mode `panel=locks` is stripped by `sanitizeEmbedUrl`
 because the workspace owns the chrome.
 
 ## Workspace — `/app/`
@@ -99,7 +99,7 @@ because the workspace owns the chrome.
 
 All path segments and query values are `encodeURIComponent`-encoded:
 
-- Project API: `apiUrls.projects`, `project`, `projectContent`, `projectLock`, `projectBench`.
+- Project API: `apiUrls.projects`, `project`, `projectContent`, `projectLock`.
 - Workspace API: `workspaceProject`, `workspaceContent`, `workspaceOverview`, `workspaceSpec`,
   `workspaceBench`, `workspaceBom`, `workspaceBomExport`, `workspaceBomImport`, `workspaceSchematicEmit`, `workspaceOrderAttach`, `workspaceSaveSpec`, `workspaceComments`, `workspaceDocLock`,
   `workspaceDecisions`, `workspaceBenchEvents`, `workspaceReveal`, `workspaceScaffold`,

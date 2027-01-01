@@ -2,18 +2,19 @@ import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
+import { isRecord } from '../src/shared/guards.js';
 import { isDeskSurfacePath } from '../src/shared/urls.js';
 import {
-  appendBenchEvent,
   discoverProjects,
   findProject,
+  LockChangedError,
   projectContentType,
   projectDetail,
   readProjectFile,
   resolveProjectPath,
   setProjectLock,
 } from '../src/harness/project-registry.js';
-import { readBenchWorkspace, readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/workspace-data.js';
+import { readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/workspace-data.js';
 import { etagMatches, injectTokenMeta, readJsonObject, sendJson as json, tokenMatches } from './http-util.ts';
 
 /** Header carrying the per-dev-server human-channel token injected into the served app page. */
@@ -24,13 +25,13 @@ export type ProjectApiOptions = {
   humanToken?: string;
 };
 
-/** Dev-only API for linked hardware projects (docs, variants, human locks, bench events). */
+/** Dev-only API for linked hardware projects (docs, variants, human locks). */
 export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugin => {
   const humanToken = options.humanToken ?? randomBytes(32).toString('hex');
   const requireHumanToken = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (tokenMatches(humanToken, req.headers[HUMAN_TOKEN_HEADER])) return true;
     json(res, 403, {
-      error: 'Human-channel token required for lock/bench mutations — reload the desk page to get a fresh one',
+      error: 'Human-channel token required to lock or unlock — reload the desk page to get a fresh one',
     });
     return false;
   };
@@ -104,31 +105,6 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
             return;
           }
 
-          if (action === 'bench' && req.method === 'GET') {
-            json(res, 200, readBenchWorkspace(project, { variant: url.searchParams.get('variant') }));
-            return;
-          }
-
-          if (action === 'bench' && req.method === 'POST') {
-            const body = (await readJsonObject(req)) ?? {};
-            if (!requireHumanToken(req, res)) return;
-            if (body.by !== undefined && body.by !== 'human') {
-              json(res, 403, { error: 'Bench measurements are logged by a human' });
-              return;
-            }
-            const event = appendBenchEvent(project.dir, {
-              step: body.step as number | string,
-              result: body.result as 'pass' | 'fail' | 'skip',
-              ...(typeof body.scenario === 'string' && body.scenario.trim() ? { scenario: body.scenario.trim() } : {}),
-              ...(body.measurement !== undefined ? { measurement: body.measurement as Record<string, unknown> } : {}),
-              ...(typeof body.note === 'string' ? { note: body.note } : {}),
-              ...(Array.isArray(body.selection) ? { selection: body.selection as string[] } : {}),
-              ...(authorName ? { actor: authorName } : {}),
-            });
-            json(res, 200, { event });
-            return;
-          }
-
           if (action === 'lock' && req.method === 'PUT') {
             const rel = url.searchParams.get('path');
             if (!rel) {
@@ -142,9 +118,14 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
               return;
             }
             const locked = body.locked !== false;
+            if (locked && !isRecord(body.seen)) {
+              json(res, 400, { error: 'Reload the desk page: a lock is signed together with the pinout it shows' });
+              return;
+            }
             const lock = setProjectLock(project.dir, rel, {
               locked,
               actor: 'human',
+              ...(isRecord(body.seen) ? { seen: body.seen } : {}),
               ...(authorName ? { authorName } : {}),
             });
             json(res, 200, { lock, project: findProject(roots, projectId, root) });
@@ -153,7 +134,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
 
           json(res, 405, { error: 'Method not allowed' });
         } catch (e) {
-          json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+          json(res, e instanceof LockChangedError ? 409 : 400, { error: e instanceof Error ? e.message : String(e) });
         }
       });
     },

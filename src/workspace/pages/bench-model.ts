@@ -7,8 +7,9 @@ import type {
   WorkspaceBenchEventInput,
 } from '../../shared/workspace-types';
 import type { DeskFocus, DeskProbePoint, DeskSelection, WorkspaceToDeskMessage } from '../../shared/desk-bridge';
-import { isDeskMeterMode, isDeskProbePoint } from '../../shared/desk-bridge';
-import { parseMeasurementInput } from '../../shared/bench-checklist';
+import { isDeskProbePoint } from '../../shared/desk-bridge';
+import { isMeterMode } from '../../engine/meter';
+import { parseReading, type BenchStepKind } from '../../shared/bench-checklist';
 
 export type BenchResult = 'pass' | 'fail' | 'skip';
 export type BenchStepStatusKind = 'pass' | 'fail' | 'skip' | 'open' | 'pending';
@@ -152,7 +153,7 @@ export function buildDeskFocusForStep(
   if (red) {
     const black = mapDebugProbeToDesk(step.probes?.black);
     const instrument =
-      step.instrument?.kind === 'multimeter' && isDeskMeterMode(step.instrument.mode)
+      step.instrument?.kind === 'multimeter' && isMeterMode(step.instrument.mode)
         ? ({ kind: 'multimeter', mode: step.instrument.mode } as const)
         : undefined;
     const base = black ? { kind: 'probes' as const, red, black } : { kind: 'probes' as const, red };
@@ -258,24 +259,25 @@ export function eventImagePaths(value: unknown): string[] {
 }
 
 /**
- * Build the shared bench event payload: key=value readings become `measurement`, free text (or
- * mixed input with free text) is preserved in `note`; selection is flattened from the desk.
+ * Build the shared bench event payload: a number or key=value readings become `measurement`, free text
+ * (or mixed input with free text) is preserved in `note`; selection is flattened from the desk.
  */
 export function buildBenchLogInput(args: {
   scenarioId?: string;
   step: number | string;
   result: BenchResult;
   reading?: string;
+  /** What the step measures and its expected unit: a bare number is stored under them. */
+  kind?: BenchStepKind;
+  unit?: string;
   note?: string;
   selection?: DeskSelection | null;
   images?: string[];
 }): WorkspaceBenchEventInput {
   const reading = (args.reading ?? '').trim();
   const note = (args.note ?? '').trim();
-  const measurement = reading ? parseMeasurementInput(reading) : null;
-  const tokens = reading ? reading.split(/[\s,;]+/).filter(Boolean) : [];
-  const parsedTokens = tokens.filter((t) => /^[\w.-]+=/.test(t)).length;
-  const hasFreeText = tokens.length > parsedTokens;
+  const measurement = reading ? parseReading(reading, args.kind ?? 'observe', args.unit) : null;
+  const hasFreeText = reading.includes('=') && reading.split(/[\s,;]+/).some((t) => t && !/^[\w.-]+=/.test(t));
   const noteParts: string[] = [];
   if (reading && (!measurement || hasFreeText)) noteParts.push(reading);
   if (note) noteParts.push(note);

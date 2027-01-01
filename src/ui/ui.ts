@@ -16,7 +16,7 @@ import { PARTS } from '../engine/parts';
 import type { View } from '../view/view';
 import { earlyLibrary } from './early';
 import { CodePanel } from './codepanel';
-import { DocsDrawer } from './docs-drawer';
+import { LocksDrawer } from './locks-drawer';
 import { localProjectDatasheetUrl } from '../shared/project-links';
 import {
   apiUrls,
@@ -27,7 +27,6 @@ import {
   updateDeskUrl,
   type DeskUrlState,
 } from '../shared/urls';
-import { BenchPanel } from './bench-panel';
 import { benchSelectionContext } from './bench-context';
 import { Dock } from './dock';
 import { whileBusy } from '../loading';
@@ -38,7 +37,7 @@ import { Inspector, WIRE_CSS } from './inspector';
 import { Issues } from './issues';
 import type { Library } from './library';
 import { closeMenus, installMenus, openSub } from './menus';
-import { logoSVG, paintIcons, pxSVG, snapPixels, wireIcon } from './px';
+import { pxSVG, wireIcon } from './px';
 import { SelectionBar } from './selection-bar';
 import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
@@ -50,7 +49,7 @@ import type { LvsFinding } from '../shared/lvs';
 import { Box3, Vector3 } from 'three';
 import { listWorkspaces, loadWorkspace, saveWorkspace, slugFromName } from './agent-workspaces';
 import { fetchProject, listProjects, saveProjectLock } from './project-client';
-import type { ProjectDetail } from '../shared/project-types';
+import type { ProjectDetail, ProjectLock } from '../shared/project-types';
 import {
   fetchCircuitLibraryDesk,
   fetchCircuitLibraryNetlist,
@@ -81,8 +80,7 @@ export class UI {
   private readonly selectionBar: SelectionBar;
   private readonly dock: Dock;
   private readonly code: CodePanel;
-  private readonly docsDrawer: DocsDrawer;
-  private readonly benchPanel: BenchPanel;
+  private readonly locksDrawer: LocksDrawer;
   private toastTimer = 0;
   private wiresHidden = false;
   /** The circuit can't keep up with the speed asked for. */
@@ -99,11 +97,8 @@ export class UI {
     private readonly sync: SceneSync,
     private readonly sim: Simulation,
   ) {
-    snapPixels();
     installMenus();
     installCompileLvs((finding, look) => this.showFinding(finding, look));
-    logoSVG($('#logo') as unknown as SVGSVGElement);
-    paintIcons();
     paintKeys();
     this.graphicsPreviews();
 
@@ -122,29 +117,12 @@ export class UI {
       () => this.refresh(),
     );
     this.dock = new Dock(store, sync, sim, tools);
-    this.docsDrawer = new DocsDrawer(
-      $('#docs-drawer'),
-      (detail) => {
-        this.projectDetail = detail;
-        this.updateProjectContext();
-      },
+    this.locksDrawer = new LocksDrawer(
+      $('#locks-drawer'),
       (m) => this.toast(m),
-      () => this.projectVariantId,
+      (lock) => this.toggleLock(lock),
     );
-    $('#docs-btn').addEventListener('click', () => {
-      this.benchPanel.close();
-      this.docsDrawer.toggle(this.projectDetail);
-    });
-    this.benchPanel = new BenchPanel(
-      $('#bench-panel'),
-      { store, tools, variantId: () => this.projectVariantId },
-      () => undefined,
-      (m) => this.toast(m),
-    );
-    $('#bench-btn').addEventListener('click', () => {
-      this.docsDrawer.close();
-      this.benchPanel.toggle(this.projectDetail);
-    });
+    $('#locks-btn').addEventListener('click', () => this.locksDrawer.toggle());
     this.inspector = new Inspector(
       {
         store,
@@ -154,32 +132,18 @@ export class UI {
         toast: (m) => this.toast(m),
         openCode: (id) => this.code.open(id),
         showBus: () => this.dock.show('bus'),
-        lockFor: (ref) => this.projectDetail?.locks.find((l) => l.ref === ref) ?? null,
-        toggleProjectLock: async (lock) => {
+        lockFor: (ref) => {
           const detail = this.projectDetail;
-          if (!detail) return;
-          const res = await saveProjectLock(detail.id, lock.path, lock.effectiveStatus !== 'locked');
-          const refreshed = await fetchProject(detail.id);
-          this.projectDetail = refreshed;
-          this.docsDrawer.setProject(refreshed);
-          this.benchPanel.setProject(refreshed);
-          this.updateProjectContext();
-          this.inspector.refresh();
-          this.toast(
-            res.lock.effectiveStatus === 'locked'
-              ? `Locked ${res.lock.ref} ${res.lock.mpn} as human`
-              : `Unlocked ${res.lock.ref} ${res.lock.mpn}`,
-          );
+          const lock = detail?.locks.find((l) => l.ref === ref);
+          if (!detail || !lock) return null;
+          return { lock, deps: { projectId: detail.id, docs: detail.docs, toggle: (l) => this.toggleLock(l) } };
         },
         benchContext: () => {
           if (!this.projectDetail) return null;
           const picks = this.tools.group.length ? this.tools.group : this.tools.selection ? [this.tools.selection] : [];
           return benchSelectionContext(this.store.doc, picks);
         },
-        openBench: () => {
-          this.docsDrawer.close();
-          this.benchPanel.open(this.projectDetail);
-        },
+        openBench: () => $<HTMLAnchorElement>('#bench-btn').click(),
         datasheetUrl: (defId) => {
           const detail = this.projectDetail;
           if (!detail) return null;
@@ -244,7 +208,7 @@ export class UI {
         });
       })
       .then(() => {
-        if (deskUrl.panel === 'docs' && this.projectDetail) this.docsDrawer.open(this.projectDetail);
+        if (deskUrl.panel === 'locks' && this.projectDetail) this.locksDrawer.open();
       });
   }
 
@@ -395,6 +359,8 @@ export class UI {
     window.addEventListener('drop', (e) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
+      // In the application's frame, files are opened by the page around it.
+      if (document.documentElement.classList.contains('embed')) return;
       const file = e.dataTransfer!.files[0];
       if (file) void this.openFile(file);
     });
@@ -415,12 +381,6 @@ export class UI {
       const file = yamlPicker.files?.[0];
       yamlPicker.value = '';
       if (file) void this.openYamlFile(file);
-    });
-    document.querySelectorAll<HTMLElement>('[data-workspaces]').forEach((el) => {
-      el.hidden = false;
-    });
-    document.querySelectorAll<HTMLElement>('[data-circuit-library]').forEach((el) => {
-      el.hidden = false;
     });
     document
       .querySelectorAll<HTMLButtonElement>('[data-gfx]')
@@ -500,11 +460,6 @@ export class UI {
       fold.dataset.tip = closed ? 'Show parts' : 'Hide parts';
       fold.setAttribute('aria-label', fold.dataset.tip);
     };
-    if (
-      document.documentElement.classList.contains('panel-closed') ||
-      document.documentElement.classList.contains('embed')
-    )
-      work.classList.add('collapsed');
     fold.addEventListener('click', () => {
       const closed = work.classList.toggle('collapsed');
       writeSetting('panel', closed ? 'closed' : 'open');
@@ -755,25 +710,41 @@ export class UI {
    * Every way of opening something comes through here, so what's on the desk is saved (or given up by
    * the user) first; false if they'd rather keep it. Anything but the project's own desk (`project`)
    * is a scratch circuit: the project is left. `netlist` is the YAML it came from, to check it against.
+   * `sync` is the autosave of a project's desk: it starts in the same step that puts the desk there.
    */
   private async swapIn(
     doc: CircuitDoc,
-    options: { project?: boolean; netlist?: string; asked?: boolean } = {},
+    options: { project?: boolean; netlist?: string; asked?: boolean; sync?: DeskSync; turn?: number } = {},
   ): Promise<boolean> {
     if (!options.asked && !(await this.saveFirst())) return false;
+    const turn = options.turn ?? ++this.opening;
     await this.leaveProject();
+    if (turn !== this.opening) return false;
     if (!options.project) this.setProject(null, null);
     this.hideMessage();
     this.tools.powerOff();
     this.tools.dropUnfinished();
+    let opened = true;
     await whileBusy($('#desk'), 'Opening the circuit', () => {
+      // Something else was opened while the loader came up: that one goes on the desk.
+      if (turn !== this.opening) return void (opened = false);
+      this.code.forget();
+      this.inspector.forget();
       this.scratchNetlist = options.netlist ?? null;
       this.store.replace(doc);
+      if (options.sync) {
+        this.deskSync = options.sync;
+        this.deskSyncUI.attach(options.sync);
+        options.sync.start();
+      }
       this.recheck(true);
       this.view.fit(this.sync.boardsBox(), false);
     });
-    return true;
+    return opened;
   }
+
+  /** Counts what was asked to go on the desk, so an answer that comes late cannot replace a newer one. */
+  private opening = 0;
 
   /** Something to say in place of the desk, with a way on: a link that doesn't open, a PCB-only variant. */
   private showMessage(title: string, text: string, link: { href: string; label: string }): void {
@@ -842,16 +813,11 @@ export class UI {
   private projectDetail: ProjectDetail | null = null;
   private projectVariantId: string | null = null;
 
-  /** The project the desk shows, or none: the chip, the drawers, the way back to the application, the address. */
+  /** The project the desk shows, or none: the chip, the Locks drawer, the way back to the application, the address. */
   private setProject(detail: ProjectDetail | null, variantId: string | null): void {
     this.projectDetail = detail;
     this.projectVariantId = variantId;
-    if (!detail) {
-      this.docsDrawer.close();
-      this.benchPanel.close();
-    }
-    this.docsDrawer.setProject(detail);
-    this.benchPanel.setProject(detail);
+    this.locksDrawer.setProject(detail);
     const at = updateDeskUrl(location.href, {
       project: detail?.id ?? null,
       variant: variantId,
@@ -861,10 +827,30 @@ export class UI {
     this.updateProjectContext();
   }
 
+  /** Signs a lock as it is shown, or takes the signature off; every card of it follows. */
+  private async toggleLock(lock: ProjectLock): Promise<void> {
+    const detail = this.projectDetail;
+    if (!detail) return;
+    try {
+      const { lock: now } = await saveProjectLock(detail.id, lock, lock.effectiveStatus !== 'locked');
+      this.toast(`${now.effectiveStatus === 'locked' ? 'Locked' : 'Unlocked'} ${now.ref} ${now.mpn} as human`);
+    } catch (error: unknown) {
+      this.toast(errorText(error), 6000);
+    }
+    // Also after a refusal: the file may have changed since it was shown.
+    const fresh = await fetchProject(detail.id).catch(() => null);
+    if (!fresh || this.projectDetail?.id !== detail.id) return;
+    this.projectDetail = fresh;
+    this.locksDrawer.setProject(fresh);
+    this.inspector.refresh();
+  }
+
   /** Opens a variant's desk from the project files; `?project=&variant=` and the project menu. */
   private async openProjectVariant(projectId: string, variantId?: string): Promise<void> {
     if (!(await this.saveFirst())) return;
+    const turn = ++this.opening;
     const detail = await fetchProject(projectId);
+    if (turn !== this.opening) return;
     const variants = detail.variants;
     const variant = variantId ? variants.find((v) => v.id === variantId) : variants[0];
     if (!variant) {
@@ -874,7 +860,7 @@ export class UI {
       );
     }
     if (variant.deskLayoutMode === 'skip') {
-      await this.swapIn(emptyDoc(), { project: true, asked: true });
+      if (!(await this.swapIn(emptyDoc(), { project: true, asked: true, turn }))) return;
       this.setProject(detail, variant.id);
       showCompileLvs([
         {
@@ -905,10 +891,8 @@ export class UI {
       onVersions: () => this.deskSyncUI.versionsChanged(),
     });
     const loaded = await sync.load();
-    await this.swapIn(loaded.doc, { project: true, asked: true });
-    this.deskSync = sync;
-    this.deskSyncUI.attach(sync);
-    sync.start();
+    if (turn !== this.opening) return;
+    if (!(await this.swapIn(loaded.doc, { project: true, asked: true, sync, turn }))) return;
     if (loaded.notes.length) this.toast(`Netlist changed since the desk was saved: ${loaded.notes.join('; ')}`, 9000);
     this.setProject(detail, variant.id);
   }
@@ -924,6 +908,10 @@ export class UI {
     home.setAttribute('aria-label', home.dataset.tip);
     $('#proj-ctx').hidden = !detail;
     if (!detail) return;
+    $<HTMLAnchorElement>('#bench-btn').href = buildWorkspaceHref('bench', {
+      project: detail.id,
+      variant: this.projectVariantId,
+    });
     $('#proj-label').replaceChildren(
       el('span', '', detail.id),
       ' ',
@@ -1047,7 +1035,6 @@ export class UI {
   // ---- refresh ----
 
   private refresh(): void {
-    this.benchPanel?.refreshSelection();
     this.holdChips.refresh();
     this.tagLayer.update(this.tools.tags);
     this.library.refresh();

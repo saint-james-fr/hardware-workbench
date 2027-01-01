@@ -250,7 +250,7 @@ migration). `expect` is validated against `instrument.mode` (see
 [bench-checklist.md](./bench-checklist.md)).
 
 **Variant scope:** a scenario with `variant: <id>` is listed on Bench only while that variant is
-active (`GET .../bench?variant=<id>`; the workspace Bench page and the desk Bench panel both pass it).
+active (`GET .../bench?variant=<id>`; the Bench page passes it).
 Scenarios without `variant` are project-wide and listed under every variant. Results still merge by
 scenario `id` only.
 
@@ -366,7 +366,7 @@ Optional fields: `scenario` (non-empty string — required for a result to belon
 paths under `assets/`, raster only, max 12; shown in Bench step history and included in diagnosis
 briefs). `hwb validate` and
 `docs/conventions/jsonl-events.md` tolerate the extra `scenario`/`probes` keys (schemas do not set
-`additionalProperties: false`). Both the `/app` Bench page and the desk Bench panel keep
+`additionalProperties: false`). The `/app` Bench page keeps
 string step IDs intact and scope results by `scenario`.
 
 ## Agent edit recipes

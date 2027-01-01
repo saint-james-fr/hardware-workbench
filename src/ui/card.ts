@@ -6,7 +6,9 @@ import type { Simulation } from '../app/simulation';
 import type { Store } from '../app/store';
 import type { Tools } from '../app/tools/tools';
 import type { Id } from '../engine/circuit';
+import type { ProjectLock } from '../shared/project-types';
 import { el, setText } from './dom';
+import type { LockCardDeps } from './lock-card';
 import { icon, pxSVG } from './px';
 import { readJson, writeJson } from './settings';
 
@@ -22,13 +24,11 @@ export interface InspectorDeps {
   openCode(id: Id): void;
   /** Shows the dock's bus trace. */
   showBus(): void;
-  /** Linked hardware project lock for a ref (U2), if a project is open. */
-  lockFor?(ref: string): import('../shared/project-types').ProjectLock | null;
-  /** Human-only lock/unlock through the dev project API. */
-  toggleProjectLock?(lock: import('../shared/project-types').ProjectLock): Promise<void>;
+  /** The open project's lock for a ref (U2), and what its card needs. */
+  lockFor?(ref: string): { lock: ProjectLock; deps: LockCardDeps } | null;
   /** Bench selection context (refs/nets/holes) when a project is open. */
   benchContext?(): import('./bench-context').BenchSelectionContext | null;
-  /** Opens the project bench checklist panel. */
+  /** Opens the project's Bench page. */
   openBench?(): void;
   /** A datasheet already stored in the open project for this part, if any. */
   datasheetUrl?(defId: string): string | null | undefined;
@@ -195,7 +195,8 @@ export function numberField(
   update();
   live(update);
   const commit = (): void => {
-    const v = Number(input.value.replace(',', '.'));
+    // Emptied (Escape does that too): the value stays as it was.
+    const v = input.value.trim() ? Number(input.value.replace(',', '.')) : NaN;
     if (Number.isFinite(v)) set(Math.min(range.max, Math.max(range.min, v)));
     update();
   };

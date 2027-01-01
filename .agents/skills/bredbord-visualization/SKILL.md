@@ -35,7 +35,7 @@ A **desk-pinned variant** has `meta.layout: desk`: a person placed it. Change `p
 | Netlist | URL (`http://localhost:5173` + …) |
 | --- | --- |
 | Repo `circuits/` (also subfolders) | `/desk/?circuit=clocker/clocker-breadboard-2x830` |
-| Linked project variant | `/desk/?project=<project>&variant=<variant>` (`&panel=docs` opens the docs drawer) |
+| Linked project variant | `/desk/?project=<project>&variant=<variant>` (`&panel=locks` opens the Locks drawer) |
 | `public/circuits/<slug>.yaml` | `/desk/?netlist=<slug>` |
 | `public/circuits/<slug>.breadboard.json` | `/desk/?desk=<slug>` |
 | `agent-out/<slug>.breadboard.json` | `/desk/`, then Menu → Saved desks → `<slug>` |

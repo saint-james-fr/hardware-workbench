@@ -50,7 +50,7 @@ snapshot. Do not copy live status into this brief.
    (`workspace/ui/app → view → engine`, no Three.js in `engine/compile/`; boundary test enforces).
 3. [00-global-architecture.md](./00-global-architecture.md) — product architecture.
 4. [bredbord-fork-trim-list.md](./bredbord-fork-trim-list.md) — what to remove/keep/replace
-   in the visualizer fork, and the visualizer "killers" (current flow, Pico sim, docs drawer,
+   in the visualizer fork, and the visualizer "killers" (current flow, Pico sim,
    bench checklist, human lock UI/evidence).
 5. [product-definition.md](./product-definition.md) + [roleplay-delay-pedal-session.md](./roleplay-delay-pedal-session.md)
    — scenes 1–7 and validation objective.
@@ -88,7 +88,7 @@ snapshot. Do not copy live status into this brief.
   remove/demote upstream community, landing, phone, account/Supabase, gallery UX. Workspace
   = export target, not silent source of truth.
 - **Visualizer UX:** shell mocks as HTML before ripping `ui.ts`; lock/unlock on facts with
-  evidence (no permanent Compare wall); current flow on wires; imported docs drawer; debug
+  evidence (no permanent Compare wall); current flow on wires; Locks drawer (pinout, datasheet page, signature); debug
   checklist + events. The new multi-page design-lab mocks live in `docs/workbench/mock/`
   (`DESIGN-BRIEF.md`).
 

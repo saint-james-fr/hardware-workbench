@@ -584,49 +584,6 @@ export const projectDetail = (
   };
 };
 
-export type BenchEventInput = {
-  scenario?: string;
-  step: number | string;
-  result: 'pass' | 'fail' | 'skip';
-  measurement?: Record<string, unknown>;
-  note?: string;
-  selection?: string[];
-  /** Configured human author name attached as `actor`. */
-  actor?: string;
-};
-
-/** Append a human bench step result to `events/bench.jsonl` (append-only event trace). */
-export const appendBenchEvent = (projectDir: string, input: BenchEventInput): Record<string, unknown> => {
-  const result = input.result;
-  if (result !== 'pass' && result !== 'fail' && result !== 'skip') {
-    throw new Error('result must be pass | fail | skip');
-  }
-  const step = input.step;
-  if (typeof step !== 'number' && typeof step !== 'string') throw new Error('step is required');
-  if (typeof step === 'string' && !step.trim()) throw new Error('step is required');
-  const record: Record<string, unknown> = {
-    ts: new Date().toISOString(),
-    kind: 'bench.step',
-    scene: 5,
-    by: 'human',
-    ...(typeof input.actor === 'string' && input.actor.trim() ? { actor: input.actor.trim().slice(0, 80) } : {}),
-    step,
-    result,
-  };
-  if (typeof input.scenario === 'string' && input.scenario.trim()) {
-    record.scenario = input.scenario.trim();
-  }
-  if (input.measurement && typeof input.measurement === 'object' && !Array.isArray(input.measurement)) {
-    record.measurement = input.measurement;
-  }
-  if (typeof input.note === 'string' && input.note.trim()) record.note = input.note.trim();
-  if (Array.isArray(input.selection) && input.selection.length) {
-    record.selection = input.selection.filter((x): x is string => typeof x === 'string');
-  }
-  appendJsonlRecord(path.join(projectDir, 'events', 'bench.jsonl'), record);
-  return record;
-};
-
 /** Safe resolution of a project-relative file for reading/writing docs endpoints. */
 export const resolveProjectPath = (projectDir: string, rel: string, mode: 'read' | 'lock' = 'read'): string => {
   const normalized = rel.replaceAll('\\', '/').replace(/^\/+/, '');
@@ -637,7 +594,7 @@ export const resolveProjectPath = (projectDir: string, rel: string, mode: 'read'
     if (!READABLE_PREFIXES.includes(first) && normalized !== 'hwb.yaml') {
       throw new Error(`Reading is limited to project docs dirs (${READABLE_PREFIXES.join(', ')})`);
     }
-  } else if (first !== 'locks' || !/^locks\/[\w.-]+\.ya?ml$/.test(normalized)) {
+  } else if (first !== 'locks' || !/^locks\/[\w.-]+\.yaml$/.test(normalized)) {
     throw new Error('Writing is limited to locks/*.yaml');
   }
   if (mode === 'read' && !/^[\w./-]+$/.test(normalized)) throw new Error('Invalid characters in path');
@@ -702,6 +659,22 @@ export const appendLockEvent = (projectDir: string, input: LockEventInput): Reco
   return record;
 };
 
+/** What a signature covers, in one comparable text. */
+const lockFacts = (lock: Record<string, unknown>): string =>
+  JSON.stringify([
+    String(lock.ref ?? ''),
+    String(lock.mpn ?? ''),
+    pinoutSha256(isRecord(lock.pinout) ? lock.pinout : {}),
+    evidenceSha256(lock.evidence),
+  ]);
+
+/** The lock file is not what the person looked at. */
+export class LockChangedError extends Error {
+  constructor(rel: string) {
+    super(`${rel} changed since it was shown. Check it again before you lock it.`);
+  }
+}
+
 /**
  * Human-only lock/unlock write: rewrites `locks/<file>.yaml` with status, locked_by=human,
  * locked_at, and content-addressed `pinout_sha256` / `evidence_sha256` on lock. Every lock and
@@ -712,13 +685,25 @@ export const appendLockEvent = (projectDir: string, input: LockEventInput): Reco
 export const setProjectLock = (
   projectDir: string,
   rel: string,
-  input: { locked: boolean; actor: string; now?: string; reason?: string; note?: string; authorName?: string },
+  input: {
+    locked: boolean;
+    actor: string;
+    /** What the person was shown. Signing is refused when the file says something else by now. */
+    seen?: Record<string, unknown>;
+    now?: string;
+    reason?: string;
+    note?: string;
+    authorName?: string;
+  },
 ): ProjectLock => {
   if (input.actor !== 'human') throw new Error('Only a human can lock or unlock physical facts');
   const abs = resolveProjectPath(projectDir, rel, 'lock');
   if (!existsSync(abs)) throw new Error(`Lock file not found: ${rel}`);
   const cached = readCachedYamlObject(abs);
   if (!cached) throw new Error(`Cannot parse ${rel}`);
+  if (input.locked && input.seen && lockFacts(input.seen) !== lockFacts(cached)) {
+    throw new LockChangedError(rel);
+  }
   const raw = structuredClone(cached);
   const now = input.now ?? new Date().toISOString();
   const previousPinoutSha = typeof raw.pinout_sha256 === 'string' ? raw.pinout_sha256 : undefined;

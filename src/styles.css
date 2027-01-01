@@ -624,12 +624,6 @@ kbd {
   font-size: 14px;
   font-weight: 500;
 }
-.pop .why {
-  display: block;
-  color: var(--ink-3);
-  font-size: 12px;
-  margin: -6px 0 0 24px;
-}
 .keycap {
   display: inline-block;
   min-width: 20px;
@@ -695,7 +689,11 @@ kbd {
 .choice {
   border: 1px solid var(--line-2);
   border-radius: var(--r);
-  padding: 6px 6px 10px;
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
   text-align: left;
   background: var(--card);
   transition:
@@ -710,39 +708,13 @@ kbd {
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 .choice svg {
-  width: 100%;
-  height: auto;
-  border-radius: calc(var(--r) - 2px);
-  background: var(--desk);
-  margin-bottom: 8px;
-}
-.choice b {
-  display: block;
-  font-weight: 500;
-  padding: 0 4px;
-}
-.choice[data-gfx] {
-  display: grid;
-  grid-template-columns: 48px 1fr;
-  align-items: center;
-  gap: 6px;
-  padding: 6px;
-}
-.choice[data-gfx] svg {
   width: 48px;
   height: 20px;
-  margin: 0;
+  border-radius: calc(var(--r) - 2px);
+  background: var(--desk);
 }
-.choice[data-gfx] b {
-  padding: 0;
-}
-.choice span {
-  display: block;
-  color: var(--ink-3);
-  font-size: 12px;
-  line-height: 16px;
-  padding: 0 4px;
-  margin-top: 2px;
+.choice b {
+  font-weight: 500;
 }
 
 /* ---------- work area ---------- */
@@ -1143,10 +1115,6 @@ select[data-dd] {
 .pair .sel {
   width: 72px;
   flex: none;
-}
-.pair .sel.grow {
-  flex: 1;
-  width: auto;
 }
 .cb {
   display: inline-flex;
@@ -2813,11 +2781,11 @@ a.primary {
 
 /* Buttons give a little when pressed. (`scale`, not `transform`, so it adds to any transform of their
    own, and their own transitions are left as they are.) */
-:is(.btn, .primary, .ib, .chip):active:not(:disabled) {
+:is(.btn, .primary, .ib):active:not(:disabled) {
   scale: 0.96;
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.btn, .primary, .ib, .chip):active:not(:disabled) {
+  :is(.btn, .primary, .ib):active:not(:disabled) {
     scale: none;
   }
 }
@@ -2929,13 +2897,13 @@ a.primary {
   opacity: 0.35;
 }
 
-/* ---------- project docs drawer (read-only project artifacts over the desk) ---------- */
-.docs-drawer {
+/* ---------- Locks drawer (physical facts a person signs) ---------- */
+.locks-drawer {
   position: fixed;
   top: 48px;
   right: 0;
   bottom: 0;
-  width: min(560px, 100vw);
+  width: min(440px, 100vw);
   z-index: 70;
   display: flex;
   flex-direction: column;
@@ -2959,196 +2927,27 @@ a.primary {
   margin: 0;
   font-size: 11px;
 }
-.drawer-needs {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--warn-bg);
-  display: grid;
-  gap: 6px;
-  max-height: 30vh;
-  overflow: auto;
-}
-.drawer-h {
-  margin: 0;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--warn);
-}
-.drawer-need {
-  display: grid;
-  gap: 2px;
-  text-align: left;
-  padding: 7px 9px;
-  border-radius: 7px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  font-size: 12px;
-}
-.drawer-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-  flex: none;
-}
-.drawer-tab {
-  padding: 5px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.drawer-tab.on {
-  background: var(--raised);
-  color: var(--ink);
-  font-weight: 600;
-}
-.drawer-split {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(170px, 0.9fr) minmax(0, 1.3fr);
-}
-.drawer-list {
-  border-right: 1px solid var(--line);
-  overflow: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.drawer-doc {
-  display: grid;
-  gap: 2px;
-  text-align: left;
-  padding: 7px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  word-break: break-word;
-}
-.drawer-doc .p {
-  font-family: var(--mono);
-  color: var(--ink);
-}
-.drawer-doc .m {
-  color: var(--ink-3);
-  font-size: 11px;
-}
-.drawer-doc:hover,
-.drawer-doc.on {
-  background: var(--raised);
-}
-.drawer-preview {
-  overflow: auto;
-  padding: 12px 14px;
-  font-size: 12px;
-  min-width: 0;
-}
 .drawer-empty {
   color: var(--ink-3);
   font-size: 12px;
   margin: 0;
 }
 .drawer-notice {
-  margin: 0 0 8px;
+  margin: 0;
   padding: 8px 10px;
   border-radius: 7px;
   background: var(--warn-bg);
   color: var(--warn);
   font-size: 11px;
 }
-.drawer-code {
-  margin: 0;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  font: 11px/1.5 var(--mono);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.md h1,
-.md h2,
-.md h3,
-.md h4 {
-  margin: 12px 0 6px;
-  line-height: 1.25;
-}
-.md h1 {
-  font-size: 17px;
-}
-.md h2 {
-  font-size: 14px;
-}
-.md h3 {
-  font-size: 13px;
-}
-.md p {
-  margin: 0 0 8px;
-}
-.md ul,
-.md ol {
-  margin: 0 0 8px;
-  padding-left: 20px;
-}
-.md li {
-  margin: 2px 0;
-}
-.md blockquote {
-  margin: 0 0 8px;
-  padding: 6px 10px;
-  border-left: 3px solid var(--line-2);
-  color: var(--ink-2);
-}
-.md code {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--raised);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-.md pre {
-  margin: 0 0 8px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--raised);
-  overflow-x: auto;
-}
-.md pre code {
-  background: none;
-  padding: 0;
-}
-.md .md-cont {
-  margin: 0 0 8px;
-  color: var(--ink-2);
-}
-.md hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 12px 0;
-}
-.md a {
-  color: var(--ink);
-  text-decoration: underline;
-}
-.md .md-missing {
-  color: var(--ink-3);
-  text-decoration: underline dotted;
-  cursor: help;
-}
-.md img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin: 8px 0;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-}
 .drawer-locks {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
   display: grid;
   gap: 10px;
+  align-content: start;
 }
 .lock-card {
   display: grid;
@@ -3157,6 +2956,19 @@ a.primary {
   border-radius: var(--r-card);
   background: var(--card);
   border: 1px solid var(--line);
+  font-size: 11px;
+}
+.card .lock-card {
+  margin: 0 0 10px;
+  padding: 9px 10px;
+  background: var(--raised);
+}
+.lock-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lock-card .btn {
+  justify-self: end;
 }
 .lock-head {
   display: flex;
@@ -3166,6 +2978,36 @@ a.primary {
 }
 .lock-head strong {
   font-size: 12px;
+}
+/* Pin numbers and what they are, in as many columns as fit. */
+.lock-pins {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 2px 12px;
+  font-family: var(--mono);
+}
+.lock-pins div {
+  display: flex;
+  gap: 8px;
+}
+.lock-pins dt {
+  flex: none;
+  min-width: 2ch;
+  text-align: right;
+  color: var(--ink-3);
+}
+.lock-pins dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lock-evidence a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.lock-evidence q {
+  display: block;
+  color: var(--ink-2);
 }
 .state {
   display: inline-flex;
@@ -3188,177 +3030,6 @@ a.primary {
 .state.stale {
   background: var(--bad-bg);
   color: var(--bad);
-}
-.drawer-evidence {
-  margin: 0;
-  padding: 8px;
-  border-radius: 6px;
-  background: var(--raised);
-  font: 11px/1.5 var(--mono);
-  white-space: pre-wrap;
-}
-.lock-card .mut {
-  margin: 0;
-  font-size: 11px;
-}
-.lock-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-/* Inspector project lock chip + evidence */
-.insp-lock {
-  display: grid;
-  gap: 5px;
-  margin: 0 0 10px;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-}
-.insp-lock-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-}
-.insp-lock-ev {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 11px;
-  word-break: break-word;
-}
-.insp-lock-stale {
-  margin: 0;
-  padding: 5px 7px;
-  border-radius: 6px;
-  background: var(--bad-bg);
-  color: var(--bad);
-  font-size: 11px;
-}
-
-/* ---------- bench panel (scene 5 checklist + selection context) ---------- */
-.bench-panel {
-  position: fixed;
-  top: 48px;
-  right: 0;
-  bottom: 0;
-  width: min(440px, 100vw);
-  z-index: 68;
-  display: flex;
-  flex-direction: column;
-  background: var(--bar);
-  border-left: 1px solid var(--line-2);
-  box-shadow: var(--shadow);
-}
-.bench-selection {
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  display: grid;
-  gap: 6px;
-}
-.bench-sel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-.bench-sel-row {
-  display: grid;
-  grid-template-columns: 46px 1fr;
-  gap: 8px;
-  font-size: 11px;
-  padding: 2px 0;
-}
-.bench-sel-row code {
-  word-break: break-word;
-  font-size: 11px;
-}
-.bench-steps {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 10px 12px 20px;
-  display: grid;
-  gap: 8px;
-  align-content: start;
-}
-.bench-step {
-  display: grid;
-  gap: 5px;
-  padding: 10px;
-  border-radius: 9px;
-  background: var(--card);
-  border: 1px solid var(--line);
-}
-.bench-step.pass {
-  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
-}
-.bench-step.fail {
-  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
-}
-.bench-step-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-.bench-chip {
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  background: var(--raised);
-  color: var(--ink-3);
-}
-.bench-chip.pass {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
-.bench-chip.fail {
-  background: var(--bad-bg);
-  color: var(--bad);
-}
-.bench-chip.skip {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
-.bench-step-detail {
-  margin: 0;
-  font-size: 11px;
-  color: var(--ink-2);
-}
-.bench-step-last {
-  margin: 0;
-  font-size: 11px;
-  font-family: var(--mono);
-}
-.bench-measure-input {
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--line-2);
-  background: var(--bar);
-  font-size: 11px;
-}
-.bench-step-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-}
-.bench-result {
-  padding: 4px 8px;
-  font-size: 11px;
-}
-.bench-empty {
-  margin: 8px 4px;
-  color: var(--ink-3);
-  font-size: 12px;
 }
 
 /* Inspector Bench fold */

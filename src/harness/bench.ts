@@ -16,6 +16,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import {
+  benchStepKind,
   evaluateBenchMeasurement,
   formatTypedExpect,
   parseBenchEvents,
@@ -90,16 +91,7 @@ const loadBenchScenarios = (projectDir: string): LoadedScenario[] =>
       : { ok: false as const, file, rel, errors: parsed.errors };
   });
 
-const INSTRUMENT_STEP_KIND: Record<string, BenchStepKind> = {
-  cont: 'cont',
-  ohm: 'ohm',
-  dcv: 'dcv',
-  acv: 'acv',
-  hz: 'freq',
-};
-
-const debugStepKind = (step: DebugStep): BenchStepKind =>
-  step.instrument?.kind === 'multimeter' ? (INSTRUMENT_STEP_KIND[step.instrument.mode] ?? 'observe') : 'observe';
+const debugStepKind = (step: DebugStep): BenchStepKind => benchStepKind(step.instrument?.mode);
 
 const probePointToProbe = (point: DebugProbePoint | undefined): string | null => {
   if (!point) return null;

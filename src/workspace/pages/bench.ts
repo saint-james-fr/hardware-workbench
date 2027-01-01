@@ -16,6 +16,7 @@ import type {
   WorkspaceToDeskMessage,
 } from '../../shared/desk-bridge';
 import { isDeskToWorkspaceMessage } from '../../shared/desk-bridge';
+import { benchStepKind, evaluateBenchMeasurement, formatTypedExpect, parseReading } from '../../shared/bench-checklist';
 import { buildDeskUrl, deskHref } from '../../shared/urls';
 import { bindImageAttach, pickImage } from '../attachments';
 import { createFullscreenController, deskIframeTitle, type FullscreenController } from '../fullscreen';
@@ -443,6 +444,8 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
         step: step.step,
         result,
         reading: state.reading,
+        kind: benchStepKind(step.instrument?.mode),
+        unit: step.expect?.unit,
         note: state.note,
         selection: state.selection,
         images: state.pendingImages,
@@ -573,10 +576,29 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
     readingInput.value = state.reading;
     readingInput.placeholder = 'Measured value, e.g. 4.52 V or OL';
     readingInput.autocomplete = 'off';
+    readingField.append(readingInput);
+    // With an expected range, the number typed is compared with it at once; the person still decides.
+    const range = formatTypedExpect(step.expect);
+    const verdict = el('span', 'bench-verdict');
+    verdict.setAttribute('role', 'status');
+    const compare = (): void => {
+      const measured = parseReading(state.reading, benchStepKind(step.instrument?.mode), step.expect?.unit);
+      const result = measured ? evaluateBenchMeasurement(step.expect, measured) : null;
+      verdict.dataset.verdict = result?.verdict ?? '';
+      verdict.textContent = !result
+        ? `Expected ${range}`
+        : result.verdict === 'inconclusive'
+          ? `Cannot compare: ${result.reason}`
+          : `Suggests ${result.verdict}: ${result.reason}`;
+    };
+    if (range) {
+      compare();
+      readingField.append(verdict);
+    }
     readingInput.addEventListener('input', () => {
       state.reading = readingInput.value;
+      compare();
     });
-    readingField.append(readingInput);
 
     const noteField = el('label', 'bench-field');
     noteField.htmlFor = 'bench-note-input';
@@ -865,7 +887,7 @@ function mountBench(root: HTMLElement, ctx: WorkspacePageContext): void {
   function buildExpected(step: BenchScenarioStep): HTMLElement {
     const expect = el('div', 'bench-expected');
     expect.append(el('span', 'bench-expected-label', 'Expected'));
-    const expectedText = step.expected?.trim();
+    const expectedText = step.expected?.trim() || formatTypedExpect(step.expect);
     expect.append(
       el(
         'strong',

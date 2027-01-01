@@ -110,6 +110,11 @@ export class Store {
     this.cleanAt = this.past.length;
   }
 
+  /** Work that is no undo step, but that the user would lose with the circuit (a program written to a chip). */
+  markChanged(): void {
+    this.cleanAt = -1;
+  }
+
   undo(): boolean {
     if (this.peeked) return false;
     const prev = this.past.pop();

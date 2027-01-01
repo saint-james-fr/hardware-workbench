@@ -13,7 +13,7 @@ hardware-workbench/                    (this repo)
 │   │   └── schematic/   Pure schematic drawing, SVG/PDF emit and theme constants
 │   ├── view/            Three.js scene
 │   ├── app/             Desk internals: document store, tools, simulation driver
-│   ├── ui/              Desk chrome (project bar, docs drawer, bench panel, local circuits, import, dev workspaces)
+│   ├── ui/              Desk chrome (project bar, Locks drawer, local circuits, import, dev workspaces)
 │   ├── workspace/       The application (project shell/pages, notes, bench, dense-view, DOM helpers)
 │   ├── harness/         Node-only hwb harness core (project validate/context/status, BOM, orders, audit, datasheets, schematic, adapters, project registry)
 │   │   ├── operations/  One operation registry (schemas, annotations, handlers, structured results) for CLI + MCP

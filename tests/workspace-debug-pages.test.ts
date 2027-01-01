@@ -230,6 +230,18 @@ describe('bench logging payload', () => {
     });
   });
 
+  it('stores a bare number as the measurement its step asks for', () => {
+    const log = (reading: string): unknown =>
+      buildBenchLogInput({ step: 1, result: 'pass', reading, kind: 'dcv', unit: 'V' });
+    expect(log('4.52')).toEqual({ step: 1, result: 'pass', measurement: { v_dc: 4.52, unit: 'V' } });
+    expect(log('4,52 V')).toEqual({ step: 1, result: 'pass', measurement: { v_dc: 4.52, unit: 'V' } });
+    expect(log('4520mV')).toEqual({ step: 1, result: 'pass', measurement: { v_dc: 4520, unit: 'mV' } });
+    expect(log('OL')).toEqual({ step: 1, result: 'pass', note: 'OL' });
+    expect(buildBenchLogInput({ step: 1, result: 'pass', reading: '0.2', kind: 'cont' })).toMatchObject({
+      measurement: { ohms: 0.2 },
+    });
+  });
+
   it('preserves free text mixed with key=value tokens and flattens selection', () => {
     const input = buildBenchLogInput({
       scenarioId: 's1',

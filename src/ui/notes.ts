@@ -4,8 +4,8 @@
 // it as it was). Each note is a dot in its hole and a label: the label sits just above the dot, or
 // wherever it's dragged to on the desk, with a faint line back. Dragging the dot pins it to another
 // hole. Clicking a label types into it again, and its × deletes it. Labels don't cover each other: one
-// that would is nudged clear. Shift+N hides or shows them all. In the circuit page's player they're
-// read only. A note joins the circuit only once it has text, so each change is one step to undo.
+// that would is nudged clear. Shift+N hides or shows them all. A note joins the circuit
+// only once it has text, so each change is one step to undo.
 
 import './notes.css';
 import * as THREE from 'three';
@@ -13,8 +13,8 @@ import { allocId, NOTE_MAX, NOTE_REACH, sameHole, type HoleRef, type Id, type No
 import type { SceneSync } from '../app/scene-sync';
 import type { Store } from '../app/store';
 import type { View } from '../view/view';
+import { readFlag, writeFlag } from './settings';
 
-const HIDDEN_KEY = 'breadboard-sim/notes-hidden';
 /** A press that moves less than this (px) is a click: it types into the note rather than moving it. */
 const DRAG_START = 4;
 /** From the dot up to the bottom of a label that's in its usual place (px). */
@@ -59,22 +59,6 @@ function editable(el: HTMLElement, on: boolean): void {
     el.contentEditable = 'plaintext-only';
   } catch {
     el.contentEditable = 'true';
-  }
-}
-
-/** Hidden or not, kept for next time where the browser lets it. */
-function remembered(): string | null {
-  try {
-    return localStorage.getItem(HIDDEN_KEY);
-  } catch {
-    return null;
-  }
-}
-function remember(v: string): void {
-  try {
-    localStorage.setItem(HIDDEN_KEY, v);
-  } catch {
-    // Not kept: fine.
   }
 }
 
@@ -127,18 +111,16 @@ export class NoteLayer {
     private readonly view: View,
     private readonly store: Store,
     private readonly sync: SceneSync,
-    /** Read only: shown, but not typed into, moved or deleted (the circuit page's player). */
-    private readonly readOnly = false,
   ) {
     this.box = document.createElement('div');
-    this.box.className = `notes${readOnly ? ' read' : ''}`;
+    this.box.className = 'notes';
     this.box.setAttribute('aria-label', 'Notes');
     this.lines = document.createElementNS(SVG, 'svg');
     this.lines.setAttribute('class', 'note-lines');
     this.lines.setAttribute('aria-hidden', 'true');
     this.box.append(this.lines);
     parent.append(this.box);
-    this.hidden = !readOnly && remembered() === '1';
+    this.hidden = readFlag('notesHidden', false);
     this.box.classList.toggle('off', this.hidden);
     store.subscribe(() => this.redraw());
     this.redraw();
@@ -153,12 +135,12 @@ export class NoteLayer {
     return this.hidden;
   }
 
-  /** Shift+N, the bar's eye, or the player's Notes button. */
+  /** Shift+N or the bar's eye. */
   setHidden(on: boolean, say = true): void {
     if (on === this.hidden) return;
     this.hidden = on;
     this.box.classList.toggle('off', on);
-    if (!this.readOnly) remember(on ? '1' : '0');
+    writeFlag('notesHidden', on);
     this.onHiddenChange();
     if (say && this.count) this.toast(on ? 'Notes hidden. Shift N shows them' : 'Notes shown');
   }
@@ -170,7 +152,6 @@ export class NoteLayer {
 
   /** Opens a new note on a hole to type into. */
   start(at: HoleRef): void {
-    if (this.readOnly) return;
     this.finish();
     this.setHidden(false, false);
     this.editing = { id: '', at, was: '' };
@@ -229,7 +210,7 @@ export class NoteLayer {
     el.append(text, x);
     const dot = document.createElement('div');
     dot.className = 'note-dot';
-    if (!this.readOnly) dot.dataset.tip = 'Drag to pin it to another hole';
+    dot.dataset.tip = 'Drag to pin it to another hole';
     const line = document.createElementNS(SVG, 'line');
     this.lines.append(line);
     this.box.append(dot, el);
@@ -237,7 +218,7 @@ export class NoteLayer {
     this.shown.set(id, s);
     // Measured again whenever its size changes (its × showing or going), so the line meets its edge.
     this.sizes.observe(el);
-    if (!this.readOnly) this.wire(id, s, x);
+    this.wire(id, s, x);
     return s;
   }
 
@@ -314,6 +295,8 @@ export class NoteLayer {
 
   private wire(id: Id, s: Shown, x: HTMLButtonElement): void {
     x.addEventListener('pointerdown', (e) => e.stopPropagation());
+    // The text keeps the focus, so a blur always means "done typing".
+    x.addEventListener('mousedown', (e) => e.preventDefault());
     x.addEventListener('click', (e) => {
       e.stopPropagation();
       this.remove(id);
@@ -338,10 +321,8 @@ export class NoteLayer {
       s.w = 0;
       this.place();
     });
-    s.text.addEventListener('blur', () => {
-      // Clicking its × also blurs it: that click deletes it instead.
-      window.setTimeout(() => this.editing?.id === id && this.finish(), 120);
-    });
+    // At once: the page may be on its way out.
+    s.text.addEventListener('blur', () => this.editing?.id === id && this.finish());
     // The label: dragged to another spot (back near its hole, it goes home), or clicked to type into.
     this.drag(s.el, id, (ev, grab) => {
       const note = this.find(id);

@@ -1,4 +1,5 @@
-// Embed mode detection + chrome cleanup for the workspace iframe (`/desk/?embed=breadboard|bench`).
+// Embed mode of the workspace iframe (`/desk/?embed=breadboard|bench`). embed.css hides what is the
+// application's job there.
 // Kept free of Three.js/UI imports so it can be called before the app boots and tested in node.
 
 import {
@@ -19,66 +20,15 @@ export function applyEmbedClasses(doc: Document = document, search: string = loc
   if (mode.active) {
     const root = doc.documentElement;
     for (const name of embedClasses(mode)) root.classList.add(name);
+    // An embed address opened in its own tab has no page around it: it keeps its own LVS pill.
+    const win = doc.defaultView;
+    if (win && win.parent !== win) root.classList.add('embed-framed');
   }
   return mode;
 }
 
-/** Elements hidden/disabled in embed mode (matched by src/embed/embed.css and DOM cleanup). */
-const EMBED_HIDDEN_SELECTORS = [
-  '#home',
-  '.bar1 .name',
-  '#proj-ctx',
-  '#docs-drawer',
-  '#bench-panel',
-  '#docs-btn',
-  '#bench-btn',
-  '#empty',
-  '#menu-main [data-file="new"]',
-  '#menu-main [data-file="open"]',
-  '#menu-main [data-file="import-yaml"]',
-  '#menu-main [data-file="add"]',
-  '#menu-main [data-file="save"]',
-  '#menu-main [data-file="workspace-save"]',
-  '#menu-main [data-workspaces]',
-  '#menu-main #workspaces-sub',
-  '#menu-main #circuit-library-sub',
-  '#menu-main [data-circuit-library]',
-  '#menu-main > .msep',
-] as const;
-
 /**
- * Hides and disables non-desk chrome in embed mode. CSS does this from first paint; this also sets
- * `hidden`/`disabled`/`aria-hidden` so the controls are not keyboard-reachable or announced.
- */
-export function cleanupEmbedChrome(doc: Document = document): void {
-  if (!doc.documentElement.classList.contains('embed')) return;
-  for (const selector of EMBED_HIDDEN_SELECTORS) {
-    for (const el of doc.querySelectorAll<HTMLElement>(selector)) {
-      el.hidden = true;
-      el.setAttribute('aria-hidden', 'true');
-      if (el instanceof HTMLButtonElement) el.disabled = true;
-      if (el instanceof HTMLAnchorElement) el.tabIndex = -1;
-    }
-  }
-  for (const el of doc.querySelectorAll<HTMLElement>('#docs-drawer, #bench-panel')) {
-    el.hidden = true;
-    el.setAttribute('aria-hidden', 'true');
-  }
-  // The LVS pill stays visible when an embed URL is opened in its own tab (no parent workspace
-  // to render the status near fullscreen); hide the in-desk one only when actually framed.
-  const win = doc.defaultView;
-  if (win && win.parent !== win) {
-    doc.documentElement.classList.add('embed-framed');
-    for (const el of doc.querySelectorAll<HTMLElement>('#lvs-status')) {
-      el.hidden = true;
-      el.setAttribute('aria-hidden', 'true');
-      if (el instanceof HTMLButtonElement) el.disabled = true;
-    }
-  }
-}
-
-/**
- * In embed mode `?panel=docs` would open the app's docs drawer over the workspace. Drop that param
+ * In embed mode `?panel=locks` would open the desk's Locks drawer over the workspace. Drop that param
  * before the UI constructor runs (normal /app behaviour is untouched).
  */
 export function sanitizeEmbedUrl(
@@ -87,7 +37,7 @@ export function sanitizeEmbedUrl(
 ): void {
   const mode = embedModeOf(loc.search);
   if (!mode.active) return;
-  if (searchParamsOf(loc.href).get('panel') !== 'docs') return;
+  if (searchParamsOf(loc.href).get('panel') !== 'locks') return;
   hist.replaceState(null, '', removeUrlParams(loc.href, ['panel']));
 }
 
