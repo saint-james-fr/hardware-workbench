@@ -225,6 +225,7 @@ kbd {
   overscroll-behavior: contain;
 }
 .proj-chip {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
