@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { formatFinding } from '../finding.ts';
 import { assertValidBomRevisionId } from '../bom.ts';
 import { resolveProjectInputPath, resolveProjectOutput, resolveRepoFilePath } from '../safe-path.ts';
 import type { Operation, OperationContext, OperationDefinition, OperationOutcome } from './types.ts';
@@ -105,23 +106,8 @@ export const slugify = (value: string): string =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
 
-export const formatValidateFinding = (finding: {
-  severity: string;
-  code: string;
-  ref: string;
-  message: string;
-  expected?: unknown;
-  actual?: unknown;
-  next_action?: string;
-}): string => {
-  const level = finding.severity === 'error' ? 'ERROR' : 'WARN';
-  const hints: string[] = [];
-  if (finding.expected !== undefined) hints.push(`expected=${String(finding.expected)}`);
-  if (finding.actual !== undefined) hints.push(`actual=${String(finding.actual)}`);
-  if (finding.next_action !== undefined) hints.push(`next=${finding.next_action}`);
-  const base = `${level} [${finding.code}] ${finding.ref}: ${finding.message}`;
-  return hints.length > 0 ? `${base}\n  (${hints.join('; ')})` : base;
-};
+export const formatValidateFinding = (finding: Parameters<typeof formatFinding>[0]): string =>
+  formatFinding(finding, '\n  ');
 
 export const formatLvs = (
   findings: readonly { severity: string; code: string; ref: string; message: string }[],

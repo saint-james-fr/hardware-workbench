@@ -31,10 +31,8 @@ Until 2026-12-25 the application was at `/workspace/` and the desk at `/app/`. T
 | `/app/?…` with a desk-only param (`embed`, `panel`, `circuit`, `netlist`, `desk`, `new`, `board`) | `/desk/?…` |
 | `/app/?project=…&variant=…` (no desk-only param) | the project home, which links to the desk |
 
-Design-lab mocks under `docs/workbench/mock/*.html` are historical documentation, not app routes:
-the server redirects them to the matching real `/app/` page (e.g.
-`project-home.html` → `/app/?page=home&project=demo-pedal&variant=prototype-v1`,
-`projects.html` → `/app/?page=projects`). Tests: `tests/surface-routing.test.ts`.
+Design-lab mocks under `docs/workbench/mock/*.html` are documentation, not app routes: open the files
+directly. Tests: `tests/surface-routing.test.ts`.
 
 ## Desk app — `/desk/`
 

@@ -13,7 +13,8 @@ vi.mock('../src/harness/workspace-tools.ts', async (original) => ({
 import { buildEnclosure, checkEnclosure } from '../src/harness/enclosure-build';
 import { readEnclosureView, validateEnclosureProject } from '../src/harness/enclosure';
 import { runOperation } from '../src/harness/operations/index';
-import { makeTempProject, type Finding } from '../src/harness/project';
+import type { Finding } from '../src/harness/finding';
+import { makeTempProject } from '../src/harness/project';
 
 const V = 'pcb-v1';
 const ROOT = join(import.meta.dirname, '..');

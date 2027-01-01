@@ -1,14 +1,34 @@
 // Request/response helpers shared by the dev-server API plugins (`vite-*-api.ts`).
 
 import { timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { statWorkspaceContent } from '../src/harness/workspace-data.js';
 import { isRecord } from '../src/shared/guards.ts';
 
-export const readBody = (req: IncomingMessage): Promise<string> =>
+/** One order upload holds several files of up to 25 MB, each a third larger as base64. */
+const MAX_BODY_BYTES = 256 * 1024 * 1024;
+
+export class BodyTooLargeError extends Error {
+  readonly status = 413;
+}
+
+export const readBody = (req: IncomingMessage, maxBytes: number = MAX_BODY_BYTES): Promise<string> =>
   new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    let bytes = 0;
+    req.on('data', (chunk: Buffer) => {
+      bytes += chunk.byteLength;
+      if (bytes <= maxBytes) chunks.push(chunk);
+      else {
+        // Read on without keeping anything: the answer only arrives once the request is over.
+        chunks.length = 0;
+        reject(new BodyTooLargeError(`The request is larger than ${Math.round(maxBytes / 1024 / 1024)} MB`));
+      }
+    });
+    req.on('end', () => {
+      if (bytes <= maxBytes) resolve(Buffer.concat(chunks).toString('utf8'));
+    });
     req.on('error', reject);
   });
 
@@ -55,4 +75,31 @@ export const etagMatches = (header: string | string[] | undefined, etag: string)
     const value = part.trim();
     return value === '*' || value === etag || value === `W/${etag}`;
   });
+};
+
+/** Status of an error that knows its own (a refused request, a body that is too large), else `fallback`. */
+export const errorStatus = (error: unknown, fallback: number): number =>
+  error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : fallback;
+
+/** An SVG opened as a page could run scripts with the rights of the app: allow its drawing and nothing else. */
+const SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox";
+
+/** Answer with a file of a project, or 304 when the browser has it. */
+export const sendProjectFile = (req: IncomingMessage, res: ServerResponse, projectDir: string, rel: string): void => {
+  const meta = statWorkspaceContent(projectDir, rel);
+  res.setHeader('Cache-Control', 'private, no-cache');
+  res.setHeader('ETag', meta.etag);
+  res.setHeader('Last-Modified', meta.lastModified);
+  if (etagMatches(req.headers['if-none-match'], meta.etag)) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+  const data = readFileSync(meta.realPath);
+  res.statusCode = 200;
+  res.setHeader('Content-Type', meta.contentType);
+  res.setHeader('Content-Length', String(data.byteLength));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (meta.contentType.startsWith('image/svg')) res.setHeader('Content-Security-Policy', SVG_POLICY);
+  res.end(data);
 };

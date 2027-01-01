@@ -2,7 +2,7 @@
 // Enforcement lives here (not in docs or prompts): every path check rejects raw traversal
 // segments, re-checks resolved containment, and rejects symlink escapes for existing roots.
 
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
@@ -13,25 +13,33 @@ export const REPO_PATH_PREFIXES = ['circuits', 'agent-out'] as const;
 const PROTECTED_PROJECT_FILES = ['hwb.yaml', 'eda/manifest.yaml'] as const;
 const PROTECTED_PROJECT_PREFIXES = ['locks/'] as const;
 
-const isInside = (root: string, abs: string): boolean => {
-  const rel = relative(root, abs);
-  return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
+/** True when `abs` is strictly inside `root` (a name that merely starts with `..` is fine). */
+export const isContainedPath = (root: string, abs: string): boolean => {
+  const rel = relative(resolve(root), abs);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 };
 
-const checkSymlinkContainment = (root: string, abs: string, label: string): void => {
-  if (!existsSync(root)) return;
+const isInside = (root: string, abs: string): boolean => relative(root, abs) === '' || isContainedPath(root, abs);
+
+/** Something has this name, be it a link to nothing. */
+const nameExists = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+
+/**
+ * `abs` with its links resolved, as a path relative to the real `root`. The part that does not exist
+ * yet stays as it is. Throws for a link that leaves `root`, or that points to nothing: writing
+ * through the latter would create its target.
+ */
+const realRelativePath = (root: string, abs: string, label: string): string => {
+  if (!existsSync(root)) return relative(root, abs);
   const realRoot = realpathSync(root);
   let probe = abs;
-  while (!existsSync(probe)) {
-    const parent = dirname(probe);
-    if (parent === probe) break;
-    probe = parent;
-  }
-  if (!existsSync(probe)) return;
-  const realProbe = realpathSync(probe);
-  if (!isInside(realRoot, realProbe)) {
+  while (!nameExists(probe) && dirname(probe) !== probe) probe = dirname(probe);
+  if (!existsSync(probe)) throw new Error(`${label} goes through a symlink to a missing file`);
+  const real = resolve(realpathSync(probe), relative(probe, abs));
+  if (!isInside(realRoot, real)) {
     throw new Error(`${label} escapes ${root} via a symlink`);
   }
+  return relative(realRoot, real).replaceAll('\\', '/');
 };
 
 /**
@@ -72,7 +80,7 @@ export const resolveInsideRoot = (rootDir: string, relPath: string, options: { l
   if (abs === root) {
     throw new Error(`${label} must name a file inside ${root}: ${relPath}`);
   }
-  checkSymlinkContainment(root, abs, label);
+  realRelativePath(root, abs, label);
   return abs;
 };
 
@@ -108,6 +116,23 @@ export type ProjectOutputOptions = {
   label?: string;
 };
 
+const assertNotProtected = (normalized: string, label: string): void => {
+  const lower = normalized.toLowerCase();
+  if (PROTECTED_PROJECT_FILES.some((file) => lower === file)) {
+    throw new Error(`${label} must not overwrite protected project file ${normalized}`);
+  }
+  if (PROTECTED_PROJECT_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix))) {
+    throw new Error(`${label} must not write under protected project path locks/** (got ${normalized})`);
+  }
+};
+
+/** A folder name from a config file that a tool may write in: inside the project, and not `locks/`. */
+export const normalizeProjectFolder = (input: string, label: string): string => {
+  const normalized = normalizeRelativePath(input, label);
+  assertNotProtected(normalized, label);
+  return normalized;
+};
+
 /**
  * Resolve a project-relative output file: must stay inside the project, inside one of the
  * intended directories, and never target hwb.yaml / locks/** / eda/manifest.yaml.
@@ -115,19 +140,15 @@ export type ProjectOutputOptions = {
 export const resolveProjectOutput = (projectDir: string, relPath: string, options: ProjectOutputOptions): string => {
   const label = options.label ?? 'Output path';
   const normalized = normalizeRelativePath(relPath, label);
-  const lower = normalized.toLowerCase();
-  if (PROTECTED_PROJECT_FILES.some((file) => lower === file)) {
-    throw new Error(`${label} must not overwrite protected project file ${normalized}`);
-  }
-  if (PROTECTED_PROJECT_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix))) {
-    throw new Error(`${label} must not write under protected project path locks/** (got ${relPath})`);
-  }
+  assertNotProtected(normalized, label);
   const allowed = options.allowedDirs.some((dir) => underPrefix(normalized, dir));
   if (!allowed) {
     const shown = options.allowedDirs.map((dir) => `${dir.replace(/\/+$/, '')}/`).join(' or ');
     throw new Error(`${label} must stay under ${shown} (got ${relPath})`);
   }
-  return resolveInsideRoot(projectDir, normalized, { label });
+  const abs = resolveInsideRoot(projectDir, normalized, { label });
+  assertNotProtected(realRelativePath(resolve(projectDir), abs, label), label);
+  return abs;
 };
 
 /** Absolute project root; throws unless the folder holds an `hwb.yaml`. */

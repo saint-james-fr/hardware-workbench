@@ -19,7 +19,8 @@ export default defineConfig({
     workspaceApi(ROOT),
     deskApi(ROOT),
   ],
-  server: { port: 5173, strictPort: true },
+  // No cross-origin reads: the pages carry the write tokens.
+  server: { port: 5173, strictPort: true, cors: false },
   // Some tests start real programs, which take a while on a busy machine.
   test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
   define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },

@@ -17,7 +17,7 @@ Desk embed/bridge: [docs/workbench/desk-bridge.md](./desk-bridge.md).
 ## Routes
 
 Root `/` opens `/app/`, the application. `/desk/` is the 3D desk: framed by the Breadboard and Bench pages,
-or alone. Old links and design-lab mock URLs redirect ([urls.md](./urls.md)).
+or alone. Old links redirect ([urls.md](./urls.md)).
 
 ```
 /app/?page=<id>&project=<projectId>&variant=<variantId>

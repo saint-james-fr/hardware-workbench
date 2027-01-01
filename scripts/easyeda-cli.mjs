@@ -29,11 +29,12 @@ import { fileURLToPath } from 'node:url';
 const DEFAULT_CLI = '/Applications/EasyEDA-Pro.app/Contents/MacOS/EasyEDA-Pro';
 
 // Workspace settings (gitignored) can hold the local EasyEDA Pro executable path:
-// .hwb/workspace-settings.json → tools.easyedaCli (Settings → Local toolchain).
+// $HWB_CONFIG_DIR or .hwb, workspace-settings.json → tools.easyedaCli (Settings → Local toolchain).
 function workspaceEasyedaCli() {
   try {
     const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-    const parsed = JSON.parse(readFileSync(join(repoRoot, '.hwb', 'workspace-settings.json'), 'utf8'));
+    const configDir = process.env.HWB_CONFIG_DIR?.trim() || join(repoRoot, '.hwb');
+    const parsed = JSON.parse(readFileSync(join(configDir, 'workspace-settings.json'), 'utf8'));
     const value = parsed && typeof parsed === 'object' && parsed.tools ? parsed.tools.easyedaCli : '';
     return typeof value === 'string' ? value.trim() : '';
   } catch {

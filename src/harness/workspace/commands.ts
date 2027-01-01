@@ -1,5 +1,6 @@
 // Workspace UI commands: human-channel writes (BOM/orders, spec/notes/comments/locks, bench events, assets, schematic emit).
 
+import { WorkspaceDataError } from '../workspace-error.ts';
 import { atomicWriteFile } from '../atomic-write';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,16 +10,16 @@ import { parseDocument } from 'yaml';
 import { createBomRevision, exportBom, importBom } from '../bom';
 import { createProjectVariant } from '../variants';
 import { attachOrder } from '../orders';
+import { bomExportOutputs, bomImportOutputs, bomRevisionOutputs, orderOutputs, variantOutputs } from '../event-outputs';
 import { appendToolEvent } from '../tool-log';
-import { appendJsonlRecord } from '../jsonl';
+import { appendProjectJsonl } from '../jsonl';
 import { compileFromYaml } from '../../engine/compile/pipeline';
 import { drawSchematic, type Schematic } from '../../engine/schematic/schematic';
 import { schematicPdf } from '../../engine/schematic/pdf';
 import { partRef, supplyRef } from '../../shared/refs';
-import { isContainedPath } from '../datasheet';
-import { resolveProjectPath } from '../project-registry';
+import { isContainedPath } from '../safe-path.ts';
 import type { ProjectSummary } from '../../shared/project-types';
-import { readBuildConfigView } from '../build-config';
+import { parseBuildConfigInput, readBuildConfigView } from '../build-config';
 import type {
   BomExportResultView,
   BomImportUploadResult,
@@ -40,7 +41,6 @@ import type {
 import {
   WORKSPACE_IMAGE_MAX_BYTES,
   WORKSPACE_NOTES_PATH,
-  WorkspaceDataError,
   normalizeImagePaths,
   normalizeRelPath,
   normalizeSpecPath,
@@ -49,19 +49,12 @@ import {
   safeProjectPath,
   sniffImageType,
   statFile,
+  statWorkspaceContent,
   workspaceContentUrl,
   writeDocLocks,
 } from './common';
 import { isNonEmptyString, isRecord } from '../../shared/guards';
-import {
-  ASSEMBLY_SMD_MODES,
-  BUILD_MEDIA,
-  DESK_MODES,
-  isAssemblySmd,
-  isBuildMedium,
-  isDeskMode,
-  normalizeAssemblyConfig,
-} from '../../shared/build-config';
+import type { AssemblyConfig } from '../../shared/build-config';
 import { extractMarkdownTitle } from './read-model';
 import { readCachedText } from '../file-cache';
 
@@ -151,8 +144,6 @@ export const createWorkspaceBomRevision = (
       error instanceof Error ? error.message : String(error),
     );
   }
-  const versionSha = sha256BufferHex(readFileSync(path.join(projectDir, result.versionPath)));
-  const currentSha = sha256BufferHex(readFileSync(path.join(projectDir, result.currentPath)));
   appendToolEvent(projectDir, {
     tool: 'hwb bom new-revision',
     by: 'human',
@@ -164,17 +155,7 @@ export const createWorkspaceBomRevision = (
       reason,
       source: 'workspace-ui',
     },
-    outputs: {
-      artifact: result.versionPath,
-      sha256: versionSha,
-      artifacts: [
-        { path: result.versionPath, sha256: versionSha },
-        { path: result.currentPath, sha256: currentSha },
-      ],
-      variant: result.variant,
-      revision: result.revision,
-      from: result.from,
-    },
+    outputs: bomRevisionOutputs(projectDir, result),
     exit: 0,
   });
   return {
@@ -205,52 +186,7 @@ export const createWorkspaceVariant = (
   if (!id) throw new WorkspaceDataError(400, 'INVALID_VARIANT_ID', '`id` is required');
   const name = typeof input.name === 'string' && input.name.trim() ? input.name.trim() : undefined;
   const from = typeof input.from === 'string' && input.from.trim() ? input.from.trim() : undefined;
-  const buildMedium =
-    input.buildMedium === null || input.buildMedium === undefined
-      ? input.buildMedium
-      : isBuildMedium(input.buildMedium)
-        ? input.buildMedium
-        : (() => {
-            throw new WorkspaceDataError(
-              400,
-              'INVALID_BUILD_MEDIUM',
-              `Invalid buildMedium ${JSON.stringify(input.buildMedium)} (allowed: ${BUILD_MEDIA.join(', ')})`,
-            );
-          })();
-  const deskMode =
-    input.deskMode === null || input.deskMode === undefined
-      ? input.deskMode
-      : isDeskMode(input.deskMode)
-        ? input.deskMode
-        : (() => {
-            throw new WorkspaceDataError(
-              400,
-              'INVALID_DESK_MODE',
-              `Invalid deskMode ${JSON.stringify(input.deskMode)} (allowed: ${DESK_MODES.join(', ')})`,
-            );
-          })();
-  let assembly: ReturnType<typeof normalizeAssemblyConfig> | null | undefined;
-  if (input.assembly === null) assembly = null;
-  else if (input.assembly !== undefined) {
-    if (!isRecord(input.assembly)) {
-      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', '`assembly` must be an object');
-    }
-    if (input.assembly.smd !== undefined && !isAssemblySmd(input.assembly.smd)) {
-      throw new WorkspaceDataError(
-        400,
-        'INVALID_ASSEMBLY',
-        `Invalid assembly.smd ${JSON.stringify(input.assembly.smd)} (allowed: ${ASSEMBLY_SMD_MODES.join(', ')})`,
-      );
-    }
-    if (
-      input.assembly.breakouts !== undefined &&
-      (!Array.isArray(input.assembly.breakouts) ||
-        !input.assembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
-    ) {
-      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
-    }
-    assembly = normalizeAssemblyConfig(input.assembly);
-  }
+  const build = parseBuildConfigInput(input);
   let result;
   try {
     result = createProjectVariant(projectDir, {
@@ -258,14 +194,11 @@ export const createWorkspaceVariant = (
       ...(name ? { name } : {}),
       ...(from ? { from } : {}),
       copyLayout: input.copyLayout === true,
-      ...(buildMedium !== undefined ? { buildMedium } : {}),
-      ...(deskMode !== undefined ? { deskMode } : {}),
-      ...(assembly !== undefined ? { assembly } : {}),
+      ...build,
     });
   } catch (error) {
     throw new WorkspaceDataError(400, 'VARIANT_CREATE_FAILED', error instanceof Error ? error.message : String(error));
   }
-  const yamlSha = sha256BufferHex(readFileSync(path.join(projectDir, result.path)));
   appendToolEvent(projectDir, {
     tool: 'workspace variant new',
     by: 'human',
@@ -277,13 +210,7 @@ export const createWorkspaceVariant = (
       copy_layout: input.copyLayout === true,
       source: 'workspace-ui',
     },
-    outputs: {
-      artifact: result.path,
-      sha256: yamlSha,
-      artifacts: [{ path: result.path, sha256: yamlSha }],
-      variant: result.id,
-      bom_current: result.bomCurrentPath,
-    },
+    outputs: variantOutputs(projectDir, result),
     exit: 0,
   });
   return result;
@@ -329,134 +256,68 @@ export const updateWorkspaceProjectConfig = (
   const variantInput = isRecord(input.variant) ? input.variant : null;
   const changed: string[] = [];
   const artifacts: Array<{ path: string; sha256: string }> = [];
+  const assemblyOrNull = (assembly: AssemblyConfig | null | undefined) =>
+    assembly && Object.keys(assembly).length === 0 ? null : assembly;
+
+  // Check both halves before writing either: a refused request changes nothing.
+  const projectBuild = projectInput ? parseBuildConfigInput(projectInput) : {};
+  const variantBuild = variantInput ? parseBuildConfigInput(variantInput) : {};
   let touchedVariant: string | null = null;
-
-  if (projectInput) {
-    const manifestPath = path.join(projectDir, 'hwb.yaml');
-    const doc = parseDocument(readFileSync(manifestPath, 'utf8'));
-    if (projectInput.buildMedium !== undefined) {
-      if (projectInput.buildMedium !== null && !isBuildMedium(projectInput.buildMedium)) {
-        throw new WorkspaceDataError(400, 'INVALID_BUILD_MEDIUM', 'buildMedium must be breadboard | perfboard | pcb');
-      }
-      setDocValue(doc, 'build_medium', projectInput.buildMedium);
-      changed.push('project.build_medium');
-    }
-    if (projectInput.deskMode !== undefined) {
-      if (projectInput.deskMode !== null && !isDeskMode(projectInput.deskMode)) {
-        throw new WorkspaceDataError(400, 'INVALID_DESK_MODE', 'deskMode must be auto | skip');
-      }
-      setDocValue(doc, 'desk', projectInput.deskMode);
-      changed.push('project.desk');
-    }
-    if (projectInput.assembly !== undefined) {
-      if (projectInput.assembly === null) {
-        setDocValue(doc, 'assembly', null);
-      } else {
-        if (!isRecord(projectInput.assembly)) {
-          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly must be an object');
-        }
-        if (projectInput.assembly.smd !== undefined && !isAssemblySmd(projectInput.assembly.smd)) {
-          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.smd must be direct | breakout | mixed');
-        }
-        if (
-          projectInput.assembly.breakouts !== undefined &&
-          (!Array.isArray(projectInput.assembly.breakouts) ||
-            !projectInput.assembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
-        ) {
-          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
-        }
-        const normalized = normalizeAssemblyConfig(projectInput.assembly);
-        setDocValue(doc, 'assembly', Object.keys(normalized).length > 0 ? normalized : null);
-      }
-      changed.push('project.assembly');
-    }
-    if (changed.some((item) => item.startsWith('project.'))) {
-      atomicWriteFile(manifestPath, doc.toString());
-      artifacts.push({ path: 'hwb.yaml', sha256: sha256BufferHex(readFileSync(manifestPath)) });
-    }
-  }
-
+  let circuitPath = '';
   if (variantInput) {
     const id = typeof variantInput.id === 'string' ? variantInput.id.trim() : '';
     if (!id) throw new WorkspaceDataError(400, 'INVALID_VARIANT_ID', '`variant.id` is required');
     if (!/^[\w.-]+$/.test(id)) throw new WorkspaceDataError(400, 'INVALID_VARIANT_ID', 'Invalid variant id');
-    let circuitPath: string | null = null;
-    for (const ext of ['yaml', 'yml']) {
-      const candidate = path.join(projectDir, 'circuits', `${id}.${ext}`);
-      if (existsSync(candidate)) {
-        circuitPath = candidate;
-        break;
-      }
-    }
-    if (!circuitPath) throw new WorkspaceDataError(404, 'VARIANT_NOT_FOUND', `No circuit variant ${id}`);
+    const rel = [`circuits/${id}.yaml`, `circuits/${id}.yml`].find((name) => existsSync(path.join(projectDir, name)));
+    if (!rel) throw new WorkspaceDataError(404, 'VARIANT_NOT_FOUND', `No circuit variant ${id}`);
+    circuitPath = safeProjectPath(projectDir, rel);
+    touchedVariant = id;
+  }
+
+  if (Object.keys(projectBuild).length > 0) {
+    const manifestPath = path.join(projectDir, 'hwb.yaml');
+    const doc = parseDocument(readFileSync(manifestPath, 'utf8'));
+    setDocValue(doc, 'build_medium', projectBuild.buildMedium);
+    setDocValue(doc, 'desk', projectBuild.deskMode);
+    setDocValue(doc, 'assembly', assemblyOrNull(projectBuild.assembly));
+    if (projectBuild.buildMedium !== undefined) changed.push('project.build_medium');
+    if (projectBuild.deskMode !== undefined) changed.push('project.desk');
+    if (projectBuild.assembly !== undefined) changed.push('project.assembly');
+    atomicWriteFile(manifestPath, doc.toString());
+    artifacts.push({ path: 'hwb.yaml', sha256: sha256BufferHex(readFileSync(manifestPath)) });
+  }
+
+  if (touchedVariant !== null) {
     const doc = parseDocument(readFileSync(circuitPath, 'utf8'));
-    if (variantInput.buildMedium !== undefined) {
-      if (variantInput.buildMedium !== null && !isBuildMedium(variantInput.buildMedium)) {
-        throw new WorkspaceDataError(400, 'INVALID_BUILD_MEDIUM', 'buildMedium must be breadboard | perfboard | pcb');
-      }
-      setNested(doc, 'meta', 'build_medium', variantInput.buildMedium);
-      changed.push(`variant.${id}.build_medium`);
+    if (variantBuild.buildMedium !== undefined) {
+      setNested(doc, 'meta', 'build_medium', variantBuild.buildMedium);
+      changed.push(`variant.${touchedVariant}.build_medium`);
     }
-    if (variantInput.deskMode !== undefined) {
-      if (variantInput.deskMode !== null && !isDeskMode(variantInput.deskMode)) {
-        throw new WorkspaceDataError(400, 'INVALID_DESK_MODE', 'deskMode must be auto | skip');
-      }
-      if (variantInput.deskMode === null) {
+    if (variantBuild.deskMode !== undefined) {
+      const clearDeskAlias = (): void => {
+        if (typeof doc.getIn(['meta', 'desk']) === 'string') setNested(doc, 'meta', 'desk', null);
+      };
+      if (variantBuild.deskMode === null) {
         setNested(doc, 'meta', 'layout', null);
         setNested(doc, 'meta', 'desk', null);
-      } else if (variantInput.deskMode === 'skip') {
+      } else if (variantBuild.deskMode === 'skip') {
         setNested(doc, 'meta', 'layout', 'netlist');
-        const meta = doc.get('meta');
-        if (meta && typeof meta === 'object' && 'get' in meta) {
-          const desk = (meta as { get: (k: string) => unknown }).get('desk');
-          if (typeof desk === 'string') setNested(doc, 'meta', 'desk', null);
-        }
+        clearDeskAlias();
+      } else if (doc.getIn(['meta', 'layout']) === 'desk') {
+        clearDeskAlias(); // the desk-pinned marker stays
       } else {
-        const meta = doc.get('meta');
-        const layout =
-          meta && typeof meta === 'object' && 'get' in meta
-            ? (meta as { get: (key: string) => unknown }).get('layout')
-            : undefined;
-        if (layout === 'desk') {
-          // Keep the desk-pinned layout marker; only clear a desk skip alias.
-          const deskNode =
-            meta && typeof meta === 'object' && 'get' in meta
-              ? (meta as { get: (key: string) => unknown }).get('desk')
-              : undefined;
-          if (typeof deskNode === 'string') setNested(doc, 'meta', 'desk', null);
-        } else {
-          setNested(doc, 'meta', 'layout', null);
-          setNested(doc, 'meta', 'desk', 'auto');
-        }
+        setNested(doc, 'meta', 'layout', null);
+        setNested(doc, 'meta', 'desk', 'auto');
       }
-      changed.push(`variant.${id}.desk`);
+      changed.push(`variant.${touchedVariant}.desk`);
     }
-    if (variantInput.assembly !== undefined) {
-      if (variantInput.assembly === null) {
-        setNested(doc, 'meta', 'assembly', null);
-      } else {
-        if (!isRecord(variantInput.assembly)) {
-          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly must be an object');
-        }
-        if (variantInput.assembly.smd !== undefined && !isAssemblySmd(variantInput.assembly.smd)) {
-          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.smd must be direct | breakout | mixed');
-        }
-        if (
-          variantInput.assembly.breakouts !== undefined &&
-          (!Array.isArray(variantInput.assembly.breakouts) ||
-            !variantInput.assembly.breakouts.every((entry) => typeof entry === 'string' && entry.trim()))
-        ) {
-          throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
-        }
-        const normalized = normalizeAssemblyConfig(variantInput.assembly);
-        setNested(doc, 'meta', 'assembly', Object.keys(normalized).length > 0 ? normalized : null);
-      }
-      changed.push(`variant.${id}.assembly`);
+    if (variantBuild.assembly !== undefined) {
+      setNested(doc, 'meta', 'assembly', assemblyOrNull(variantBuild.assembly));
+      changed.push(`variant.${touchedVariant}.assembly`);
     }
     atomicWriteFile(circuitPath, doc.toString());
     const rel = path.relative(projectDir, circuitPath).split(path.sep).join('/');
     artifacts.push({ path: rel, sha256: sha256BufferHex(readFileSync(circuitPath)) });
-    touchedVariant = id;
   }
 
   if (artifacts.length > 0) {
@@ -500,16 +361,7 @@ export const exportWorkspaceBom = (
     by: 'human',
     ...(actorName(options) ? { actor: actorName(options)! } : {}),
     inputs: { vendor, variant: result.variant, revision: result.revision, source: 'workspace-ui' },
-    outputs: {
-      artifact: result.artifact,
-      sha256: result.sha256,
-      artifacts: [{ path: result.artifact, sha256: result.sha256 }],
-      vendor: result.vendor,
-      variant: result.variant,
-      revision: result.revision,
-      rows: result.rows,
-      format: result.format,
-    },
+    outputs: bomExportOutputs(result),
     exit: 0,
   });
   return {
@@ -550,9 +402,8 @@ export const importWorkspaceBom = (
     } catch (error) {
       throw new WorkspaceDataError(400, 'BOM_IMPORT_FAILED', error instanceof Error ? error.message : String(error));
     }
-    if (result.versionPath !== null && result.currentPath !== null) {
-      const versionSha = sha256BufferHex(readFileSync(path.join(projectDir, result.versionPath)));
-      const currentSha = sha256BufferHex(readFileSync(path.join(projectDir, result.currentPath)));
+    const outputs = bomImportOutputs(projectDir, result);
+    if (outputs !== null) {
       appendToolEvent(projectDir, {
         tool: 'hwb bom import',
         by: 'human',
@@ -566,20 +417,7 @@ export const importWorkspaceBom = (
           dry_run: false,
           source_sha256: result.sourceSha256,
         },
-        outputs: {
-          artifact: result.versionPath,
-          sha256: versionSha,
-          artifacts: [
-            { path: result.versionPath, sha256: versionSha },
-            { path: result.currentPath, sha256: currentSha },
-          ],
-          variant: result.variant,
-          revision: result.revision,
-          items: result.items.length,
-          warnings: result.warnings.length,
-          warning_codes: result.warnings.map((warning) => warning.code),
-          source_sha256: result.sourceSha256,
-        },
+        outputs,
         exit: 0,
       });
     }
@@ -652,20 +490,12 @@ export const attachWorkspaceOrder = (
     } catch (error) {
       throw new WorkspaceDataError(400, 'ORDER_ATTACH_FAILED', error instanceof Error ? error.message : String(error));
     }
-    const indexSha = sha256BufferHex(readFileSync(path.join(projectDir, result.indexPath)));
-    const artifacts = [
-      { path: result.indexPath, sha256: indexSha },
-      ...result.files.map((file) => ({
-        path: file.path,
-        sha256: sha256BufferHex(readFileSync(path.join(projectDir, file.path))),
-      })),
-    ];
     appendToolEvent(projectDir, {
       tool: 'hwb order attach',
       by: 'human',
       ...(actorName(options) ? { actor: actorName(options)! } : {}),
       inputs: {
-        vendor: result.orderId ? vendor : vendor,
+        vendor,
         variant: result.variant ?? variant,
         bom_revision: bomRevision,
         kind: kindRaw,
@@ -674,18 +504,7 @@ export const attachWorkspaceOrder = (
         ...(note ? { note } : {}),
         files: result.files.map((file) => file.path),
       },
-      outputs: {
-        artifact: result.indexPath,
-        sha256: indexSha,
-        artifacts,
-        order_id: result.orderId,
-        order_dir: result.orderDir,
-        mapping_status: result.mappingStatus,
-        lines: result.lines.length,
-        lines_matched: result.lines.filter((line) => line.bom_ref !== null).length,
-        warnings: result.warnings.length,
-        ...(result.warnings.length > 0 ? { warning_messages: result.warnings } : {}),
-      },
+      outputs: orderOutputs(projectDir, result),
       exit: 0,
     });
     return {
@@ -712,14 +531,14 @@ export const editSpecDoc = (
   }
   const rel = normalizeSpecPath(input.path);
   const abs = safeProjectPath(projectDir, rel);
-  const locks = readDocLocks(projectDir);
+  const locks = readDocLocksStrict(projectDir);
   if (locks[rel]?.locked === true) {
     throw new WorkspaceDataError(409, 'DOC_FROZEN', `Document is frozen by a human lock: ${rel}`);
   }
   const now = options.now ?? new Date().toISOString();
   const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
   atomicWriteFile(abs, input.content);
-  appendJsonlRecord(path.join(projectDir, 'events/session.jsonl'), {
+  appendProjectJsonl(projectDir, 'events/session.jsonl', {
     ts: now,
     kind: 'doc.edit',
     scene: 1,
@@ -755,15 +574,7 @@ export const addDocComment = (
     throw new WorkspaceDataError(400, 'INVALID_BODY', '`body` is required');
   }
   const rel = normalizeRelPath(input.doc);
-  let abs: string;
-  try {
-    abs = resolveProjectPath(projectDir, rel, 'read');
-  } catch (error) {
-    throw new WorkspaceDataError(400, 'INVALID_PATH', error instanceof Error ? error.message : String(error));
-  }
-  if (!existsSync(abs)) {
-    throw new WorkspaceDataError(404, 'DOC_NOT_FOUND', `Document not found: ${rel}`);
-  }
+  statWorkspaceContent(projectDir, rel); // refuses what is missing or not readable
   const images = normalizeImagePaths(projectDir, input.images);
   const comment: DocComment = {
     id: options.id ?? randomUUID(),
@@ -776,7 +587,7 @@ export const addDocComment = (
   if (isNonEmptyString(input.quote)) comment.quote = input.quote;
   if (isNonEmptyString(input.parent)) comment.parent = input.parent.trim();
   if (images && images.length > 0) comment.images = images;
-  appendJsonlRecord(path.join(projectDir, 'events/comments.jsonl'), {
+  appendProjectJsonl(projectDir, 'events/comments.jsonl', {
     id: comment.id,
     ts: comment.ts,
     by: comment.by,
@@ -801,15 +612,7 @@ export const setDocLock = (
     throw new WorkspaceDataError(400, 'INVALID_BODY', '`locked` must be a boolean');
   }
   const rel = normalizeRelPath(relInput);
-  let abs: string;
-  try {
-    abs = resolveProjectPath(projectDir, rel, 'read');
-  } catch (error) {
-    throw new WorkspaceDataError(400, 'INVALID_PATH', error instanceof Error ? error.message : String(error));
-  }
-  if (!existsSync(abs)) {
-    throw new WorkspaceDataError(404, 'DOC_NOT_FOUND', `Document not found: ${rel}`);
-  }
+  statWorkspaceContent(projectDir, rel); // refuses what is missing or not readable
   const locks = readDocLocksStrict(projectDir);
   const lock: DocLock = {
     locked: input.locked,
@@ -866,7 +669,7 @@ export const appendDecision = (
   if (refs && refs.length > 0) decision.refs = refs;
   if (isNonEmptyString(input.supersedes)) decision.supersedes = input.supersedes.trim();
   if (isNonEmptyString(input.note)) decision.note = input.note.trim();
-  appendJsonlRecord(path.join(projectDir, 'decisions/log.jsonl'), decision);
+  appendProjectJsonl(projectDir, 'decisions/log.jsonl', decision);
   return decision;
 };
 
@@ -933,7 +736,7 @@ export const appendWorkspaceBenchEvent = (
     const images = normalizeImagePaths(projectDir, input.images);
     if (images && images.length > 0) record.images = images;
   }
-  appendJsonlRecord(path.join(projectDir, 'events/bench.jsonl'), record);
+  appendProjectJsonl(projectDir, 'events/bench.jsonl', record);
   return record;
 };
 
@@ -1015,7 +818,7 @@ export const writeWorkspaceNotes = (
   const now = options.now ?? new Date().toISOString();
   const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
   atomicWriteFile(abs, input.content);
-  appendJsonlRecord(path.join(projectDir, 'events/session.jsonl'), {
+  appendProjectJsonl(projectDir, 'events/session.jsonl', {
     ts: now,
     kind: 'doc.edit',
     scene: 1,

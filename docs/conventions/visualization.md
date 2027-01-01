@@ -29,7 +29,8 @@ visualization:
 
 Variant overrides may live under `circuits/<variant>.yaml` → `meta.visualization` (same keys).
 Precedence is default → `hwb.yaml` → variant meta. A `visualization.adapter: blender` block without
-`project_dir`/`output_dir` defaults to `visualization` and `visualization/renders`.
+`project_dir`/`output_dir` defaults to `visualization` and `visualization/renders`. Both must stay inside
+the project and outside `locks/`; `sync` refuses anything else.
 
 ## Project layout
 
@@ -78,7 +79,8 @@ npm run hwb -- visualization sync --project ~/hardware-projects/my-project \
 
 MCP tools: `hwb_visualization_status`, `hwb_visualization_sync`. `sync` (non-dry-run) auto-logs one
 `tool.run` event with artifact paths + sha256. `hwb validate` warns on missing hashed files and
-errors on hash mismatches (`VISUALIZATION_EXPORT_MISSING` / `VISUALIZATION_EXPORT_HASH_MISMATCH`),
+errors on hash mismatches (`VISUALIZATION_EXPORT_MISSING` / `VISUALIZATION_EXPORT_HASH_MISMATCH`) and on
+export paths that leave the project (`VISUALIZATION_EXPORT_OUTSIDE_PROJECT`),
 mirroring EDA export-manifest checks.
 
 ## Variant association rules

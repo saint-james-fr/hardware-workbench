@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
 import { isRecord } from '../src/shared/guards.js';
@@ -8,14 +7,18 @@ import {
   discoverProjects,
   findProject,
   LockChangedError,
-  projectContentType,
   projectDetail,
-  readProjectFile,
-  resolveProjectPath,
   setProjectLock,
 } from '../src/harness/project-registry.js';
 import { readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/workspace-data.js';
-import { etagMatches, injectTokenMeta, readJsonObject, sendJson as json, tokenMatches } from './http-util.ts';
+import {
+  errorStatus,
+  injectTokenMeta,
+  readJsonObject,
+  sendJson as json,
+  sendProjectFile,
+  tokenMatches,
+} from './http-util.ts';
 
 /** Header carrying the per-dev-server human-channel token injected into the served app page. */
 export const HUMAN_TOKEN_HEADER = 'x-hwb-human-token';
@@ -59,7 +62,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
             return;
           }
 
-          const m = /^\/api\/projects\/([\w.-]+)(?:\/(content|lock|bench))?$/.exec(url.pathname);
+          const m = /^\/api\/projects\/([\w.-]+)(?:\/(content|lock))?$/.exec(url.pathname);
           if (!m) {
             json(res, 404, { error: 'Not found' });
             return;
@@ -84,24 +87,7 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
               json(res, 400, { error: 'Missing path query' });
               return;
             }
-            const abs = resolveProjectPath(project.dir, rel, 'read');
-            const info = statSync(abs, { bigint: true });
-            const etag = `"${info.size.toString(16)}-${info.mtimeNs.toString(16)}"`;
-            const lastModified = new Date(Number(info.mtimeMs)).toUTCString();
-            res.setHeader('Cache-Control', 'private, no-cache');
-            res.setHeader('ETag', etag);
-            res.setHeader('Last-Modified', lastModified);
-            if (etagMatches(req.headers['if-none-match'], etag)) {
-              res.statusCode = 304;
-              res.end();
-              return;
-            }
-            const data = readProjectFile(project.dir, rel);
-            res.statusCode = 200;
-            res.setHeader('Content-Type', projectContentType(rel));
-            res.setHeader('Content-Length', String(data.byteLength));
-            res.setHeader('X-Content-Type-Options', 'nosniff');
-            res.end(data);
+            sendProjectFile(req, res, project.dir, rel);
             return;
           }
 
@@ -111,8 +97,8 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
               json(res, 400, { error: 'Missing path query' });
               return;
             }
-            const body = (await readJsonObject(req)) ?? {};
             if (!requireHumanToken(req, res)) return;
+            const body = (await readJsonObject(req)) ?? {};
             if (body.actor !== 'human') {
               json(res, 403, { error: 'Only a human can lock or unlock physical facts' });
               return;
@@ -134,7 +120,9 @@ export const projectApi = (root: string, options: ProjectApiOptions = {}): Plugi
 
           json(res, 405, { error: 'Method not allowed' });
         } catch (e) {
-          json(res, e instanceof LockChangedError ? 409 : 400, { error: e instanceof Error ? e.message : String(e) });
+          json(res, e instanceof LockChangedError ? 409 : errorStatus(e, 400), {
+            error: e instanceof Error ? e.message : String(e),
+          });
         }
       });
     },

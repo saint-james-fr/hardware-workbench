@@ -1,51 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import {
-  DESK_PATH,
-  WORKSPACE_PATH,
-  buildWorkspaceHref,
-  isLegacyDeskSearch,
-  isProjectPage,
-  isWorkspaceRoutePath,
-  type PageId,
-} from '../src/shared/urls.js';
+import { DESK_PATH, WORKSPACE_PATH, isLegacyDeskSearch, isWorkspaceRoutePath } from '../src/shared/urls.js';
 
 export type SurfaceRedirect = {
   /** Temporary on purpose: browsers keep a permanent redirect after the routes change again. */
   status: 302;
   location: string;
 };
-
-/**
- * Design-lab mock pages under `docs/workbench/mock/` are historical static artifacts. Never serve
- * them as the running app: send old bookmarks to the real workspace routes instead.
- */
-const MOCK_PROJECT = 'demo-pedal';
-const MOCK_VARIANT = 'prototype-v1';
-const MOCK_PAGE_MAP: Record<string, PageId> = {
-  'index.html': 'projects',
-  'directions.html': 'projects',
-  'projects.html': 'projects',
-  'kickoff.html': 'kickoff',
-  'project-home.html': 'home',
-  'spec.html': 'spec',
-  'bom.html': 'bom',
-  'schematic.html': 'schematic',
-  'bredbord.html': 'bredbord',
-  'bench.html': 'bench',
-  'bench-multimeter.html': 'bench',
-  'lock-inspector.html': 'home',
-  'pcb.html': 'pcb',
-  'renders.html': 'renders',
-  'history.html': 'history',
-  'artifacts.html': 'artifacts',
-};
-
-export function mockWorkspaceHref(file: string): string {
-  const page: PageId = MOCK_PAGE_MAP[file] ?? 'projects';
-  if (!isProjectPage(page)) return buildWorkspaceHref(page);
-  return buildWorkspaceHref(page, { project: MOCK_PROJECT, variant: MOCK_VARIANT });
-}
 
 /**
  * Entry routing, shared by the dev server and `npm run serve`. The application lives at `/app/`
@@ -60,15 +21,6 @@ export function surfaceRedirect(rawUrl: string): SurfaceRedirect | null {
   if (isWorkspaceRoutePath(pathname) && isLegacyDeskSearch(search)) return to(DESK_PATH);
   if (`${pathname}/` === WORKSPACE_PATH) return to(WORKSPACE_PATH);
   if (`${pathname}/` === DESK_PATH) return to(DESK_PATH);
-
-  const mockPrefix = '/docs/workbench/mock';
-  if (pathname === mockPrefix || pathname === `${mockPrefix}/`) {
-    return { status: 302, location: buildWorkspaceHref('projects') };
-  }
-  if (pathname.startsWith(`${mockPrefix}/`) && pathname.endsWith('.html')) {
-    const file = pathname.slice(mockPrefix.length + 1);
-    if (!file.includes('/')) return { status: 302, location: mockWorkspaceHref(file) };
-  }
 
   return null;
 }

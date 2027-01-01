@@ -4,7 +4,6 @@ import {
   DESK_PATH,
   DESK_PAGES,
   DESK_ONE_SHOT_PARAMS,
-  DESK_PERSISTENT_PARAMS,
   PAGE_IDS,
   WORKSPACE_PATH,
   apiUrls,
@@ -144,9 +143,8 @@ describe('desk app URL contract', () => {
     expect(updateDeskUrl('/desk/?project=old', { project: null, variant: null })).toBe('/desk/');
   });
 
-  it('keeps the documented param lists exported for callers/tests', () => {
+  it('lists the one-shot desk params', () => {
     expect(DESK_ONE_SHOT_PARAMS).toEqual(['circuit', 'new', 'netlist', 'desk']);
-    expect(DESK_PERSISTENT_PARAMS).toEqual(['project', 'variant', 'embed', 'panel']);
   });
 });
 

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listCircuitVariants } from './circuit-files.ts';
 
 export type HeaSkillInfo = {
   name: string;
@@ -166,19 +167,6 @@ const listSkillReferences = (skillDir: string): string[] => {
       .filter((name) => /\.(md|ya?ml|json)$/i.test(name))
       .sort()
       .map((name) => join('references', name));
-  } catch {
-    return [];
-  }
-};
-
-const listProjectVariantIds = (projectDir: string): string[] => {
-  const dir = join(projectDir, 'circuits');
-  if (!existsSync(dir)) return [];
-  try {
-    return readdirSync(dir)
-      .filter((name) => /\.ya?ml$/i.test(name) && !name.endsWith('.desk.yaml'))
-      .map((name) => name.replace(/\.ya?ml$/i, ''))
-      .sort();
   } catch {
     return [];
   }
@@ -359,7 +347,7 @@ export const readHeaCatalog = (): HeaCatalog => {
 
 export const buildHeaStatus = (projectDir: string, variant: string | null = null): HeaStatus => {
   const root = resolve(projectDir);
-  const variants = listProjectVariantIds(root);
+  const variants = listCircuitVariants(root);
   const selectedVariant = variant ?? variants[0] ?? null;
   const catalog = readHeaCatalog();
   const allReports = discoverHeaReports(root, variants);

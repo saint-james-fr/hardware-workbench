@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { readBody, sendJson as json } from './http-util.ts';
+import { atomicWriteFile } from '../src/harness/atomic-write.ts';
+import { errorStatus, readJsonObject, sendJson as json } from './http-util.ts';
 
 const SLUG = /^[\w.-]+$/;
 
@@ -63,17 +64,19 @@ export const agentOutApi = (root: string): Plugin => {
           }
 
           if (req.method === 'PUT') {
-            fs.mkdirSync(dir, { recursive: true });
-            const body = await readBody(req);
-            JSON.parse(body);
-            fs.writeFileSync(file, body);
+            const doc = await readJsonObject(req);
+            if (!doc) {
+              json(res, 400, { error: 'Invalid JSON body' });
+              return;
+            }
+            atomicWriteFile(file, JSON.stringify(doc));
             json(res, 200, { ok: true, slug });
             return;
           }
 
           json(res, 405, { error: 'Method not allowed' });
         } catch (e) {
-          json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+          json(res, errorStatus(e, 500), { error: e instanceof Error ? e.message : String(e) });
         }
       });
     },

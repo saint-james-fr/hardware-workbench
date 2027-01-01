@@ -1,9 +1,10 @@
 // Workspace read models: project overview, BOM, spec/comments, bench scenarios and history.
 // Pure reads over the project tree; writes live in commands.ts / projects.ts.
 
+import { WorkspaceDataError } from '../workspace-error.ts';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { isContainedPath } from '../datasheet';
+import { isContainedPath } from '../safe-path.ts';
 import {
   bomCurrentPath,
   bomVariantCurrentRel,
@@ -17,7 +18,7 @@ import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig }
 import { readBuildConfigView } from '../build-config.ts';
 import { readRenderGallery } from '../visualization.ts';
 import { readEnclosureView } from '../enclosure.ts';
-import { projectDetail, readProjectFile } from '../project-registry';
+import { projectDetail } from '../project-registry';
 import type { ProjectDocEntry, ProjectLock, ProjectSummary } from '../../shared/project-types';
 import { mergeBenchScenarioResults, parseDebugScenarioYaml } from '../../shared/debug-scenarios';
 import { buildWorkspaceHref, supplierUrls, type PageId } from '../../shared/urls';
@@ -47,7 +48,6 @@ import type {
 } from '../../shared/workspace-types';
 import {
   WORKSPACE_IMAGE_EXT_RE,
-  WorkspaceDataError,
   docLocksFile,
   maxIso,
   mtimeIso,
@@ -55,6 +55,7 @@ import {
   statFile,
   walkFiles,
   workspaceContentUrl,
+  readWorkspaceContent,
 } from './common';
 import { isNonEmptyString, isRecord } from '../../shared/guards';
 import { readCachedJsonl, readCachedText, readCachedYamlObject } from '../file-cache';
@@ -983,7 +984,7 @@ const readSpecDocs = (projectDir: string): SpecDocView[] => {
     if (!/\.md$/i.test(rel)) continue;
     let content: string;
     try {
-      content = readProjectFile(projectDir, rel).toString('utf8');
+      content = readWorkspaceContent(projectDir, rel).data.toString('utf8');
     } catch {
       continue;
     }

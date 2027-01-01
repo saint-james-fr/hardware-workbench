@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { appendJsonlRecord } from './jsonl';
+import { appendProjectJsonl } from './jsonl';
 import { isNonEmptyString } from '../shared/guards';
 
 /**
@@ -177,11 +176,6 @@ const ensureOptionalObject = (value: unknown, field: string, label: string): voi
   if (!isPlainRecord(value)) throw new Error(`${label}: \`${field}\` must be a JSON object`);
 };
 
-const appendJsonl = (projectDir: string, relativePath: string, record: Record<string, unknown>): void => {
-  const root = resolve(projectDir);
-  appendJsonlRecord(join(root, relativePath), record);
-};
-
 /** SHA-256 hex digest of an artifact file (used for tool-event output hashes). */
 export const sha256Artifact = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
 
@@ -221,7 +215,7 @@ export const appendToolEvent = (projectDir: string, event: ToolEventInput): Tool
     ...(event.note !== undefined ? { note: event.note } : {}),
     ...(event.seeded !== undefined ? { seeded: event.seeded } : {}),
   };
-  appendJsonl(projectDir, TOOL_EVENT_PATH, record);
+  appendProjectJsonl(projectDir, TOOL_EVENT_PATH, record);
   return record;
 };
 
@@ -251,7 +245,7 @@ export const appendDecisionEvent = (projectDir: string, event: DecisionEventInpu
     ...(event.refs !== undefined ? { refs: event.refs } : {}),
     ...(event.seeded !== undefined ? { seeded: event.seeded } : {}),
   };
-  appendJsonl(projectDir, DECISION_EVENT_PATH, record);
+  appendProjectJsonl(projectDir, DECISION_EVENT_PATH, record);
   return record;
 };
 
@@ -279,6 +273,6 @@ export const appendSessionEvent = (projectDir: string, event: SessionEventInput)
     ...(event.resolved !== undefined ? { resolved: event.resolved } : {}),
     ...(event.seeded !== undefined ? { seeded: event.seeded } : {}),
   };
-  appendJsonl(projectDir, SESSION_EVENT_PATH, record);
+  appendProjectJsonl(projectDir, SESSION_EVENT_PATH, record);
   return record;
 };

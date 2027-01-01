@@ -162,7 +162,6 @@ export type DeskUrlState = {
 };
 
 export const DESK_ONE_SHOT_PARAMS = ['circuit', 'new', 'netlist', 'desk'] as const;
-export const DESK_PERSISTENT_PARAMS = ['project', 'variant', 'embed', 'panel'] as const;
 
 /** True for the `#debug` hash (also accepts `#other&debug`). */
 export const isDeskDebugHash = (hash: string): boolean => hash.replace(/^#/, '').split('&').includes('debug');

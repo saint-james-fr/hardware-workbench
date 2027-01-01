@@ -24,7 +24,7 @@ import { readWorkspaceSettings, workspaceProjectRoots } from '../src/harness/wor
 import { isDeskSurfacePath, isWorkspaceSurfacePath } from '../src/shared/urls.js';
 import { DESK_TOKEN_META, type DeskEvent } from '../src/shared/desk-types.js';
 import type { CircuitDoc } from '../src/engine/circuit.js';
-import { injectTokenMeta, readBody, sendJson as json, tokenMatches } from './http-util.ts';
+import { errorStatus, injectTokenMeta, readBody, sendJson as json, tokenMatches } from './http-util.ts';
 
 /** Header carrying the per-dev-server desk token (lower-case: Node header names). */
 export const DESK_TOKEN_HEADER = 'x-hwb-desk-token';
@@ -223,7 +223,7 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
         } catch (error) {
           if (error instanceof DeskStateError)
             return json(res, error.status, { error: error.message, code: error.code, ...error.details });
-          return json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+          return json(res, errorStatus(error, 400), { error: error instanceof Error ? error.message : String(error) });
         }
       });
     },

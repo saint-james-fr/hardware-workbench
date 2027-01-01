@@ -8,11 +8,10 @@ import {
   projectDetail,
   projectRoots,
   readProjectDocs,
-  readProjectFile,
-  projectContentType,
-  resolveProjectPath,
+  resolveLockPath,
   setProjectLock,
 } from '../src/harness/project-registry.js';
+import { readWorkspaceContent } from '../src/harness/workspace-data.js';
 import { makeTempProject } from '../src/harness/project.js';
 
 const dirs: string[] = [];
@@ -82,11 +81,13 @@ describe('project registry', () => {
     const docs = projectDetail(summary).docs;
     expect(docs.some((d) => d.path === 'spec/goals.md' && d.kind === 'markdown')).toBe(true);
     expect(docs.some((d) => d.path === 'events/bench.jsonl' && d.group === 'events')).toBe(true);
-    expect(readProjectFile(dir, 'spec/goals.md').toString('utf8')).toContain('Warm repeats');
-    expect(projectContentType('spec/goals.md')).toContain('text/markdown');
-    expect(() => resolveProjectPath(dir, '../outside.txt')).toThrow(/escapes|Invalid/);
-    expect(() => resolveProjectPath(dir, 'package.json')).toThrow(/limited/);
-    expect(() => resolveProjectPath(dir, 'locks/a.yaml', 'read')).not.toThrow();
+    const served = readWorkspaceContent(dir, 'spec/goals.md');
+    expect(served.data.toString('utf8')).toContain('Warm repeats');
+    expect(served.contentType).toContain('text/markdown');
+    expect(() => readWorkspaceContent(dir, '../outside.txt')).toThrow(/\.\./);
+    expect(() => readWorkspaceContent(dir, 'package.json')).toThrow(/limited/);
+    expect(resolveLockPath(dir, 'locks/a.yaml')).toBe(join(dir, 'locks/a.yaml'));
+    expect(() => resolveLockPath(dir, 'locks/../hwb.yaml')).toThrow(/limited/);
   });
 
   it('ranks human lock drafts and order mapping as Needs you items', () => {

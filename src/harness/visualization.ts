@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { stringify as stringifyYaml } from 'yaml';
+import { normalizeProjectFolder, normalizeRelativePath, resolveInsideRoot, resolveProjectOutput } from './safe-path.ts';
+import { listCircuitVariants } from './circuit-files.ts';
 import { sha256Artifact } from './tool-log.ts';
 import { readCachedYamlObject } from './file-cache.ts';
 import { apiUrls } from '../shared/urls';
@@ -107,23 +109,6 @@ export type VisualizationIssue = {
   next_action?: string;
 };
 
-/** List circuit variant ids present under `circuits/` (`<id>.yaml`/`<id>.yml`), excluding `library`. */
-export const listVisualizationVariants = (projectDir: string): string[] => {
-  let names: string[];
-  try {
-    names = readdirSync(join(resolve(projectDir), 'circuits'));
-  } catch {
-    return [];
-  }
-  const ids = new Set<string>();
-  for (const name of names) {
-    const match = /^(.+)\.ya?ml$/i.exec(name);
-    if (!match || match[1] === 'library') continue;
-    ids.add(match[1]!);
-  }
-  return [...ids].sort((a, b) => a.localeCompare(b));
-};
-
 const normalizeRelDir = (value: string, fallback: string): string => {
   const trimmed = value.trim().replaceAll('\\', '/').replace(/\/+$/, '');
   return trimmed || fallback;
@@ -172,25 +157,27 @@ const parseVisualizationFields = (
     }
   }
   if (raw.project_dir !== undefined) {
-    if (isNonEmptyString(raw.project_dir)) out.project_dir = raw.project_dir.trim();
-    else {
+    try {
+      out.project_dir = normalizeProjectFolder(raw.project_dir as string, 'visualization.project_dir');
+    } catch (error) {
       issues.push({
         code: 'HWB_VISUALIZATION_FIELD_INVALID',
         severity: 'error',
         ref: `${refPrefix}.project_dir`,
-        message: 'visualization.project_dir must be a non-empty project-relative path',
+        message: error instanceof Error ? error.message : String(error),
         actual: JSON.stringify(raw.project_dir),
       });
     }
   }
   if (raw.output_dir !== undefined) {
-    if (isNonEmptyString(raw.output_dir)) out.output_dir = raw.output_dir.trim();
-    else {
+    try {
+      out.output_dir = normalizeProjectFolder(raw.output_dir as string, 'visualization.output_dir');
+    } catch (error) {
       issues.push({
         code: 'HWB_VISUALIZATION_FIELD_INVALID',
         severity: 'error',
         ref: `${refPrefix}.output_dir`,
-        message: 'visualization.output_dir must be a non-empty project-relative path',
+        message: error instanceof Error ? error.message : String(error),
         actual: JSON.stringify(raw.output_dir),
       });
     }
@@ -261,11 +248,11 @@ export const validateVisualizationBlock = (
 
 export const resolveEffectiveVisualization = (
   projectDir: string,
-  options: { hwb?: Record<string, unknown> | null; variant?: string | null } = {},
+  options: { hwb?: Record<string, unknown> | null; variant?: string | null; issues?: VisualizationIssue[] } = {},
 ): VisualizationConfig => {
   const hwb = options.hwb === undefined ? readCachedYamlObject(join(projectDir, 'hwb.yaml')) : options.hwb;
   const raw = hwb && isRecord(hwb.visualization) ? hwb.visualization : {};
-  const issues: VisualizationIssue[] = [];
+  const issues = options.issues ?? [];
   const base = parseVisualizationFields(raw, 'hwb.yaml#visualization', issues);
   const variant = isNonEmptyString(options.variant) ? options.variant.trim() : null;
   let override: Partial<VisualizationConfig> = {};
@@ -276,12 +263,7 @@ export const resolveEffectiveVisualization = (
       override = parseVisualizationFields(meta.visualization, `circuits/${variant}.yaml#meta.visualization`, issues);
     }
   }
-  const merged = { ...DEFAULT_VISUALIZATION_CONFIG, ...base, ...override };
-  if (merged.adapter === 'blender') {
-    if (base.project_dir === undefined && override.project_dir === undefined) merged.project_dir = 'visualization';
-    if (base.output_dir === undefined && override.output_dir === undefined) merged.output_dir = 'visualization/renders';
-  }
-  return merged;
+  return { ...DEFAULT_VISUALIZATION_CONFIG, ...base, ...override };
 };
 
 export type BlenderDetection = {
@@ -401,19 +383,24 @@ export const renderMediaForPath = (rel: string): RenderMediaKind => {
 
 const isRenderMediaPath = (rel: string): boolean => renderMediaForPath(rel) !== 'other';
 
-const safeProjectRelative = (raw: string): string | null => {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.startsWith('/') || trimmed.startsWith('\\') || trimmed.includes('\0')) return null;
-  const normalized = trimmed.replaceAll('\\', '/').replace(/^\.\//, '');
-  if (!normalized || normalized.split('/').includes('..')) return null;
-  return normalized;
+/** A render path from the manifest, or null when it does not stay inside the project. */
+const safeProjectRelative = (root: string, raw: string): string | null => {
+  try {
+    const rel = normalizeRelativePath(raw.trim());
+    resolveInsideRoot(root, rel);
+    return rel;
+  } catch {
+    return null;
+  }
 };
 
-const isInsideRoot = (root: string, rel: string): boolean => {
-  const abs = resolve(root, rel);
-  const fromRoot = relative(root, abs);
-  return fromRoot !== '' && !fromRoot.startsWith('..') && !isAbsolute(fromRoot);
-};
+const outsideProject = (ref: string, path: string): VisualizationIssue => ({
+  code: 'VISUALIZATION_EXPORT_OUTSIDE_PROJECT',
+  severity: 'error',
+  ref: `${ref}#${path}`,
+  message: `Render export is not inside the project: ${path}`,
+  next_action: 'Sync the file with hwb visualization sync, and remove this row',
+});
 
 const fileStat = (abs: string): { bytes: number; updatedAt: string } | null => {
   try {
@@ -473,7 +460,7 @@ export const readRenderGallery = (
   const warnings: string[] = [];
   const entries: RenderEntry[] = [];
   const byPath = new Map<string, RenderEntry>();
-  const circuitVariants = listVisualizationVariants(root);
+  const circuitVariants = listCircuitVariants(root);
   const manifestVariantIds = manifest && isRecord(manifest.variants) ? Object.keys(manifest.variants) : [];
   const knownVariants = new Set([...circuitVariants, ...manifestVariantIds]);
   for (const variantId of manifestVariantIds) {
@@ -521,8 +508,8 @@ export const readRenderGallery = (
       return null;
     };
     for (const row of readExports(scope)) {
-      const rel = safeProjectRelative(row.path);
-      if (rel === null || !isInsideRoot(root, rel)) {
+      const rel = safeProjectRelative(root, row.path);
+      if (rel === null) {
         warnings.push(`Ignored manifest render outside the project: ${row.path}`);
         continue;
       }
@@ -575,8 +562,8 @@ export const readRenderGallery = (
     if (isRecord(scope.renders)) {
       for (const [kind, rawPath] of Object.entries(scope.renders)) {
         if (typeof rawPath !== 'string') continue;
-        const rel = safeProjectRelative(rawPath);
-        if (rel === null || !isInsideRoot(root, rel)) {
+        const rel = safeProjectRelative(root, rawPath);
+        if (rel === null) {
           warnings.push(`Ignored manifest render outside the project: ${rawPath}`);
           continue;
         }
@@ -755,7 +742,7 @@ export const visualizationStatus = (
   const manifestAbs = join(root, manifestRel);
   const projectDirRel = normalizeRelDir(config.project_dir, 'visualization');
   const projectDirAbs = join(root, projectDirRel);
-  const circuitVariants = listVisualizationVariants(root);
+  const circuitVariants = listCircuitVariants(root);
   const blender = detectBlender({
     blenderPath: config.blender_path,
     ...(options.smoke === true ? { smoke: true } : {}),
@@ -800,13 +787,17 @@ export const visualizationStatus = (
         next_action: `Associate it with variants.${pathVariant}`,
       });
     }
+    if (safeProjectRelative(root, row.path) === null) {
+      findings.push(outsideProject(manifestRel, row.path));
+      continue;
+    }
     const abs = join(root, row.path);
     if (!existsSync(abs)) {
       missingFiles.push(row.path);
       findings.push({
         code: 'VISUALIZATION_EXPORT_MISSING',
         severity: 'warning',
-        ref: `visualization/manifest.yaml#${row.path}`,
+        ref: `${manifestRel}#${row.path}`,
         message: `Render export listed in ${manifestRel} is missing on disk: ${row.path}`,
       });
       continue;
@@ -816,7 +807,7 @@ export const visualizationStatus = (
       findings.push({
         code: 'VISUALIZATION_EXPORT_HASH_MISMATCH',
         severity: 'error',
-        ref: `visualization/manifest.yaml#${row.path}`,
+        ref: `${manifestRel}#${row.path}`,
         message: `Render export hash mismatch: ${row.path}`,
       });
     }
@@ -929,14 +920,16 @@ export const syncVisualizationExports = (
         `Visualization variant id must be a simple slug (letters, digits, . _ -, max 64; got: ${String(options.variant)})`,
       );
     }
-    const available = listVisualizationVariants(root);
+    const available = listCircuitVariants(root);
     if (!available.includes(variant)) {
       throw new Error(
         `Unknown visualization variant "${variant}" (missing circuits/${variant}.yaml). Project variants: ${available.length > 0 ? available.join(', ') : '(none)'}`,
       );
     }
   }
-  const config = resolveEffectiveVisualization(root, { variant });
+  const issues: VisualizationIssue[] = [];
+  const config = resolveEffectiveVisualization(root, { variant, issues });
+  if (issues[0]) throw new Error(`${issues[0].ref}: ${issues[0].message}`);
   if (config.adapter === 'none') {
     throw new Error('hwb.yaml visualization.adapter is not configured (set visualization.adapter: blender)');
   }
@@ -946,7 +939,6 @@ export const syncVisualizationExports = (
   const versionRel =
     variant !== null ? `${baseDir}/versions/${variant}/${revision}` : `${baseDir}/versions/${revision}`;
   const dryRun = options.dryRun === true;
-  const versionsRoot = resolve(root, baseDir, 'versions');
   const planned: Array<{ src: string; kind: string; path: string; absDest: string; sha256: string }> = [];
   const seenDestNames = new Set<string>();
   const seenKinds = new Set<string>();
@@ -962,17 +954,16 @@ export const syncVisualizationExports = (
     seenDestNames.add(destName);
     seenKinds.add(kind);
     const relDest = `${versionRel}/${destName}`;
-    const absDest = resolve(root, relDest);
-    const relCheck = relative(versionsRoot, absDest);
-    if (relCheck.startsWith('..') || relCheck === '' || resolve(absDest) === versionsRoot) {
-      throw new Error(`Visualization output must stay under ${baseDir}/versions/ (got ${relDest})`);
-    }
+    const absDest = resolveProjectOutput(root, relDest, {
+      allowedDirs: [`${baseDir}/versions`],
+      label: 'Visualization output',
+    });
     planned.push({ src, kind, path: relDest, absDest, sha256: cachedSha256Artifact(src) });
   }
   const manifestRel = visualizationManifestRel(config);
-  const manifestAbs = join(root, manifestRel);
+  const manifestAbs = resolveProjectOutput(root, manifestRel, { allowedDirs: [baseDir], label: 'Manifest path' });
   const manifestOnDiskExists = existsSync(manifestAbs);
-  const existingManifest = manifestOnDiskExists ? readCachedYamlObject(manifestAbs) : null;
+  const existingManifest = manifestOnDiskExists ? structuredClone(readCachedYamlObject(manifestAbs)) : null;
   if (manifestOnDiskExists && existingManifest === null) {
     throw new Error(`${manifestRel} is unreadable YAML; fix it before syncing renders`);
   }
@@ -1097,7 +1088,7 @@ export const validateVisualizationProject = (
       message: `${manifestRel} declares adapter ${String(manifest.adapter)} but hwb.yaml visualizes with blender`,
     });
   }
-  const circuitVariants = listVisualizationVariants(projectDir);
+  const circuitVariants = listCircuitVariants(projectDir);
   const circuitVariantSet = new Set(circuitVariants);
   const manifestVariantIds = isRecord(manifest.variants) ? Object.keys(manifest.variants) : [];
   const knownVariants = new Set([...circuitVariants, ...manifestVariantIds]);
@@ -1164,6 +1155,10 @@ export const validateVisualizationProject = (
           message: `Root-scope render lives under versions/${pathVariant}: ${row.path}`,
           next_action: `Associate it with variants.${pathVariant}`,
         });
+      }
+      if (safeProjectRelative(projectDir, row.path) === null) {
+        findings.push(outsideProject(ref, row.path));
+        continue;
       }
       const abs = join(projectDir, row.path);
       if (!existsSync(abs)) {

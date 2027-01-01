@@ -9,9 +9,10 @@
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import { sendJson as json } from './http-util.ts';
+import { errorStatus, sendJson as json } from './http-util.ts';
 import { agentOutApi } from './vite-agent-out-api.ts';
 import { circuitsLibraryApi } from './vite-circuits-api.ts';
 import { deskApi } from './vite-desk-api.ts';
@@ -66,7 +67,7 @@ const handleError = (error: unknown, res: ServerResponse): void => {
   }
   const message = error instanceof Error ? error.message : String(error);
   console.error(`[hwb serve] request failed: ${message}`);
-  json(res, 500, { error: message });
+  json(res, errorStatus(error, 500), { error: message });
 };
 
 const collectPluginRuntime = (
@@ -179,9 +180,10 @@ const staticHandler = (distDir: string, htmlTransforms: HtmlTransform[]): Middle
       res.end();
       return;
     }
-    createReadStream(target)
-      .on('error', (error) => handleError(error, res))
-      .pipe(res);
+    // `pipeline` also closes the file when the browser goes away half-way.
+    pipeline(createReadStream(target), res, (error) => {
+      if (error && !res.destroyed) handleError(error, res);
+    });
   };
 };
 

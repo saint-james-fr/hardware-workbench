@@ -1,17 +1,13 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import type { Finding } from './project';
+import type { Finding } from './finding.ts';
 import { isNonEmptyString, isRecord } from '../shared/guards';
 import { readCachedYamlObject } from './file-cache';
+import { isContainedPath } from './safe-path.ts';
 
 const isPositiveNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
-
-const isContained = (root: string, abs: string): boolean => {
-  const rel = relative(resolve(root), abs);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-};
 
 /** BOM refs of every revision of every variant. */
 const collectBomRefs = (root: string): Set<string> | null => {
@@ -216,7 +212,7 @@ export const validateModules = (projectDir: string, findings: Finding[] = []): F
             continue;
           }
           const target = resolve(root, entry[key].trim());
-          if (!isContained(root, target)) {
+          if (!isContainedPath(root, target)) {
             add({
               ref: entryRef,
               code: 'MODULE_SOURCE_INVALID',
@@ -309,7 +305,7 @@ export const validateModules = (projectDir: string, findings: Finding[] = []): F
         });
       } else {
         const target = resolve(root, parsed.lock.trim());
-        if (!isContained(root, target) || !existsSync(target)) {
+        if (!isContainedPath(root, target) || !existsSync(target)) {
           add({
             severity: 'warning',
             ref: `${rel}#lock`,

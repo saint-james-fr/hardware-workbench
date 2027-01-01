@@ -23,7 +23,7 @@ export type VerificationMode = (typeof VERIFICATION_MODES)[number];
 export const GATE_STRICTNESS = ['standard', 'strict'] as const;
 export type GateStrictness = (typeof GATE_STRICTNESS)[number];
 
-export const TOOL_KEYS = ['pdftotext', 'easyedaCli', 'kicadCli', 'skidlPython'] as const;
+export const TOOL_KEYS = ['pdftotext', 'easyedaCli', 'kicadCli'] as const;
 export type ToolKey = (typeof TOOL_KEYS)[number];
 export type WorkspaceTools = Record<ToolKey, string>;
 
@@ -94,7 +94,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: Readonly<WorkspaceSettings> = {
   defaultVariantName: DEFAULT_VARIANT_NAME,
   authorName: '',
   gateStrictness: 'standard',
-  tools: { pdftotext: '', easyedaCli: '', kicadCli: '', skidlPython: '' },
+  tools: { pdftotext: '', easyedaCli: '', kicadCli: '' },
   retention: {
     deskHistoryMaxVersions: DEFAULT_DESK_HISTORY_MAX_VERSIONS,
     deskHistoryMaxAgeDays: DEFAULT_DESK_HISTORY_MAX_AGE_DAYS,
@@ -282,22 +282,6 @@ export const TOOL_OPTIONS: readonly ToolOption[] = [
     links: [
       { label: 'KiCad downloads', url: 'https://www.kicad.org/download/' },
       { label: 'kicad-cli docs', url: 'https://docs.kicad.org/' },
-    ],
-  },
-  {
-    key: 'skidlPython',
-    label: 'SKiDL Python interpreter',
-    placeholder: '/usr/bin/python3 or .venv/bin/python',
-    env: 'PATH',
-    hint: 'Python interpreter with SKiDL installed for Python netlist generation on the SKiDL adapter path.',
-    install: [
-      'Install Python 3.10+ if needed',
-      'Install SKiDL: python3 -m pip install skidl',
-      'Point this at the interpreter (or venv python) that has skidl importable',
-    ],
-    links: [
-      { label: 'SKiDL install docs', url: 'https://github.com/devbisme/skidl' },
-      { label: 'SKiDL on PyPI', url: 'https://pypi.org/project/skidl/' },
     ],
   },
 ];

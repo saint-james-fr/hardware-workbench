@@ -37,7 +37,7 @@ npm run hwb -- enclosure check --variant <id> [--revision <id>] [--project <dir>
 ```yaml
 enclosure:
   adapter: build123d        # none (default) | build123d
-  project_dir: mechanical   # default
+  project_dir: mechanical   # default; inside the project, never locks/
   # python_path: /path/to/python   # another environment that has build123d
   printer:
     name: Generic 256 mm printer

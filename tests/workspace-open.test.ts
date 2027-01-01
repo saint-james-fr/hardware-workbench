@@ -134,7 +134,7 @@ describe('workspace EDA file launcher plans', () => {
         platform: 'linux',
         relPath: 'eda/demo/demo.eprj3',
         absPath: '/proj/eda/demo/demo.eprj3',
-        settings: { tools: { pdftotext: '', easyedaCli: '/opt/EasyEDA/easyeda-pro', kicadCli: '', skidlPython: '' } },
+        settings: { tools: { pdftotext: '', easyedaCli: '/opt/EasyEDA/easyeda-pro', kicadCli: '' } },
         exists: (abs) => abs === '/opt/EasyEDA/easyeda-pro',
       }),
     );

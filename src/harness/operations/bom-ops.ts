@@ -2,6 +2,13 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { runBredbordAudit } from '../audit.ts';
 import { createBomRevision, diffBomRevisions, exportBom, formatBomDiff, importBom } from '../bom.ts';
+import {
+  bomExportOutputs,
+  bomImportOutputs,
+  bomRevisionOutputs,
+  orderOutputs,
+  variantOutputs,
+} from '../event-outputs.ts';
 import { attachOrder } from '../orders.ts';
 import { appendToolEvent, sha256Artifact } from '../tool-log.ts';
 import { createProjectVariant } from '../variants.ts';
@@ -43,8 +50,7 @@ export const bomOperations = [
         ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
         ...(input.since !== undefined ? { since: input.since } : {}),
       });
-      const versionSha = sha256Artifact(join(dir, result.versionPath));
-      const currentSha = sha256Artifact(join(dir, result.currentPath));
+
       appendToolEvent(dir, {
         tool: ctx.toolLogName,
         inputs: {
@@ -53,17 +59,7 @@ export const bomOperations = [
           ...(safeRevision !== undefined ? { revision: safeRevision } : {}),
           reason: input.reason,
         },
-        outputs: {
-          artifact: result.versionPath,
-          sha256: versionSha,
-          artifacts: [
-            { path: result.versionPath, sha256: versionSha },
-            { path: result.currentPath, sha256: currentSha },
-          ],
-          variant: result.variant,
-          revision: result.revision,
-          from: result.from,
-        },
+        outputs: bomRevisionOutputs(dir, result),
         exit: 0,
       });
       return makeOutcome({
@@ -96,7 +92,6 @@ export const bomOperations = [
         ...(input.from !== undefined ? { from: input.from } : {}),
         ...(input.copyLayout === true ? { copyLayout: true } : {}),
       });
-      const yamlSha = sha256Artifact(join(dir, result.path));
       appendToolEvent(dir, {
         tool: ctx.toolLogName,
         inputs: {
@@ -105,13 +100,7 @@ export const bomOperations = [
           ...(input.from !== undefined ? { from: input.from } : {}),
           copy_layout: input.copyLayout === true,
         },
-        outputs: {
-          artifact: result.path,
-          sha256: yamlSha,
-          artifacts: [{ path: result.path, sha256: yamlSha }],
-          variant: result.id,
-          bom_current: result.bomCurrentPath,
-        },
+        outputs: variantOutputs(dir, result),
         exit: 0,
       });
       return makeOutcome({
@@ -195,16 +184,7 @@ export const bomOperations = [
           ...(input.color !== undefined ? { color: input.color } : {}),
           ...(input.surface !== undefined ? { surface: input.surface } : {}),
         },
-        outputs: {
-          artifact: result.artifact,
-          sha256: result.sha256,
-          artifacts: [{ path: result.artifact, sha256: result.sha256 }],
-          vendor: result.vendor,
-          variant: result.variant,
-          revision: result.revision,
-          rows: result.rows,
-          format: result.format,
-        },
+        outputs: bomExportOutputs(result),
         exit: 0,
       });
       return makeOutcome({
@@ -239,9 +219,8 @@ export const bomOperations = [
         ...(input.since !== undefined ? { since: input.since } : {}),
         dryRun: input.dryRun === true,
       });
-      if (!result.dryRun && result.versionPath !== null && result.currentPath !== null) {
-        const versionSha = sha256Artifact(join(dir, result.versionPath));
-        const currentSha = sha256Artifact(join(dir, result.currentPath));
+      const outputs = bomImportOutputs(dir, result);
+      if (outputs !== null) {
         appendToolEvent(dir, {
           tool: ctx.toolLogName,
           inputs: {
@@ -253,20 +232,7 @@ export const bomOperations = [
             dry_run: false,
             source_sha256: result.sourceSha256,
           },
-          outputs: {
-            artifact: result.versionPath,
-            sha256: versionSha,
-            artifacts: [
-              { path: result.versionPath, sha256: versionSha },
-              { path: result.currentPath, sha256: currentSha },
-            ],
-            variant: result.variant,
-            revision: result.revision,
-            items: result.items.length,
-            warnings: result.warnings.length,
-            warning_codes: result.warnings.map((warning) => warning.code),
-            source_sha256: result.sourceSha256,
-          },
+          outputs,
           exit: 0,
         });
       }
@@ -303,14 +269,6 @@ export const bomOperations = [
         ...(input.placed !== undefined ? { placed: input.placed } : {}),
         ...(input.note !== undefined ? { note: input.note } : {}),
       });
-      const indexSha = sha256Artifact(join(dir, result.indexPath));
-      const artifacts = [
-        { path: result.indexPath, sha256: indexSha },
-        ...result.files.map((file) => ({
-          path: file.path,
-          sha256: sha256Artifact(join(dir, file.path)),
-        })),
-      ];
       appendToolEvent(dir, {
         tool: ctx.toolLogName,
         inputs: {
@@ -323,18 +281,7 @@ export const bomOperations = [
           ...(input.note !== undefined ? { note: input.note } : {}),
           files: result.files.map((file) => file.path),
         },
-        outputs: {
-          artifact: result.indexPath,
-          sha256: indexSha,
-          artifacts,
-          order_id: result.orderId,
-          order_dir: result.orderDir,
-          mapping_status: result.mappingStatus,
-          lines: result.lines.length,
-          lines_matched: result.lines.filter((line) => line.bom_ref !== null).length,
-          warnings: result.warnings.length,
-          ...(result.warnings.length > 0 ? { warning_messages: result.warnings } : {}),
-        },
+        outputs: orderOutputs(dir, result),
         exit: 0,
       });
       return makeOutcome({ data: result, text: JSON.stringify(result, null, 2) });

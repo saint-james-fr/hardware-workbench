@@ -914,7 +914,7 @@ describe('workspaceApi settings + scaffold options', () => {
       effectiveRoots: [process.env.HWB_PROJECT_ROOTS],
     });
     const initialTools = parse<{ toolsStatus: Array<{ key: string; available: boolean }> }>(initial.body).toolsStatus;
-    expect(initialTools.map((tool) => tool.key)).toEqual(['pdftotext', 'easyedaCli', 'kicadCli', 'skidlPython']);
+    expect(initialTools.map((tool) => tool.key)).toEqual(['pdftotext', 'easyedaCli', 'kicadCli']);
     expect(initialTools.every((tool) => typeof tool.available === 'boolean')).toBe(true);
 
     const forged = await invoke(middleware, {
@@ -990,7 +990,7 @@ describe('workspaceApi settings + scaffold options', () => {
       defaultVariantName: 'rev-2',
       authorName: 'Maxence',
       gateStrictness: 'strict',
-      tools: { pdftotext: '/opt/homebrew/bin/pdftotext', easyedaCli: '', kicadCli: '', skidlPython: '' },
+      tools: { pdftotext: '/opt/homebrew/bin/pdftotext', easyedaCli: '', kicadCli: '' },
       retention: { deskHistoryMaxVersions: 40, deskHistoryMaxAgeDays: 14 },
     };
     expect(parse<{ settings: unknown }>(saved.body).settings).toEqual(savedSettings);

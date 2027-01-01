@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { isContainedPath } from './datasheet.js';
+import { isContainedPath } from './safe-path.ts';
 import { resolvePdfToTextBinary } from './workspace-tools.js';
 import { isRecord } from '../shared/guards.js';
 

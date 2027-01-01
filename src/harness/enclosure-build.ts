@@ -19,6 +19,7 @@ import { stringify as stringifyYaml } from 'yaml';
 
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 import type { EnclosureFinding, EnclosurePartReport } from '../shared/workspace-types';
+import { resolveInsideRoot } from './safe-path.ts';
 import { assertValidBomVariant } from './bom.ts';
 import {
   ENGINE_DIR,
@@ -41,8 +42,11 @@ import {
 import { fabConstraintsSchema } from './fab-check.ts';
 import { readCachedYamlObject } from './file-cache.ts';
 import { readKicadPcb, transformPoint, type KicadBoard, type KicadFootprint, type Point } from './kicad-pcb.ts';
-import { cachedSha256Artifact, listVisualizationVariants } from './visualization.ts';
-import { readRepoWorkspaceSettings, resolveToolBinary } from './workspace-tools.ts';
+import { listCircuitVariants } from './circuit-files.ts';
+import { applyWaivers } from './finding.ts';
+import { cachedSha256Artifact } from './visualization.ts';
+import { readWorkspaceSettings } from './settings-file.ts';
+import { resolveToolBinary } from './workspace-tools.ts';
 
 const DENSITY_G_CM3: Record<string, number> = { PLA: 1.24, PETG: 1.27, ABS: 1.04, ASA: 1.07 };
 const NO_HEIGHT_LIBRARIES = new Set(['TestPoint', 'MountingHole', 'Fiducial', 'NetTie', 'Symbol', 'Jumper']);
@@ -218,7 +222,7 @@ const prepare = (root: string, variant: string): Prepared => {
 
 const SETUP_HINT = 'Run `npm run enclosure:setup` in hardware-workbench';
 
-const kicadCli = (): string | null => resolveToolBinary('kicadCli', readRepoWorkspaceSettings().tools);
+const kicadCli = (): string | null => resolveToolBinary('kicadCli', readWorkspaceSettings().tools);
 
 const exportStep = (cli: string, pcb: string, out: string): void => {
   // Origin 0,0 keeps the STEP in board coordinates (y negated), so footprints can be placed on it.
@@ -278,17 +282,6 @@ const missingModels = (expected: Map<string, string[]>, seen: Record<string, num
         ],
   );
 
-const applyWaivers = (spec: EnclosureSpec | null, findings: EnclosureFinding[]): EnclosureFinding[] =>
-  findings.map((finding) => {
-    const waiver = spec?.waivers.find((w) => w.code === finding.code && w.ref === finding.ref);
-    if (waiver === undefined || finding.severity !== 'error') return finding;
-    return {
-      ...finding,
-      severity: 'warning',
-      message: `${finding.message} [waived by ${waiver.by}: ${waiver.reason}]`,
-    };
-  });
-
 const statusOf = (findings: EnclosureFinding[]): 'pass' | 'fail' =>
   findings.some((finding) => finding.severity === 'error') ? 'fail' : 'pass';
 
@@ -297,7 +290,7 @@ const statusOf = (findings: EnclosureFinding[]): 'pass' | 'fail' =>
 const assertVariant = (root: string, raw: string): string => {
   if (!existsSync(join(root, 'hwb.yaml'))) throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
   const variant = assertValidBomVariant(raw);
-  const known = listVisualizationVariants(root);
+  const known = listCircuitVariants(root);
   if (!known.includes(variant)) {
     throw new Error(`Unknown variant "${variant}". Project variants: ${known.join(', ') || '(none)'}`);
   }
@@ -354,7 +347,7 @@ export const buildEnclosure = (
       engine = runEngine(root, prepared, workDir, { mode: 'build', out_dir: out });
       prepared.findings.push(...missingModels(prepared.models, engine.models), ...engine.findings);
     }
-    const findings = applyWaivers(prepared.spec, prepared.findings);
+    const findings = applyWaivers(prepared.findings, prepared.spec?.waivers ?? []);
     const status = statusOf(findings);
     const ts = new Date().toISOString();
     const report: StoredReport = {
@@ -376,7 +369,7 @@ export const buildEnclosure = (
       .map((name) => ({ kind: name, path: `${outputDir}/${name}`, sha256: cachedSha256Artifact(join(out, name)) }));
     const dryRun = options.dryRun === true;
     if (!dryRun) {
-      const target = join(root, outputDir);
+      const target = resolveInsideRoot(root, outputDir);
       if (!synced) {
         rmSync(target, { recursive: true, force: true });
         mkdirSync(target, { recursive: true });
@@ -477,6 +470,6 @@ export const checkEnclosure = (
       rmSync(workDir, { recursive: true, force: true });
     }
   }
-  const settled = applyWaivers(prepared.spec, findings);
+  const settled = applyWaivers(findings, prepared.spec?.waivers ?? []);
   return { status: statusOf(settled), variant, revision, parts, findings: settled };
 };

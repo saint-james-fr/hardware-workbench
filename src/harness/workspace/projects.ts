@@ -1,21 +1,12 @@
 // Workspace settings + project lifecycle (scaffold / delete / project roots).
 
 import { atomicWriteFile } from '../atomic-write';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  rmdirSync,
-  statSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { isContainedPath } from '../datasheet';
+import { isContainedPath } from '../safe-path.ts';
 import { createProject } from '../project';
-import { projectRoots } from '../project-registry';
+import { discoverProjects, projectRoots } from '../project-registry';
 import {
   DEFAULT_WORKSPACE_SETTINGS,
   EDA_GIT_POLICIES,
@@ -24,7 +15,6 @@ import {
   TOOL_KEYS,
   VERIFICATION_MODES,
   cloneWorkspaceSettings,
-  defaultWorkspaceSettings,
   isEdaGitPolicy,
   isGateStrictness,
   isProjectAdapterId,
@@ -34,18 +24,17 @@ import {
   normalizeWorkspaceSettings,
   type WorkspaceSettings,
 } from '../../shared/workspace-settings';
-import {
-  ASSEMBLY_SMD_MODES,
-  BUILD_MEDIA,
-  DESK_MODES,
-  isAssemblySmd,
-  isBuildMedium,
-  isDeskMode,
-  normalizeAssemblyConfig,
-} from '../../shared/build-config';
+import { parseBuildConfigInput } from '../build-config';
 import type { ProjectSummary } from '../../shared/project-types';
 import type { ScaffoldRequest, ScaffoldResult } from '../../shared/workspace-types';
-import { WorkspaceDataError, realpathOfExistingAncestor } from './common';
+import { WorkspaceDataError } from '../workspace-error.ts';
+import {
+  readWorkspaceSettings,
+  readWorkspaceSettingsStrict,
+  settingsFileFor,
+  type WorkspaceSettingsOptions,
+} from '../settings-file.ts';
+import { realpathOfExistingAncestor } from './common';
 import { isNonEmptyString, isRecord } from '../../shared/guards';
 
 export type ScaffoldOptions = {
@@ -54,34 +43,6 @@ export type ScaffoldOptions = {
   home?: string;
   /** Workspace defaults used when the request omits adapters / git policy / verification mode. */
   settings?: WorkspaceSettings;
-};
-
-export type WorkspaceSettingsOptions = {
-  /** Override the settings file path (tests / custom layouts). */
-  settingsPath?: string;
-};
-
-/** Local workspace settings file (gitignored): defaults for newly scaffolded projects. */
-export const workspaceSettingsPath = (root: string): string => {
-  const configDir = process.env.HWB_CONFIG_DIR?.trim();
-  if (configDir) return path.join(path.resolve(configDir), 'workspace-settings.json');
-  return path.join(path.resolve(root), '.hwb', 'workspace-settings.json');
-};
-
-const settingsFileFor = (root: string, options: WorkspaceSettingsOptions = {}): string =>
-  options.settingsPath !== undefined && options.settingsPath.trim() !== ''
-    ? path.resolve(options.settingsPath)
-    : workspaceSettingsPath(root);
-
-/** Read workspace defaults; missing or malformed files/fields fall back to template defaults. */
-export const readWorkspaceSettings = (root: string, options: WorkspaceSettingsOptions = {}): WorkspaceSettings => {
-  let parsed: unknown = null;
-  try {
-    parsed = JSON.parse(readFileSync(settingsFileFor(root, options), 'utf8'));
-  } catch {
-    return defaultWorkspaceSettings();
-  }
-  return normalizeWorkspaceSettings(parsed);
 };
 
 const isProjectRootEntry = (value: unknown): value is string => {
@@ -159,52 +120,10 @@ const applySettingsInput = (
     }
     next.verificationMode = input.verificationMode;
   }
-  if (input.buildMedium !== undefined) {
-    if (input.buildMedium === null) next.buildMedium = null;
-    else if (isBuildMedium(input.buildMedium)) next.buildMedium = input.buildMedium;
-    else {
-      throw new WorkspaceDataError(
-        400,
-        'INVALID_BUILD_MEDIUM',
-        `Invalid buildMedium ${JSON.stringify(input.buildMedium)} (allowed: ${BUILD_MEDIA.join(', ')})`,
-      );
-    }
-  }
-  if (input.deskMode !== undefined) {
-    if (input.deskMode === null) next.deskMode = null;
-    else if (isDeskMode(input.deskMode)) next.deskMode = input.deskMode;
-    else {
-      throw new WorkspaceDataError(
-        400,
-        'INVALID_DESK_MODE',
-        `Invalid deskMode ${JSON.stringify(input.deskMode)} (allowed: ${DESK_MODES.join(', ')})`,
-      );
-    }
-  }
-  if (input.assembly !== undefined) {
-    if (input.assembly === null) {
-      next.assembly = {};
-    } else if (!isRecord(input.assembly)) {
-      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', '`assembly` must be an object with optional smd/breakouts');
-    } else {
-      const rawAssembly = input.assembly;
-      if (rawAssembly.smd !== undefined && !isAssemblySmd(rawAssembly.smd)) {
-        throw new WorkspaceDataError(
-          400,
-          'INVALID_ASSEMBLY',
-          `Invalid assembly.smd ${JSON.stringify(rawAssembly.smd)} (allowed: ${ASSEMBLY_SMD_MODES.join(', ')})`,
-        );
-      }
-      if (
-        rawAssembly.breakouts !== undefined &&
-        (!Array.isArray(rawAssembly.breakouts) ||
-          !rawAssembly.breakouts.every((id) => typeof id === 'string' && id.trim()))
-      ) {
-        throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
-      }
-      next.assembly = normalizeAssemblyConfig(rawAssembly);
-    }
-  }
+  const build = parseBuildConfigInput(input);
+  if (build.buildMedium !== undefined) next.buildMedium = build.buildMedium;
+  if (build.deskMode !== undefined) next.deskMode = build.deskMode;
+  if (build.assembly !== undefined) next.assembly = build.assembly ?? {};
   if (input.defaultVariantName !== undefined) {
     if (typeof input.defaultVariantName !== 'string' || !isValidVariantName(input.defaultVariantName.trim())) {
       throw new WorkspaceDataError(
@@ -305,7 +224,7 @@ export const writeWorkspaceSettings = (
       'Settings body must be a JSON object with adapters and/or edaGitPolicy',
     );
   }
-  const next = applySettingsInput(readWorkspaceSettings(root, options), {
+  const next = applySettingsInput(readWorkspaceSettingsStrict(root, options), {
     adapters: input.adapters,
     edaGitPolicy: input.edaGitPolicy,
     projectRoots: input.projectRoots,
@@ -362,12 +281,28 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
     return real;
   });
   const targetReal = realpathOfExistingAncestor(target);
-  const contained = rootReal.some((root) => targetReal !== root && isContainedPath(root, targetReal));
-  if (!contained) {
+  const parentRoot = rootReal.find((root) => targetReal !== root && isContainedPath(root, targetReal));
+  if (parentRoot === undefined) {
     throw new WorkspaceDataError(
       400,
       'OUTSIDE_ROOTS',
       `The folder must be inside one of your project roots (${roots.join(', ')})`,
+    );
+  }
+
+  if (!rootReal.includes(path.dirname(targetReal)) || path.basename(targetReal).startsWith('.')) {
+    throw new WorkspaceDataError(
+      400,
+      'INVALID_DIR',
+      `Put the folder directly in a project root, without a leading dot, or the project will not be listed (${roots.join(', ')})`,
+    );
+  }
+  const rootAsProject = roots.find((root) => existsSync(path.join(root, 'hwb.yaml')));
+  if (rootAsProject !== undefined && realpathOfExistingAncestor(rootAsProject) === parentRoot) {
+    throw new WorkspaceDataError(
+      400,
+      'INVALID_DIR',
+      `${rootAsProject} is a project itself: it cannot hold another one`,
     );
   }
 
@@ -393,6 +328,10 @@ export const scaffoldWorkspaceProject = (input: ScaffoldRequest, options: Scaffo
       'INVALID_NAME',
       `Project name "${name}" is not valid: use lowercase letters, digits and hyphens only`,
     );
+  }
+  const twin = discoverProjects(roots).find((project) => project.id === name);
+  if (twin) {
+    throw new WorkspaceDataError(409, 'PROJECT_EXISTS', `A project named "${name}" already exists: ${twin.dir}`);
   }
   const baseSettings = normalizeWorkspaceSettings(
     options.settings ?? (options.repoRoot ? readWorkspaceSettings(options.repoRoot) : DEFAULT_WORKSPACE_SETTINGS),

@@ -5,6 +5,7 @@ import { parse as parseYaml } from 'yaml';
 import { PARTS, type PartDef } from '../engine/parts';
 import { CHIP_MODELS } from '../engine/sim/chips';
 import { isNonEmptyString, isRecord } from '../shared/guards';
+import { listCircuitFiles } from './circuit-files.ts';
 import { readCachedJsonl } from './file-cache';
 
 export type ModelGapKind = '3d' | 'simulation';
@@ -385,19 +386,8 @@ const resolveNetlistFile = (root: string, explicit?: string): string | null => {
     const abs = isAbsolute(explicit) ? resolve(explicit) : resolve(root, explicit);
     return existsSync(abs) ? abs : null;
   }
-  const dir = join(root, 'circuits');
-  if (!existsSync(dir)) return null;
-  const candidates: string[] = [];
-  const walk = (current: string): void => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const abs = join(current, entry.name);
-      if (entry.isDirectory()) walk(abs);
-      else if (entry.name.endsWith('.yaml') && entry.name !== 'library.yaml') candidates.push(abs);
-    }
-  };
-  walk(dir);
-  candidates.sort();
-  for (const file of candidates) {
+  for (const rel of listCircuitFiles(root)) {
+    const file = join(root, rel);
     try {
       const parsed: unknown = parseYaml(readFileSync(file, 'utf8'));
       if (isRecord(parsed) && isRecord(parsed.parts)) return file;

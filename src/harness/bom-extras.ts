@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import type { Finding } from './project';
+import type { Finding } from './finding.ts';
 import { isBuildMedium, type AssemblyConfig, type BuildMedium } from '../shared/build-config.js';
 import { isNonEmptyString, isRecord } from '../shared/guards.js';
 

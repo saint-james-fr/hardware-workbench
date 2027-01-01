@@ -58,13 +58,13 @@ import {
   type VisualizationConfig,
 } from './visualization.ts';
 import {
-  isContainedPath,
   parseStrictIsoTimestamp,
   pdfPageTextSha256,
   quoteMatchesPageText,
   readPdfPageText,
   validateDatasheets,
 } from './datasheet.js';
+import { isContainedPath } from './safe-path.ts';
 import {
   customSectionNames,
   listNormalizedDatasheets,
@@ -84,22 +84,12 @@ import {
   type VerificationMode,
 } from '../shared/workspace-settings.js';
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
+import type { Finding } from './finding.ts';
+import { circuitFileId, listCircuitFiles } from './circuit-files.ts';
 import { readCachedJsonl, readCachedYamlObject } from './file-cache.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
-
-export type Severity = 'error' | 'warning' | 'info';
-
-export type Finding = {
-  code: string;
-  severity: Severity;
-  ref: string;
-  message: string;
-  expected?: string;
-  actual?: string;
-  next_action?: string;
-};
 
 export type GitPolicy = 'track' | 'ignore' | 'manifest_only';
 export type ProjectMode = 'full' | 'desk';
@@ -757,52 +747,43 @@ const collectCircuitParts = (
   if (!existsSync(circuitsDir)) return null;
   const uses = new Map<string, CircuitPartUse[]>();
   let sawParts = false;
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const abs = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(abs);
-        continue;
-      }
-      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
-      const circuit = relative(projectDir, abs).split('\\').join('/');
-      try {
-        const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
-        if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
-        if (Object.keys(parsed.parts).length > 0) sawParts = true;
-        const nets = isRecord(parsed.nets) ? parsed.nets : {};
-        const unconnected = Array.isArray(parsed.unconnected) ? parsed.unconnected : [];
-        for (const [partRef, rawSpec] of Object.entries(parsed.parts)) {
-          const spec = isRecord(rawSpec) ? rawSpec : {};
-          const usedPins = new Set<string>();
-          let allPinsUnconnected = false;
-          const prefix = `${partRef}.`;
-          for (const pins of Object.values(nets)) {
-            if (!Array.isArray(pins)) continue;
-            for (const pin of pins) {
-              if (typeof pin === 'string' && pin.startsWith(prefix)) {
-                usedPins.add(pin.slice(prefix.length));
-              }
+  for (const circuit of listCircuitFiles(projectDir)) {
+    const abs = join(projectDir, circuit);
+    try {
+      const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
+      if (!isRecord(parsed) || !isRecord(parsed.parts)) continue;
+      if (Object.keys(parsed.parts).length > 0) sawParts = true;
+      const nets = isRecord(parsed.nets) ? parsed.nets : {};
+      const unconnected = Array.isArray(parsed.unconnected) ? parsed.unconnected : [];
+      for (const [partRef, rawSpec] of Object.entries(parsed.parts)) {
+        const spec = isRecord(rawSpec) ? rawSpec : {};
+        const usedPins = new Set<string>();
+        let allPinsUnconnected = false;
+        const prefix = `${partRef}.`;
+        for (const pins of Object.values(nets)) {
+          if (!Array.isArray(pins)) continue;
+          for (const pin of pins) {
+            if (typeof pin === 'string' && pin.startsWith(prefix)) {
+              usedPins.add(pin.slice(prefix.length));
             }
           }
-          for (const entry of unconnected) {
-            if (typeof entry !== 'string') continue;
-            if (entry === `${partRef}.*`) {
-              allPinsUnconnected = true;
-            } else if (entry.startsWith(prefix)) {
-              usedPins.add(entry.slice(prefix.length));
-            }
-          }
-          const list = uses.get(partRef) ?? [];
-          list.push({ circuit, spec, usedPins, allPinsUnconnected });
-          uses.set(partRef, list);
         }
-      } catch (error) {
-        reportCircuitParse(circuit, error, findings, reported);
+        for (const entry of unconnected) {
+          if (typeof entry !== 'string') continue;
+          if (entry === `${partRef}.*`) {
+            allPinsUnconnected = true;
+          } else if (entry.startsWith(prefix)) {
+            usedPins.add(entry.slice(prefix.length));
+          }
+        }
+        const list = uses.get(partRef) ?? [];
+        list.push({ circuit, spec, usedPins, allPinsUnconnected });
+        uses.set(partRef, list);
       }
+    } catch (error) {
+      reportCircuitParse(circuit, error, findings, reported);
     }
-  };
-  walk(circuitsDir);
+  }
   return sawParts ? uses : null;
 };
 
@@ -1474,311 +1455,299 @@ const validateCircuitNetlists = (
     : {};
   const moduleExists = (id: string): boolean =>
     existsSync(join(projectDir, 'modules', `${id}.yaml`)) || existsSync(join(projectDir, 'modules', `${id}.yml`));
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const abs = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(abs);
-        continue;
-      }
-      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
-      const circuit = relative(projectDir, abs).split('\\').join('/');
-      let parsed: unknown;
-      try {
-        parsed = parseYaml(readFileSync(abs, 'utf8'));
-      } catch (error) {
-        reportCircuitParse(circuit, error, findings, reportedCircuits);
-        continue;
-      }
-      if (!isRecord(parsed)) {
-        findings.push({
-          code: 'CIRCUIT_YAML_INVALID',
-          severity: 'error',
-          ref: circuit,
-          message: 'Circuit YAML root must be a mapping/object',
-          next_action: 'Fix the circuit YAML root object',
-        });
-        continue;
-      }
-      if (!isRecord(parsed.parts)) continue;
-      const metaRaw = parsed.meta;
-      const variantConfig = resolveEffectiveBuildConfig(projectDefaults, {
-        buildMedium: isRecord(metaRaw) && isBuildMedium(metaRaw.build_medium) ? metaRaw.build_medium : null,
-        layout: isRecord(metaRaw) ? metaRaw.layout : undefined,
-        desk: isRecord(metaRaw) ? metaRaw.desk : undefined,
-        assembly: isRecord(metaRaw) ? normalizeAssemblyConfig(metaRaw.assembly) : {},
+  for (const circuit of listCircuitFiles(projectDir)) {
+    const abs = join(projectDir, circuit);
+    let parsed: unknown;
+    try {
+      parsed = parseYaml(readFileSync(abs, 'utf8'));
+    } catch (error) {
+      reportCircuitParse(circuit, error, findings, reportedCircuits);
+      continue;
+    }
+    if (!isRecord(parsed)) {
+      findings.push({
+        code: 'CIRCUIT_YAML_INVALID',
+        severity: 'error',
+        ref: circuit,
+        message: 'Circuit YAML root must be a mapping/object',
+        next_action: 'Fix the circuit YAML root object',
       });
-      if (variantConfig.deskSkipped) {
+      continue;
+    }
+    if (!isRecord(parsed.parts)) continue;
+    const metaRaw = parsed.meta;
+    const variantConfig = resolveEffectiveBuildConfig(projectDefaults, {
+      buildMedium: isRecord(metaRaw) && isBuildMedium(metaRaw.build_medium) ? metaRaw.build_medium : null,
+      layout: isRecord(metaRaw) ? metaRaw.layout : undefined,
+      desk: isRecord(metaRaw) ? metaRaw.desk : undefined,
+      assembly: isRecord(metaRaw) ? normalizeAssemblyConfig(metaRaw.assembly) : {},
+    });
+    if (variantConfig.deskSkipped) {
+      findings.push({
+        code: 'DESK_BREDBORD_SKIPPED',
+        severity: 'info',
+        ref: circuit,
+        message: 'Variant opts out of bredbord desk auto-place and geometry LVS (PCB/EDA-authoritative lane)',
+        expected: 'PCB-only variant (project desk/build_medium default or variant meta.layout: netlist)',
+        actual: `bredbord desk skipped (source: ${variantConfig.deskSource})`,
+        next_action: 'Use Schematic/PCB pages and EDA exports for verification; do not chase bb830 auto-place errors',
+      });
+    }
+    if (isRecord(metaRaw)) {
+      if (metaRaw.build_medium !== undefined && !isBuildMedium(metaRaw.build_medium)) {
         findings.push({
-          code: 'DESK_BREDBORD_SKIPPED',
-          severity: 'info',
-          ref: circuit,
-          message: 'Variant opts out of bredbord desk auto-place and geometry LVS (PCB/EDA-authoritative lane)',
-          expected: 'PCB-only variant (project desk/build_medium default or variant meta.layout: netlist)',
-          actual: `bredbord desk skipped (source: ${variantConfig.deskSource})`,
-          next_action: 'Use Schematic/PCB pages and EDA exports for verification; do not chase bb830 auto-place errors',
+          code: 'VARIANT_BUILD_MEDIUM_INVALID',
+          severity: 'error',
+          ref: `${circuit}#meta.build_medium`,
+          message: `meta.build_medium must be one of: ${BUILD_MEDIA.join(', ')}`,
+          actual: String(metaRaw.build_medium),
+          next_action: 'Set meta.build_medium override or remove it',
         });
       }
-      if (isRecord(metaRaw)) {
-        if (metaRaw.build_medium !== undefined && !isBuildMedium(metaRaw.build_medium)) {
-          findings.push({
-            code: 'VARIANT_BUILD_MEDIUM_INVALID',
-            severity: 'error',
-            ref: `${circuit}#meta.build_medium`,
-            message: `meta.build_medium must be one of: ${BUILD_MEDIA.join(', ')}`,
-            actual: String(metaRaw.build_medium),
-            next_action: 'Set meta.build_medium override or remove it',
-          });
-        }
-        if (
-          metaRaw.desk !== undefined &&
-          !isDeskMode(metaRaw.desk) &&
-          !(isRecord(metaRaw.desk) && (metaRaw.desk.skip === undefined || typeof metaRaw.desk.skip === 'boolean'))
-        ) {
-          findings.push({
-            code: 'VARIANT_DESK_MODE_INVALID',
-            severity: 'error',
-            ref: `${circuit}#meta.desk`,
-            message: 'meta.desk must be auto | skip or a desk mapping ({ skip, boards })',
-            actual: JSON.stringify(metaRaw.desk),
-            next_action: 'Use meta.desk: auto | skip or meta.layout: desk | netlist',
-          });
-        }
-        if (metaRaw.assembly !== undefined) {
-          if (!isRecord(metaRaw.assembly)) {
-            findings.push({
-              code: 'VARIANT_ASSEMBLY_INVALID',
-              severity: 'error',
-              ref: `${circuit}#meta.assembly`,
-              message: 'meta.assembly must be a mapping/object with optional smd and breakouts',
-              actual: JSON.stringify(metaRaw.assembly),
-            });
-          } else {
-            const assemblyRaw = metaRaw.assembly;
-            if (assemblyRaw.smd !== undefined && !isAssemblySmd(assemblyRaw.smd)) {
-              findings.push({
-                code: 'VARIANT_ASSEMBLY_SMD_INVALID',
-                severity: 'error',
-                ref: `${circuit}#meta.assembly.smd`,
-                message: `meta.assembly.smd must be one of: ${ASSEMBLY_SMD_MODES.join(', ')}`,
-                actual: String(assemblyRaw.smd),
-              });
-            }
-            if (assemblyRaw.breakouts !== undefined) {
-              if (
-                !Array.isArray(assemblyRaw.breakouts) ||
-                !assemblyRaw.breakouts.every((item) => isNonEmptyString(item))
-              ) {
-                findings.push({
-                  code: 'VARIANT_ASSEMBLY_BREAKOUTS_INVALID',
-                  severity: 'error',
-                  ref: `${circuit}#meta.assembly.breakouts`,
-                  message: 'meta.assembly.breakouts must be a list of module ids',
-                  actual: JSON.stringify(assemblyRaw.breakouts),
-                });
-              } else {
-                for (const id of assemblyRaw.breakouts) {
-                  if (!moduleExists(String(id))) {
-                    findings.push({
-                      code: 'ASSEMBLY_BREAKOUT_MISSING',
-                      severity: 'warning',
-                      ref: `${circuit}#meta.assembly.breakouts`,
-                      message: `Breakout module record not found for "${String(id)}"`,
-                      expected: `modules/${String(id)}.yaml with pad → leg map`,
-                      next_action: 'Create the module record or fix the id',
-                    });
-                  }
-                }
-              }
-            }
-          }
-        }
-        for (const [ref, spec] of Object.entries(parsed.parts)) {
-          if (!isRecord(spec) || spec.module === undefined) continue;
-          if (!isNonEmptyString(spec.module)) {
-            findings.push({
-              code: 'CIRCUIT_MODULE_INVALID',
-              severity: 'error',
-              ref: `${circuit}#parts.${ref}.module`,
-              message: 'Part `module` must be a module id string',
-              actual: String(spec.module),
-              next_action: 'Reference modules/<id>.yaml by its id',
-            });
-          } else if (!moduleExists(spec.module.trim())) {
-            findings.push({
-              code: 'CIRCUIT_MODULE_MISSING',
-              severity: 'warning',
-              ref: `${circuit}#parts.${ref}.module`,
-              message: `Part references missing module record: ${spec.module.trim()}`,
-              expected: `modules/${spec.module.trim()}.yaml`,
-              next_action: 'Add the breakout/module record or fix the reference',
-            });
-          }
-        }
+      if (
+        metaRaw.desk !== undefined &&
+        !isDeskMode(metaRaw.desk) &&
+        !(isRecord(metaRaw.desk) && (metaRaw.desk.skip === undefined || typeof metaRaw.desk.skip === 'boolean'))
+      ) {
+        findings.push({
+          code: 'VARIANT_DESK_MODE_INVALID',
+          severity: 'error',
+          ref: `${circuit}#meta.desk`,
+          message: 'meta.desk must be auto | skip or a desk mapping ({ skip, boards })',
+          actual: JSON.stringify(metaRaw.desk),
+          next_action: 'Use meta.desk: auto | skip or meta.layout: desk | netlist',
+        });
       }
-      if (isRecord(metaRaw) && metaRaw.eda !== undefined) {
-        if (!isRecord(metaRaw.eda)) {
+      if (metaRaw.assembly !== undefined) {
+        if (!isRecord(metaRaw.assembly)) {
           findings.push({
-            code: 'EDA_VARIANT_META_INVALID',
+            code: 'VARIANT_ASSEMBLY_INVALID',
             severity: 'error',
-            ref: `${circuit}#meta.eda`,
-            message: 'Variant meta.eda must be a mapping/object',
-            next_action: 'Use meta.eda: { adapters, project_dir, project_name, git_policy }',
+            ref: `${circuit}#meta.assembly`,
+            message: 'meta.assembly must be a mapping/object with optional smd and breakouts',
+            actual: JSON.stringify(metaRaw.assembly),
           });
         } else {
-          const edaMeta = metaRaw.eda;
-          if (edaMeta.adapters !== undefined) {
-            if (!isRecord(edaMeta.adapters)) {
+          const assemblyRaw = metaRaw.assembly;
+          if (assemblyRaw.smd !== undefined && !isAssemblySmd(assemblyRaw.smd)) {
+            findings.push({
+              code: 'VARIANT_ASSEMBLY_SMD_INVALID',
+              severity: 'error',
+              ref: `${circuit}#meta.assembly.smd`,
+              message: `meta.assembly.smd must be one of: ${ASSEMBLY_SMD_MODES.join(', ')}`,
+              actual: String(assemblyRaw.smd),
+            });
+          }
+          if (assemblyRaw.breakouts !== undefined) {
+            if (
+              !Array.isArray(assemblyRaw.breakouts) ||
+              !assemblyRaw.breakouts.every((item) => isNonEmptyString(item))
+            ) {
               findings.push({
-                code: 'EDA_VARIANT_META_INVALID',
+                code: 'VARIANT_ASSEMBLY_BREAKOUTS_INVALID',
                 severity: 'error',
-                ref: `${circuit}#meta.eda.adapters`,
-                message: 'Variant meta.eda.adapters must be a mapping with schematic and/or pcb',
-                next_action: 'Set meta.eda.adapters.schematic / meta.eda.adapters.pcb',
+                ref: `${circuit}#meta.assembly.breakouts`,
+                message: 'meta.assembly.breakouts must be a list of module ids',
+                actual: JSON.stringify(assemblyRaw.breakouts),
               });
             } else {
-              for (const key of ['schematic', 'pcb'] as const) {
-                const value = edaMeta.adapters[key];
-                if (value === undefined) continue;
-                if (!isEdaAdapterId(value)) {
+              for (const id of assemblyRaw.breakouts) {
+                if (!moduleExists(String(id))) {
                   findings.push({
-                    code: 'EDA_VARIANT_ADAPTER_INVALID',
-                    severity: 'error',
-                    ref: `${circuit}#meta.eda.adapters.${key}`,
-                    message: `meta.eda.adapters.${key} must be one of: ${[...ADAPTERS].join(', ')}`,
-                    actual: String(value),
-                    next_action: 'Fix the variant adapter id or remove the override',
+                    code: 'ASSEMBLY_BREAKOUT_MISSING',
+                    severity: 'warning',
+                    ref: `${circuit}#meta.assembly.breakouts`,
+                    message: `Breakout module record not found for "${String(id)}"`,
+                    expected: `modules/${String(id)}.yaml with pad → leg map`,
+                    next_action: 'Create the module record or fix the id',
                   });
                 }
               }
             }
           }
-          if (edaMeta.project_dir !== undefined) {
-            if (!isNonEmptyString(edaMeta.project_dir)) {
-              findings.push({
-                code: 'EDA_VARIANT_META_INVALID',
-                severity: 'error',
-                ref: `${circuit}#meta.eda.project_dir`,
-                message: 'meta.eda.project_dir must be a non-empty project-relative path',
-                actual: String(edaMeta.project_dir),
-              });
-            } else if (
-              isAbsolute(edaMeta.project_dir) ||
-              !isRelativePathInsideProject(projectDir, edaMeta.project_dir)
-            ) {
-              findings.push({
-                code: 'EDA_VARIANT_META_INVALID',
-                severity: 'error',
-                ref: `${circuit}#meta.eda.project_dir`,
-                message: 'meta.eda.project_dir must stay inside the project',
-                actual: edaMeta.project_dir,
-              });
-            }
-          }
-          if (edaMeta.project_name !== undefined) {
-            if (!isNonEmptyString(edaMeta.project_name) || !VARIANT_ID_PATTERN.test(edaMeta.project_name)) {
-              findings.push({
-                code: 'EDA_VARIANT_META_INVALID',
-                severity: 'error',
-                ref: `${circuit}#meta.eda.project_name`,
-                message: 'meta.eda.project_name must be a simple name (letters, digits, . _ -)',
-                actual: String(edaMeta.project_name),
-              });
-            }
-          }
-          if (edaMeta.git_policy !== undefined && !isEdaGitPolicy(edaMeta.git_policy)) {
-            findings.push({
-              code: 'EDA_VARIANT_META_INVALID',
-              severity: 'error',
-              ref: `${circuit}#meta.eda.git_policy`,
-              message: `meta.eda.git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
-              actual: String(edaMeta.git_policy),
-              next_action: 'Set track | ignore | manifest_only',
-            });
-          }
         }
       }
-      const partRefs = new Set(Object.keys(parsed.parts));
-      const pinToNets = new Map<string, string[]>();
-      if (isRecord(parsed.nets)) {
-        for (const [netName, pins] of Object.entries(parsed.nets)) {
-          if (!Array.isArray(pins)) continue;
-          for (const pin of pins) {
-            if (typeof pin !== 'string' || pin.trim() === '') continue;
-            const dot = pin.indexOf('.');
-            const partRef = dot > 0 ? pin.slice(0, dot) : pin;
-            if (dot <= 0 || !partRefs.has(partRef)) {
-              findings.push({
-                code: 'CIRCUIT_PIN_UNKNOWN_PART',
-                severity: 'error',
-                ref: `${circuit}#nets.${netName}`,
-                message: `Net ${netName} references a pin whose part is not declared in parts: ${pin}`,
-                expected: `pin of one of: ${[...partRefs].sort().join(', ') || '(no parts)'}`,
-                actual: pin,
-                next_action: 'Add the part to circuits/**/*.yaml parts or fix the pin reference',
-              });
-              continue;
-            }
-            const list = pinToNets.get(pin) ?? [];
-            // Duplicate occurrences of the same pin inside one net are harmless; count distinct nets only.
-            if (!list.includes(netName)) list.push(netName);
-            pinToNets.set(pin, list);
-          }
-        }
-      }
-      for (const [pin, netNames] of pinToNets) {
-        if (netNames.length > 1) {
+      for (const [ref, spec] of Object.entries(parsed.parts)) {
+        if (!isRecord(spec) || spec.module === undefined) continue;
+        if (!isNonEmptyString(spec.module)) {
           findings.push({
-            code: 'CIRCUIT_PIN_MULTI_NET',
+            code: 'CIRCUIT_MODULE_INVALID',
             severity: 'error',
-            ref: `${circuit}`,
-            message: `Pin ${pin} appears in multiple nets: ${netNames.join(', ')}`,
-            expected: 'Each pin belongs to at most one net (or unconnected)',
-            actual: netNames.join(', '),
-            next_action: 'Move the pin to a single net or remove the duplicate entry',
+            ref: `${circuit}#parts.${ref}.module`,
+            message: 'Part `module` must be a module id string',
+            actual: String(spec.module),
+            next_action: 'Reference modules/<id>.yaml by its id',
+          });
+        } else if (!moduleExists(spec.module.trim())) {
+          findings.push({
+            code: 'CIRCUIT_MODULE_MISSING',
+            severity: 'warning',
+            ref: `${circuit}#parts.${ref}.module`,
+            message: `Part references missing module record: ${spec.module.trim()}`,
+            expected: `modules/${spec.module.trim()}.yaml`,
+            next_action: 'Add the breakout/module record or fix the reference',
           });
         }
       }
-      if (Array.isArray(parsed.unconnected)) {
-        for (const entry of parsed.unconnected) {
-          if (typeof entry !== 'string' || entry.trim() === '') continue;
-          const wildcard = entry.endsWith('.*');
-          const base = wildcard ? entry.slice(0, -2) : entry;
-          const dot = base.indexOf('.');
-          const partRef = dot > 0 ? base.slice(0, dot) : base;
-          if (!partRefs.has(partRef)) {
+    }
+    if (isRecord(metaRaw) && metaRaw.eda !== undefined) {
+      if (!isRecord(metaRaw.eda)) {
+        findings.push({
+          code: 'EDA_VARIANT_META_INVALID',
+          severity: 'error',
+          ref: `${circuit}#meta.eda`,
+          message: 'Variant meta.eda must be a mapping/object',
+          next_action: 'Use meta.eda: { adapters, project_dir, project_name, git_policy }',
+        });
+      } else {
+        const edaMeta = metaRaw.eda;
+        if (edaMeta.adapters !== undefined) {
+          if (!isRecord(edaMeta.adapters)) {
             findings.push({
-              code: 'CIRCUIT_UNCONNECTED_UNKNOWN_PART',
+              code: 'EDA_VARIANT_META_INVALID',
               severity: 'error',
-              ref: `${circuit}#unconnected`,
-              message: `Unconnected declaration references an undeclared part: ${entry}`,
-              expected: `part ref from: ${[...partRefs].sort().join(', ') || '(no parts)'}`,
-              actual: entry,
-              next_action: 'Add the part to parts or fix the unconnected reference',
+              ref: `${circuit}#meta.eda.adapters`,
+              message: 'Variant meta.eda.adapters must be a mapping with schematic and/or pcb',
+              next_action: 'Set meta.eda.adapters.schematic / meta.eda.adapters.pcb',
             });
-            continue;
+          } else {
+            for (const key of ['schematic', 'pcb'] as const) {
+              const value = edaMeta.adapters[key];
+              if (value === undefined) continue;
+              if (!isEdaAdapterId(value)) {
+                findings.push({
+                  code: 'EDA_VARIANT_ADAPTER_INVALID',
+                  severity: 'error',
+                  ref: `${circuit}#meta.eda.adapters.${key}`,
+                  message: `meta.eda.adapters.${key} must be one of: ${[...ADAPTERS].join(', ')}`,
+                  actual: String(value),
+                  next_action: 'Fix the variant adapter id or remove the override',
+                });
+              }
+            }
           }
-          if (wildcard) {
-            // Compiler semantics: `REF.*` covers only pins of REF not otherwise declared in nets.
-            // Connected pins are allowed; only an unknown ref is an error (handled above).
-            continue;
-          }
-          if (pinToNets.has(entry)) {
+        }
+        if (edaMeta.project_dir !== undefined) {
+          if (!isNonEmptyString(edaMeta.project_dir)) {
             findings.push({
-              code: 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED',
+              code: 'EDA_VARIANT_META_INVALID',
               severity: 'error',
-              ref: `${circuit}#unconnected`,
-              message: `Pin ${entry} is declared connected in net(s) ${pinToNets.get(entry)!.join(', ')} and also in unconnected`,
-              expected: 'Connected pins are not listed in unconnected',
-              actual: entry,
-              next_action: 'Remove the pin from unconnected or from the net',
+              ref: `${circuit}#meta.eda.project_dir`,
+              message: 'meta.eda.project_dir must be a non-empty project-relative path',
+              actual: String(edaMeta.project_dir),
+            });
+          } else if (isAbsolute(edaMeta.project_dir) || !isRelativePathInsideProject(projectDir, edaMeta.project_dir)) {
+            findings.push({
+              code: 'EDA_VARIANT_META_INVALID',
+              severity: 'error',
+              ref: `${circuit}#meta.eda.project_dir`,
+              message: 'meta.eda.project_dir must stay inside the project',
+              actual: edaMeta.project_dir,
             });
           }
         }
+        if (edaMeta.project_name !== undefined) {
+          if (!isNonEmptyString(edaMeta.project_name) || !VARIANT_ID_PATTERN.test(edaMeta.project_name)) {
+            findings.push({
+              code: 'EDA_VARIANT_META_INVALID',
+              severity: 'error',
+              ref: `${circuit}#meta.eda.project_name`,
+              message: 'meta.eda.project_name must be a simple name (letters, digits, . _ -)',
+              actual: String(edaMeta.project_name),
+            });
+          }
+        }
+        if (edaMeta.git_policy !== undefined && !isEdaGitPolicy(edaMeta.git_policy)) {
+          findings.push({
+            code: 'EDA_VARIANT_META_INVALID',
+            severity: 'error',
+            ref: `${circuit}#meta.eda.git_policy`,
+            message: `meta.eda.git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
+            actual: String(edaMeta.git_policy),
+            next_action: 'Set track | ignore | manifest_only',
+          });
+        }
       }
     }
-  };
-  walk(circuitsDir);
+    const partRefs = new Set(Object.keys(parsed.parts));
+    const pinToNets = new Map<string, string[]>();
+    if (isRecord(parsed.nets)) {
+      for (const [netName, pins] of Object.entries(parsed.nets)) {
+        if (!Array.isArray(pins)) continue;
+        for (const pin of pins) {
+          if (typeof pin !== 'string' || pin.trim() === '') continue;
+          const dot = pin.indexOf('.');
+          const partRef = dot > 0 ? pin.slice(0, dot) : pin;
+          if (dot <= 0 || !partRefs.has(partRef)) {
+            findings.push({
+              code: 'CIRCUIT_PIN_UNKNOWN_PART',
+              severity: 'error',
+              ref: `${circuit}#nets.${netName}`,
+              message: `Net ${netName} references a pin whose part is not declared in parts: ${pin}`,
+              expected: `pin of one of: ${[...partRefs].sort().join(', ') || '(no parts)'}`,
+              actual: pin,
+              next_action: 'Add the part to circuits/**/*.yaml parts or fix the pin reference',
+            });
+            continue;
+          }
+          const list = pinToNets.get(pin) ?? [];
+          // Duplicate occurrences of the same pin inside one net are harmless; count distinct nets only.
+          if (!list.includes(netName)) list.push(netName);
+          pinToNets.set(pin, list);
+        }
+      }
+    }
+    for (const [pin, netNames] of pinToNets) {
+      if (netNames.length > 1) {
+        findings.push({
+          code: 'CIRCUIT_PIN_MULTI_NET',
+          severity: 'error',
+          ref: `${circuit}`,
+          message: `Pin ${pin} appears in multiple nets: ${netNames.join(', ')}`,
+          expected: 'Each pin belongs to at most one net (or unconnected)',
+          actual: netNames.join(', '),
+          next_action: 'Move the pin to a single net or remove the duplicate entry',
+        });
+      }
+    }
+    if (Array.isArray(parsed.unconnected)) {
+      for (const entry of parsed.unconnected) {
+        if (typeof entry !== 'string' || entry.trim() === '') continue;
+        const wildcard = entry.endsWith('.*');
+        const base = wildcard ? entry.slice(0, -2) : entry;
+        const dot = base.indexOf('.');
+        const partRef = dot > 0 ? base.slice(0, dot) : base;
+        if (!partRefs.has(partRef)) {
+          findings.push({
+            code: 'CIRCUIT_UNCONNECTED_UNKNOWN_PART',
+            severity: 'error',
+            ref: `${circuit}#unconnected`,
+            message: `Unconnected declaration references an undeclared part: ${entry}`,
+            expected: `part ref from: ${[...partRefs].sort().join(', ') || '(no parts)'}`,
+            actual: entry,
+            next_action: 'Add the part to parts or fix the unconnected reference',
+          });
+          continue;
+        }
+        if (wildcard) {
+          // Compiler semantics: `REF.*` covers only pins of REF not otherwise declared in nets.
+          // Connected pins are allowed; only an unknown ref is an error (handled above).
+          continue;
+        }
+        if (pinToNets.has(entry)) {
+          findings.push({
+            code: 'CIRCUIT_PIN_CONNECTED_AND_UNCONNECTED',
+            severity: 'error',
+            ref: `${circuit}#unconnected`,
+            message: `Pin ${entry} is declared connected in net(s) ${pinToNets.get(entry)!.join(', ')} and also in unconnected`,
+            expected: 'Connected pins are not listed in unconnected',
+            actual: entry,
+            next_action: 'Remove the pin from unconnected or from the net',
+          });
+        }
+      }
+    }
+  }
 };
 
 /**
@@ -1792,11 +1761,8 @@ const validateDeskSidecars = (projectDir: string, findings: Finding[], manifest:
   const projectDefaults = manifest
     ? { buildMedium: manifest.build_medium ?? null, deskMode: manifest.desk ?? null }
     : {};
-  for (const name of readdirSync(circuitsDir)
-    .filter((n) => n.endsWith('.yaml') && n !== 'library.yaml')
-    .sort()) {
-    const rel = `circuits/${name}`;
-    const yamlAbs = join(circuitsDir, name);
+  for (const rel of listCircuitFiles(projectDir)) {
+    const yamlAbs = join(projectDir, rel);
     let yamlDoc: NetlistDoc | null = null;
     try {
       const parsed: unknown = parseYaml(readFileSync(yamlAbs, 'utf8'));
@@ -1983,39 +1949,15 @@ const validateEdaExportList = (
   });
 };
 
-const collectVariantMetaEdaIds = (projectDir: string): string[] => {
-  const dir = join(projectDir, 'circuits');
-  if (!existsSync(dir)) return [];
-  const ids: string[] = [];
-  const walk = (current: string): void => {
-    let entries;
-    try {
-      entries = readdirSync(current, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const abs = join(current, entry.name);
-      if (entry.isDirectory()) {
-        walk(abs);
-        continue;
-      }
-      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
-      try {
-        const parsed: unknown = parseYaml(readFileSync(abs, 'utf8'));
-        if (!isRecord(parsed)) continue;
-        const meta = isRecord(parsed.meta) ? parsed.meta : null;
-        if (meta !== null && isRecord(meta.eda)) {
-          ids.push(entry.name.replace(/\.ya?ml$/i, ''));
-        }
-      } catch {
-        // parse errors are reported by validateCircuitNetlists
-      }
-    }
-  };
-  walk(dir);
-  return [...new Set(ids)].sort();
-};
+const collectVariantMetaEdaIds = (projectDir: string): string[] =>
+  listCircuitFiles(projectDir)
+    .filter((rel) => {
+      const meta = readCachedYamlObject(join(projectDir, rel))?.meta;
+      return isRecord(meta) && isRecord(meta.eda);
+    })
+    .map((rel) => circuitFileId(rel).split('/').pop()!)
+    .filter((id, i, ids) => ids.indexOf(id) === i)
+    .sort();
 
 const validateEda = (projectDir: string, manifest: HwbManifest | null, findings: Finding[]): void => {
   const path = join(projectDir, 'eda/manifest.yaml');
@@ -2809,19 +2751,7 @@ export const buildContext = (projectDir: string): HwbContext => {
     }
   }
 
-  const circuitsDir = join(root, 'circuits');
-  const circuits: string[] = [];
-  const walkCircuits = (dir: string, rel: string): void => {
-    if (!existsSync(dir)) return;
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (entry.name.startsWith('.')) continue;
-      const childAbs = join(dir, entry.name);
-      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) walkCircuits(childAbs, childRel);
-      else if (/\.ya?ml$/i.test(entry.name) && entry.name !== 'library.yaml') circuits.push(`circuits/${childRel}`);
-    }
-  };
-  walkCircuits(circuitsDir, '');
+  const circuits = listCircuitFiles(root);
 
   const benchEvents = readCachedJsonl(join(root, 'events/bench.jsonl'));
   const scenariosDir = join(root, 'reports/debug-scenarios');
