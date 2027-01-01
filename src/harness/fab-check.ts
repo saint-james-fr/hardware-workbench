@@ -12,6 +12,8 @@ import { z } from 'zod';
 import { RIGID_TYPES, rigidDef, type PartSpec } from '../engine/compile/intent/parts-from-spec.ts';
 import { assertValidBomVariant, locateBomRevision, parseCsvRows } from './bom.ts';
 import { mutableManifestScopeForVariant } from './eda-config.ts';
+import { checkFootprints } from './footprints.ts';
+import { readDrillPoints, readGerberPoints, readZip, type ZipEntry } from './gerber.ts';
 import {
   bboxOf,
   readKicadPcb,
@@ -51,6 +53,7 @@ export const FAB_CHECK_CODES = [
   'FAB_FIRMWARE_PIN',
   'FAB_HARDWARE_COUNT',
   'FAB_BOM_FOOTPRINT',
+  'FAB_BOM_LCSC',
   'FAB_CPL_CENTROID',
   'FAB_CPL_COVERAGE',
   'FAB_CPL_ROTATION',
@@ -210,19 +213,48 @@ const insidePolygon = ([x, y]: Point, polygon: Point[]): boolean => {
   return inside;
 };
 
-/** Entry names from a zip central directory. ponytail: no zip64; fab zips are tiny. */
-export const zipEntryNames = (path: string): string[] => {
-  const buf = readFileSync(path);
-  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (end < 0) throw new Error('not a zip archive');
-  let offset = buf.readUInt32LE(end + 16);
-  return Array.from({ length: buf.readUInt16LE(end + 10) }, () => {
-    if (buf.readUInt32LE(offset) !== 0x02014b50) throw new Error('corrupt zip central directory');
-    const nameLength = buf.readUInt16LE(offset + 28);
-    const name = buf.toString('utf8', offset + 46, offset + 46 + nameLength);
-    offset += 46 + nameLength + buf.readUInt16LE(offset + 30) + buf.readUInt16LE(offset + 32);
-    return name;
-  });
+const BOARD_LAYERS = ['F.Cu', 'B.Cu', 'F.Mask', 'B.Mask', 'Edge.Cuts'] as const;
+/** KiCad names every export `<board>-<layer>.<ext>`. */
+const layerFile = (entries: ZipEntry[], name: string, layer: string): ZipEntry | undefined =>
+  entries.find((entry) => basename(entry.name).startsWith(`${name}-${layer.replace('.', '_')}.`));
+/** Points of `a` without a point of `b` nearby. */
+const pointsMissing = (a: Point[], b: Point[]): Point[] => a.filter((p) => !b.some((q) => dist(p, q) < 0.02));
+
+/** What is wrong with the KiCad exports of one board in a fab zip: a missing layer, or holes and pads that moved. */
+const checkBoardZip = (name: string, board: KicadBoard, entries: ZipEntry[]): string[] => {
+  const fileOf = (layer: string): ZipEntry | undefined => layerFile(entries, name, layer);
+  const drillFiles = entries.filter((entry) =>
+    [name, `${name}-PTH`, `${name}-NPTH`].includes(basename(entry.name).replace(/\.(drl|xln)$/i, '')),
+  );
+  const pads = board.footprints.flatMap((fp) => fp.pads);
+  const up = (items: Array<{ x: number; y: number }>): Point[] => items.map(({ x, y }) => [x, -y]);
+  const holes = up([...pads.filter((pad) => pad.drill > 0), ...board.vias]);
+  const inner = [...board.segments.map((s) => s.layer), ...board.zones.flatMap((z) => z.layers)].filter((layer) =>
+    /^In\d+\.Cu$/.test(layer),
+  );
+
+  const problems = [...BOARD_LAYERS, ...new Set(inner)]
+    .filter((layer) => !fileOf(layer))
+    .map((layer) => `no ${layer} file`);
+  if (holes.length > 0 && drillFiles.length === 0) problems.push('no drill file (.drl/.xln)');
+  if (problems.length > 0) return problems;
+
+  const compare = (what: string, expected: Point[], actual: Point[]): void => {
+    const count = pointsMissing(expected, actual).length + pointsMissing(actual, expected).length;
+    if (count > 0) problems.push(`${what}: ${count} position(s) differ from the board`);
+  };
+  for (const layer of ['F.Cu', 'B.Cu']) {
+    const onLayer = pads.filter((pad) => isCopper(pad) && layersIntersect(pad.layers, [layer]));
+    compare(layer, up([...onLayer, ...board.vias]), readGerberPoints(fileOf(layer)!.text()).flashes);
+  }
+  compare(
+    'drill files',
+    holes,
+    drillFiles.flatMap((entry) => readDrillPoints(entry.text())),
+  );
+  const cutouts = pointsMissing(up(board.edgeCircles), readGerberPoints(fileOf('Edge.Cuts')!.text()).centres);
+  if (cutouts.length > 0) problems.push(`Edge.Cuts: ${cutouts.length} round cut-out(s) differ from the board`);
+  return problems;
 };
 
 const partPins = (ref: string, spec: PartSpec): string[] | null => {
@@ -348,6 +380,14 @@ export const runFabCheck = (
     return sheets.map((entry) => entry.sheet);
   });
   const netlist = load(`circuits/${variant}.yaml`, `circuits/${variant}.yaml`, readYaml);
+
+  const revision = String(pcbScope.bom_revision ?? '');
+  const bomItems = (): Record<string, unknown>[] => {
+    const location = revision ? locateBomRevision(root, revision, variant) : null;
+    if (!location) throw new Error(`pcb.bom_revision ${revision || '(not declared)'} has no BOM file`);
+    const items = readYaml(location.abs).items;
+    return (Array.isArray(items) ? items : []).filter(isRecord);
+  };
 
   // ---- netlist model ----
   const parts = new Map<string, PartSpec>(
@@ -876,13 +916,8 @@ export const runFabCheck = (
   const hardware = c.hardware;
   if (hardware) {
     check('FAB_HARDWARE_COUNT', () => {
-      const revision = String(pcbScope.bom_revision ?? '');
-      const location = revision ? locateBomRevision(root, revision, variant) : null;
-      if (!location) throw new Error(`pcb.bom_revision ${revision || '(not declared)'} has no BOM file`);
-      const items = readYaml(location.abs).items;
       for (const { match, qty } of hardware.required) {
-        const total = (Array.isArray(items) ? items : [])
-          .filter(isRecord)
+        const total = bomItems()
           .filter((item) =>
             [item.description, item.mpn, item.notes].join(' ').toLowerCase().includes(match.toLowerCase()),
           )
@@ -896,11 +931,7 @@ export const runFabCheck = (
 
   if (netlist && board) {
     check('FAB_BOM_FOOTPRINT', () => {
-      const revision = String(pcbScope.bom_revision ?? '');
-      const location = revision ? locateBomRevision(root, revision, variant) : null;
-      if (!location) throw new Error(`pcb.bom_revision ${revision || '(not declared)'} has no BOM file`);
-      const raw = readYaml(location.abs).items;
-      const items = new Map((Array.isArray(raw) ? raw : []).filter(isRecord).map((item) => [String(item.ref), item]));
+      const items = new Map(bomItems().map((item) => [String(item.ref), item]));
       for (const ref of parts.keys()) {
         const fp = footprints.get(ref);
         const item = items.get(ref);
@@ -962,9 +993,13 @@ export const runFabCheck = (
       });
       check('FAB_CPL_COVERAGE', () => {
         const gap = (ref: string, message: string, extra = {}) => report('FAB_CPL_COVERAGE', ref, message, extra);
+        // A footprint without an attribute is judged by its pads: nobody would notice it is missing otherwise.
+        const isSmd = (fp: KicadFootprint): boolean =>
+          fp.attr.includes('smd') ||
+          (!fp.attr.includes('through_hole') && parts.has(fp.ref) && fp.pads.some((pad) => pad.type === 'smd'));
         const expected = new Set(
           board.footprints
-            .filter((fp) => fp.attr.includes('smd') && !/^(H\d|FID)/.test(fp.ref))
+            .filter((fp) => isSmd(fp) && !/^(H\d|FID)/.test(fp.ref))
             .filter((fp) => !fp.attr.includes('exclude_from_pos_files') && !fp.attr.includes('dnp'))
             .map((fp) => fp.ref),
         );
@@ -984,6 +1019,13 @@ export const runFabCheck = (
             rel,
             rows.map((row) => (row[0] ?? '').trim()),
           );
+          for (const [ref = '', , , side = ''] of rows) {
+            const fp = footprints.get(ref.trim());
+            const expectedSide = fp?.layer.startsWith('B') ? 'B' : 'T';
+            if (fp && !side.trim().toUpperCase().startsWith(expectedSide)) {
+              gap(fp.ref, `${rel}: placed on the wrong side`, { expected: expectedSide, actual: side });
+            }
+          }
         }
         for (const { rel, rows } of boms) {
           const all: string[] = [];
@@ -1002,6 +1044,31 @@ export const runFabCheck = (
             }
           }
           compare(rel, all);
+        }
+      });
+      check('FAB_BOM_LCSC', () => {
+        const items = new Map(bomItems().map((item) => [String(item.ref), item]));
+        const assigned = new Map(checkFootprints(root, variant).entries.map((entry) => [entry.ref, entry.lcsc]));
+        for (const { rel, rows } of boms) {
+          for (const [, designators = '', , lcsc = ''] of rows) {
+            for (const ref of designators.split(',').map((r) => r.trim())) {
+              const item = items.get(ref);
+              if (!item) continue; // reported as FAB_BOM_FOOTPRINT or FAB_CPL_COVERAGE
+              const mpn = String(item.mpn ?? '').trim();
+              const ordered = String(item.lcsc ?? '').trim() || (/^C\d+$/.test(mpn) ? mpn : assigned.get(ref));
+              if (!ordered) {
+                report('FAB_BOM_LCSC', ref, `BOM ${revision} has no LCSC number to compare ${rel} with`, {
+                  actual: lcsc,
+                  next_action: 'Add lcsc: Cxxxxx to the BOM item, or to the part in spec/footprint-assignments.yaml',
+                });
+              } else if (ordered !== lcsc.trim()) {
+                report('FAB_BOM_LCSC', ref, `${rel} orders another part than BOM ${revision}`, {
+                  expected: ordered,
+                  actual: lcsc,
+                });
+              }
+            }
+          }
         }
       });
       check('FAB_CPL_ROTATION', () => {
@@ -1064,22 +1131,32 @@ export const runFabCheck = (
     });
 
     check('FAB_ZIP_DRILL', () => {
-      let gerberZips = 0;
-      for (const rel of files.filter((file) => file.toLowerCase().endsWith('.zip'))) {
-        let names: string[];
-        try {
-          names = zipEntryNames(join(bundle, rel));
-        } catch (error) {
-          report('FAB_ZIP_DRILL', rel, error instanceof Error ? error.message : String(error));
-          continue;
+      const zips = files
+        .filter((file) => file.toLowerCase().endsWith('.zip'))
+        .flatMap((rel) => {
+          try {
+            return [{ rel, entries: readZip(join(bundle, rel)) }];
+          } catch (error) {
+            report('FAB_ZIP_DRILL', rel, error instanceof Error ? error.message : String(error));
+            return [];
+          }
+        });
+      for (const { source, model } of [
+        { source: pcbScope.source, model: board },
+        { source: pcbScope.faceplate_source, model: face },
+      ]) {
+        if (typeof source !== 'string' || !model) continue; // reported as FAB_SOURCE_MISSING
+        const name = basename(source).replace(/\.kicad_pcb$/i, '');
+        const own = zips.filter(({ entries }) => BOARD_LAYERS.some((layer) => layerFile(entries, name, layer)));
+        if (own.length === 0) {
+          report('FAB_ZIP_DRILL', name, `no Gerber zip with the exports of this board (${name}-F_Cu.gtl, …)`);
         }
-        if (!names.some((name) => /\.(gm1|gko)$|edge[_ .-]?cuts[^/]*\.g\w+$/i.test(name))) continue;
-        gerberZips++;
-        if (!names.some((name) => /\.(drl|xln)$/i.test(name))) {
-          report('FAB_ZIP_DRILL', rel, 'Gerber zip has no drill file (.drl/.xln)');
+        for (const { rel, entries } of own) {
+          for (const problem of checkBoardZip(name, model, entries)) {
+            report('FAB_ZIP_DRILL', rel, problem, { next_action: 'Export the Gerber and drill files again' });
+          }
         }
       }
-      if (gerberZips === 0) report('FAB_ZIP_DRILL', 'bundle', 'no Gerber zip with a board outline found');
     });
 
     if (files.includes('CHECKSUMS.sha256')) {

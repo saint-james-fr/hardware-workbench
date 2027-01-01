@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { stringify as stringifyYaml } from 'yaml';
 import { readCachedYamlObject } from './file-cache.ts';
 
@@ -15,6 +15,7 @@ import {
 import { resolveProjectOutput, ensureProjectRoot } from './safe-path.ts';
 import { sha256Artifact } from './tool-log.ts';
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
+import { pcbDrcStatus } from '../shared/pcb-drc.ts';
 
 const PCB_OUTPUT_DIRS = ['pcb/versions'] as const;
 
@@ -53,6 +54,8 @@ export type PcbEmitReport = {
   hea: HeaAuditSummary;
   exports: number;
   gerberPresent: boolean;
+  /** DRC summary of the current revision; null without a recorded result. */
+  drc: string | null;
   /** Fabrication gate summary; null unless a variant has an existing `.kicad_pcb`. */
   fabCheck: { status: 'pass' | 'fail'; errors: number; warnings: number } | null;
   status: PcbEmitStatus;
@@ -114,89 +117,99 @@ const walkFindFirst = (dir: string, suffix: string): string | null => {
   return found;
 };
 
-const gerberInManifest = (manifest: Record<string, unknown> | null): boolean => {
-  if (manifest === null) return false;
-  const pcbRaw = isRecord(manifest.pcb) ? manifest.pcb : null;
-  const pcbExports = pcbRaw && isRecord(pcbRaw.exports) ? pcbRaw.exports : null;
-  if (pcbExports) {
-    for (const value of Object.values(pcbExports)) {
-      if (typeof value === 'string' && /gerber|zip/i.test(value)) return true;
-    }
-  }
-  if (!Array.isArray(manifest.exports)) return false;
-  for (const raw of manifest.exports) {
-    if (!isRecord(raw)) continue;
-    const kind = typeof raw.kind === 'string' ? raw.kind : '';
-    const pathValue = typeof raw.path === 'string' ? raw.path : '';
-    if (/gerber/i.test(kind) || /gerber/i.test(pathValue)) return true;
-  }
-  return false;
+/** Rows of an earlier revision stay in the manifest as history; they say nothing about the current board. */
+export const isOtherPcbRevision = (scope: Record<string, unknown> | null, path: string): boolean => {
+  const revision = isRecord(scope?.pcb) && isNonEmptyString(scope.pcb.revision) ? scope.pcb.revision.trim() : null;
+  const dir = /^pcb\/versions\/([^/]+)\//.exec(path)?.[1];
+  return revision !== null && dir !== undefined && dir !== revision;
 };
 
-const exportPathsForDrc = (scope: Record<string, unknown> | null): string[] => {
+/** Exports of the current PCB revision, from `pcb.exports` and `exports`. */
+const currentPcbExports = (scope: Record<string, unknown> | null): Array<{ kind: string; path: string }> => {
   if (scope === null) return [];
-  const paths: string[] = [];
-  const push = (value: unknown): void => {
-    if (isNonEmptyString(value) && !paths.includes(value.trim())) paths.push(value.trim());
+  const map = isRecord(scope.pcb) && isRecord(scope.pcb.exports) ? Object.entries(scope.pcb.exports) : [];
+  const rows = (Array.isArray(scope.exports) ? scope.exports : []).filter(isRecord);
+  return [...map.map(([kind, path]) => ({ kind, path })), ...rows.map(({ kind, path }) => ({ kind, path }))]
+    .filter((row): row is { kind: string; path: string } => isNonEmptyString(row.path))
+    .map((row) => ({ kind: typeof row.kind === 'string' ? row.kind : '', path: row.path.trim() }))
+    .filter((row) => !isOtherPcbRevision(scope, row.path));
+};
+
+const gerberInManifest = (scope: Record<string, unknown> | null): boolean =>
+  currentPcbExports(scope).some((row) => /gerber/i.test(row.kind) || /gerber|\.zip$/i.test(row.path));
+
+const SCHEMATIC_REPORT = /schematic|(^|[-_/.])(erc|sch)([-_/.]|$)/i;
+
+const exportPathsForDrc = (scope: Record<string, unknown> | null): string[] => [
+  ...new Set(
+    currentPcbExports(scope)
+      .filter((row) => /drc/i.test(row.kind) || /drc/i.test(row.path))
+      .filter((row) => !SCHEMATIC_REPORT.test(row.kind) && !SCHEMATIC_REPORT.test(row.path.split('/').pop()!))
+      .map((row) => row.path),
+  ),
+];
+
+/** One line for a DRC report (KiCad `.txt`/`.json`, EasyEDA JSON); KiCad lists open nets and parity errors apart. */
+const summarizeDrcReport = (text: string, isJson: boolean): string | null => {
+  const summary = (violations: number, unconnected: number, parity: number): string =>
+    [
+      `Found ${violations} DRC violations`,
+      unconnected > 0 ? `${unconnected} unconnected` : '',
+      parity > 0 ? `${parity} parity errors` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+  if (isJson) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (isRecord(parsed)) {
+        const size = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
+        if (Array.isArray(parsed.violations)) {
+          return summary(parsed.violations.length, size(parsed.unconnected_items), size(parsed.schematic_parity));
+        }
+        if (Array.isArray(parsed.errors)) return `${parsed.errors.length} errors`;
+        if (Array.isArray(parsed.drc)) return `Found ${parsed.drc.length} DRC violations`;
+      }
+    } catch {
+      // Fall through to the text parser.
+    }
+  }
+  const found = (what: string): number | null => {
+    const match = new RegExp(`Found\\s+(\\d+)\\s+${what}`, 'i').exec(text);
+    return match ? Number(match[1]) : null;
   };
-  const pcbRaw = isRecord(scope.pcb) ? scope.pcb : null;
-  const pcbExports = pcbRaw && isRecord(pcbRaw.exports) ? pcbRaw.exports : null;
-  if (pcbExports) {
-    for (const [kind, value] of Object.entries(pcbExports)) {
-      if (/drc/i.test(kind) || (typeof value === 'string' && /drc/i.test(value))) push(value);
-    }
-  }
-  if (Array.isArray(scope.exports)) {
-    for (const raw of scope.exports) {
-      if (!isRecord(raw)) continue;
-      const kind = typeof raw.kind === 'string' ? raw.kind : '';
-      const pathValue = typeof raw.path === 'string' ? raw.path : '';
-      if (/drc/i.test(kind) || /drc/i.test(pathValue)) push(pathValue);
-    }
-  }
-  return paths;
+  const violations = found('DRC violations');
+  if (violations !== null) return summary(violations, found('unconnected pads') ?? 0, found('Footprint errors') ?? 0);
+  const errors = /\b(\d+)\s+(?:fatalError\/)?errors?\b/i.exec(text);
+  if (errors) return `${errors[1]} errors`;
+  return (
+    text
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .find(Boolean) ?? null
+  );
 };
 
 /**
- * Best-effort DRC summary for a manifest scope: prefers `pcb.drc`, then parses the
- * versioned DRC report export (KiCad `drc-report.txt`/`.json`, EasyEDA JSON).
+ * DRC summary of the current revision: the result written in `pcb.drc` (one text, or one per board) and every
+ * DRC report export. The worst one wins, so a clean report never hides a failing one.
  */
 export const derivePcbDrc = (projectDir: string, scope: Record<string, unknown> | null): string | null => {
-  if (scope === null) return null;
-  const pcbRaw = isRecord(scope.pcb) ? scope.pcb : null;
-  if (pcbRaw && isNonEmptyString(pcbRaw.drc)) return pcbRaw.drc.trim();
+  const recorded = isRecord(scope?.pcb) ? scope.pcb.drc : null;
+  const results = (isRecord(recorded) ? Object.entries(recorded) : [['', recorded] as const])
+    .filter(([board]) => board !== 'erc')
+    .map(([, value]) => value)
+    .filter(isNonEmptyString)
+    .map((value) => value.trim());
   for (const rel of exportPathsForDrc(scope)) {
-    const abs = join(projectDir, rel);
-    if (!existsSync(abs)) continue;
-    let text: string;
     try {
-      text = readFileSync(abs, 'utf8');
+      const summary = summarizeDrcReport(readFileSync(join(projectDir, rel), 'utf8'), /\.json$/i.test(rel));
+      if (summary !== null) results.push(summary);
     } catch {
-      continue;
+      // `hwb validate` reports an export that is missing on disk.
     }
-    if (/\.json$/i.test(rel)) {
-      try {
-        const parsed: unknown = JSON.parse(text);
-        if (isRecord(parsed)) {
-          if (Array.isArray(parsed.violations)) return `Found ${parsed.violations.length} DRC violations`;
-          if (Array.isArray(parsed.errors)) return `${parsed.errors.length} errors`;
-          if (Array.isArray(parsed.drc)) return `Found ${parsed.drc.length} DRC violations`;
-        }
-      } catch {
-        // Fall through to the text parser.
-      }
-    }
-    const violations = /Found\s+(\d+)\s+DRC violations/i.exec(text);
-    if (violations) return `Found ${violations[1]} DRC violations`;
-    const errors = /\b(\d+)\s+(?:fatalError\/)?errors?\b/i.exec(text);
-    if (errors) return `${errors[1]} errors`;
-    const line = text
-      .split(/\r?\n/)
-      .map((item) => item.trim())
-      .find(Boolean);
-    if (line) return line;
   }
-  return null;
+  return results.find((result) => pcbDrcStatus(result)?.ok === false) ?? results[0] ?? null;
 };
 
 const pcbSuffixesForAdapter = (adapter: string | null): string[] => {
@@ -395,13 +408,20 @@ export const pcbEmitReport = (projectDir: string, variant?: string | null): PcbE
       message: `${manifestRel} matches ${adapter} but no PCB source is declared under pcb.source`,
     };
   }
-  return {
-    ...base,
-    status: gerberPresent ? 'ready' : 'draft',
-    message: gerberPresent
-      ? `${manifestRel} matches ${adapter} with fab exports`
-      : `${manifestRel} matches ${adapter}; add exports before fab order`,
-  };
+  if (!gerberPresent) {
+    return { ...base, status: 'draft', message: `${manifestRel} matches ${adapter}; add exports before fab order` };
+  }
+  if (base.fabCheck?.status === 'fail') {
+    return {
+      ...base,
+      status: 'draft',
+      message: `Gerber files are recorded, but pcb fab-check reports ${base.fabCheck.errors} error(s)`,
+    };
+  }
+  if (pcbDrcStatus(drc)?.ok === false) {
+    return { ...base, status: 'draft', message: `Gerber files are recorded, but the DRC result is: ${drc}` };
+  }
+  return { ...base, status: 'ready', message: `${manifestRel} matches ${adapter} with fab exports` };
 };
 
 const assertSafePcbRevision = (revision: string): string => {
@@ -425,6 +445,11 @@ const appendManifestExports = (
   );
   manifest.exports = [...existing, ...entries];
   const pcb = isRecord(manifest.pcb) ? { ...manifest.pcb } : {};
+  if (isNonEmptyString(pcb.revision) && pcb.revision.trim() !== revision) {
+    // The DRC result and the files belong to the board that was current until now.
+    delete pcb.drc;
+    delete pcb.exports;
+  }
   pcb.revision = revision;
   pcb.exports = { ...(isRecord(pcb.exports) ? pcb.exports : {}), ...pcbExports };
   if (!isNonEmptyString(pcb.status)) pcb.status = 'draft';
@@ -453,50 +478,71 @@ export const syncPcbExports = (
   const ts = new Date().toISOString();
   const dryRun = options.dryRun === true;
 
-  const gated = options.variant?.trim();
-  if (!options.fabCheckWaiver?.trim() && options.files.some((file) => /gerber|drill|pick|cpl|pos/i.test(file.kind))) {
-    const manifestPath = join(root, 'eda/manifest.yaml');
-    const variants = existsSync(manifestPath) ? readCachedYamlObject(manifestPath)?.variants : null;
-    if (!gated && isRecord(variants) && Object.keys(variants).length > 0) {
-      throw new Error('Fab files of a project with variants need --variant <id>, so that pcb fab-check can run.');
-    }
-    const { fabCheck } = pcbEmitReport(root, gated ?? null);
-    if (fabCheck?.status === 'fail') {
-      throw new Error(
-        `Refusing to sync fab files: pcb fab-check reports ${fabCheck.errors} error(s). Run \`hwb pcb fab-check --variant ${gated}\` and fix them, or pass --waive-fab-check <reason>.`,
-      );
-    }
-  }
-
-  for (const file of options.files) {
-    const src = resolve(file.src);
-    if (!existsSync(src) || !statSync(src).isFile()) {
-      throw new Error(`Source file not found: ${file.src}`);
-    }
-    const destName = file.destName?.trim() || src.split('/').pop() || 'export.bin';
-    const relDest = `${versionRel}/${destName}`;
-    const absDest = dryRun
-      ? resolveProjectOutput(root, relDest, { allowedDirs: PCB_OUTPUT_DIRS })
-      : resolveProjectOutput(root, relDest, { allowedDirs: PCB_OUTPUT_DIRS });
-    if (!dryRun) {
-      mkdirSync(join(absDest, '..'), { recursive: true });
-      copyFileSync(src, absDest);
-    }
-    const sha256 = sha256Artifact(dryRun ? src : absDest);
-    const kind = file.kind.trim() || 'pcb-export';
-    copied.push({ kind, path: relDest, sha256 });
-    pcbExportMap[kind] = relDest;
-  }
-
   const manifestRel = 'eda/manifest.yaml';
   const manifestAbs = join(root, manifestRel);
   const manifest = structuredClone(readCachedYamlObject(manifestAbs));
   if (manifest === null) throw new Error(`${manifestRel} is missing or unreadable`);
   const variantId = isNonEmptyString(options.variant) ? options.variant.trim() : null;
+  const isFabFile = (file: PcbExportSyncFile): boolean =>
+    /gerber|gbr|drill|drl|excellon|pick|place|cpl|pos|bom|fab|zip/i.test(file.kind) ||
+    (!/report|drc|erc/i.test(file.kind) && /\.(zip|gbr|drl|xln|g[tbm][a-z0-9])$/i.test(file.destName ?? file.src));
+
+  if (!options.fabCheckWaiver?.trim() && options.files.some(isFabFile)) {
+    if (variantId === null && isRecord(manifest.variants) && Object.keys(manifest.variants).length > 0) {
+      throw new Error('Fab files of a project with variants need --variant <id>, so that pcb fab-check can run.');
+    }
+    const { fabCheck, adapter } = pcbEmitReport(root, variantId);
+    if (fabCheck?.status === 'fail') {
+      throw new Error(
+        `Refusing to sync fab files: pcb fab-check reports ${fabCheck.errors} error(s). Run \`hwb pcb fab-check --variant ${variantId}\` and fix them, or pass --waive-fab-check <reason>.`,
+      );
+    }
+    if (fabCheck === null && (adapter === 'kicad' || adapter === 'skidl')) {
+      throw new Error(
+        'Refusing to sync fab files: pcb fab-check could not run. Pass --variant <id> and declare its board in pcb.source, or pass --waive-fab-check <reason>.',
+      );
+    }
+  }
+
+  // Check every file before the first copy, so a refused call leaves nothing behind.
+  const scope = mutableManifestScopeForVariant(manifest, variantId);
+  const otherScopes = [manifest, ...(isRecord(manifest.variants) ? Object.values(manifest.variants) : [])].filter(
+    (other): other is Record<string, unknown> => isRecord(other) && other !== scope,
+  );
+  const plan = options.files.map((file) => {
+    const src = resolve(file.src);
+    if (!existsSync(src) || !statSync(src).isFile()) throw new Error(`Source file not found: ${file.src}`);
+    const path = `${versionRel}/${file.destName?.trim() || basename(src)}`;
+    return {
+      src,
+      path,
+      kind: file.kind.trim() || 'pcb-export',
+      dest: resolveProjectOutput(root, path, { allowedDirs: PCB_OUTPUT_DIRS }),
+    };
+  });
+  for (const [index, { path }] of plan.entries()) {
+    if (plan.findIndex((other) => other.path === path) !== index) {
+      throw new Error(`Two files would be stored as ${path}; give one another name with destName.`);
+    }
+    if (
+      otherScopes.some(
+        (other) => Array.isArray(other.exports) && other.exports.some((r) => isRecord(r) && r.path === path),
+      )
+    ) {
+      throw new Error(`${path} already belongs to another variant; use another revision id.`);
+    }
+  }
+  for (const { src, path, kind, dest } of plan) {
+    if (!dryRun) {
+      mkdirSync(dirname(dest), { recursive: true });
+      copyFileSync(src, dest);
+    }
+    copied.push({ kind, path, sha256: sha256Artifact(src) });
+    pcbExportMap[kind] = path;
+  }
 
   const exportRows = copied.map((row) => ({ ts, kind: row.kind, path: row.path, sha256: row.sha256 }));
   if (!dryRun) {
-    const scope = mutableManifestScopeForVariant(manifest, variantId);
     appendManifestExports(scope, exportRows, revision, pcbExportMap);
     if (options.pcbStatus?.trim()) {
       const pcb = isRecord(scope.pcb) ? scope.pcb : {};

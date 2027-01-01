@@ -1,9 +1,9 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
-import { getPcbPlan, pcbEmitReport, syncPcbExports } from '../src/harness/pcb';
+import { derivePcbDrc, getPcbPlan, pcbEmitReport, syncPcbExports } from '../src/harness/pcb';
 import { makeTempProject } from '../src/harness/project';
 
 const temps: string[] = [];
@@ -153,7 +153,8 @@ describe('pcb harness', () => {
       pcbSource: 'eda/kicad/board.kicad_pcb',
       revision: 'pcb-v1',
       bomRevision: '2026-12-19-b',
-      status: 'ready',
+      // The stub board has no fab constraints, so the gate fails.
+      status: 'draft',
       gerberPresent: true,
       drc: 'Found 0 DRC violations',
     });
@@ -209,5 +210,94 @@ describe('pcb harness', () => {
       pcbExists: true,
       status: 'missing-exports',
     });
+  });
+
+  const drcProject = (files: Record<string, string>): string => {
+    const project = track(makeTempProject({ name: 'pcb-drc' }));
+    mkdirSync(join(project, 'pcb/versions/r1'), { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(project, 'pcb/versions/r1', name), text);
+    return project;
+  };
+  const report = (counts: { violations?: number; unconnected?: number; parity?: number }): string =>
+    JSON.stringify({
+      violations: Array(counts.violations ?? 0).fill({}),
+      unconnected_items: Array(counts.unconnected ?? 0).fill({}),
+      schematic_parity: Array(counts.parity ?? 0).fill({}),
+    });
+  const scope = (names: string[], drc?: unknown): Record<string, unknown> => ({
+    pcb: { revision: 'r1', ...(drc === undefined ? {} : { drc }) },
+    exports: names.map((name) => ({ kind: name.replace(/\.\w+$/, ''), path: `pcb/versions/r1/${name}` })),
+  });
+
+  it('counts open nets and parity errors, not only rule violations', () => {
+    const project = drcProject({
+      'drc-open.json': report({ unconnected: 2 }),
+      'drc-parity.json': report({ parity: 1 }),
+      'drc-clean.json': report({}),
+      'drc-open.txt': '** Found 0 DRC violations **\n** Found 2 unconnected pads **\n** Found 0 Footprint errors **\n',
+    });
+    expect(derivePcbDrc(project, scope(['drc-open.json']))).toBe('Found 0 DRC violations, 2 unconnected');
+    expect(derivePcbDrc(project, scope(['drc-open.txt']))).toBe('Found 0 DRC violations, 2 unconnected');
+    expect(derivePcbDrc(project, scope(['drc-parity.json']))).toBe('Found 0 DRC violations, 1 parity errors');
+    expect(derivePcbDrc(project, scope(['drc-clean.json']))).toBe('Found 0 DRC violations');
+  });
+
+  it('reports the worst of the recorded result and every board report', () => {
+    const project = drcProject({
+      'main-drc.json': report({}),
+      'faceplate-drc.json': report({ violations: 22 }),
+      'schematic-drc.json': report({ violations: 5 }),
+    });
+    expect(derivePcbDrc(project, scope(['main-drc.json', 'faceplate-drc.json']))).toBe('Found 22 DRC violations');
+    expect(derivePcbDrc(project, scope(['faceplate-drc.json'], '0 errors'))).toBe('Found 22 DRC violations');
+    expect(derivePcbDrc(project, scope(['main-drc.json'], { main: '0 errors', faceplate: '2 errors' }))).toBe(
+      '2 errors',
+    );
+    expect(derivePcbDrc(project, scope(['main-drc.json'], { erc: '3 errors' }))).toBe('Found 0 DRC violations');
+    expect(derivePcbDrc(project, scope(['schematic-drc.json']))).toBeNull();
+  });
+
+  it('drops the files and the DRC result of the previous revision', () => {
+    const project = track(makeTempProject({ name: 'pcb-respin' }));
+    const manifestPath = join(project, 'eda/manifest.yaml');
+    writeFileSync(manifestPath, 'project_dir: eda/x\ngit_policy: ignore\nadapter: easyeda-mcp\nexports: []\n');
+    const src = (name: string, text: string): string => {
+      writeFileSync(join(project, name), text);
+      return join(project, name);
+    };
+    const gerber = src('board.zip', 'gerbers');
+    syncPcbExports(project, {
+      revision: 'r1',
+      files: [
+        { src: gerber, kind: 'gerber' },
+        { src: src('drc.json', report({})), kind: 'drc-report' },
+      ],
+    });
+    expect(pcbEmitReport(project).drc).toBe('Found 0 DRC violations');
+    syncPcbExports(project, { revision: 'r2', files: [{ src: src('drc.txt', 'x'), kind: 'notes' }] });
+    const scopeNow = parseYaml(readFileSync(manifestPath, 'utf8')) as Record<string, any>;
+    expect(scopeNow.pcb).toMatchObject({ revision: 'r2', exports: { notes: 'pcb/versions/r2/drc.txt' } });
+    expect(scopeNow.exports).toHaveLength(3);
+    expect(pcbEmitReport(project)).toMatchObject({ gerberPresent: false });
+    expect(pcbEmitReport(project).drc).not.toBe('Found 0 DRC violations');
+  });
+
+  it('refuses a call that would overwrite a file, before copying anything', () => {
+    const project = track(makeTempProject({ name: 'pcb-sync-clash' }));
+    writeFileSync(
+      join(project, 'eda/manifest.yaml'),
+      'adapter: easyeda-mcp\nexports: []\nvariants:\n  a: {adapter: easyeda-mcp}\n  b: {adapter: easyeda-mcp}\n',
+    );
+    mkdirSync(join(project, 'out/face'), { recursive: true });
+    writeFileSync(join(project, 'out/drc.txt'), 'main');
+    writeFileSync(join(project, 'out/face/drc.txt'), 'face');
+    const main = { src: join(project, 'out/drc.txt'), kind: 'drc-main' };
+    const face = { src: join(project, 'out/face/drc.txt'), kind: 'drc-face' };
+    expect(() => syncPcbExports(project, { revision: 'r1', variant: 'a', files: [main, face] })).toThrow(/Two files/);
+    expect(() => syncPcbExports(project, { revision: 'r1', variant: 'nope', files: [main] })).toThrow(/variants\.nope/);
+    expect(existsSync(join(project, 'pcb/versions/r1'))).toBe(false);
+    syncPcbExports(project, { revision: 'r1', variant: 'a', files: [main] });
+    expect(() => syncPcbExports(project, { revision: 'r1', variant: 'b', files: [face] })).toThrow(/another variant/);
+    expect(readFileSync(join(project, 'pcb/versions/r1/drc.txt'), 'utf8')).toBe('main');
   });
 });

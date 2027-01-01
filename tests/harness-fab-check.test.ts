@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 
@@ -108,8 +109,10 @@ const model = () => ({
     ['R1', 20, -10],
     ['U1', 12, -10],
   ] as [string, number, number][],
+  cplSide: 'T',
   jlcBom: ['100n,C1,0805,C49678,1', '1k,R1,0805,C17513,1', 'BUF,U1,SOT-23,C1234,1'],
-  gerberZip: ['board-Edge_Cuts.gm1', 'board-F_Cu.gtl', 'board.drl'],
+  /** Change the files of the fab zip after they were exported from the board. */
+  editZip: (_files: Record<string, string>): void => {},
   unlistedFile: false,
   staleSource: false,
   bomFootprints: {
@@ -120,6 +123,11 @@ const model = () => ({
     RV1: 'Pot',
     D1: 'LED_D5.0mm',
   } as Record<string, string>,
+  // The C-number is either in `lcsc` or, as in Clocker, in `mpn`.
+  bomLcsc: { C1: { mpn: 'C49678' }, R1: { mpn: 'RC0805', lcsc: 'C17513' }, U1: { lcsc: 'C1234' } } as Record<
+    string,
+    Record<string, string>
+  >,
   extraFootprint: '',
   schematicSource: 'eda/v1.kicad_sch',
 });
@@ -175,20 +183,69 @@ const schematic = (m: Model): string => `(kicad_sch
   ${m.noConnect ? `(no_connect (at ${m.noConnect.join(' ')}))` : ''}
   (symbol (lib_id "L:BUF") (at 100 100 0) (unit 1) (property "Reference" "U1" (at 0 0 0))))`;
 
-/** Smallest thing with a zip central directory. */
-const zip = (names: string[]): Buffer => {
-  const entries = names.map((name) => {
+/** Smallest readable zip; every second entry is compressed. */
+const zip = (files: Record<string, string>): Buffer => {
+  const bodies: Buffer[] = [];
+  const directory: Buffer[] = [];
+  let offset = 0;
+  for (const [i, [name, text]] of Object.entries(files).entries()) {
+    const data = i % 2 ? deflateRawSync(text) : Buffer.from(text);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(name.length, 26);
     const header = Buffer.alloc(46);
     header.writeUInt32LE(0x02014b50, 0);
-    header.writeUInt16LE(Buffer.byteLength(name), 28);
-    return Buffer.concat([header, Buffer.from(name)]);
-  });
-  const directory = Buffer.concat(entries);
+    header.writeUInt16LE(i % 2 ? 8 : 0, 10);
+    header.writeUInt32LE(data.length, 20);
+    header.writeUInt16LE(name.length, 28);
+    header.writeUInt32LE(offset, 42);
+    bodies.push(local, Buffer.from(name), data);
+    directory.push(header, Buffer.from(name));
+    offset += local.length + name.length + data.length;
+  }
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(names.length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  return Buffer.concat([directory, end]);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(Buffer.concat(directory).length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...bodies, ...directory, end]);
+};
+
+/** The fab files KiCad would export, with pads, holes and round cut-outs at their real places. */
+const fabFiles = (name: string, text: string): Record<string, string> => {
+  const { footprints, vias, edgeCircles } = readKicadPcb(text);
+  const pads = footprints.flatMap((fp) => fp.pads);
+  const gerber = (lines: string[]): string => ['%FSLAX46Y46*%', '%MOMM*%', ...lines, 'M02*'].join('\n');
+  const n = (mm: number): number => Math.round(mm * 1e6);
+  const d = (mm: number): string => mm.toFixed(3);
+  const copper = (layer: string): string =>
+    gerber(
+      [
+        ...pads.filter((p) => p.type !== 'np_thru_hole' && p.layers.some((l) => l === layer || l === '*.Cu')),
+        ...vias,
+      ].map((p) => `X${n(p.x)}Y${n(-p.y)}D03*`),
+    );
+  const circles = edgeCircles.flatMap(({ x, y, r }) => [
+    `X${n(x + r)}Y${n(-y)}D02*`,
+    `X${n(x + r)}Y${n(-y)}I${n(-r)}J0D01*`,
+  ]);
+  return {
+    [`${name}-F_Cu.gtl`]: copper('F.Cu'),
+    [`${name}-B_Cu.gbl`]: copper('B.Cu'),
+    [`${name}-F_Mask.gts`]: gerber([]),
+    [`${name}-B_Mask.gbs`]: gerber([]),
+    [`${name}-Edge_Cuts.gm1`]: gerber(circles),
+    [`${name}-PTH.drl`]: [
+      'METRIC',
+      ...[...pads.filter((p) => p.type === 'thru_hole'), ...vias].map((p) => `X${d(p.x)}Y${d(-p.y)}`),
+    ].join('\n'),
+    [`${name}-NPTH.drl`]: [
+      'METRIC',
+      ...pads
+        .filter((p) => p.type === 'np_thru_hole')
+        .map((p) => `X${d(p.x - 0.5)}Y${d(-p.y)}G85X${d(p.x + 0.5)}Y${d(-p.y)}`),
+    ].join('\n'),
+  };
 };
 
 const temps: string[] = [];
@@ -242,15 +299,25 @@ const build = (mutate: (m: Model) => void = () => {}): { project: string; bundle
       revision: '2026-01-01-a',
       items: [
         { ref: 'SC1', qty: 4, description: 'M3 screw 6 mm', mpn: 'SCREW' },
-        ...Object.keys(m.circuit.parts).map((ref) => ({ ref, qty: 1, footprint: `Lib:${m.bomFootprints[ref]}` })),
+        ...Object.keys(m.circuit.parts).map((ref) => ({
+          ref,
+          qty: 1,
+          footprint: `Lib:${m.bomFootprints[ref]}`,
+          ...m.bomLcsc[ref],
+        })),
       ],
     }),
   );
 
+  const exported = { ...fabFiles('v1', board(m)), ...fabFiles('face', faceplate(m)) };
+  m.editZip(exported);
   const files: Record<string, string | Buffer> = {
-    'cpl.csv': ['Designator,Mid X,Mid Y,Layer,Rotation', ...m.cpl.map(([r, x, y]) => `${r},${x},${y},T,0`)].join('\n'),
+    'cpl.csv': [
+      'Designator,Mid X,Mid Y,Layer,Rotation',
+      ...m.cpl.map(([r, x, y]) => `${r},${x},${y},${m.cplSide},0`),
+    ].join('\n'),
     'bom.csv': ['Comment,Designator,Footprint,LCSC Part #,Quantity', ...m.jlcBom].join('\n'),
-    'gerbers.zip': zip(m.gerberZip),
+    'gerbers.zip': zip(exported),
     'source/v1.kicad_pcb': board(m) + (m.staleSource ? '\n' : ''),
     'source/face.kicad_pcb': faceplate(m),
     'source/v1.kicad_sch': schematic(m),
@@ -271,6 +338,12 @@ const check = (mutate?: (m: Model) => void) => {
   const { project, bundle } = build(mutate);
   return runFabCheck(project, { variant: 'v1', bundle });
 };
+
+const without =
+  (...names: string[]) =>
+  (files: Record<string, string>): void => {
+    for (const name of names) delete files[name];
+  };
 
 const mutations: [FabCheckCode, string, (m: Model) => void][] = [
   ['FAB_CONSTRAINTS_INVALID', 'unknown key', (m) => (m.constraints.typo = true)],
@@ -339,7 +412,34 @@ const mutations: [FabCheckCode, string, (m: Model) => void][] = [
   ['FAB_RESISTOR_POWER', 'burns on a shorted cable', (m) => (m.constraints.resistors.R1.fault_w = 0.2)],
   ['FAB_CPL_COVERAGE', 'part missing from CPL', (m) => m.cpl.pop()],
   ['FAB_CPL_COVERAGE', 'no LCSC', (m) => (m.jlcBom[0] = '100n,C1,0805,,1')],
-  ['FAB_ZIP_DRILL', 'no drill', (m) => m.gerberZip.pop()],
+  ['FAB_CPL_COVERAGE', 'top part placed on the bottom', (m) => (m.cplSide = 'B')],
+  ['FAB_BOM_LCSC', 'another part ordered', (m) => (m.jlcBom[0] = '100n,C1,0805,C17513,1')],
+  ['FAB_BOM_LCSC', 'nothing to compare with', (m) => (m.bomLcsc.C1 = { mpn: 'CC0805' })],
+  ['FAB_ZIP_DRILL', 'no drill', (m) => (m.editZip = without('v1-PTH.drl', 'v1-NPTH.drl'))],
+  ['FAB_ZIP_DRILL', 'plated holes missing', (m) => (m.editZip = without('v1-PTH.drl'))],
+  ['FAB_ZIP_DRILL', 'no copper', (m) => (m.editZip = without('v1-F_Cu.gtl'))],
+  ['FAB_ZIP_DRILL', 'no solder mask', (m) => (m.editZip = without('face-B_Mask.gbs'))],
+  [
+    'FAB_ZIP_DRILL',
+    'faceplate not exported',
+    (m) => (m.editZip = without(...Object.keys(fabFiles('face', faceplate(m))))),
+  ],
+  [
+    'FAB_ZIP_DRILL',
+    'part moved after the export',
+    (m) => {
+      const before = fabFiles('v1', board(m));
+      m.editZip = (files) => Object.assign(files, before);
+      m.footprints.J1!.at = [35, 15.2, 90];
+    },
+  ],
+  [
+    'FAB_ZIP_DRILL',
+    'faceplate hole moved after the export',
+    (m) =>
+      (m.editZip = (files) =>
+        (files['face-Edge_Cuts.gm1'] = files['face-Edge_Cuts.gm1']!.replaceAll('Y-20000000', 'Y-20100000'))),
+  ],
   ['FAB_CHECKSUMS', 'unlisted file', (m) => (m.unlistedFile = true)],
 ];
 
@@ -448,6 +548,7 @@ describe('pcb fab-check', () => {
     expect(() => syncPcbExports(project, { ...options, fabCheckWaiver: '  ' })).toThrow(/fab-check/);
     // Non-fab kinds (reports) are never blocked.
     syncPcbExports(project, { ...options, files: [{ src, kind: 'drc-report' }], dryRun: true });
+    expect(() => syncPcbExports(project, { ...options, files: [{ src, kind: 'jlc-upload' }] })).toThrow(/fab-check/);
 
     const ctx = { repoRoot: project, caller: 'cli' as const };
     const fab = await runOperation('hwb_pcb_fab_check', { projectDir: project, variant: 'v1' }, ctx);

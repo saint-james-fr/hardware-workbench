@@ -13,7 +13,7 @@ import {
   migrateLegacyBom,
   resolveBomVariant,
 } from '../bom';
-import { derivePcbDrc, pcbEmitReport } from '../pcb.ts';
+import { derivePcbDrc, isOtherPcbRevision, pcbEmitReport } from '../pcb.ts';
 import { manifestScopeForVariant, resolveEffectiveEda, type EffectiveEdaConfig } from '../eda-config.ts';
 import { readBuildConfigView } from '../build-config.ts';
 import { readRenderGallery } from '../visualization.ts';
@@ -821,13 +821,13 @@ const readPcbSummary = (
   const exportMap: Record<string, string> = {};
   if (pcbRaw && isRecord(pcbRaw.exports)) {
     for (const [key, value] of Object.entries(pcbRaw.exports)) {
-      if (typeof value === 'string' && value.trim()) exportMap[key] = value;
+      if (typeof value === 'string' && value.trim() && !isOtherPcbRevision(manifest, value)) exportMap[key] = value;
     }
   }
   const artifacts = new Set<string>(Object.values(exportMap));
   const exportRows: Array<{ kind: string; path: string; sha256: string | null; ts: string | null }> = [];
   for (const entry of entries) {
-    if (!isPcbExport(entry.kind, entry.path)) continue;
+    if (!isPcbExport(entry.kind, entry.path) || isOtherPcbRevision(manifest, entry.path)) continue;
     artifacts.add(entry.path);
     exportRows.push({
       kind: entry.kind,
