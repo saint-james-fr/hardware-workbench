@@ -121,14 +121,14 @@ export const bomOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, from, to, variant, json }, ctx) => {
+    run: ({ projectDir, from, to, variant }, ctx) => {
       const safeFrom = assertRevision(from, 'from');
       const safeTo = assertRevision(to, 'to');
       const diff = diffBomRevisions(resolveProjectDir(ctx, projectDir), safeFrom, safeTo, variant);
       return makeOutcome({
         data: diff,
         jsonValue: diff,
-        text: json === true ? JSON.stringify(diff, null, 2) : formatBomDiff(diff),
+        text: formatBomDiff(diff),
       });
     },
   }),
@@ -341,12 +341,10 @@ export const bomOperations = [
         });
       }
       const text =
-        input.json === true
-          ? JSON.stringify(result, null, 2)
-          : `Audit ${result.artifact ?? '(dry-run)'} — ${result.report.summary.error} error(s), ${result.report.summary.warning} warning(s), ${result.report.summary.info} info\n` +
-            result.report.findings
-              .map((finding) => `${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.actual}`)
-              .join('\n');
+        `Audit ${result.artifact ?? '(dry-run)'} — ${result.report.summary.error} error(s), ${result.report.summary.warning} warning(s), ${result.report.summary.info} info\n` +
+        result.report.findings
+          .map((finding) => `${finding.severity.toUpperCase()} [${finding.code}] ${finding.ref}: ${finding.actual}`)
+          .join('\n');
       return makeOutcome({
         data: result,
         jsonValue: result,

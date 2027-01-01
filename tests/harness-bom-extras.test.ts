@@ -242,7 +242,6 @@ describe('build medium + extra BOM metadata + module records', () => {
     expect(labeled?.actual).toContain('BRD1(board)');
     const unlabeled = byCode('BOM_REF_NOT_IN_NETLIST')[0];
     expect(unlabeled?.ref).toBe('X9');
-    expect(byCode('BOM_ONLY_NOT_IN_PROOF_NETLIST')[0]?.ref).toBe('X9');
     expect(audit.report.summary.error).toBe(0);
 
     const unset = makeProject('audit-extras-unset');

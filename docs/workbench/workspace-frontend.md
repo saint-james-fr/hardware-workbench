@@ -82,7 +82,7 @@ Everything the UI writes is a plain project file documented in
 - **Comments**: append-only `events/comments.jsonl` (`{id, ts, by, doc, quote?, body, parent?, images?}`);
   the composer attaches pasted/dropped/picked images (shown as thumbnails in the thread).
 - **Doc freeze**: `doc-locks.json` at project root — separate from physical `locks/*.yaml`; frozen
-  docs reject UI edits with `409 DOC_FROZEN` until a human unlocks.
+  docs reject UI edits with `409 DOC_FROZEN` until a human unlocks, and agent writes until the user allows them.
 - **Decisions**: append-only `decisions/log.jsonl` (UI append form or agent direct append).
 - **Debug scenarios**: `reports/debug-scenarios/<id>.yaml` (strict schema/parser in
   `src/shared/debug-scenarios.ts`); malformed files surface as errors and are never silently run.

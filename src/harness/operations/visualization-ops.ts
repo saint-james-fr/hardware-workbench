@@ -18,7 +18,7 @@ export const visualizationOperations = [
     }),
     annotations: READ_ONLY,
     mcpDefaultJson: true,
-    run: ({ projectDir, variant, smoke, json }, ctx) => {
+    run: ({ projectDir, variant, smoke }, ctx) => {
       const result = visualizationStatus(resolveProjectDir(ctx, projectDir), {
         ...(variant !== undefined ? { variant } : {}),
         ...(smoke === true ? { smoke: true } : {}),
@@ -48,7 +48,7 @@ export const visualizationOperations = [
         exitCode: result.status === 'invalid' || result.status === 'missing-blender' ? 1 : 0,
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -66,7 +66,7 @@ export const visualizationOperations = [
       json: z.boolean().optional(),
     }),
     annotations: WRITE,
-    run: ({ projectDir, revision, files, variant, dryRun, json }, ctx) => {
+    run: ({ projectDir, revision, files, variant, dryRun }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const result = syncVisualizationExports(dir, {
         revision,
@@ -108,7 +108,7 @@ export const visualizationOperations = [
       return makeOutcome({
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),

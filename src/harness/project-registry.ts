@@ -11,6 +11,7 @@ import { parseStrictIsoTimestamp } from './datasheet.js';
 import { isContainedPath, resolveInsideRoot } from './safe-path.ts';
 import { WorkspaceDataError } from './workspace-error.ts';
 import { readCachedJsonl, readCachedYamlObject } from './file-cache.js';
+import { listOpenQuestions } from './tool-log.js';
 import { appendProjectJsonl } from './jsonl.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
@@ -565,9 +566,7 @@ export type ProjectDetailOptions = {
 
 const readWorkspaceUiContext = (projectDir: string): HwbContext => {
   const session = readCachedJsonl(path.join(projectDir, 'events/session.jsonl'));
-  const openQuestions = session.filter(
-    (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
-  );
+  const openQuestions = listOpenQuestions(session);
   const decisions = readCachedJsonl(path.join(projectDir, 'decisions/log.jsonl'));
   return { openQuestions, decisions } as unknown as HwbContext;
 };

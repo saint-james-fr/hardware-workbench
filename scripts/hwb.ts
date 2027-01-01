@@ -13,20 +13,21 @@ import {
   runOperation,
   type OperationOutcome,
 } from '../src/harness/operations/index.ts';
+import { EDA_GIT_POLICIES, PROJECT_ADAPTERS } from '../src/shared/workspace-settings.ts';
 
 const usage = `Usage:
   npm run hwb -- project new <dir> [--name <slug>] [--full] [--mode full] [--build-medium breadboard|perfboard|pcb] [--desk auto|skip] [--assembly-smd direct|breakout|mixed] [--visualizer <path>] [--visualization none|blender] [--enclosure none|build123d] [--schematic easyeda-mcp|kicad|skidl|import-only] [--pcb easyeda-mcp|kicad|skidl|import-only] [--git-policy track|ignore|manifest_only] [--verification-mode full-bench|desk-analysis] [--variant prototype-v1] [--actor <name>]
-  npm run hwb -- validate [<project-dir>] [--strict] [--json]
-  npm run hwb -- context [<project-dir>] [--json]
-  npm run hwb -- status [<project-dir>] [--json]
-  npm run hwb -- prime [<project-dir>] [--json]
+  npm run hwb -- validate [<project-dir>|--project <dir>] [--strict] [--json]
+  npm run hwb -- context [<project-dir>|--project <dir>] [--json]
+  npm run hwb -- status [<project-dir>|--project <dir>] [--json]
+  npm run hwb -- prime [<project-dir>|--project <dir>] [--json]
   npm run hwb -- circuit list [--json]
   npm run hwb -- circuit read <path> [--json]
   npm run hwb -- circuit write <path> (--file <yaml>|--yaml <text>) [--layout-reset] [--json]
   npm run hwb -- circuit lvs [<path>|--path <rel>|--file <yaml>|--yaml <text>] [--json]
   npm run hwb -- circuit compile [<path>|--path <rel>|--file <yaml>|--yaml <text>] [--out <desk-json-path>] [--json]
   npm run hwb -- file read <path> --project <dir> [--json]
-  npm run hwb -- file write <path> --project <dir> (--file <source>|--content <text>) [--layout-reset] [--json]
+  npm run hwb -- file write <path> --project <dir> (--file <source>|--content <text>) [--layout-reset] [--frozen-approval <words of the user>] [--json]
   npm run hwb -- variant new --id <variant-id> [--name <label>] [--from <variant-id>] [--copy-layout] [--project <dir>]
   npm run hwb -- bom new-revision --reason <text> [--variant <id>] [--from <rev>] [--id <rev>] [--since <iso>] [--project <dir>]
   npm run hwb -- bom diff <from-rev> <to-rev> [--variant <id>] [--project <dir>] [--json]
@@ -59,11 +60,11 @@ const usage = `Usage:
   npm run hwb -- datasheet normalize <mpn> --file <draft.json> [--dry-run] [--project <dir>] [--json]
   npm run hwb -- datasheet check [<mpn>] [--project <dir>] [--json]
   npm run hwb -- datasheet template [<category>] [--json]
-  npm run hwb -- models gaps [--project <dir>] [--json]
+  npm run hwb -- models gaps [--netlist <path>] [--project <dir>] [--json]
   npm run hwb -- bench verify [--project <dir>] [--json]
   npm run hwb -- sim probe --kind dcv|acv|freq|cont|ohm --red <net|REF.pin> [--black <net|REF.pin>] [--project <dir>] [--json]
   npm run hwb -- log decision --project <dir> --topic <topic> --decision <text> [--scene <1-7>] [--by human|agent|tool] [--actor <name>] [--rejected a,b] [--refs x,y] [--json]
-  npm run hwb -- log session --project <dir> --kind <kind> --body <text> [--scene <1-7>] [--by human|agent|tool] [--actor <name>] [--needs-you] [--resolved] [--json]
+  npm run hwb -- log session --project <dir> --kind <kind> --body <text> [--scene <1-7>] [--by human|agent|tool] [--actor <name>] [--needs-you] [--resolved] [--ref <ts of the question>] [--json]
   npm run hwb -- desk history --variant <id> [--project <dir>] [--json]
   npm run hwb -- desk commit --variant <id> --message <what you changed> [--project <dir>]
   npm run hwb -- desk restore <version-id> --variant <id> [--project <dir>]
@@ -91,77 +92,44 @@ const flagValue = (flag: string): string | null => {
   return null;
 };
 
-const VALUE_FLAGS = [
-  '--name',
-  '--mode',
-  '--build-medium',
-  '--visualizer',
-  '--visualization',
-  '--enclosure',
-  '--schematic',
-  '--pcb',
-  '--git-policy',
-  '--verification-mode',
-  '--variant',
-  '--actor',
-  '--url',
-  '--file',
-  '--content',
-  '--source',
-  '--note',
-  '--project',
-  '--reason',
-  '--from',
-  '--id',
-  '--since',
-  '--vendor',
-  '--revision',
-  '--pcb-status',
-  '--bundle',
-  '--waive-fab-check',
-  '--smt-assembly',
-  '--out',
-  '--kind',
-  '--order-id',
-  '--placed',
-  '--bom-revision',
-  '--netlist',
-  '--path',
-  '--yaml',
-  '--red',
-  '--black',
-  '--net',
-  '--ref',
-  '--block',
-  '--datasheet',
-  '--page',
-  '--section',
-  '--layers',
-  '--thickness',
-  '--copper-oz',
-  '--color',
-  '--surface',
-  '--quantity',
-  '--board',
-  '--mapping',
-  '--topic',
-  '--decision',
-  '--body',
-  '--scene',
-  '--by',
-  '--rejected',
-  '--refs',
-  '--pages',
-  '--message',
-  '--label',
-];
+const fail = (message: string): never => {
+  console.error(message);
+  process.exit(2);
+};
+
+/** Flags of the running command, read from its usage line: true for a flag that takes a value. */
+const usageFlags = (): Map<string, boolean> | null => {
+  for (const line of usage.matchAll(/^ {2}npm run hwb -- ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?(.*)$/gm)) {
+    if (line[1] !== command || (line[2] !== undefined && line[2] !== args[1])) continue;
+    const flags = [...line[3]!.matchAll(/(--[a-z][a-z-]*)( (?=[<a-z]))?/g)];
+    return new Map([['--json', false], ...flags.map((flag) => [flag[1]!, flag[2] !== undefined] as const)]);
+  }
+  return null;
+};
+
+const flags = usageFlags();
+// The calculators read their own flags.
+if (flags !== null && command !== 'hea') {
+  for (let i = 1; i < args.length; i++) {
+    const [name, inline] = args[i]!.split(/=(.*)/s);
+    if (!name!.startsWith('--')) continue;
+    const takesValue = flags.get(name!);
+    if (takesValue === undefined) fail(`hwb ${command}: unknown flag ${name} (known: ${[...flags.keys()].join(' ')})`);
+    if (!takesValue && inline !== undefined) fail(`hwb ${command}: ${name} takes no value`);
+    if (takesValue && inline === undefined) {
+      const next = args[i + 1];
+      if (next === undefined || next.startsWith('--')) fail(`hwb ${command}: ${name} requires a value`);
+      i++;
+    }
+  }
+}
 
 const positionals = (startIndex: number): string[] => {
   const out: string[] = [];
   for (let i = startIndex; i < args.length; i++) {
     const arg = args[i]!;
     if (arg.startsWith('--')) {
-      if (VALUE_FLAGS.includes(arg) && !arg.includes('=')) i++;
+      if (flags?.get(arg) === true) i++;
       continue;
     }
     out.push(arg);
@@ -248,6 +216,13 @@ const failUsage = (): never => {
 
 const projectDirFlag = (): string => resolve(flagValue('--project') ?? process.cwd());
 
+/** For the commands that also take the project folder as their first argument. */
+const projectDirArg = (): string => {
+  const dir = positional(1);
+  if (dir !== null && flagValue('--project') !== null) fail('Give the project folder once: <project-dir> or --project');
+  return dir !== null ? resolve(dir) : projectDirFlag();
+};
+
 if (command === 'ops') {
   if (wantsJson) writeText(process.stdout, JSON.stringify(operationInventory(), null, 2));
   else writeText(process.stdout, formatOperationMarkdown());
@@ -324,17 +299,12 @@ if (command === 'project' && args[1] === 'new') {
   }
   const name = flagValue('--name');
   const visualizer = flagValue('--visualizer');
-  const schematicAdapter = enumFlag('--schematic', 'schematic adapter', [
-    'easyeda-mcp',
-    'kicad',
-    'skidl',
-    'import-only',
-  ] as const);
-  const pcbAdapter = enumFlag('--pcb', 'pcb adapter', ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const);
+  const schematicAdapter = enumFlag('--schematic', 'schematic adapter', PROJECT_ADAPTERS);
+  const pcbAdapter = enumFlag('--pcb', 'pcb adapter', PROJECT_ADAPTERS);
   const buildMedium = enumFlag('--build-medium', 'build medium', ['breadboard', 'perfboard', 'pcb'] as const);
   const deskMode = enumFlag('--desk', 'bredbord desk mode', ['auto', 'skip'] as const);
   const assemblySmd = enumFlag('--assembly-smd', 'SMD assembly strategy', ['direct', 'breakout', 'mixed'] as const);
-  const edaGitPolicy = enumFlag('--git-policy', 'EDA git policy', ['track', 'ignore', 'manifest_only'] as const);
+  const edaGitPolicy = enumFlag('--git-policy', 'EDA git policy', EDA_GIT_POLICIES);
   const verificationMode = enumFlag('--verification-mode', 'verification mode', [
     'full-bench',
     'desk-analysis',
@@ -438,11 +408,10 @@ if (command === 'parts') {
 }
 
 if (command === 'validate') {
-  const dir = resolve(positional(1) ?? process.cwd());
   const strict = args.includes('--strict');
   finish(
     await run('hwb_validate', {
-      projectDir: dir,
+      projectDir: projectDirArg(),
       ...(strict ? { strict: true } : {}),
       json: wantsJson,
     }),
@@ -451,18 +420,15 @@ if (command === 'validate') {
 }
 
 if (command === 'context') {
-  const dir = resolve(positional(1) ?? process.cwd());
-  finish(await run('hwb_context', { projectDir: dir, json: wantsJson }), { json: wantsJson });
+  finish(await run('hwb_context', { projectDir: projectDirArg(), json: wantsJson }), { json: wantsJson });
 }
 
 if (command === 'status') {
-  const dir = resolve(positional(1) ?? process.cwd());
-  finish(await run('hwb_status', { projectDir: dir, json: wantsJson }), { json: wantsJson });
+  finish(await run('hwb_status', { projectDir: projectDirArg(), json: wantsJson }), { json: wantsJson });
 }
 
 if (command === 'prime') {
-  const dir = resolve(positional(1) ?? process.cwd());
-  finish(await run('hwb_prime', { projectDir: dir, json: wantsJson }), { json: wantsJson });
+  finish(await run('hwb_prime', { projectDir: projectDirArg(), json: wantsJson }), { json: wantsJson });
 }
 
 if (command === 'file' && args[1] === 'read') {
@@ -477,6 +443,7 @@ if (command === 'file' && args[1] === 'write') {
   const path = positional(2) ?? failUsage();
   const file = flagValue('--file');
   const contentFlag = flagValue('--content');
+  const frozenApproval = flagValue('--frozen-approval');
   if ((file === null) === (contentFlag === null)) failUsage();
   const content = contentFlag !== null ? contentFlag : readFileSync(resolve(file!), 'utf8');
   finish(
@@ -485,6 +452,7 @@ if (command === 'file' && args[1] === 'write') {
       path,
       content,
       layoutReset: args.includes('--layout-reset'),
+      ...(frozenApproval !== null ? { frozenApproval } : {}),
       json: wantsJson,
     }),
     { json: wantsJson },
@@ -896,6 +864,7 @@ if (command === 'log' && (args[1] === 'decision' || args[1] === 'session')) {
   }
   const kind = flagValue('--kind');
   const body = flagValue('--body');
+  const ref = flagValue('--ref');
   if (kind === null || body === null) failUsage();
   finish(
     await run('hwb_log', {
@@ -908,6 +877,7 @@ if (command === 'log' && (args[1] === 'decision' || args[1] === 'session')) {
       ...(actor !== null ? { actor } : {}),
       ...(args.includes('--needs-you') ? { needsYou: true } : {}),
       ...(args.includes('--resolved') ? { resolved: true } : {}),
+      ...(ref !== null ? { ref } : {}),
     }),
     { json: wantsJson },
   );

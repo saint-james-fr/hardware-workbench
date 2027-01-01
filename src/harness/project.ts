@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,13 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isDeskSkipped } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
-import {
-  VARIANT_ID_PATTERN,
-  adaptersCompatible,
-  isEdaAdapterId,
-  isEdaGitPolicy,
-  resolveEffectiveEda,
-} from './eda-config.ts';
+import { VARIANT_ID_PATTERN, adaptersCompatible, resolveEffectiveEda } from './eda-config.ts';
 import { PART_LIST } from '../engine/parts.js';
 import {
   bomCurrentPath,
@@ -75,12 +68,18 @@ import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { validateBenchChecklist } from './bench.js';
 import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
 import { sidecarStale } from './desk-state.js';
-import { appendDecisionEvent } from './tool-log.js';
+import { appendDecisionEvent, listOpenQuestions } from './tool-log.js';
 import { mergeBenchScenarioResults, parseDebugScenarioYaml } from '../shared/debug-scenarios.js';
 import {
+  EDA_GIT_POLICIES,
+  PROJECT_ADAPTERS,
+  isEdaGitPolicy,
+  isProjectAdapterId,
   isVerificationMode,
   isValidVariantName,
   verificationModeOption,
+  type EdaGitPolicy,
+  type ProjectAdapterId,
   type VerificationMode,
 } from '../shared/workspace-settings.js';
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
@@ -91,7 +90,6 @@ import { readCachedJsonl, readCachedYamlObject } from './file-cache.js';
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PROJECT_TEMPLATE_DIR = join(REPO_ROOT, 'docs/conventions/templates/project');
 
-export type GitPolicy = 'track' | 'ignore' | 'manifest_only';
 export type ProjectMode = 'full' | 'desk';
 
 export type HwbManifest = {
@@ -104,7 +102,7 @@ export type HwbManifest = {
   assembly?: AssemblyConfig;
   adapters: { schematic: string; pcb: string };
   visualizer: { repo: string; circuits_dir: string };
-  eda?: { project_dir: string; git_policy: GitPolicy };
+  eda?: { project_dir: string; git_policy: EdaGitPolicy };
   /** Optional product-visualization adapter config (`visualization.adapter: none|blender`). */
   visualization?: Partial<VisualizationConfig>;
 };
@@ -159,8 +157,6 @@ export type HwbContext = {
   findings: Finding[];
 };
 
-const ADAPTERS = new Set(['easyeda-mcp', 'kicad', 'skidl', 'import-only']);
-const GIT_POLICIES = new Set<GitPolicy>(['track', 'ignore', 'manifest_only']);
 const LOCK_STATUSES = new Set(['draft', 'locked', 'stale']);
 const BENCH_RESULTS = new Set(['pass', 'fail', 'skip']);
 
@@ -177,10 +173,21 @@ const FULL_PROJECT_DIRS = [
   'reports',
 ];
 
-const readText = (path: string): string | null => {
+/** File text, null when there is no such file. A file that exists but cannot be read is a finding, never "nothing". */
+const readText = (path: string, ref: string, findings: Finding[]): string | null => {
   try {
     return readFileSync(path, 'utf8');
-  } catch {
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+      findings.push({
+        code: 'FILE_UNREADABLE',
+        severity: 'error',
+        ref,
+        message: `The file exists but cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+        next_action: 'Fix the owner or the permissions of the file, then run `hwb validate` again',
+      });
+    }
     return null;
   }
 };
@@ -191,7 +198,7 @@ const parseYamlObject = (
   codePrefix: string,
   findings: Finding[],
 ): Record<string, unknown> | null => {
-  const text = readText(path);
+  const text = readText(path, ref, findings);
   if (text === null) return null;
   try {
     const parsed: unknown = parseYaml(text);
@@ -338,12 +345,12 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
   }
   const checkAdapter = (key: 'schematic' | 'pcb'): string | null => {
     const value = adaptersRaw?.[key];
-    if (typeof value === 'string' && ADAPTERS.has(value)) return value;
+    if (isProjectAdapterId(value)) return value;
     findings.push({
       code: 'HWB_ADAPTER_INVALID',
       severity: 'error',
       ref: 'hwb.yaml',
-      message: `adapters.${key} must be one of: ${[...ADAPTERS].join(', ')}`,
+      message: `adapters.${key} must be one of: ${PROJECT_ADAPTERS.join(', ')}`,
       actual: String(value),
       next_action: `Set adapters.${key} in hwb.yaml`,
     });
@@ -360,18 +367,18 @@ export const validateManifest = (projectDir: string, findings: Finding[]): HwbMa
   if (isRecord(raw.eda)) {
     const projectDirValue = requireString(raw.eda.project_dir, 'eda.project_dir');
     const policyValue = raw.eda.git_policy;
-    if (typeof policyValue !== 'string' || !GIT_POLICIES.has(policyValue as GitPolicy)) {
+    if (!isEdaGitPolicy(policyValue)) {
       findings.push({
         code: 'HWB_EDA_POLICY_INVALID',
         severity: 'error',
         ref: 'hwb.yaml',
-        message: `eda.git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
+        message: `eda.git_policy must be one of: ${EDA_GIT_POLICIES.join(', ')}`,
         actual: String(policyValue),
         next_action: 'Set eda.git_policy in hwb.yaml (default: ignore)',
       });
     }
-    if (projectDirValue !== null && typeof policyValue === 'string' && GIT_POLICIES.has(policyValue as GitPolicy)) {
-      eda = { project_dir: projectDirValue, git_policy: policyValue as GitPolicy };
+    if (projectDirValue !== null && isEdaGitPolicy(policyValue)) {
+      eda = { project_dir: projectDirValue, git_policy: policyValue };
     }
   }
 
@@ -469,6 +476,9 @@ const checkJsonlCommon = (record: Record<string, unknown>, ref: string, findings
   if (record.actor !== undefined && !isNonEmptyString(record.actor)) {
     pushJsonlType(ref, 'actor', 'a non-empty string', record.actor, findings);
   }
+  if (record.via !== undefined && record.via !== 'agent') {
+    pushJsonlValue(ref, '`via` can only be "agent"', record.via, findings);
+  }
   if (record.seeded !== undefined) {
     if (typeof record.seeded !== 'boolean') {
       pushJsonlType(ref, 'seeded', 'a boolean', record.seeded, findings);
@@ -559,6 +569,7 @@ const JSONL_STREAMS: JsonlStream[] = [
       checkStringField(record, 'body', ref, findings);
       checkBooleanField(record, 'needs_you', ref, findings);
       checkBooleanField(record, 'resolved', ref, findings);
+      checkStringField(record, 'ref', ref, findings);
     },
   },
   {
@@ -619,7 +630,7 @@ const JSONL_STREAMS: JsonlStream[] = [
 ];
 
 const validateJsonl = (projectDir: string, stream: JsonlStream, findings: Finding[]): void => {
-  const text = readText(join(projectDir, stream.path));
+  const text = readText(join(projectDir, stream.path), stream.path, findings);
   if (text === null) return;
   const lines = text.split(/\r?\n/);
   lines.forEach((line, index) => {
@@ -1045,13 +1056,13 @@ const validateLocks = (
         actual: lock.status,
       });
     }
-    if (strict && lock.status === 'draft') {
+    if (strict && (lock.status === 'draft' || lock.status === 'stale')) {
       findings.push({
         code: 'LOCK_NOT_LOCKED',
         severity: 'error',
         ref,
-        message: 'Strict gate: lock is still draft — a human must lock it before validation passes',
-        actual: 'draft',
+        message: `Strict gate: lock is ${lock.status} — a human must lock it before validation passes`,
+        actual: lock.status,
         next_action: 'Human reviews the datasheet and locks the pinout in the workspace lock UI',
       });
     }
@@ -1474,7 +1485,26 @@ const validateCircuitNetlists = (
       });
       continue;
     }
-    if (!isRecord(parsed.parts)) continue;
+    const reportShape = (key: string, expected: string): void => {
+      findings.push({
+        code: 'CIRCUIT_SHAPE_INVALID',
+        severity: 'error',
+        ref: `${circuit}#${key}`,
+        message: `\`${key}\` must be ${expected}`,
+        next_action: 'Fix the netlist, then run `hwb circuit lvs`',
+      });
+    };
+    if (isRecord(parsed.nets)) {
+      for (const [net, pins] of Object.entries(parsed.nets)) {
+        if (!Array.isArray(pins)) reportShape(`nets.${net}`, 'a list of pins ([R1.1, U1.3])');
+      }
+    } else if (parsed.nets !== undefined && parsed.nets !== null) {
+      reportShape('nets', 'a mapping of net name to pins');
+    }
+    if (!isRecord(parsed.parts)) {
+      reportShape('parts', 'a mapping of ref to part');
+      continue;
+    }
     const metaRaw = parsed.meta;
     const variantConfig = resolveEffectiveBuildConfig(projectDefaults, {
       buildMedium: isRecord(metaRaw) && isBuildMedium(metaRaw.build_medium) ? metaRaw.build_medium : null,
@@ -1614,12 +1644,12 @@ const validateCircuitNetlists = (
             for (const key of ['schematic', 'pcb'] as const) {
               const value = edaMeta.adapters[key];
               if (value === undefined) continue;
-              if (!isEdaAdapterId(value)) {
+              if (!isProjectAdapterId(value)) {
                 findings.push({
                   code: 'EDA_VARIANT_ADAPTER_INVALID',
                   severity: 'error',
                   ref: `${circuit}#meta.eda.adapters.${key}`,
-                  message: `meta.eda.adapters.${key} must be one of: ${[...ADAPTERS].join(', ')}`,
+                  message: `meta.eda.adapters.${key} must be one of: ${PROJECT_ADAPTERS.join(', ')}`,
                   actual: String(value),
                   next_action: 'Fix the variant adapter id or remove the override',
                 });
@@ -1662,7 +1692,7 @@ const validateCircuitNetlists = (
             code: 'EDA_VARIANT_META_INVALID',
             severity: 'error',
             ref: `${circuit}#meta.eda.git_policy`,
-            message: `meta.eda.git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
+            message: `meta.eda.git_policy must be one of: ${EDA_GIT_POLICIES.join(', ')}`,
             actual: String(edaMeta.git_policy),
             next_action: 'Set track | ignore | manifest_only',
           });
@@ -1974,7 +2004,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
     return;
   }
   const eda = parseYamlObject(path, 'eda/manifest.yaml', 'EDA_MANIFEST', findings);
-  if (eda === null || manifest === undefined) return;
+  if (eda === null) return;
   if (manifest?.eda !== undefined) {
     if (typeof eda.project_dir === 'string' && eda.project_dir !== manifest.eda.project_dir) {
       findings.push({
@@ -2037,12 +2067,12 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
         });
         continue;
       }
-      if (rawEntry.adapter !== undefined && !isEdaAdapterId(rawEntry.adapter)) {
+      if (rawEntry.adapter !== undefined && !isProjectAdapterId(rawEntry.adapter)) {
         findings.push({
           code: 'EDA_VARIANT_ADAPTER_INVALID',
           severity: 'error',
           ref: `${entryRef}.adapter`,
-          message: `Variant manifest adapter must be one of: ${[...ADAPTERS].join(', ')}`,
+          message: `Variant manifest adapter must be one of: ${PROJECT_ADAPTERS.join(', ')}`,
           actual: String(rawEntry.adapter),
         });
       }
@@ -2078,7 +2108,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
           code: 'EDA_VARIANT_META_INVALID',
           severity: 'error',
           ref: `${entryRef}.git_policy`,
-          message: `Variant manifest git_policy must be one of: ${[...GIT_POLICIES].join(', ')}`,
+          message: `Variant manifest git_policy must be one of: ${EDA_GIT_POLICIES.join(', ')}`,
           actual: String(rawEntry.git_policy),
         });
       }
@@ -2168,7 +2198,7 @@ const validateEda = (projectDir: string, manifest: HwbManifest | null, findings:
             'Align circuits/' + variantId + '.yaml meta.eda.git_policy with eda/manifest.yaml variants.' + variantId,
         });
       }
-      if (isNonEmptyString(rawEntry.adapter) && isEdaAdapterId(rawEntry.adapter)) {
+      if (isNonEmptyString(rawEntry.adapter) && isProjectAdapterId(rawEntry.adapter)) {
         const targets = [effective.adapters.schematic, effective.adapters.pcb].filter(
           (value): value is string => value !== null,
         );
@@ -2247,7 +2277,7 @@ const validateLinks = (projectDir: string, findings: Finding[]): void => {
   };
   walk('');
   for (const rel of markdownFiles.sort()) {
-    const text = readText(join(projectDir, rel));
+    const text = readText(join(projectDir, rel), rel, findings);
     if (text === null) continue;
     for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)) {
       const target = match[1]!;
@@ -2734,13 +2764,13 @@ export const buildContext = (projectDir: string): HwbContext => {
     : [];
   const specDocs = specFiles.map((file) => ({
     path: file,
-    content: readText(join(root, file)) ?? '',
+    content: readText(join(root, file), file, findings) ?? '',
   }));
 
   const notesPath = 'notes/notes.md';
-  const notesContent = readText(join(root, notesPath));
+  const notesContent = readText(join(root, notesPath), notesPath, findings);
 
-  const docLocksText = readText(join(root, 'doc-locks.json'));
+  const docLocksText = readText(join(root, 'doc-locks.json'), 'doc-locks.json', findings);
   let docLocks: Record<string, unknown> = {};
   if (docLocksText !== null) {
     try {
@@ -2763,7 +2793,7 @@ export const buildContext = (projectDir: string): HwbContext => {
     : [];
   const scenarios = scenarioFiles.map((file) => {
     const path = `reports/debug-scenarios/${file}`;
-    const text = readText(join(scenariosDir, file)) ?? '';
+    const text = readText(join(scenariosDir, file), path, findings) ?? '';
     const parsed = parseDebugScenarioYaml(text, { sourcePath: path });
     const stem = file.replace(/\.ya?ml$/i, '');
     if (!parsed.ok) {
@@ -2791,9 +2821,7 @@ export const buildContext = (projectDir: string): HwbContext => {
   });
 
   const session = readCachedJsonl(join(root, 'events/session.jsonl'));
-  const openQuestions = session.filter(
-    (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
-  );
+  const openQuestions = listOpenQuestions(session);
 
   const bomVariantIds = listBomVariantIds(root);
   const bomVariant = bomVariantIds[0] ?? null;
@@ -3031,7 +3059,7 @@ export const formatContextMarkdown = (context: HwbContext): string => {
       : context.openQuestions
           .map((event) => {
             const flag = event.needs_you === true ? ' **[NEEDS YOU]**' : '';
-            return `- ${stringifyValue(event.body)}${flag}`;
+            return `- ${stringifyValue(event.body)}${flag} (ref ${stringifyValue(event.ts)})`;
           })
           .join('\n'),
   );
@@ -3115,11 +3143,6 @@ export const formatContextMarkdown = (context: HwbContext): string => {
   return lines.join('\n');
 };
 
-export const PROJECT_ADAPTERS = ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const;
-export type ProjectAdapter = (typeof PROJECT_ADAPTERS)[number];
-export const PROJECT_GIT_POLICIES = ['track', 'ignore', 'manifest_only'] as const;
-export type ProjectGitPolicy = (typeof PROJECT_GIT_POLICIES)[number];
-
 export type CreateProjectOptions = {
   name?: string;
   visualizerRepo?: string;
@@ -3128,9 +3151,9 @@ export type CreateProjectOptions = {
   deskMode?: DeskMode;
   /** Project default SMD assembly strategy. */
   assembly?: AssemblyConfig;
-  schematicAdapter?: ProjectAdapter;
-  pcbAdapter?: ProjectAdapter;
-  edaGitPolicy?: ProjectGitPolicy;
+  schematicAdapter?: ProjectAdapterId;
+  pcbAdapter?: ProjectAdapterId;
+  edaGitPolicy?: EdaGitPolicy;
   /** Optional visualization adapter (`none` default or `blender`). */
   visualizationAdapter?: (typeof VISUALIZATION_ADAPTER_IDS)[number];
   /** Optional 3D-printed enclosure adapter (`none` default or `build123d`). */
@@ -3144,20 +3167,15 @@ export type CreateProjectOptions = {
   verificationMode?: VerificationMode;
   /** Optional human author name attached as `actor` to scaffold events. */
   authorName?: string;
+  /** Set when an agent creates the project, so the decision it logs for the user says so. */
+  via?: 'agent';
 };
 
-const assertAdapterChoice = (value: string, label: string): ProjectAdapter => {
-  if (!(PROJECT_ADAPTERS as readonly string[]).includes(value)) {
-    throw new Error(`${label} must be one of: ${PROJECT_ADAPTERS.join(', ')} (got: ${value})`);
+const assertChoice = <T extends string>(value: string, label: string, allowed: readonly T[]): T => {
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new Error(`${label} must be one of: ${allowed.join(', ')} (got: ${value})`);
   }
-  return value as ProjectAdapter;
-};
-
-const assertGitPolicyChoice = (value: string): ProjectGitPolicy => {
-  if (!(PROJECT_GIT_POLICIES as readonly string[]).includes(value)) {
-    throw new Error(`edaGitPolicy must be one of: ${PROJECT_GIT_POLICIES.join(', ')} (got: ${value})`);
-  }
-  return value as ProjectGitPolicy;
+  return value as T;
 };
 
 export const createProject = (targetDir: string, options: CreateProjectOptions = {}): string => {
@@ -3169,21 +3187,19 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
     throw new Error(`Project name must be kebab-case (got: ${slug})`);
   }
-  const schematicAdapter = assertAdapterChoice(options.schematicAdapter ?? 'easyeda-mcp', 'schematicAdapter');
-  const pcbAdapter = assertAdapterChoice(options.pcbAdapter ?? 'easyeda-mcp', 'pcbAdapter');
-  const edaGitPolicy = assertGitPolicyChoice(options.edaGitPolicy ?? 'ignore');
-  const visualizationAdapter = options.visualizationAdapter ?? 'none';
-  if (!(VISUALIZATION_ADAPTER_IDS as readonly string[]).includes(visualizationAdapter)) {
-    throw new Error(
-      `visualizationAdapter must be one of: ${VISUALIZATION_ADAPTER_IDS.join(', ')} (got: ${String(visualizationAdapter)})`,
-    );
-  }
-  const enclosureAdapter = options.enclosureAdapter ?? 'none';
-  if (!(ENCLOSURE_ADAPTER_IDS as readonly string[]).includes(enclosureAdapter)) {
-    throw new Error(
-      `enclosureAdapter must be one of: ${ENCLOSURE_ADAPTER_IDS.join(', ')} (got: ${String(enclosureAdapter)})`,
-    );
-  }
+  const schematicAdapter = assertChoice(
+    options.schematicAdapter ?? 'easyeda-mcp',
+    'schematicAdapter',
+    PROJECT_ADAPTERS,
+  );
+  const pcbAdapter = assertChoice(options.pcbAdapter ?? 'easyeda-mcp', 'pcbAdapter', PROJECT_ADAPTERS);
+  const edaGitPolicy = assertChoice(options.edaGitPolicy ?? 'ignore', 'edaGitPolicy', EDA_GIT_POLICIES);
+  const visualizationAdapter = assertChoice(
+    options.visualizationAdapter ?? 'none',
+    'visualizationAdapter',
+    VISUALIZATION_ADAPTER_IDS,
+  );
+  const enclosureAdapter = assertChoice(options.enclosureAdapter ?? 'none', 'enclosureAdapter', ENCLOSURE_ADAPTER_IDS);
   const buildMedium = options.buildMedium;
   if (buildMedium !== undefined && !isBuildMedium(buildMedium)) {
     throw new Error(`buildMedium must be one of: ${BUILD_MEDIA.join(', ')} (got: ${String(buildMedium)})`);
@@ -3220,8 +3236,6 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
 
   // New projects start with an empty decisions stream (no copied example decisions).
   mkdirSync(join(target, 'decisions'), { recursive: true });
-  const exampleLog = join(target, 'decisions/log.example.jsonl');
-  if (existsSync(exampleLog)) rmSync(exampleLog, { force: true });
   writeFileSync(join(target, 'decisions/log.jsonl'), '', 'utf8');
 
   for (const dir of FULL_PROJECT_DIRS) {
@@ -3275,7 +3289,7 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
       }
       if (assembly !== undefined && Object.keys(assembly).length > 0) {
         const block = stringifyYaml({ assembly }).trimEnd();
-        text = text.replace(/^(mode:.*)$/m, `$1\n${block.replace(/\n/g, '\n')}`);
+        text = text.replace(/^(mode:.*)$/m, `$1\n${block}`);
       }
       if (visualizationAdapter !== 'none') {
         const visBlock = stringifyYaml({
@@ -3342,6 +3356,7 @@ export const createProject = (targetDir: string, options: CreateProjectOptions =
       scene: 1,
       by: 'human',
       ...(authorName ? { actor: authorName } : {}),
+      ...(options.via !== undefined ? { via: options.via } : {}),
       topic: 'verification.mode',
       decision: mode.decision,
       refs: ['docs/conventions/verification-policy.md'],

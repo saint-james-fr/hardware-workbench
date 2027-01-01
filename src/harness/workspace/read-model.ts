@@ -59,6 +59,7 @@ import {
 } from './common';
 import { isNonEmptyString, isRecord } from '../../shared/guards';
 import { readCachedJsonl, readCachedText, readCachedYamlObject } from '../file-cache';
+import { listOpenQuestions } from '../tool-log';
 
 // --- history / stage helpers ---------------------------------------------
 
@@ -867,8 +868,6 @@ const readPcbSummary = (
 
 // --- artifacts -----------------------------------------------------------
 
-const artifactLabel = (rel: string): string => rel;
-
 const buildArtifacts = (
   projectId: string,
   projectDir: string,
@@ -891,7 +890,7 @@ const buildArtifacts = (
     const stage = stageForPath(rel, group);
     out.push({
       path: rel,
-      label: artifactLabel(rel),
+      label: rel,
       group,
       kind,
       bytes: stat.updatedAt === null ? fallbackBytes : stat.bytes,
@@ -1014,11 +1013,6 @@ export type OverviewOptions = {
   now?: string;
 };
 
-const STAGE_STATE_DONE = 'done' as const;
-const STAGE_STATE_NEEDS = 'needs' as const;
-const STAGE_STATE_BLANK = 'blank' as const;
-const STAGE_STATE_SKIPPED = 'skipped' as const;
-
 const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 const makeStage = (
@@ -1080,15 +1074,10 @@ export const readWorkspaceOverview = (
   const writtenSpecDocs = specDocs.filter(
     (doc) => doc.path !== 'spec/pcb-plan.md' && !/^date:\s*"?YYYY-MM-DD/m.test(doc.content),
   );
-  const specState: StageState =
-    openQuestions.length > 0 ? STAGE_STATE_NEEDS : writtenSpecDocs.length > 0 ? STAGE_STATE_DONE : STAGE_STATE_BLANK;
+  const specState: StageState = openQuestions.length > 0 ? 'needs' : writtenSpecDocs.length > 0 ? 'done' : 'blank';
 
   const bomState: StageState =
-    bom === null || bom.revision === null
-      ? STAGE_STATE_BLANK
-      : bom.currentFile !== null
-        ? STAGE_STATE_DONE
-        : STAGE_STATE_NEEDS;
+    bom === null || bom.revision === null ? 'blank' : bom.currentFile !== null ? 'done' : 'needs';
   const bomUpdated = maxIso([
     bom?.variant ? mtimeIso(bomCurrentPath(projectDir, bom.variant)) : null,
     bom?.currentFile ? mtimeIso(path.join(projectDir, bom.currentFile)) : null,
@@ -1101,12 +1090,12 @@ export const readWorkspaceOverview = (
   ]);
   const edaState: StageState =
     schematic === null
-      ? STAGE_STATE_BLANK
+      ? 'blank'
       : schematic.status !== null || schematic.artifacts.length > 0
-        ? STAGE_STATE_DONE
+        ? 'done'
         : isRecord(manifestScope?.schematic)
-          ? STAGE_STATE_NEEDS
-          : STAGE_STATE_BLANK;
+          ? 'needs'
+          : 'blank';
 
   const benchEvents = readCachedJsonl(path.join(projectDir, 'events/bench.jsonl'));
   const lockedCount = detail.locks.filter((lock) => lock.effectiveStatus === 'locked').length;
@@ -1116,12 +1105,12 @@ export const readWorkspaceOverview = (
     activeVariant !== undefined &&
     Object.keys(readCachedYamlObject(path.join(projectDir, activeVariant.path))?.parts ?? {}).length > 0;
   const bredbordState: StageState = deskSkipped
-    ? STAGE_STATE_SKIPPED
+    ? 'skipped'
     : !hasEvidence && !hasParts
-      ? STAGE_STATE_BLANK
+      ? 'blank'
       : hasEvidence && lockedCount === detail.locks.length
-        ? STAGE_STATE_DONE
-        : STAGE_STATE_NEEDS;
+        ? 'done'
+        : 'needs';
   const bredbordUpdated = maxIso([
     ...detail.docs
       .filter((doc) => ['circuits', 'locks', 'datasheets', 'reports', 'events'].includes(doc.group))
@@ -1131,12 +1120,12 @@ export const readWorkspaceOverview = (
 
   const pcbStates =
     pcb === null
-      ? STAGE_STATE_BLANK
+      ? 'blank'
       : pcb.artifacts.length > 0 && (pcb.status === null || !/draft|pending|not.?started|empty/i.test(pcb.status))
-        ? STAGE_STATE_DONE
+        ? 'done'
         : pcb.status !== null || pcb.artifacts.length > 0
-          ? STAGE_STATE_NEEDS
-          : STAGE_STATE_BLANK;
+          ? 'needs'
+          : 'blank';
   const pcbUpdated = maxIso([
     mtimeIso(path.join(projectDir, 'eda/manifest.yaml')),
     ...(pcb?.artifacts ?? []).map((rel) => mtimeIso(path.join(projectDir, rel))),
@@ -1145,11 +1134,7 @@ export const readWorkspaceOverview = (
   const releaseEvents = history.filter((event) => event.stage === 'release' && event.source === 'decisions');
   const releaseHasDir = existsSync(path.join(projectDir, 'release'));
   const releaseState: StageState =
-    releaseEvents.length > 0
-      ? STAGE_STATE_DONE
-      : releaseHasDir || pcbStates === STAGE_STATE_DONE
-        ? STAGE_STATE_NEEDS
-        : STAGE_STATE_BLANK;
+    releaseEvents.length > 0 ? 'done' : releaseHasDir || pcbStates === 'done' ? 'needs' : 'blank';
   const releaseUpdated = maxIso([
     ...releaseEvents.map((event) => event.ts),
     mtimeIso(path.join(projectDir, 'release')),
@@ -1158,7 +1143,7 @@ export const readWorkspaceOverview = (
   const stages: StageRow[] = [
     makeStage(
       'kickoff',
-      existsSync(path.join(projectDir, 'hwb.yaml')) ? STAGE_STATE_DONE : STAGE_STATE_NEEDS,
+      existsSync(path.join(projectDir, 'hwb.yaml')) ? 'done' : 'needs',
       `Project linked — ${detail.name}${detail.mode ? ` (${detail.mode})` : ''}`,
       mtimeIso(path.join(projectDir, 'hwb.yaml')),
       'spec',
@@ -1172,7 +1157,7 @@ export const readWorkspaceOverview = (
         ? openQuestions.length > 0
           ? count(openQuestions.length, 'open question')
           : 'No spec documents yet'
-        : specState === STAGE_STATE_BLANK
+        : specState === 'blank'
           ? 'Only the empty template so far'
           : `${count(specDocs.length, 'document')} · ${count(detail.context?.decisions.length ?? 0, 'decision')}`,
       specUpdated,
@@ -1212,7 +1197,7 @@ export const readWorkspaceOverview = (
       bredbordState,
       deskSkipped
         ? 'Not used: this variant goes straight to a PCB'
-        : bredbordState === STAGE_STATE_BLANK
+        : bredbordState === 'blank'
           ? 'No parts on the breadboard yet'
           : [
               count(detail.variants.length, 'variant'),
@@ -1238,7 +1223,7 @@ export const readWorkspaceOverview = (
       releaseState,
       releaseEvents.length > 0
         ? count(releaseEvents.length, 'release decision')
-        : releaseState === STAGE_STATE_NEEDS
+        : releaseState === 'needs'
           ? 'Release decision pending'
           : 'No release plan yet',
       releaseUpdated,
@@ -1299,9 +1284,7 @@ export const readSpecWorkspace = (project: ProjectSummary): SpecWorkspaceView =>
   const projectDir = project.dir;
   const docLocks = readDocLocks(projectDir);
   const decisions = readCachedJsonl(path.join(projectDir, 'decisions/log.jsonl')) as DecisionEntry[];
-  const openQuestions = readCachedJsonl(path.join(projectDir, 'events/session.jsonl')).filter(
-    (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
-  );
+  const openQuestions = listOpenQuestions(readCachedJsonl(path.join(projectDir, 'events/session.jsonl')));
   return {
     docs: readSpecDocs(projectDir),
     decisions,

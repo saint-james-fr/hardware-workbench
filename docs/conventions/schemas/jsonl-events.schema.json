@@ -52,6 +52,9 @@
           "minLength": 1,
           "maxLength": 80
         },
+        "via": {
+          "const": "agent"
+        },
         "rejected": {
           "type": "array",
           "items": {
@@ -161,11 +164,17 @@
           "minLength": 1,
           "maxLength": 80
         },
+        "via": {
+          "const": "agent"
+        },
         "needs_you": {
           "type": "boolean"
         },
         "resolved": {
           "type": "boolean"
+        },
+        "ref": {
+          "$ref": "#/$defs/ts"
         },
         "seeded": {
           "$ref": "#/$defs/seeded"

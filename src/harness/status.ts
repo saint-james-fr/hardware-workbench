@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { Finding } from './finding.ts';
 import { benchmarkState, buildContext, type HwbContext } from './project';
-import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
+import { HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
 import { isRecord } from '../shared/guards.ts';
 
 export type StatusNeedKind = 'validate' | 'lock' | 'open_question' | 'order_mapping';
@@ -84,9 +84,8 @@ const readOrders = (root: string): StatusOrder[] => {
   return out.sort((a, b) => a.path.localeCompare(b.path));
 };
 
-export const buildStatus = (projectDir: string): HwbStatus => {
+export const buildStatus = (projectDir: string, context: HwbContext = buildContext(projectDir)): HwbStatus => {
   const root = resolve(projectDir);
-  const context = buildContext(root);
   const orders = readOrders(root);
   const errors = context.findings.filter((finding) => finding.severity === 'error');
   const warnings = context.findings.filter((finding) => finding.severity === 'warning');
@@ -116,7 +115,7 @@ export const buildStatus = (projectDir: string): HwbStatus => {
     needsYou.push({
       kind: 'open_question',
       title: typeof event.body === 'string' ? event.body : 'Open question',
-      detail: `events/session.jsonl${event.needs_you === true ? ' · NEEDS YOU' : ''}`,
+      detail: `events/session.jsonl · ref ${String(event.ts)}${event.needs_you === true ? ' · NEEDS YOU' : ''}`,
       target: 'events/session.jsonl',
     });
   }
@@ -217,7 +216,7 @@ export const buildStatus = (projectDir: string): HwbStatus => {
       exports: exportCount,
     },
     eda,
-    hea: buildHeaStatus(root, context.bom.variant),
+    hea: context.hea,
     next,
   };
 };
@@ -284,7 +283,8 @@ export type PrimeResult = {
 
 export const primeProject = (projectDir: string): PrimeResult => {
   const root = resolve(projectDir);
-  return { skills: [...PRIME_SKILLS], status: buildStatus(root), context: buildContext(root) };
+  const context = buildContext(root);
+  return { skills: [...PRIME_SKILLS], status: buildStatus(root, context), context };
 };
 
 export const formatPrimeMarkdown = (prime: PrimeResult): string => {

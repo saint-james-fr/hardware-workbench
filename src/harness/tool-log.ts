@@ -7,8 +7,8 @@ import { isNonEmptyString } from '../shared/guards';
  * Append-only JSONL event writers for `events/tool.jsonl`, `decisions/log.jsonl`,
  * and `events/session.jsonl`.
  *
- * Records are validated against docs/conventions/schemas/jsonl-events.schema.json
- * (and the matching `hwb validate` checks) before a single line is appended.
+ * Each writer checks its fields by hand, with the same rules as `hwb validate` and
+ * docs/conventions/schemas/jsonl-events.schema.json, before a single line is appended.
  * Existing lines are never rewritten.
  */
 
@@ -57,6 +57,8 @@ export type DecisionEventInput = {
   actor?: string;
   topic: string;
   decision: string;
+  /** An agent recorded this for a person (`by: human` through MCP). */
+  via?: 'agent';
   rejected?: string[];
   refs?: string[];
   seeded?: boolean;
@@ -70,6 +72,8 @@ export type DecisionEventRecord = {
   actor?: string;
   topic: string;
   decision: string;
+  /** An agent recorded this for a person (`by: human` through MCP). */
+  via?: 'agent';
   rejected?: string[];
   refs?: string[];
   seeded?: boolean;
@@ -84,6 +88,9 @@ export type SessionEventInput = {
   actor?: string;
   needs_you?: boolean;
   resolved?: boolean;
+  /** `ts` of the open question this line closes. */
+  ref?: string;
+  via?: 'agent';
   seeded?: boolean;
 };
 
@@ -95,6 +102,9 @@ export type SessionEventRecord = {
   body: string;
   needs_you?: boolean;
   resolved?: boolean;
+  /** `ts` of the open question this line closes. */
+  ref?: string;
+  via?: 'agent';
   seeded?: boolean;
 };
 
@@ -197,9 +207,7 @@ export const appendToolEvent = (projectDir: string, event: ToolEventInput): Tool
   ) {
     throw new Error(`${label}: \`duration_ms\` must be a finite number`);
   }
-  if (event.note !== undefined && typeof event.note !== 'string') {
-    throw new Error(`${label}: \`note\` must be a string`);
-  }
+  if (event.note !== undefined) ensureNonEmptyString(event.note, 'note', label);
 
   const record: ToolEventRecord = {
     ts,
@@ -239,6 +247,7 @@ export const appendDecisionEvent = (projectDir: string, event: DecisionEventInpu
     ...(event.scene !== undefined ? { scene: event.scene } : {}),
     by: event.by ?? 'agent',
     ...(typeof event.actor === 'string' && event.actor.trim() ? { actor: event.actor.trim() } : {}),
+    ...(event.via !== undefined ? { via: event.via } : {}),
     topic,
     decision,
     ...(event.rejected !== undefined ? { rejected: event.rejected } : {}),
@@ -268,11 +277,32 @@ export const appendSessionEvent = (projectDir: string, event: SessionEventInput)
     ...(event.scene !== undefined ? { scene: event.scene } : {}),
     by: event.by ?? 'agent',
     ...(typeof event.actor === 'string' && event.actor.trim() ? { actor: event.actor.trim() } : {}),
+    ...(event.via !== undefined ? { via: event.via } : {}),
     body,
     ...(event.needs_you !== undefined ? { needs_you: event.needs_you } : {}),
     ...(event.resolved !== undefined ? { resolved: event.resolved } : {}),
+    ...(event.ref !== undefined ? { ref: ensureTimestamp(event.ref, label) } : {}),
     ...(event.seeded !== undefined ? { seeded: event.seeded } : {}),
   };
   appendProjectJsonl(projectDir, SESSION_EVENT_PATH, record);
   return record;
+};
+
+/**
+ * The questions of `events/session.jsonl` that nobody answered yet, in file order. A `resolved: true` line closes the
+ * question whose `ts` is its `ref` (its `body` tells two questions of the same second apart), or without a `ref`
+ * the one with the same `body`.
+ */
+export const listOpenQuestions = <T extends Record<string, unknown>>(session: readonly T[]): T[] => {
+  let open: T[] = [];
+  for (const event of session) {
+    if (event.resolved === true) {
+      const sameBody = open.filter((question) => question.body === event.body);
+      const byRef = open.filter((question) => question.ts === event.ref);
+      const closed =
+        event.ref === undefined ? sameBody : byRef.length > 1 ? byRef.filter((q) => sameBody.includes(q)) : byRef;
+      open = open.filter((question) => !closed.includes(question));
+    } else if (event.kind === 'open_question' || event.needs_you === true) open.push(event);
+  }
+  return open;
 };

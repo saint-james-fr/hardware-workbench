@@ -1,6 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { parseStrictIsoTimestamp, quoteMatchesPageText, readPdfPageText } from './datasheet.js';
+import { dirname, join, resolve } from 'node:path';
+import {
+  isSafeRelativePath,
+  loadDatasheetSidecar,
+  parseStrictIsoTimestamp,
+  quoteMatchesPageText,
+  readPdfPageText,
+  type PdfPageTextResult,
+} from './datasheet.js';
 import { isContainedPath } from './safe-path.ts';
 import {
   findDatasheetTemplate,
@@ -98,11 +105,7 @@ export type NormalizedDatasheetCounts = {
   gaps: number;
 };
 
-export type NormalizedPageTextResult =
-  | { ok: true; text: string }
-  | { ok: false; code: 'PDF_MISSING' | 'PDFTOTEXT_UNAVAILABLE' | 'PDFTOTEXT_FAILED'; message: string };
-
-export type NormalizedPageReader = (page: number) => NormalizedPageTextResult;
+export type NormalizedPageReader = (page: number) => PdfPageTextResult;
 
 export type NormalizedDocumentContext = {
   mpn: string;
@@ -149,13 +152,6 @@ const numberMatchesTokens = (value: number, tokens: readonly number[]): boolean 
 
 const truncateQuote = (quote: string): string =>
   quote.length > MAX_QUOTE_DISPLAY ? `${quote.slice(0, MAX_QUOTE_DISPLAY - 3)}...` : quote;
-
-const isSafeRelativePath = (value: string): boolean => {
-  const normalized = value.replaceAll('\\', '/');
-  if (normalized.length === 0 || normalized.startsWith('/') || /^[A-Za-z]:\//.test(normalized)) return false;
-  if (isAbsolute(value)) return false;
-  return !normalized.split('/').includes('..');
-};
 
 const TOP_LEVEL_KEYS = new Set([
   'schema_version',
@@ -825,7 +821,7 @@ export const validateNormalizedDatasheetDocument = (
       : ctx.pdfAbs !== null
         ? (page) => readPdfPageText(ctx.pdfAbs!, page)
         : null;
-  const pageCache = new Map<number, NormalizedPageTextResult>();
+  const pageCache = new Map<number, PdfPageTextResult>();
   const unavailableReasons = new Map<string, number>();
   for (const target of ctx.verifyQuotes === false ? [] : quoteTargets) {
     if (target.source.quote.trim().length < 6) {
@@ -958,50 +954,6 @@ export const countNormalizedDocument = (document: NormalizedDatasheet): Normaliz
   gaps: document.gaps?.length ?? 0,
 });
 
-type LoadedSidecar =
-  { ok: true; sidecarRel: string; file: string; sha256: string; pdfAbs: string } | { ok: false; message: string };
-
-const loadSidecar = (root: string, mpn: string): LoadedSidecar => {
-  const sidecarRel = `datasheets/${mpn}.sha256.json`;
-  const abs = join(root, sidecarRel);
-  if (!existsSync(abs) || !statSync(abs).isFile()) {
-    return {
-      ok: false,
-      message: `Missing datasheet sidecar: ${sidecarRel} (run \`hwb datasheet fetch ${mpn}\` first)`,
-    };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(abs, 'utf8'));
-  } catch (error) {
-    return {
-      ok: false,
-      message: `Invalid datasheet sidecar JSON (${sidecarRel}): ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-  if (!isRecord(parsed)) {
-    return { ok: false, message: `Invalid datasheet sidecar (${sidecarRel}): expected a JSON object` };
-  }
-  const sha = typeof parsed.sha256 === 'string' ? parsed.sha256.trim() : '';
-  if (!SHA256_PATTERN.test(sha)) {
-    return { ok: false, message: `Invalid datasheet sidecar (${sidecarRel}): missing 64-hex \`sha256\`` };
-  }
-  if (typeof parsed.mpn === 'string' && parsed.mpn.trim() !== mpn) {
-    return { ok: false, message: `Datasheet sidecar mpn (${parsed.mpn}) does not match ${mpn}` };
-  }
-  const rawFile =
-    typeof parsed.file === 'string' && parsed.file.trim().length > 0 ? parsed.file.trim() : `datasheets/${mpn}.pdf`;
-  if (!isSafeRelativePath(rawFile)) {
-    return { ok: false, message: `Datasheet PDF path must stay inside the project: ${rawFile}` };
-  }
-  const file = rawFile.replaceAll('\\', '/').replace(/^\.\//, '');
-  const pdfAbs = resolve(root, file);
-  if (!isContainedPath(root, pdfAbs)) {
-    return { ok: false, message: `Datasheet PDF path must stay inside the project: ${rawFile}` };
-  }
-  return { ok: true, sidecarRel, file, sha256: sha.toLowerCase(), pdfAbs };
-};
-
 export type NormalizeDatasheetOptions = {
   write?: boolean;
   now?: string;
@@ -1035,7 +987,7 @@ export const normalizeDatasheet = (
   if (!existsSync(root) || !statSync(root).isDirectory()) {
     throw new Error(`Project directory does not exist: ${root}`);
   }
-  const loaded = loadSidecar(root, mpn);
+  const loaded = loadDatasheetSidecar(root, mpn);
   if (!loaded.ok) throw new Error(loaded.message);
 
   const output = `${NORMALIZED_DATASHEET_DIR}/${mpn}.json`;
@@ -1129,7 +1081,7 @@ export const loadNormalizedDatasheet = (
       ],
     };
   }
-  const loaded = loadSidecar(root, mpn);
+  const loaded = loadDatasheetSidecar(root, mpn);
   const ctx: NormalizedDocumentContext = {
     mpn,
     ref: rel,
@@ -1147,21 +1099,6 @@ export const loadNormalizedDatasheet = (
     findings,
     counts: document !== null ? countNormalizedDocument(document) : null,
     document,
-  };
-};
-
-export const validateNormalizedDatasheetFile = (
-  projectDir: string,
-  mpn: string,
-  options: NormalizedDatasheetLoadOptions = {},
-): NormalizedDatasheetCheckResult => {
-  const loaded = loadNormalizedDatasheet(projectDir, mpn, options);
-  return {
-    mpn: loaded.mpn,
-    path: loaded.path,
-    exists: loaded.exists,
-    findings: loaded.findings,
-    counts: loaded.counts,
   };
 };
 
