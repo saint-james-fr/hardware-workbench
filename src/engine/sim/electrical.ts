@@ -169,6 +169,8 @@ export class Network {
   private readonly thresholds: number[] = [];
   /** Whether the last solve was a balance that holds: no part of it would run away from a nudge. */
   private stable = true;
+  /** Clusters whose diodes and transistors found no state that lasts. */
+  private readonly unsettled = new Set<Cluster>();
 
   constructor(
     readonly netCount: number,
@@ -815,6 +817,7 @@ export class Network {
   private settleDiodes(c: Cluster, solve: () => Float64Array): void {
     let x = solve();
     if (!c.diodes.length) return;
+    this.unsettled.delete(c);
     let before: Uint8Array | null = null;
     let moved: Uint8Array | null = null;
     let agreed = false;
@@ -831,12 +834,12 @@ export class Network {
       if (before) c.diodes.forEach((d, i) => (moved![i] |= before![i] ^ this.dOn[d]));
       x = solve();
     }
-    if (agreed && this.stable) return;
+    if (agreed && this.holds(c, solve)) return;
 
     const undecided = Array.from(c.diodes).filter((_, i) => moved?.[i]);
     for (const t of c.transistors)
       for (const d of [this.tF[t], this.tR[t]]) if (!undecided.includes(d)) undecided.push(d);
-    if (undecided.length > MAX_UNDECIDED) return;
+    if (undecided.length > MAX_UNDECIDED) return void this.unsettled.add(c);
     const start = undecided.map((d) => this.dOn[d]);
     let best = -1;
     let bestScore = Infinity;
@@ -845,7 +848,8 @@ export class Network {
       const worst = this.worstViolation(c, solve());
       const distance = undecided.reduce((n, d, i) => n + (this.dOn[d] !== start[i] ? 1 : 0), 0);
       // Consistent and stable beats consistent but unstable, which beats anything else; then the fewest changes.
-      const score = (worst > 1e-9 ? 1000 + worst : 0) + (this.stable ? 0 : 500) + distance / 100;
+      const score =
+        (worst > 1e-9 ? 1000 + worst : 0) + (worst <= 1e-9 && this.holds(c, solve) ? 0 : 500) + distance / 100;
       if (score < bestScore) {
         bestScore = score;
         best = combo;
@@ -853,6 +857,32 @@ export class Network {
     }
     undecided.forEach((d, i) => (this.dOn[d] = (best >> i) & 1));
     solve();
+    if (bestScore >= 1000 || !this.stable) this.unsettled.add(c);
+  }
+
+  /**
+   * Whether the balance just solved stays put. The sign of the solution (`stable`) finds an odd number of
+   * loops running away; two cancel out, so each amplifying transistor is taken out in turn to find those.
+   */
+  private holds(c: Cluster, solve: () => Float64Array): boolean {
+    if (!this.stable) return false;
+    const amplifying = Array.from(c.transistors).filter((t) => this.dOn[this.tF[t]] && !this.dOn[this.tR[t]]);
+    // A loop that runs away takes two transistors.
+    if (amplifying.length < 4) return true;
+    const held = amplifying.every((t) => {
+      const gain = this.tBF[t];
+      this.tBF[t] = 0;
+      solve();
+      this.tBF[t] = gain;
+      return this.stable;
+    });
+    solve();
+    return held;
+  }
+
+  /** False when transistors or diodes were left in a state that can't last. */
+  get settled(): boolean {
+    return !this.unsettled.size;
   }
 
   private worstViolation(c: Cluster, x: Float64Array): number {

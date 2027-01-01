@@ -2,7 +2,7 @@
 // jumper wires and board strips/rails. KCL-exact on loops (unlike a spanning-tree push).
 
 import { boardSpec } from '../breadboard';
-import { holeKey, type CircuitDoc, type HoleRef, type Id, type WireDoc } from '../circuit';
+import { holeKey, type CircuitDoc, type HoleRef, type Id } from '../circuit';
 
 /** A solved component current attached to a simulator part. */
 export type FlowRef =
@@ -16,7 +16,6 @@ export type FlowEdge = {
   a: string;
   b: string;
   kind: 'wire' | 'strip';
-  conductance: number;
   wireId?: Id;
 };
 
@@ -28,9 +27,7 @@ export type FlowGraph = {
 export type FlowCurrents = {
   /** Signed current along each jumper wire, amps: positive flows from wire.a to wire.b. */
   wires: Map<Id, number>;
-  /** Signed current along internal strip/rail segment edges (a to b). */
-  strips: Map<string, number>;
-  /** All edge currents by edge id. */
+  /** Signed current along every edge (wires and internal strip/rail segments) by edge id, a to b. */
   edges: Map<string, number>;
   graph: FlowGraph;
 };
@@ -108,7 +105,7 @@ export const buildFlowGraph = (doc: CircuitDoc): FlowGraph => {
     nodes.add(a);
     nodes.add(b);
     if (a === b) continue;
-    edges.push({ id: `wire:${wire.id}`, a, b, kind: 'wire', conductance: 1, wireId: wire.id });
+    edges.push({ id: `wire:${wire.id}`, a, b, kind: 'wire', wireId: wire.id });
   }
   const occupied = occupiedHoles(doc);
   for (const board of doc.boards) {
@@ -136,7 +133,6 @@ export const buildFlowGraph = (doc: CircuitDoc): FlowGraph => {
           a,
           b,
           kind: 'strip',
-          conductance: 1,
         });
       }
     }
@@ -168,7 +164,7 @@ const solveLinearSystem = (A: number[][], b: number[]): number[] => {
 /**
  * Distributes injections (amps entering each hole from its components, positive = into the hole)
  * over the graph's edges by solving L·φ = I per connected component, grounding one node each.
- * Returns edge current = g·(φ_a − φ_b), positive a→b.
+ * Every edge conducts the same, so its current is φ_a − φ_b, positive a→b.
  */
 export const solveFlowCurrents = (graph: FlowGraph, injections: ReadonlyMap<string, number>): Map<string, number> => {
   const out = new Map<string, number>();
@@ -215,17 +211,17 @@ export const solveFlowCurrents = (graph: FlowGraph, injections: ReadonlyMap<stri
     const A: number[][] = Array.from({ length: m }, () => new Array<number>(m).fill(0));
     const rhs = new Array<number>(m).fill(0);
     for (let i = 0; i < m; i++) rhs[i] = injections.get(nodeList[comp[i]!]!) ?? 0;
-    for (const { a, b, e } of edges) {
+    for (const { a, b } of edges) {
       if (!local.has(a)) continue;
       const ia = local.get(a)!;
       const ib = local.get(b)!;
       if (ia < m) {
-        A[ia]![ia] = A[ia]![ia]! + e.conductance;
-        if (ib < m) A[ia]![ib] = A[ia]![ib]! - e.conductance;
+        A[ia]![ia] = A[ia]![ia]! + 1;
+        if (ib < m) A[ia]![ib] = A[ia]![ib]! - 1;
       }
       if (ib < m) {
-        A[ib]![ib] = A[ib]![ib]! + e.conductance;
-        if (ia < m) A[ib]![ia] = A[ib]![ia]! - e.conductance;
+        A[ib]![ib] = A[ib]![ib]! + 1;
+        if (ia < m) A[ib]![ia] = A[ib]![ia]! - 1;
       }
     }
     const sol = solveLinearSystem(A, rhs);
@@ -235,7 +231,7 @@ export const solveFlowCurrents = (graph: FlowGraph, injections: ReadonlyMap<stri
     for (const { a, b, e } of edges) {
       if (!local.has(a)) continue;
       const diff = (phi.get(a) ?? 0) - (phi.get(b) ?? 0);
-      out.set(e.id, e.conductance * diff);
+      out.set(e.id, diff);
     }
   }
   return out;
@@ -246,13 +242,11 @@ export const computeFlowCurrents = (doc: CircuitDoc, injections: ReadonlyMap<str
   const graph = buildFlowGraph(doc);
   const edges = solveFlowCurrents(graph, injections);
   const wires = new Map<Id, number>();
-  const strips = new Map<string, number>();
   for (const edge of graph.edges) {
     const value = edges.get(edge.id) ?? 0;
     if (edge.kind === 'wire' && edge.wireId) wires.set(edge.wireId, value);
-    else if (edge.kind === 'strip') strips.set(edge.id, value);
   }
-  return { wires, strips, edges, graph };
+  return { wires, edges, graph };
 };
 
 /** Internal strip/rail segments with solved current and hole endpoints, for flow overlay rendering. */
@@ -263,7 +257,7 @@ export const flowStripSegments = (flow: FlowCurrents): FlowStripSegment[] => {
     const cut = edge.a.indexOf(':');
     const cutB = edge.b.indexOf(':');
     if (cut <= 0 || cutB <= 0) continue;
-    const current = flow.edges.get(edge.id) ?? flow.strips.get(edge.id) ?? 0;
+    const current = flow.edges.get(edge.id) ?? 0;
     out.push({
       id: edge.id,
       a: { board: edge.a.slice(0, cut), hole: edge.a.slice(cut + 1) },
@@ -273,5 +267,3 @@ export const flowStripSegments = (flow: FlowCurrents): FlowStripSegment[] => {
   }
   return out;
 };
-
-export type { HoleRef, WireDoc };

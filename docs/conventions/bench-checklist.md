@@ -84,22 +84,26 @@ key and unit, so `hwb bench verify` can judge it; other text goes in `note`. See
 
 ## Simulator cross-check (advisory, not physical truth)
 
-`simulateExpectedBenchValue(projectDir, step)` and
-`crossCheckBenchAgainstSimulator(projectDir)` in `src/harness/bench.ts` provide a cheap,
+`probeCircuit(projectDir, input)` and `crossCheckBenchAgainstSimulator(projectDir)` in
+`src/harness/bench.ts` provide a cheap,
 **conservative** second opinion over `reports/debug-scenarios/*.yaml`. They are advisory only and
-are never claimed to be full analog simulation:
+are never claimed to be full analog simulation. A scenario with a `variant` is checked against that
+variant's circuits only:
 
 - **`dcv`** — first tries the headless simulator: compile `circuits/**/*.yaml` via
-  `compileFromYaml`, run `Simulator` on the powered circuit, map `PART.PIN`/net probes to desk
+  `compileFromYaml`, run `Simulator` on the powered circuit for one simulated second so that
+  capacitors and regulators settle, map `PART.PIN`/net probes to desk
   holes and read the simulated DC voltages (`red - black`). This only works when the circuit has
   an active power source in the simulator (e.g. a USB-powered Pico) and both probed nodes settle
-  to finite voltages; unmodelled parts (analog op-amps/PT2399/LM78L05) are reported as notes.
+  to finite voltages; every problem the simulator reports (unmodelled
+  parts, no power, transistors that do not settle) is repeated in the check's notes. A `{ hole }`
+  probe has no part or net to map, so its step is `unsupported`.
 - **Static fallback** (when the simulator is unpowered/floating/fails): conservative net-label
   classification — `GND`/`GND_*`/`*_GND`/`VSS`/`0V`/`AGND`/`DGND`/`COM` = 0 V; `VBUS`/`VUSB` = 5 V;
-  `3V3`/`3.3V` = 3.3 V; named rails such as `PWR_9V`, `PWR_5V`, `+5V`, `5V_ISO` = their label
-  voltage. This is a label heuristic, not a solved circuit.
+  `3V3`/`3.3V` = 3.3 V; named rails such as `PWR_9V`, `PWR_5V`, `+5V`, `5V_ISO`, `-15V` = their
+  label voltage, sign included. This is a label heuristic, not a solved circuit.
 - **`cont`** — declared-net connectivity only: probes on the same declared net → 0 Ω; different
-  nets → open (`Infinity` Ω). Wire/trace/lug resistance and board LVS reality are not modelled.
+  nets → `simulated: { open: true }`, which matches a step that expects an open circuit. Wire/trace/lug resistance and board LVS reality are not modelled.
 - **`ohm`** — same-net 0 Ω only; resistance across different nets depends on components and is
   reported unsupported rather than guessed.
 - **`acv` / `freq` / `observe`** — unsupported by the DC simulator (no AC/frequency analysis, no
@@ -124,7 +128,7 @@ unions part pins/nets across `circuits/**/*.yaml`, and checks `events/bench.json
 | `BENCH_STEP_DUPLICATE` | error | Duplicate step id within a scenario. |
 | `BENCH_EXPECT_RANGE` | error | `expect.min`/`expect.max` not finite, or `min > max`. |
 | `BENCH_EXPECT_UNIT` | error | `expect.unit` is empty or its dimension does not match the step kind derived from `instrument.mode`. |
-| `BENCH_PROBE_UNKNOWN` | error | Probe references an unknown circuit part, unknown pin on a known part, or an undeclared net (or no parseable circuit exists). Exact `{ hole }` probes are resolved against the compiled board instead. |
+| `BENCH_PROBE_UNKNOWN` | error | Probe references an unknown circuit part, unknown pin on a known part, or an undeclared net (or no parseable circuit exists). Exact `{ hole }` probes are not checked. |
 | `BENCH_RESULT_MISMATCH` | warning | A logged `events/bench.jsonl` result (scoped to the scenario) disagrees with the typed `expect` range and its numeric measurement. |
 | `BENCH_SIM_MISMATCH` | warning | (Advisory cross-check only, emitted by `crossCheckBenchAgainstSimulator`/`hwb bench verify`) Simulated/classified value falls outside the `expect` range. |
 
@@ -143,7 +147,7 @@ Projects without `reports/debug-scenarios/*.yaml` produce no bench findings.
 - `src/harness/bench.ts`:
   - `validateBenchChecklist(projectDir): Finding[]`
   - `evaluateBenchMeasurement` / `formatTypedExpect` (re-exported)
-  - `simulateExpectedBenchValue(projectDir, step)` (also accepts `(step, projectDir)`)
+  - `probeCircuit(projectDir, input)`
   - `crossCheckBenchAgainstSimulator(projectDir): { checks, findings }`
   - `BENCH_VALIDATION_CODES` (shared code constants)
 
@@ -152,6 +156,9 @@ Projects without `reports/debug-scenarios/*.yaml` produce no bench findings.
 - No full analog AC/frequency simulation, no wire/trace resistance or board LVS in the
   cross-check, no PT2399/op-amp/LM78L05 models; simulated values on unmodelled parts may float and
   are reported unsupported/with notes.
+- The simulator looks for a chip's supply through plain wiring only: a converter, Pico or Nano fed
+  through a switch, a fuse or a mA meter is simulated as off, and a mA meter in a chip's supply lead
+  reads about 0. The simulator says so in its problem list.
 - Static rail classification trusts net names (`PWR_5V` etc.) and can be wrong for unusual
   naming; it exists only as an advisory fallback when the simulator is not live.
 - The simulator cross-check never blocks or replaces the physical bench; a human measurement

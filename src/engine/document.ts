@@ -225,7 +225,8 @@ export function readDoc(raw: unknown): ReadResult {
     }
     const part: PartDoc = { id: p.id, def: def.id, pins };
     if (isNumber(p.value)) {
-      // A resistance or capacitance of nothing (or less) would break the solver: such a part gets its default.
+      // A capacitance of nothing, or anything below it, would break the solver: such a part gets its default.
+      // 0 Ω is a real part, a link.
       const range =
         def.kind === 'resistor' || def.kind === 'pot' || def.kind === 'network'
           ? OHMS
@@ -233,7 +234,7 @@ export function readDoc(raw: unknown): ReadResult {
             ? FARADS
             : null;
       if (!range) part.value = p.value;
-      else if (p.value > 0) part.value = clamp(p.value, range[0], range[1]);
+      else if (p.value > 0 || (p.value === 0 && range === OHMS)) part.value = clamp(p.value, range[0], range[1]);
     }
     if (isNumber(p.state)) part.state = p.state;
     if (isImage(p.data)) part.data = p.data;

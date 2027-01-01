@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BusTrace, busRows, formatBus } from '../src/engine/busview';
+import { BusTrace, type BusRow, type BusViewMode } from '../src/engine/busview';
 import type { BusRecord } from '../src/engine/sim/chips';
 import { buildRom } from '../src/engine/roms6502';
 
@@ -23,24 +23,30 @@ const LOG = [
   row(0.009, 0x8007, 0xad, true, true),
 ];
 
+/** Every row of the trace of a log, oldest first. */
+const rowsOf = (log: BusRecord[], mode: BusViewMode, since?: number): BusRow[] => {
+  const view = new BusTrace();
+  view.update(log, mode, since);
+  return Array.from({ length: view.length }, (_, k) => view.row(k)!);
+};
+
 describe('bus trace formatting', () => {
   it('lists instructions, disassembled, with a pending one shown unfinished', () => {
-    expect(formatBus(LOG, 'instructions')).toEqual([
-      '8000  A9 01     LDA #$01',
-      '8002  8D 00 60  STA $6000',
-      '8005  D0 FA     BNE $8001',
-      '8007  AD        …',
+    expect(rowsOf(LOG, 'instructions').map((r) => [r.addr, r.data, r.text])).toEqual([
+      ['8000', 'A9 01', 'LDA #$01'],
+      ['8002', '8D 00 60', 'STA $6000'],
+      ['8005', 'D0 FA', 'BNE $8001'],
+      ['8007', 'AD', 'LDA …'],
     ]);
   });
   it('lists every cycle with R/W and marks opcode fetches', () => {
-    const lines = formatBus(LOG, 'cycles');
-    expect(lines).toHaveLength(9);
-    expect(lines[0]).toBe('   1.000 ms  8000  R  A9  ▸ LDA #$01');
-    expect(lines[5]).toBe('   6.000 ms  6000  W  01    ');
+    const rows = rowsOf(LOG, 'cycles');
+    expect(rows).toHaveLength(9);
+    expect(rows[0]).toMatchObject({ addr: '8000', rw: 'R', data: 'A9', text: 'LDA #$01' });
+    expect(rows[5]).toMatchObject({ addr: '6000', rw: 'W', data: '01', text: '' });
   });
-  it('hides rows up to a cleared time and caps the line count', () => {
-    expect(formatBus(LOG, 'instructions', 0.004)).toHaveLength(2);
-    expect(formatBus(LOG, 'cycles', -1, 3)).toHaveLength(3);
+  it('hides rows up to a cleared time', () => {
+    expect(rowsOf(LOG, 'instructions', 0.004)).toHaveLength(2);
   });
 });
 
@@ -54,7 +60,7 @@ describe('the bus trace view', () => {
       view.update(log, 'instructions');
     }
     const rows = Array.from({ length: view.length }, (_, k) => view.row(k)!);
-    expect(rows).toEqual(busRows(counted(), 'instructions'));
+    expect(rows).toEqual(rowsOf(counted(), 'instructions'));
     expect(rows.map((r) => r.text)).toEqual(['LDA #$01', 'STA $6000', 'BNE $8001', 'LDA …']);
   });
   it('counts the rows that leave the front when the log drops its oldest cycles', () => {

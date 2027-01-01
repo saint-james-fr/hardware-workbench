@@ -1,4 +1,4 @@
-// Shared simulator chip/IO/state types. Kept leaf-level so chips.ts, lcd.ts, tft.ts and pico/chip.ts
+// Shared simulator chip/IO/state types. Kept leaf-level so chips.ts, lcd.ts and pico/chip.ts
 // can all import it without circular dependencies.
 
 import type { Cpu65 } from './cpu65';
@@ -55,34 +55,6 @@ export interface LcdState {
   busyUntil: number;
 }
 
-export interface TftState {
-  /** The panel's memory, RGB 5-6-5 by row from the top left, red in the top bits. */
-  ram: Uint16Array;
-  cmd: number;
-  args: number[];
-  xs: number;
-  xe: number;
-  ys: number;
-  ye: number;
-  x: number;
-  y: number;
-  madctl: number;
-  /** Bits per pixel: 16, or 18 sent as three bytes. */
-  depth: 16 | 18;
-  /** The bytes of a pixel so far, and how many. */
-  part: number;
-  parts: number;
-  asleep: boolean;
-  on: boolean;
-  inverted: boolean;
-  /** Counts changes to what's shown, so a picture is only redrawn when it's changed. */
-  seq: number;
-  /** A byte coming in bit by bit. */
-  bits: number;
-  acc: number;
-  reset: boolean;
-}
-
 /** Minimal Pico runtime surface stored on ChipState.pico (implemented by PicoRun). */
 export interface PicoState {
   readonly key: string;
@@ -91,7 +63,6 @@ export interface PicoState {
   progress?: number;
   error: { line: number; text: string } | null;
   readonly led: boolean;
-  readonly keepsUp: { cpu: number; pace: number };
   type(text: string | Uint8Array): void;
   close(): void;
   step(io: ChipIO): number;
@@ -124,8 +95,6 @@ export interface ChipIO {
   answers?(pin: number): boolean;
   /** Whether anything but this pin is on its net: another part's pin. */
   connected?(pin: number): boolean;
-  /** Buses from this chip's pins to a part that reads them whole (see `ChipModel.reads`). */
-  readonly links?: readonly BusLink[];
   /** Memory that keeps its contents without power (an EEPROM) was written. */
   wrote(): void;
 }
@@ -152,8 +121,6 @@ export interface ChipState {
   lcd?: LcdState;
   /** A Raspberry Pi Pico's RP2040. */
   pico?: PicoState;
-  /** A TFT screen's controller. */
-  tft?: TftState;
 }
 
 /** Which pins make up a CPU's bus, so the simulator can log it for the bus trace panel. */
@@ -199,36 +166,6 @@ export interface AvrRun {
   type?(text: string): void;
 }
 
-/** How a part reads a bus: words clocked in on the rising edge (serial, 8 bits, while `select` is low), or I2S. */
-export interface BusReader {
-  mode: 'serial' | 'i2s';
-  clock: number;
-  data: number;
-  /** The chip select (serial), or the word select (I2S); 0 for none. */
-  select: number;
-  /** The other pins that say what its words mean: a screen's RES and DC, in that order. */
-  also?: readonly number[];
-}
-
-/**
- * A bus from a microcontroller straight to a part that reads it, when the wires carry nothing else: the
- * microcontroller hands it words instead of putting every edge on the circuit. Pins are the
- * microcontroller's; `select` is 0 when the part's select isn't on one of them.
- */
-export interface BusLink {
-  mode: 'serial' | 'i2s';
-  clock: number;
-  data: number;
-  select: number;
-  deliver(value: number, channel: number, bits: number, at: number): void;
-  screen?: {
-    reset: number;
-    command: number;
-    show(tft: TftState): void;
-    readonly state: ChipState | null;
-  };
-}
-
 export interface ChipModel {
   family: Family;
   vcc: number;
@@ -263,12 +200,6 @@ export interface ChipModel {
   bus?: BusTap;
   /** Below this supply, volts, it's off (default 4). */
   minVcc?: number;
-  /** A bus it can take whole: when only a microcontroller's pins are on the other end of its wires. */
-  reads?: BusReader;
-  word?(io: ChipIO, s: ChipState, value: number, channel: number, bits: number, at: number): void;
-  show?(s: ChipState, tft: TftState): void;
-  /** A microcontroller that can hand such a bus over (it's given `io.links`). */
-  taps?: boolean;
   /**
    * A logic-output optocoupler: its LED is a diode between `anode` and `cathode` (its current is
    * solved in the main ground domain), and the output pin reads it to drive `outputs[0]` in the

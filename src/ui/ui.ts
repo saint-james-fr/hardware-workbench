@@ -8,6 +8,7 @@ import { checkDesk, DeskSync, shape } from '../app/desk-sync';
 import { DeskSyncUI } from './desk-sync-ui';
 import type { SceneSync } from '../app/scene-sync';
 import type { Simulation } from '../app/simulation';
+import { forgetOwnUf2 } from '../engine/sim/pico/chip';
 import type { Store } from '../app/store';
 import type { Tools } from '../app/tools/tools';
 import { emptyDoc, WIRE_COLORS, type CircuitDoc } from '../engine/circuit';
@@ -730,6 +731,7 @@ export class UI {
       if (turn !== this.opening) return void (opened = false);
       this.code.forget();
       this.inspector.forget();
+      forgetOwnUf2();
       this.scratchNetlist = options.netlist ?? null;
       this.store.replace(doc);
       if (options.sync) {

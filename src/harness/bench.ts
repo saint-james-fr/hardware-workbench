@@ -6,7 +6,7 @@
 // `circuits/**/*.yaml`, and logged `events/bench.jsonl` results that disagree with the expected
 // range as warnings.
 //
-// `simulateExpectedBenchValue` / `crossCheckBenchAgainstSimulator` are deliberately conservative
+// `probeCircuit` / `crossCheckBenchAgainstSimulator` are deliberately conservative
 // and advisory: they use the headless Simulator when the compiled circuit is powered and the
 // probed nodes settle to finite voltages, falling back to net-name classification for GND / rail
 // labels and declared-net connectivity for continuity. They never claim full analog simulation and
@@ -30,7 +30,7 @@ import {
 } from '../shared/bench-checklist.js';
 import { parseDebugScenarioYaml } from '../shared/debug-scenarios.js';
 import type { DebugProbePoint, DebugScenario, DebugStep } from '../shared/workspace-types.js';
-import { listCircuitFiles } from './circuit-files.ts';
+import { circuitFileId, listCircuitFiles } from './circuit-files.ts';
 import type { Finding } from './finding.ts';
 import { compileFromYaml } from '../engine/compile/pipeline.js';
 import { Connectivity } from '../engine/netlist.js';
@@ -116,8 +116,8 @@ const isHoleProbe = (point: DebugProbePoint | undefined): boolean =>
 
 const debugStepToTyped = (step: DebugStep): TypedBenchStep => {
   const probes: string[] = [];
-  const red = isHoleProbe(step.probes?.red) ? null : probePointToProbe(step.probes?.red);
-  const black = isHoleProbe(step.probes?.black) ? null : probePointToProbe(step.probes?.black);
+  const red = probePointToProbe(step.probes?.red);
+  const black = probePointToProbe(step.probes?.black);
   if (red) probes.push(red);
   if (black) probes.push(black);
   const detail = step.detail ?? step.explain;
@@ -130,6 +130,14 @@ const debugStepToTyped = (step: DebugStep): TypedBenchStep => {
     ...(step.answer !== undefined ? { answer: step.answer } : {}),
     ...(detail !== undefined ? { detail } : {}),
   };
+};
+
+/** Why a step's leads can't be followed in the netlist, or null. Reading one lead for the other would be worse. */
+const unreadableProbes = (step: DebugStep): string | null => {
+  const { red, black } = step.probes ?? {};
+  if (isHoleProbe(red) || isHoleProbe(black))
+    return 'a { hole } probe names a place on the desk; use { net } or { ref, pin } for a cross-check';
+  return black && !red ? 'the step has a black probe and no red one' : null;
 };
 
 // --- circuit facts (parts, pins, nets) --------------------------------------
@@ -405,7 +413,7 @@ export const validateBenchChecklist = (projectDir: string): Finding[] => {
 
       for (const point of [step.probes?.red, step.probes?.black]) {
         if (!point) continue;
-        if (isHoleProbe(point)) continue; // exact desk hole — resolved against the compiled board
+        if (isHoleProbe(point)) continue; // a place on the desk, not in the netlist
         const probe = probePointToProbe(point);
         if (!probe) continue;
         const finding = probeFinding(probe, facts, stepRef);
@@ -467,7 +475,8 @@ type CompiledCircuit = {
   doc: ReturnType<typeof compileFromYaml>['doc'] | null;
   result: SimResult | null;
   error?: string;
-  problems?: SimResult['problems'];
+  /** Circuit time the reading was taken at, seconds. */
+  after?: number;
 };
 
 type BenchCircuitContext = {
@@ -481,6 +490,10 @@ const buildCircuitContext = (projectDir: string): BenchCircuitContext => {
   return { root, facts: loadCircuitFacts(root), compiled: new Map() };
 };
 
+/** Circuit time given to capacitors before a DC reading, and the most switching worked through for it. */
+const SETTLE_SECONDS = 1;
+const SETTLE_EVENTS = 20_000;
+
 const getCompiledCircuit = (ctx: BenchCircuitContext, facts: CircuitFacts): CompiledCircuit => {
   const cached = ctx.compiled.get(facts.path);
   if (cached) return cached;
@@ -489,8 +502,9 @@ const getCompiledCircuit = (ctx: BenchCircuitContext, facts: CircuitFacts): Comp
     const { doc } = compileFromYaml(facts.text);
     const conn = new Connectivity(doc);
     const sim = new Simulator();
-    const result = sim.run(doc, conn, new Set(), true);
-    entry = { facts, doc, result, problems: result.problems };
+    sim.update(doc, conn, new Set(), true);
+    const after = sim.advance(SETTLE_SECONDS, { maxEvents: SETTLE_EVENTS });
+    entry = { facts, doc, result: sim.snapshot(), after };
   } catch (error) {
     entry = {
       facts,
@@ -554,6 +568,8 @@ const isGroundNetName = (name: string): boolean => {
 const staticNetVoltage = (name: string): number | null => {
   const n = name.trim().toUpperCase();
   if (isGroundNetName(n)) return 0;
+  const negative = /^-(\d+(?:\.\d+)?)V(?:_[A-Z0-9]+)?$/.exec(n);
+  if (negative) return -Number(negative[1]);
   if (n === 'VBUS' || n === 'VUSB') return 5;
   if (n === '3V3' || n === '3.3V') return 3.3;
   const match = /(?:^|[^A-Z0-9])(\d+(?:\.\d+)?)V(?:_[A-Z0-9]+)?$/.exec(n);
@@ -662,10 +678,6 @@ const simulateWithContext = (ctx: BenchCircuitContext, step: TypedBenchStep): Si
       simReason = `simulated node ${redVolts === null || !Number.isFinite(redVolts) ? red : black} is floating/unpowered`;
       continue;
     }
-    const unmodelled = (compiled.problems ?? [])
-      .filter((problem) => problem.code === 'unmodelled_part')
-      .map((problem) => problem.partId)
-      .filter((id): id is string => typeof id === 'string');
     return {
       supported: true,
       value: redVolts - blackVolts,
@@ -674,8 +686,9 @@ const simulateWithContext = (ctx: BenchCircuitContext, step: TypedBenchStep): Si
       reason: `DC operating point from headless simulator (${facts.path})`,
       advisory: true,
       notes: [
-        ...(unmodelled.length > 0
-          ? [`unmodelled circuit parts in simulator: ${[...new Set(unmodelled)].join(', ')}`]
+        ...new Set(compiled.result.problems.map((problem) => problem.message)),
+        ...(compiled.after! < SETTLE_SECONDS
+          ? [`the circuit keeps switching: this is the value after ${compiled.after!.toPrecision(2)} s of circuit time`]
           : []),
         'simulator models are approximate and not physical truth',
       ],
@@ -715,24 +728,6 @@ const simulateWithContext = (ctx: BenchCircuitContext, step: TypedBenchStep): Si
     advisory: true,
   };
 };
-
-export function simulateExpectedBenchValue(projectDir: string, step: TypedBenchStep): SimulatedBenchValue;
-export function simulateExpectedBenchValue(step: TypedBenchStep, projectDir: string): SimulatedBenchValue;
-export function simulateExpectedBenchValue(
-  projectDirOrStep: string | TypedBenchStep,
-  stepOrProjectDir: TypedBenchStep | string,
-): SimulatedBenchValue {
-  const projectDir = typeof projectDirOrStep === 'string' ? projectDirOrStep : stepOrProjectDir;
-  const step = typeof projectDirOrStep === 'string' ? stepOrProjectDir : projectDirOrStep;
-  if (typeof projectDir !== 'string' || !isRecord(step) || typeof step.kind !== 'string') {
-    return {
-      supported: false,
-      reason: 'simulateExpectedBenchValue requires (projectDir, typedStep)',
-      advisory: true,
-    };
-  }
-  return simulateWithContext(buildCircuitContext(projectDir), step as unknown as TypedBenchStep);
-}
 
 export type CircuitProbeInput = {
   kind: Extract<BenchStepKind, 'dcv' | 'acv' | 'freq' | 'cont' | 'ohm'>;
@@ -776,7 +771,9 @@ export type BenchSimCheck = {
   kind: BenchStepKind;
   status: BenchSimCheckStatus;
   simulated?: {
-    value: number;
+    /** Left out when the probes are not connected (`open`). */
+    value?: number;
+    open?: true;
     unit: string;
     source: BenchSimSource;
   };
@@ -801,9 +798,15 @@ export const crossCheckBenchAgainstSimulator = (projectDir: string): BenchSimula
   for (const item of loadBenchScenarios(ctx.root)) {
     if (!item.ok) continue;
     const rel = item.rel;
+    const { variant } = item.scenario;
+    // Variants share net names: a scenario of one variant says nothing about the circuit of another.
+    const scope = variant ? { ...ctx, facts: ctx.facts.filter((f) => circuitFileId(f.path) === variant) } : ctx;
     for (const rawStep of item.scenario.steps) {
       const step = debugStepToTyped(rawStep);
-      const simulated = simulateWithContext(ctx, step);
+      const unreadable = unreadableProbes(rawStep);
+      const simulated: SimulatedBenchValue = unreadable
+        ? { supported: false, reason: unreadable, advisory: true }
+        : simulateWithContext(scope, step);
       const expected = step.expect;
       const base = {
         checklist: rel,
@@ -817,6 +820,15 @@ export const crossCheckBenchAgainstSimulator = (projectDir: string): BenchSimula
           ...base,
           status: 'unsupported',
           message: simulated.reason,
+        });
+        continue;
+      }
+      if (simulated.value === Infinity) {
+        checks.push({
+          ...base,
+          status: 'inconclusive',
+          simulated: { open: true, unit: simulated.unit, source: simulated.source ?? 'net-connectivity' },
+          message: `${simulated.reason}; not compared, because a closed switch or relay is not modelled`,
         });
         continue;
       }

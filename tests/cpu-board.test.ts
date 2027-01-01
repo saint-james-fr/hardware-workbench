@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Connectivity } from '../src/engine/netlist';
-import { encodeBytes, type SimResult } from '../src/engine/sim/simulator';
+import { encodeBytes } from '../src/engine/roms';
+import type { SimResult } from '../src/engine/sim/simulator';
 import { h, pinHole, sameStrip, railNear, Bench } from './helpers/bench';
 
 describe('A 6502 computer on a breadboard', () => {

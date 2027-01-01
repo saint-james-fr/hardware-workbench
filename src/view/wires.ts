@@ -653,7 +653,7 @@ export class WireLayer {
    * Wire currents are amps, positive = wire.a → wire.b. Dots stay hidden below 1 µA.
    */
   setFlow(flow: FlowCurrents | null): boolean {
-    if (!flow || (flow.wires.size === 0 && flow.strips.size === 0)) {
+    if (!flow || flow.graph.edges.length === 0) {
       const had = this.flow !== null || this.flowCurrents !== null;
       this.flowCurrents = null;
       this.disposeFlow();

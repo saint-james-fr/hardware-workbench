@@ -7,10 +7,6 @@ export type BusViewMode = 'instructions' | 'cycles';
 
 const hex = (n: number, digits: number): string => n.toString(16).toUpperCase().padStart(digits, '0');
 
-export function formatTime(t: number): string {
-  return t < 1 ? `${(t * 1000).toFixed(3)} ms` : `${t.toFixed(4)} s`;
-}
-
 /** The instruction fetched in row `i` (an opcode fetch), or null while its operand bytes haven't been read yet. */
 function decode(rows: readonly BusRecord[], i: number): { text: string; bytes: number[] } | null {
   const r = rows[i];
@@ -18,28 +14,6 @@ function decode(rows: readonly BusRecord[], i: number): { text: string; bytes: n
   if (i + length > rows.length) return null;
   const bytes = rows.slice(i, i + length).map((x) => x.data);
   return { text: disassemble((a) => bytes[(a - r.addr) & 0xffff] ?? 0, r.addr).text, bytes };
-}
-
-/** Rows after `since` (a circuit time), as text lines, newest last. */
-export function formatBus(log: readonly BusRecord[], mode: BusViewMode, since = -1, maxLines = 300): string[] {
-  const rows = log.filter((r) => r.t > since);
-  const lines: string[] = [];
-  rows.forEach((r, i) => {
-    if (mode === 'instructions') {
-      if (!r.sync) return;
-      const d = decode(rows, i);
-      lines.push(
-        `${hex(r.addr, 4)}  ${(d ? d.bytes.map((b) => hex(b, 2)).join(' ') : hex(r.data, 2)).padEnd(8)}  ${d ? d.text : '…'}`,
-      );
-    } else {
-      const d = r.sync ? decode(rows, i) : null;
-      const what = r.sync ? (d ? d.text : OPS[r.data].mnemonic) : '';
-      lines.push(
-        `${formatTime(r.t).padStart(11)}  ${hex(r.addr, 4)}  ${r.read ? 'R' : 'W'}  ${hex(r.data, 2)}  ${r.sync ? '▸ ' : '  '}${what}`,
-      );
-    }
-  });
-  return lines.slice(-maxLines);
 }
 
 /** One row of the bus trace table: an instruction, or one clock cycle. */
@@ -176,13 +150,4 @@ export class BusTrace {
       write: !r.read,
     };
   }
-}
-
-/** The same rows as formatBus, as table cells, newest last. */
-export function busRows(log: readonly BusRecord[], mode: BusViewMode, since = -1, maxRows = 300): BusRow[] {
-  const view = new BusTrace();
-  view.update(log, mode, since);
-  const out: BusRow[] = [];
-  for (let k = Math.max(0, view.length - maxRows); k < view.length; k++) out.push(view.row(k)!);
-  return out;
 }

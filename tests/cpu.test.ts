@@ -8,7 +8,7 @@ import {
   type ChipState,
   type Drive,
 } from '../src/engine/sim/chips';
-import { Cpu65, describeOpcode, FLAG } from '../src/engine/sim/cpu65';
+import { Cpu65, FLAG } from '../src/engine/sim/cpu65';
 
 const fixed = (): number => 0.5;
 
@@ -152,12 +152,6 @@ describe('6502 timing', () => {
   it('takes a bit-test branch in five clocks when it falls through', () => {
     expect(cycles([0x0f, 0x10, 0x10], (_, mem) => (mem[0x10] = 0x01))).toBe(5);
     expect(cycles([0x8f, 0x10, 0x10], (_, mem) => (mem[0x10] = 0x01))).toBe(6);
-  });
-
-  it('names opcodes the way a listing would', () => {
-    expect(describeOpcode(0xea)).toBe('NOP');
-    expect(describeOpcode(0xbd)).toBe('LDA abx');
-    expect(describeOpcode(0x07)).toBe('RMB0 zp');
   });
 });
 

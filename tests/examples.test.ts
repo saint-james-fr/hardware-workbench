@@ -3,7 +3,7 @@ import { exampleDoc } from './helpers/examples';
 import { BOARD_LENGTH, BOARD_WIDTH } from '../src/engine/breadboard';
 import type { CircuitDoc } from '../src/engine/circuit';
 import { Connectivity } from '../src/engine/netlist';
-import { lcdText } from '../src/engine/sim/lcd';
+import { lcdText } from './helpers/lcd';
 import { Simulator } from '../src/engine/sim/simulator';
 
 /** Runs a circuit for `seconds` of circuit time and returns its problems and what its LCD shows. */
