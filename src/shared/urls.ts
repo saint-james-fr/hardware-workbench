@@ -130,7 +130,7 @@ export type DeskEmbed = 'breadboard' | 'bench';
 //   project=<projectId>   linked hardware project
 //   variant=<variantId>   variant inside that project
 //   embed=breadboard|bench|...  workspace iframe embed mode
-//   panel=docs            open the docs drawer after the project loads
+//   panel=locks           open the Locks drawer after the project loads
 //
 // One-shot params (consumed on load, then stripped from the address):
 //   circuit=<library path>   open a circuit from the repo circuit library
@@ -145,7 +145,7 @@ export type DeskEmbed = 'breadboard' | 'bench';
 //   #debug                   frame-rate readout in the desk corner
 // ---------------------------------------------------------------------------
 
-export type DeskPanel = 'docs';
+export type DeskPanel = 'locks';
 
 export type DeskUrlState = {
   circuit: string | null;
@@ -184,7 +184,7 @@ export function parseDeskUrl(search: string, hash = ''): DeskUrlState {
   const legacyVariant = trimToNull(params.get('board')); // pre-`variant` name
   const variant = trimToNull(params.get('variant')) ?? legacyVariant;
   const embed = embedModeOf(search);
-  const panel: DeskPanel | null = trimToNull(params.get('panel')) === 'docs' ? 'docs' : null;
+  const panel: DeskPanel | null = trimToNull(params.get('panel')) === 'locks' ? 'locks' : null;
   const fresh = params.has('new');
   const netlist = trimToNull(params.get('netlist'));
   const desk = trimToNull(params.get('desk'));
@@ -229,7 +229,7 @@ export function deskSearch(options: DeskHrefOptions = {}): string {
   set('desk', options.desk);
   if (options.new) params.set('new', '');
   set('embed', options.embed);
-  if (options.panel === 'docs') params.set('panel', 'docs');
+  if (options.panel) params.set('panel', options.panel);
   const query = params.toString().replace(/(^|&)new=(?=&|$)/, '$1new');
   return query ? `?${query}` : '';
 }
@@ -486,8 +486,6 @@ export const apiUrls = {
     `${API_BASE.projects}/${enc(projectId)}/content?path=${enc(path)}`,
   projectLock: (projectId: string, path: string): string =>
     `${API_BASE.projects}/${enc(projectId)}/lock?path=${enc(path)}`,
-  projectBench: (projectId: string, variant?: string | null): string =>
-    `${API_BASE.projects}/${enc(projectId)}/bench${variantQuery(variant)}`,
 
   // Workspace API (`/api/workspace`, public reads + workspace-token mutations).
   workspaceProject: workspaceProjectBase,

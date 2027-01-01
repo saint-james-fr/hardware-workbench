@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -87,8 +87,8 @@ const setupProject = (): { project: string; root: string; middleware: Middleware
   return { project, root, middleware: getMiddleware(ROOT, TOKEN) };
 };
 
-describe('human-only lock/bench channel auth', () => {
-  it('returns 403 for forged lock/bench requests without the per-session token', async () => {
+describe('human-only lock channel auth', () => {
+  it('returns 403 for forged lock requests without the per-session token', async () => {
     const { project, middleware } = setupProject();
     const lockRel = 'locks/u2-pt2399.yaml';
     const lockPath = join(project, lockRel);
@@ -113,41 +113,39 @@ describe('human-only lock/bench channel auth', () => {
     expect(wrongToken.status).toBe(403);
     expect(readFileSync(lockPath, 'utf8')).toContain('status: draft');
 
-    const forgedBench = await invoke(middleware, {
-      method: 'POST',
-      url: '/api/projects/auth-project/bench',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ by: 'human', step: 1, result: 'pass' }),
-    });
-    expect(forgedBench.status).toBe(403);
-    expect(existsSync(join(project, 'events/bench.jsonl'))).toBe(false);
-
     // Read-only API still works without the token (normal dev UX).
     const detail = await invoke(middleware, { method: 'GET', url: '/api/projects/auth-project' });
     expect(detail.status).toBe(200);
     expect(JSON.parse(detail.body).id).toBe('auth-project');
+
+    // A signature covers what was on screen: not a pinout an agent changed meanwhile, nor one never shown.
+    const seen = { ref: 'U2', mpn: 'PT2399', pinout: { '1': 'VCC' }, evidence: [] };
+    for (const [shown, status] of [
+      [{ ...seen, pinout: { '1': 'GND' } }, 409],
+      [undefined, 400],
+    ] as const) {
+      const unseen = await invoke(middleware, {
+        method: 'PUT',
+        url: `/api/projects/auth-project/lock?path=${encodeURIComponent(lockRel)}`,
+        headers: { 'content-type': 'application/json', [HUMAN_TOKEN_HEADER]: TOKEN },
+        body: JSON.stringify({ actor: 'human', locked: true, seen: shown }),
+      });
+      expect(unseen.status).toBe(status);
+      expect(readFileSync(lockPath, 'utf8')).toContain('status: draft');
+    }
 
     // The served page's token authorizes the human-channel mutations.
     const validLock = await invoke(middleware, {
       method: 'PUT',
       url: `/api/projects/auth-project/lock?path=${encodeURIComponent(lockRel)}`,
       headers: { 'content-type': 'application/json', [HUMAN_TOKEN_HEADER]: TOKEN },
-      body: JSON.stringify({ actor: 'human', locked: true }),
+      body: JSON.stringify({ actor: 'human', locked: true, seen }),
     });
     expect(validLock.status).toBe(200);
     const validLockBody = JSON.parse(validLock.body) as { lock: { status: string; locked_by: string } };
     expect(validLockBody.lock.status).toBe('locked');
     expect(validLockBody.lock.locked_by).toBe('human');
     expect(readFileSync(lockPath, 'utf8')).toContain('status: locked');
-
-    const validBench = await invoke(middleware, {
-      method: 'POST',
-      url: '/api/projects/auth-project/bench',
-      headers: { 'content-type': 'application/json', [HUMAN_TOKEN_HEADER]: TOKEN },
-      body: JSON.stringify({ by: 'human', step: 1, result: 'pass' }),
-    });
-    expect(validBench.status).toBe(200);
-    expect(readFileSync(join(project, 'events/bench.jsonl'), 'utf8')).toContain('"by":"human"');
   });
 
   it('injects the token into the served app page only and generates a fresh token per server', () => {

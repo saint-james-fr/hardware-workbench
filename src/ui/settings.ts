@@ -5,16 +5,15 @@
 // reads `panel` itself before the app loads, so the page doesn't jump.
 
 const KEYS = {
-  theme: 'breadboard-sim/theme',
   snapping: 'breadboard-sim/snapping',
   panel: 'breadboard-sim/panel',
   wireQuality: 'breadboard-sim/wire-quality',
   pinNames: 'breadboard-sim/pin-names',
   magnifier: 'bredbord/magnifier',
   selectFirst: 'bredbord/select-first',
-  polarityOnHover: 'breadboard-sim/polarity-on-hover',
   recentParts: 'breadboard-sim/recent-parts',
   folded: 'breadboard-sim/folded',
+  notesHidden: 'breadboard-sim/notes-hidden',
   hideWires: 'breadboard-sim/hide-wires',
   flow: 'breadboard-sim/flow',
   dockHeight: 'breadboard-sim/dock-height',

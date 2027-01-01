@@ -9,11 +9,10 @@ html.embed #home,
 html.embed .bar1 .name,
 html.embed #proj-ctx,
 html.embed #empty,
-html.embed #docs-drawer,
-html.embed #bench-panel,
-html.embed #docs-btn,
+html.embed #locks-drawer,
+html.embed #locks-btn,
 html.embed #bench-btn,
-/* Inspector's "Open bench checklist" button: the workspace owns Bench, not the app panel. */
+/* The page around the desk is the Bench page already. */
 html.embed .bench-open {
   display: none !important;
 }
@@ -31,22 +30,6 @@ html.embed #menu-main [data-circuit-library],
 html.embed #menu-main #circuit-library-sub,
 html.embed #menu-main > .msep {
   display: none !important;
-}
-
-/* Embedded app fills whatever iframe/fullscreen surface the workspace gives it. */
-html.embed,
-html.embed body,
-html.embed #app {
-  min-width: 0;
-}
-
-html.embed .app {
-  min-width: 0;
-}
-
-/* Keep the desk flush to the embedded viewport even on narrow iframe containers. */
-html.embed .work {
-  min-width: 0;
 }
 
 /* Links out of the desk are the application's job here. */

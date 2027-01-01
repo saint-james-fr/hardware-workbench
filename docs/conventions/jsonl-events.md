@@ -64,7 +64,7 @@ Example:
 | `result` | yes | `pass` \| `fail` \| `skip` |
 | `by` | no | `human` \| `agent` \| `tool` (human UI writes `human`) |
 | `measurement` | no | object, e.g. `{"net":"AUDIO_R","v_dc":4.95}` |
-| `selection` | no | object; selected refs/nets/holes when logged from bench panel |
+| `selection` | no | object; selected refs/nets/holes when logged on the Bench page |
 | `seeded` | no | bool (seed rows are PO-waived, not live) |
 | `note` | no | string |
 | `images` | no | `string[]` project image paths under `assets/` (pasted/dropped bench step photos) |

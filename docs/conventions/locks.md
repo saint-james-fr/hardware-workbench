@@ -27,7 +27,7 @@ Why not a single index file:
 
 ## Content-addressed hashes
 
-On every human lock, the harness recomputes and writes `pinout_sha256` and `evidence_sha256` alongside `locked_by`, `locked_at`, and `status: locked`. They bind the lock file to the exact pinout and citations reviewed by the human; `hwb validate` recomputes them whenever present.
+On every human lock, the harness recomputes and writes `pinout_sha256` and `evidence_sha256` alongside `locked_by`, `locked_at`, and `status: locked`. They bind the lock file to the exact pinout and citations reviewed by the human: the desk shows both on the lock card, sends them back with the signature, and the server answers 409 when the file says something else by then; `hwb validate` recomputes them whenever present.
 
 Canonical serialization (helpers in `src/harness/lock-hashes.ts`; lowercase SHA-256 hex):
 

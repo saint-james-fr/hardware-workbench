@@ -67,12 +67,6 @@
   border-radius: 50%;
   background: #1f1d1a;
 }
-.notes.read .note-dot {
-  pointer-events: none;
-}
-.notes.read .note {
-  pointer-events: none;
-}
 .notes.dragging .note,
 .notes.dragging .note-dot {
   cursor: grabbing;
@@ -120,9 +114,6 @@
   .note:hover .note-x {
     display: block;
   }
-}
-.notes.read .note-x {
-  display: none;
 }
 @media (pointer: coarse) {
   .note.editing .note-x {

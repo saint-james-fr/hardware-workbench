@@ -31,7 +31,7 @@ An **agent-first harness** for **any** hardware project: idea → spec → parts
 ┌───────────────────────────▼─────────────────────────────────┐
 │  Visualizer — hardware-workbench fork (Three.js desk + sim)   │
 │  enrich simulation · trim upstream social/phone/community   │
-│  lock UI · docs drawer · bench checklist · current flow     │
+│  lock UI · bench checklist · current flow                   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -97,8 +97,8 @@ Start by **listing what we remove** from upstream — [bredbord-fork-trim-list.m
 - **Current flow** on wires (new render; upstream lacks it — see research 04).
 - **Pico actually simulating (landed, option c)**: real RP2040 emulation via `rp2040-wasm` — MicroPython or `.uf2`, real GPIO/ADC/serial, explicit MCU power (USB default / external 5 V on VBUS).
 - **Point multimeter — removed after PO review**: the existing physical multimeter covers two-point probing; no in-app probe UX.
-- **Imported docs**: datasheet PDF, BOM, order recap in a drawer.
-- **External agent + copied selection context**: selection context is copied for an external agent that generates a checklist; the human answers in the bench panel and results append to `events/bench.jsonl`. **No in-app agent chat or pipeline.**
+- **Locks**: each pinout beside its datasheet page, signed by a person in a drawer.
+- **External agent + copied selection context**: selection context is copied for an external agent that generates a checklist; the human answers on the Bench page and results append to `events/bench.jsonl`. **No in-app agent chat or pipeline.**
 
 Shell UX: design-lab mocks validated **direction A-refined** (project spine, stage tokens, real 3D desk embed; see `docs/workbench/mock/DESIGN-BRIEF.md`); the real workspace shell is implemented in `/app/` (P2.4).
 

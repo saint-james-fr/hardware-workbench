@@ -77,9 +77,10 @@ measurement against `expect.min/max/unit` and returns
 
 **Human-only results.** The Bench page shows step probes/range and a **suggested**
 PASS/FAIL/INCONCLUSIVE from the range as the human types, but it never auto-sends an event: the
-human must click PASS/FAIL/SKIP, and the dev API writes `by: "human"` (`appendBenchEvent` also
-sends the human channel token) with `scenario: <scenario-id>`. An agent cannot write a
-human-attributed result through the panel/API. Seeded/PO-waived rows stay labeled as seeds.
+human must click PASS/FAIL/SKIP, and the dev API writes `by: "human"` (`appendWorkspaceBenchEvent`,
+behind the page's own token) with `scenario: <scenario-id>`. An agent cannot write a
+human-attributed result through MCP. A bare number (`4.52`, `4,52 V`) is stored as the step's measurement with its
+key and unit, so `hwb bench verify` can judge it; other text goes in `note`. Seeded/PO-waived rows stay labeled as seeds.
 
 ## Simulator cross-check (advisory, not physical truth)
 

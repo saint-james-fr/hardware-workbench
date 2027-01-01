@@ -42,7 +42,7 @@ describe('dev surface routing', () => {
       'netlist=x',
       'desk=x',
       'new',
-      'project=p&panel=docs',
+      'project=p&panel=locks',
     ]) {
       expect(to(`/app/?${query}`)).toBe(`/desk/?${query}`);
     }

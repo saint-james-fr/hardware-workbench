@@ -222,9 +222,7 @@ function makeLeadGuide(from: THREE.Vector3, to: THREE.Vector3, color: number): T
 }
 
 const instrumentMode = (instrument: DeskInstrument | undefined): MeterMode | null => {
-  if (!instrument || instrument.kind !== 'multimeter') return null;
-  if (instrument.mode === 'off') return null;
-  return instrument.mode as MeterMode;
+  return !instrument || instrument.mode === 'off' ? null : instrument.mode;
 };
 
 export class DebugOverlay {

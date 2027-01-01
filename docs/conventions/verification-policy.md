@@ -47,7 +47,7 @@ says ORDER. ERC, DRC, parity and checksums compare the design with itself; they 
 | Gate | Owner | Resolve |
 | --- | --- | --- |
 | G0/G1 goals, benchmark, spec | PO answers kickoff questions; agent writes files | Workspace Docs/Spec pages or `spec/*.md`; decisions via `hwb log decision` |
-| G2 datasheet analysis / pin locks | **Human** verifies + locks in workspace lock UI (agents draft only) | Workspace Docs drawer → lock, or API `setProjectLock` (human token) |
+| G2 datasheet analysis / pin locks | **Human** verifies + locks in workspace lock UI (agents draft only) | 3D desk → Locks: check the pinout against the linked datasheet page, then lock; or API `setProjectLock` (human token) |
 | BOM/orders mapping (needs-human-check) | Human confirms vendor/order lines | `orders/*/index.yaml` + `hwb order attach` |
 | G5 bench measurements | **Waived in Mode B**; human optional | `events/bench.jsonl` or waiver decision |
 | G6 first power-up | **Human only** | physical bench (not automatable) |

@@ -1,6 +1,4 @@
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   evaluateBenchMeasurement,
   formatTypedExpect,
@@ -9,21 +7,8 @@ import {
   parseMeasurementInput,
   unitMatchesKind,
 } from '../src/shared/bench-checklist.js';
-import { appendBenchEvent } from '../src/harness/project-registry.js';
-import { makeTempProject } from '../src/harness/project.js';
 import { createDoc } from '../src/engine/circuit.js';
 import { benchSelectionContext } from '../src/ui/bench-context.js';
-
-const dirs: string[] = [];
-const tempProject = (): string => {
-  const dir = makeTempProject({ name: 'bench-demo' });
-  dirs.push(join(dir, '..'));
-  return dir;
-};
-
-afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
-});
 
 describe('bench events + measurement helpers', () => {
   it('parses bench events with scenario tags and string step ids', () => {
@@ -50,26 +35,6 @@ describe('bench events + measurement helpers', () => {
       net: 'AUDIO_R',
     });
     expect(parseMeasurementInput('   ')).toBeNull();
-  });
-
-  it('appends human bench events with scenario to events/bench.jsonl and rejects bad results', () => {
-    const dir = tempProject();
-    mkdirSync(join(dir, 'events'), { recursive: true });
-    const ev = appendBenchEvent(dir, {
-      scenario: 'j2-continuity',
-      step: 1,
-      result: 'pass',
-      measurement: { v_dc: 4.52 },
-      selection: ['U4', 'MIX_OUT'],
-    });
-    expect(ev.kind).toBe('bench.step');
-    expect(ev.by).toBe('human');
-    expect(ev.scenario).toBe('j2-continuity');
-    const lines = readFileSync(join(dir, 'events/bench.jsonl'), 'utf8').trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0]!).measurement).toEqual({ v_dc: 4.52 });
-    expect(JSON.parse(lines[0]!).scenario).toBe('j2-continuity');
-    expect(() => appendBenchEvent(dir, { step: 2, result: 'maybe' as unknown as 'pass' })).toThrow(/pass/);
   });
 
   it('builds selection context with refs, nets and holes from a compiled-style doc', () => {

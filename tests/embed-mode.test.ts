@@ -22,7 +22,7 @@ describe('embed mode detection', () => {
     expect(embedClasses(embedModeOf(''))).toEqual([]);
   });
 
-  it('strips ?panel=docs only in embed mode', () => {
+  it('strips ?panel=locks only in embed mode', () => {
     let replaced: string | null = null;
     const history = {
       replaceState: (_data: unknown, _title: string, url: string | URL | null) => {
@@ -31,19 +31,19 @@ describe('embed mode detection', () => {
     };
     sanitizeEmbedUrl(
       {
-        href: 'http://localhost:5173/desk/?embed=bench&panel=docs&project=demo-pedal',
-        search: '?embed=bench&panel=docs&project=demo-pedal',
+        href: 'http://localhost:5173/desk/?embed=bench&panel=locks&project=demo-pedal',
+        search: '?embed=bench&panel=locks&project=demo-pedal',
       },
       history,
     );
     expect(replaced).not.toBeNull();
     expect(replaced).toContain('embed=bench');
     expect(replaced).toContain('project=demo-pedal');
-    expect(replaced).not.toContain('panel=docs');
+    expect(replaced).not.toContain('panel=locks');
 
     replaced = null;
     sanitizeEmbedUrl(
-      { href: 'http://localhost:5173/desk/?panel=docs&project=demo-pedal', search: '?panel=docs&project=demo-pedal' },
+      { href: 'http://localhost:5173/desk/?panel=locks&project=demo-pedal', search: '?panel=locks&project=demo-pedal' },
       history,
     );
     expect(replaced).toBeNull();

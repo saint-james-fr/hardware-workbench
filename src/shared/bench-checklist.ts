@@ -111,6 +111,18 @@ const MEASUREMENT_KEYS_BY_KIND: Record<BenchStepKind, readonly string[]> = {
   observe: [],
 };
 
+const KIND_BY_METER_MODE: Record<string, BenchStepKind> = {
+  cont: 'cont',
+  ohm: 'ohm',
+  dcv: 'dcv',
+  acv: 'acv',
+  hz: 'freq',
+};
+
+/** What a step measures, from the meter mode it asks for. */
+export const benchStepKind = (meterMode: string | undefined): BenchStepKind =>
+  KIND_BY_METER_MODE[meterMode ?? ''] ?? 'observe';
+
 /** Measurement object key the UI/harness should use for a numeric value of this kind. */
 export const measurementKeyForKind = (kind: BenchStepKind): string => {
   switch (kind) {
@@ -323,6 +335,20 @@ export const parseBenchEvents = (jsonl: string): BenchEvent[] => {
     }
   }
   return out;
+};
+
+/**
+ * What was typed as a reading, as a measurement: a bare number (`4.52`, `4,52 V`) gets the key and the
+ * unit of its step, anything else is read as `key=value` pairs. Null when it is only text (`OL`).
+ */
+export const parseReading = (text: string, kind: BenchStepKind, unit?: string): Record<string, unknown> | null => {
+  const bare = /^([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[+-]?\d+)?)\s*([a-zΩω]*)$/iu.exec(text.trim());
+  if (!bare) return parseMeasurementInput(text);
+  const typedUnit = bare[2] || unit?.trim();
+  return {
+    [measurementKeyForKind(kind)]: Number(bare[1]!.replace(',', '.')),
+    ...(typedUnit ? { unit: typedUnit } : {}),
+  };
 };
 
 /** Parse a free-form measurement input (`v_dc=4.52 ohms=0.2`) into an object. */

@@ -1,17 +1,15 @@
 // Desk <-> workspace bridge protocol. Shared by the embedded 3D app and /workspace pages.
 // Same-origin iframe postMessage + window.hwbDesk expose the same message shapes.
 
+import { isMeterMode, type MeterMode } from '../engine/meter';
 import { isLvsStatus, type LvsStatus } from './lvs';
 
 export type DeskProbePoint =
   { ref: string; pin?: string | number; hole?: string } | { ref?: string; hole: string } | { net: string };
 
-export const DESK_METER_MODES = ['off', 'dcv', 'acv', 'hz', 'ohm', 'diode', 'cont', 'ma', 'a'] as const;
-export type DeskMeterMode = (typeof DESK_METER_MODES)[number];
-
 export type DeskInstrument = {
   kind: 'multimeter';
-  mode: DeskMeterMode;
+  mode: MeterMode;
 };
 
 export type DeskFocus =
@@ -46,7 +44,7 @@ export type DeskInstrumentPowerAction = 'on' | 'off' | 'unchanged';
 /** Live simulated value shown by the desk multimeter; lets Bench show simulated vs measured side by side. */
 export type DeskMeterReading = {
   meterId: string;
-  mode: DeskMeterMode;
+  mode: MeterMode;
   text: string;
   unit: string;
   /** Base-unit value when finite; null for OL / non-finite readings. */
@@ -108,13 +106,10 @@ export const isDeskProbePoint = (value: unknown): value is DeskProbePoint => {
   return typeof p.ref === 'string' && p.ref.trim().length > 0;
 };
 
-export const isDeskMeterMode = (value: unknown): value is DeskMeterMode =>
-  typeof value === 'string' && (DESK_METER_MODES as readonly string[]).includes(value);
-
 export const isDeskInstrument = (value: unknown): value is DeskInstrument => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const i = value as Record<string, unknown>;
-  return i.kind === 'multimeter' && isDeskMeterMode(i.mode);
+  return i.kind === 'multimeter' && isMeterMode(i.mode);
 };
 
 export const isDeskHoleRef = (value: unknown): value is DeskHoleRef => {
@@ -146,7 +141,7 @@ export const isDeskMeterReading = (value: unknown): value is DeskMeterReading =>
   return (
     typeof r.meterId === 'string' &&
     r.meterId.trim().length > 0 &&
-    isDeskMeterMode(r.mode) &&
+    isMeterMode(r.mode) &&
     typeof r.text === 'string' &&
     typeof r.unit === 'string' &&
     (r.value === null || (typeof r.value === 'number' && Number.isFinite(r.value))) &&

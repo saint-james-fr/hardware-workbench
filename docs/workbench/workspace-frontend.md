@@ -78,8 +78,7 @@ Everything the UI writes is a plain project file documented in
 - **Spec markdown editing**: the spec doc card uses the same rendered markdown editor — markdown
   files are edited as rendered rich text (toolbar + markdown shortcuts, Cmd/Ctrl+S to save) and
   serialized back to markdown on save, with paste/drop/attach image support (uploads + inserts
-  relative markdown links). Frozen docs render read-only without the toolbar. The docs drawer also
-  renders project-relative `assets/` images.
+  relative markdown links). Frozen docs render read-only without the toolbar.
 - **Comments**: append-only `events/comments.jsonl` (`{id, ts, by, doc, quote?, body, parent?, images?}`);
   the composer attaches pasted/dropped/picked images (shown as thumbnails in the thread).
 - **Doc freeze**: `doc-locks.json` at project root — separate from physical `locks/*.yaml`; frozen
@@ -225,7 +224,7 @@ into `/app/` only). Reads are public; all mutations require `X-HWB-Workspace-Tok
 - **Fullscreen**: both pages request fullscreen on the desk surface wrapper (not the shell);
   Esc/exit button work; `aria-pressed`/labels update.
 - **App embed cleanup**: `embed=breadboard|bench` adds pre-paint classes and hides app home/name/
-  project bar/docs/bench drawers and all non-desk menu entries (New circuit, Open file,
+  project bar/Locks drawer and all non-desk menu entries (New circuit, Open file,
   Import netlist YAML, Add from file, Save to file, Saved desks, Circuit library);
   only Settings and Shortcuts stay in the main menu. Desk tools, parts panel (folded by default,
   open via the right-edge handle), selection/inspector, run/power, probes/notes remain.
@@ -252,8 +251,7 @@ See [desk-bridge.md](./desk-bridge.md) for the full protocol and examples. In sh
   visible `:focus-visible`, labeled inputs/selects/buttons, role=tablist/tab/tabpanel with keyboard
   arrows for History tabs, accessible command palette (focus trap/Escape/arrows), on
   every page, live regions for toasts/status, reduced-motion CSS.
-- No unsafe `innerHTML` from project file content (DOM/textContent rendering in workspace pages;
-  existing docs drawer renderer unchanged).
+- No unsafe `innerHTML` from project file content (DOM/textContent rendering in workspace pages).
 - Responsive layout: sidebar/topbar wrap/collapse at narrow widths; desk pages stack Bench guide
   above desk when the page is narrower than 1200px; fullscreen restores full desk.
 

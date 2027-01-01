@@ -57,7 +57,7 @@ describe('query helpers', () => {
     expect(searchParamsOf('/app/?page=spec#needs').get('page')).toBe('spec');
     expect(searchParamsOf('http://localhost:5173/desk/?embed=bench').get('embed')).toBe('bench');
 
-    expect(removeUrlParams('http://localhost:5173/desk/?embed=bench&panel=docs&project=p#debug', ['panel'])).toBe(
+    expect(removeUrlParams('http://localhost:5173/desk/?embed=bench&panel=locks&project=p#debug', ['panel'])).toBe(
       'http://localhost:5173/desk/?embed=bench&project=p#debug',
     );
   });
@@ -66,7 +66,7 @@ describe('query helpers', () => {
 describe('desk app URL contract', () => {
   it('parses every documented desk param and folds the legacy board alias', () => {
     const state = parseDeskUrl(
-      '?project=demo-pedal&board=legacy-variant&embed=breadboard&panel=docs&circuit=demo-pedal/prototype-v1&netlist=foo&desk=bar&new',
+      '?project=demo-pedal&board=legacy-variant&embed=breadboard&panel=locks&circuit=demo-pedal/prototype-v1&netlist=foo&desk=bar&new',
       '#debug',
     );
     expect(state).toEqual({
@@ -74,7 +74,7 @@ describe('desk app URL contract', () => {
       project: 'demo-pedal',
       variant: 'legacy-variant',
       embed: { active: true, kind: 'breadboard', value: 'breadboard' },
-      panel: 'docs',
+      panel: 'locks',
       new: true,
       netlist: 'foo',
       desk: 'bar',
@@ -93,7 +93,7 @@ describe('desk app URL contract', () => {
 
   it('flags opening URLs only when a circuit/project is requested', () => {
     expect(parseDeskUrl('').opening).toBe(false);
-    expect(parseDeskUrl('?panel=docs').opening).toBe(false);
+    expect(parseDeskUrl('?panel=locks').opening).toBe(false);
     for (const search of ['?circuit=x', '?new', '?netlist=a', '?desk=a', '?project=p']) {
       expect(parseDeskUrl(search).opening).toBe(true);
     }
@@ -108,9 +108,9 @@ describe('desk app URL contract', () => {
         variant: 'v/1',
         circuit: 'circuits/foo.yaml',
         embed: 'bench',
-        panel: 'docs',
+        panel: 'locks',
       }),
-    ).toBe('/desk/?project=a+b%26c&variant=v%2F1&circuit=circuits%2Ffoo.yaml&embed=bench&panel=docs');
+    ).toBe('/desk/?project=a+b%26c&variant=v%2F1&circuit=circuits%2Ffoo.yaml&embed=bench&panel=locks');
     expect(deskHref({ new: true })).toBe('/desk/?new');
     expect(deskHref({ project: 'p', hash: 'debug' })).toBe('/desk/?project=p#debug');
   });
@@ -127,20 +127,20 @@ describe('desk app URL contract', () => {
   it('canonicalizes the address: strips one-shot params, unknown params and legacy aliases', () => {
     expect(
       canonicalDeskUrl(
-        'http://localhost:5173/desk/?board=legacy&circuit=x&new&netlist=a&desk=b&project=p&embed=bench&panel=docs&unknown=1#debug',
+        'http://localhost:5173/desk/?board=legacy&circuit=x&new&netlist=a&desk=b&project=p&embed=bench&panel=locks&unknown=1#debug',
       ),
-    ).toBe('/desk/?project=p&variant=legacy&embed=bench&panel=docs#debug');
+    ).toBe('/desk/?project=p&variant=legacy&embed=bench&panel=locks#debug');
     expect(canonicalDeskUrl('/desk/?project=p')).toBe('/desk/?project=p');
     expect(canonicalDeskUrl('/desk/?circuit=demo-pedal/prototype-v1')).toBe('/desk/');
   });
 
   it('updates persistent desk state without losing embed/panel/hash', () => {
     expect(
-      updateDeskUrl('/desk/?embed=breadboard&panel=docs&board=old#debug', {
+      updateDeskUrl('/desk/?embed=breadboard&panel=locks&board=old#debug', {
         project: 'demo-pedal',
         variant: 'prototype-v1',
       }),
-    ).toBe('/desk/?project=demo-pedal&variant=prototype-v1&embed=breadboard&panel=docs#debug');
+    ).toBe('/desk/?project=demo-pedal&variant=prototype-v1&embed=breadboard&panel=locks#debug');
     expect(updateDeskUrl('/desk/?project=old', { project: null, variant: null })).toBe('/desk/');
   });
 
@@ -200,7 +200,6 @@ describe('API and asset URL builders', () => {
       '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf',
     );
     expect(apiUrls.projectLock('p', 'locks/u2.yaml')).toBe('/api/projects/p/lock?path=locks%2Fu2.yaml');
-    expect(apiUrls.projectBench('p')).toBe('/api/projects/p/bench');
 
     expect(apiUrls.workspaceProject('demo-pedal')).toBe('/api/workspace/projects/demo-pedal');
     expect(apiUrls.workspaceOverview('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/overview');

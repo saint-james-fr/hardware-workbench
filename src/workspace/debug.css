@@ -793,6 +793,16 @@
 .bench-input::placeholder {
   color: var(--ink-3);
 }
+.bench-verdict {
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+.bench-verdict[data-verdict='pass'] {
+  color: var(--ok);
+}
+.bench-verdict[data-verdict='fail'] {
+  color: var(--bad);
+}
 .bench-log-actions {
   display: flex;
   align-items: center;

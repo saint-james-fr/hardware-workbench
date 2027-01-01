@@ -45,6 +45,20 @@ export const resolveProjectDocTarget = (currentPath: string, href: string): stri
 
 export const projectContentUrl = (projectId: string, path: string): string => apiUrls.projectContent(projectId, path);
 
+/** The stored PDF one piece of a lock's evidence cites, opened at the cited page. */
+export const lockEvidenceUrl = (
+  projectId: string,
+  docs: readonly ProjectDocLike[],
+  mpn: string,
+  evidence: Record<string, unknown>,
+): string | null => {
+  const sidecar = typeof evidence.sha256_file === 'string' ? evidence.sha256_file : '';
+  const part = /^datasheets\/(.+)\.sha256\.json$/.exec(sidecar)?.[1] ?? mpn;
+  const url = localProjectDatasheetUrl(projectId, docs, part);
+  const page = Number(evidence.page);
+  return url && Number.isInteger(page) && page > 0 ? `${url}#page=${page}` : url;
+};
+
 /** Link to a datasheet already fetched into the project, if the project has one for this part. */
 export const localProjectDatasheetUrl = (
   projectId: string,

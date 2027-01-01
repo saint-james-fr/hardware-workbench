@@ -109,6 +109,14 @@ export class CodePanel {
     else this.open();
   }
 
+  /** Another circuit is on the desk: its chips may reuse the ids of the last one's. */
+  forget(): void {
+    this.drafts.clear();
+    this.messages.clear();
+    this.errLine.clear();
+    this.key = '';
+  }
+
   private targets(): Target[] {
     const doc = this.store.doc;
     return doc.parts.flatMap((p): Target[] => {
@@ -310,6 +318,7 @@ export class CodePanel {
         },
         { history: false },
       );
+      this.store.markChanged();
       this.messages.set(part.id, {
         ok: true,
         text:

@@ -6,6 +6,7 @@
 
 import { parse as parseYaml } from 'yaml';
 import type { DebugProbePoint, DebugScenario, DebugScenarioView, DebugStep } from './workspace-types';
+import { isMeterMode, METER_MODES } from '../engine/meter';
 import { isNonEmptyString, isRecord } from './guards';
 
 export type DebugScenarioParseResult =
@@ -43,7 +44,6 @@ const ANSWERS = new Set(['pass-fail', 'number', 'text']);
 const SCENARIO_KEYS = new Set(['id', 'title', 'created_by', 'goal', 'variant', 'selection', 'steps']);
 const PROBES_KEYS = new Set(['red', 'black']);
 const INSTRUMENT_KEYS = new Set(['kind', 'mode']);
-const METER_MODES = new Set(['off', 'dcv', 'acv', 'hz', 'ohm', 'diode', 'cont', 'ma', 'a']);
 const SCENARIO_ID_PATTERN = /^[A-Za-z0-9][\w.-]*$/;
 const BENCH_RESULTS = new Set(['pass', 'fail', 'skip']);
 
@@ -227,8 +227,8 @@ export const parseDebugStep = (value: unknown, index = 0): DebugStep => {
       if (value.instrument.kind !== 'multimeter') {
         instrumentErrors.push(`${label}.instrument: \`kind\` must be \`multimeter\``);
       }
-      if (!isNonEmptyString(value.instrument.mode) || !METER_MODES.has(value.instrument.mode)) {
-        instrumentErrors.push(`${label}.instrument: \`mode\` must be one of ${[...METER_MODES].join(', ')}`);
+      if (!isMeterMode(value.instrument.mode)) {
+        instrumentErrors.push(`${label}.instrument: \`mode\` must be one of ${METER_MODES.join(', ')}`);
       }
       errors.push(...instrumentErrors);
       if (instrumentErrors.length === 0) {

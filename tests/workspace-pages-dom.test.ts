@@ -87,10 +87,26 @@ describe('workspace pages mount through WorkspacePageModule', () => {
         (button) => button.textContent?.trim() === 'Log pass',
       );
       expect(pass, 'Log pass button rendered').toBeTruthy();
+      const reading = fixture.rootEl.querySelector<HTMLInputElement>('#bench-reading-input')!;
+      const verdict = fixture.rootEl.querySelector<HTMLElement>('.bench-verdict')!;
+      expect(verdict.textContent).toBe('Expected 4.5–5.5 V');
+      for (const [typed, suggestion] of [
+        ['4.1', 'fail'],
+        ['4.9', 'pass'],
+      ] as const) {
+        reading.value = typed;
+        reading.dispatchEvent(new Event('input'));
+        expect(verdict.dataset.verdict).toBe(suggestion);
+      }
       pass!.click();
       await flushDom(10);
       expect(fixture.calls.logBench).toHaveLength(1);
-      expect(fixture.calls.logBench[0]).toMatchObject({ scenario: 'power', step: 1, result: 'pass' });
+      expect(fixture.calls.logBench[0]).toMatchObject({
+        scenario: 'power',
+        step: 1,
+        result: 'pass',
+        measurement: { v_dc: 4.9, unit: 'V' },
+      });
       expect(fixture.toasts.some((toast) => toast.message.includes('Logged step 1'))).toBe(true);
       const step1 = fixture.rootEl.querySelector<HTMLButtonElement>('[data-step-key="1"]')!;
       const step2 = fixture.rootEl.querySelector<HTMLButtonElement>('[data-step-key="2"]')!;

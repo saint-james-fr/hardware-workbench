@@ -50,6 +50,7 @@ import { icon, paintIcons, WIRE_CSS } from './px';
 import { meterRef, nextRef, partRef, scopeRef, supplyRef, wireRef } from '../shared/refs';
 import { scopeCard } from './scope-card';
 import { aboutPart } from './about';
+import { lockCard } from './lock-card';
 import { deskTraceFor } from '../engine/compile/analyze/desk-trace.js';
 import { compilePinKey, holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
 import { netFocusForPin } from '../engine/compile/analyze/net-path.js';
@@ -90,44 +91,6 @@ const BAND_CSS: Record<string, string> = {
   white: '#f1f1f1',
   gold: '#b99733',
   silver: '#babdc2',
-};
-
-/** What a chip does, in a sentence, for its card. */
-const CHIP_NOTES: Record<string, string> = {
-  '74LS00': 'Four 2-input NAND gates',
-  '74LS02': 'Four 2-input NOR gates',
-  '74LS04': 'Six inverters (NOT gates)',
-  '74HC04': 'Six HC inverters (NOT gates), 2–6 V supply',
-  '74LS08': 'Four 2-input AND gates',
-  '74LS10': 'Three 3-input NAND gates',
-  '74LS11': 'Three 3-input AND gates',
-  '74LS14': 'Six inverters with Schmitt-trigger inputs',
-  '74LS27': 'Three 3-input NOR gates',
-  '74LS32': 'Four 2-input OR gates',
-  '74LS86': 'Four 2-input XOR gates',
-  '74LS74': 'Two D flip-flops',
-  '74LS76': 'Two JK flip-flops',
-  '74LS107': 'Two JK flip-flops',
-  '74LS138': 'A 3-to-8 line decoder',
-  '74LS139': 'Two 2-to-4 line decoders',
-  '74LS47': 'A BCD to 7-segment decoder, for common anode displays',
-  '74LS125': 'Four buffers with tri-state outputs',
-  '74LS157': 'Four 2-to-1 switches (multiplexers)',
-  '74HC153': 'Two 4-to-1 switches (multiplexers) sharing their select inputs',
-  '74LS161': 'A 4-bit counter',
-  '74LS193': 'A 4-bit up and down counter',
-  '74LS173': 'A 4-bit register with tri-state outputs',
-  '74LS245': 'An 8-bit bus buffer, both ways',
-  '74LS273': 'An 8-bit register',
-  '74LS283': 'A 4-bit adder',
-  '74HC595': 'An 8-bit shift register with a latch',
-  '74HC165': 'An 8-bit shift register that loads eight inputs at once and shifts them out one by one',
-  NE555: 'A timer, for clocks and delays',
-  W65C02S: 'A 6502 processor',
-  AT28C256: '32K EEPROM',
-  '28C16': '2K EEPROM',
-  '62256': '32K RAM',
-  '74LS189': '64-bit RAM, 16 words of 4 bits, inverted outputs',
 };
 
 const capacitorValues = (def: CapacitorDef): readonly number[] =>
@@ -176,6 +139,8 @@ export class Inspector {
   private filePick: { kind: 'rom' | 'firmware'; id: Id } | null = null;
   /** Where each memory chip's hex view starts. */
   private readonly memFrom = new Map<Id, number>();
+  /** MicroPython typed for a Pico and not saved to it yet. */
+  private readonly picoDrafts = new Map<Id, string>();
   private tracePin: { id: Id; index: number } | null = null;
   private readonly deps: InspectorDeps;
 
@@ -204,6 +169,11 @@ export class Inspector {
 
   get isOpen(): boolean {
     return !!this.key;
+  }
+
+  /** Another circuit is on the desk: what was typed for the last one's parts goes. */
+  forget(): void {
+    this.picoDrafts.clear();
   }
 
   /** Rebuilds the card if what it shows has changed, then brings its live readings up to date. */
@@ -271,15 +241,19 @@ export class Inspector {
         const part = doc.parts.find((p) => p.id === sel.id);
         if (!part) return '';
         // A knob's position and a memory's bytes update in place.
-        const shape = { ...part, data: undefined, ...(PARTS[part.def]?.kind === 'pot' ? { state: undefined } : {}) };
+        const kind = PARTS[part.def]?.kind;
+        const shape = {
+          ...part,
+          ...(kind === 'pico' ? {} : { data: undefined }),
+          ...(kind === 'pot' ? { state: undefined } : {}),
+        };
         const status = result.live
           ? JSON.stringify(result.problems.filter((p) => p.partId === sel.id).map((p) => p.message))
           : 'off';
         const trace = this.tracePin?.id === sel.id ? `|trace:${this.tracePin.index}` : '';
         const lock = this.deps.lockFor?.(partRef(doc, part.id));
-        const runs =
-          PARTS[part.def]?.kind === 'pico' ? `${sim.picoFirmwareName(part.id)}|${sim.picoProgram(part.id)?.name}` : '';
-        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}|runs:${runs}${trace}|lock:${lock?.effectiveStatus ?? ''}`;
+        const runs = kind === 'pico' ? `${sim.picoFirmwareName(part.id)}|${sim.picoProgram(part.id)?.name}` : '';
+        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}|runs:${runs}${trace}|lock:${JSON.stringify(lock?.lock)}`;
       }
     }
   }
@@ -398,7 +372,8 @@ export class Inspector {
           const def = PARTS[part.def];
           const ref = partRef(doc, part.id);
           this.header(partTitle(def), ref, { rotate: turns(def), del: true });
-          this.projectLockCard(ref, card);
+          const lock = this.deps.lockFor?.(ref);
+          if (lock) card.body.append(lockCard(lock.lock, lock.deps));
           this.benchFold(card);
           size = this.partBody(def, part, card);
           for (const p of this.deps.sim.result.live ? this.deps.sim.result.problems : [])
@@ -441,43 +416,7 @@ export class Inspector {
     return b;
   }
 
-  /** Project lock chip + evidence line for a selected ref (draft / locked / stale). */
-  private projectLockCard(ref: string, card: Card): void {
-    const lock = this.deps.lockFor?.(ref);
-    if (!lock) return;
-    const box = el('div', 'insp-lock');
-    const head = el('div', 'insp-lock-head');
-    head.append(el('strong', '', `${lock.mpn}${lock.package ? ` · ${lock.package}` : ''}`));
-    const chip = el('span', `state ${lock.effectiveStatus}`);
-    setText(chip, lock.effectiveStatus);
-    head.append(chip);
-    box.append(head);
-    if (lock.staleReason) box.append(el('p', 'insp-lock-stale', lock.staleReason));
-    const ev = lock.evidence[0];
-    if (ev) {
-      const page = ev.page !== undefined ? ` p.${String(ev.page)}` : '';
-      const section = typeof ev.section === 'string' ? ` · ${ev.section}` : '';
-      const sidecar = typeof ev.sha256_file === 'string' ? ` · ${ev.sha256_file}` : '';
-      box.append(el('p', 'insp-lock-ev', `Evidence: ${String(ev.type ?? 'evidence')}${page}${section}${sidecar}`));
-    }
-    if (lock.effectiveStatus === 'locked') {
-      box.append(el('p', 'insp-lock-ev', `Locked by ${lock.locked_by ?? '?'} at ${lock.locked_at ?? '?'}`));
-    } else if (lock.effectiveStatus === 'draft') {
-      box.append(el('p', 'insp-lock-ev', 'Draft. Check it against the datasheet, then lock it.'));
-    }
-    const btn = el('button', `btn${lock.effectiveStatus === 'locked' ? '' : ' primary'}`);
-    btn.type = 'button';
-    setText(btn, lock.effectiveStatus === 'locked' ? 'Unlock (human)' : 'Lock as human');
-    btn.addEventListener('click', () => {
-      void this.deps
-        .toggleProjectLock?.(lock)
-        .catch((err: unknown) => this.deps.toast(err instanceof Error ? err.message : String(err)));
-    });
-    box.append(btn);
-    card.body.append(box);
-  }
-
-  /** Bench zone: selection context for debug + jump to the project checklist. */
+  /** Bench zone: selection context for debug + jump to the project's Bench page. */
   private benchFold(card: Card): void {
     if (!this.deps.benchContext) return;
     const ctx = this.deps.benchContext();
@@ -495,7 +434,7 @@ export class Inspector {
       }
       const btn = el('button', 'btn bench-open');
       btn.type = 'button';
-      setText(btn, 'Open bench checklist');
+      setText(btn, 'Open the Bench page');
       btn.addEventListener('click', () => this.deps.openBench?.());
       into.append(btn);
     });
@@ -911,7 +850,7 @@ export class Inspector {
 
   private chipBody(def: Extract<PartDef, { kind: 'dip' }>, part: PartDoc | null, card: Card): string {
     const model = CHIP_MODELS[def.id];
-    card.note(CHIP_NOTES[def.id] ?? def.subtitle);
+    card.note(def.subtitle);
     const memory = !!model?.nonvolatile || def.id === '62256' || def.id === '74LS189';
     if (def.id === 'W65C02S') {
       if (part) this.cpuBody(part, card);
@@ -1226,12 +1165,14 @@ export class Inspector {
     code.style.fontFamily = 'var(--mono)';
     code.style.width = '100%';
     code.style.resize = 'vertical';
-    code.value = picoMain(part) ?? '';
+    code.value = this.picoDrafts.get(part.id) ?? picoMain(part) ?? '';
+    code.addEventListener('input', () => this.picoDrafts.set(part.id, code.value));
     code.placeholder = 'MicroPython main.py…';
     card.body.append(code);
     const save = el('button', 'primary', 'Save to Pico');
     save.addEventListener('click', () => {
       const bytes = new TextEncoder().encode(code.value);
+      this.picoDrafts.delete(part.id);
       set((p) => {
         p.data = encodeBytes(bytes);
         delete p.state;

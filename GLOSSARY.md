@@ -123,7 +123,7 @@ Optional: `.hwb/index.sqlite` — derived index, rebuild from files ( **LATER** 
 
 ## Visualizer (product / research)
 
-Current flow on wires, Pico sim, project ▸ variant bar, docs drawer, human lock UI + evidence, bench debug scenarios (Debug chat is external agent + copied selection context — no in-app chat/agent pipeline), imported datasheets. Point multimeter was removed after PO review (existing physical multimeter covers two-point probing). **3D mesh pipeline in app = OUT** (agent suggestion only).
+Current flow on wires, Pico sim, project ▸ variant bar, Locks drawer (pinout + evidence), bench debug scenarios (Debug chat is external agent + copied selection context — no in-app chat/agent pipeline), imported datasheets. Point multimeter was removed after PO review (existing physical multimeter covers two-point probing). **3D mesh pipeline in app = OUT** (agent suggestion only).
 
 ## Agent skills
 

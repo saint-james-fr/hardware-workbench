@@ -27,19 +27,18 @@ Before first paint, `desk/index.html`'s inline script adds classes to `<html>`:
 | `embed-bench` | Bench / debug page surface. |
 
 URL parsing/builders live in `src/shared/urls.ts` (see [urls.md](./urls.md)); `src/embed/mode.ts`
-re-exports `embedModeOf`/`embedClasses`, owns `applyEmbedClasses`/DOM cleanup, and strips
-`?panel=docs` in embed mode so the app docs drawer never opens over the workspace.
+re-exports `embedModeOf`/`embedClasses`, owns `applyEmbedClasses` (which also adds `embed-framed` when there is a
+page around the desk), and strips `?panel=locks` in embed mode so the Locks drawer never opens over the workspace.
 
 ### What embed mode hides (PO chrome cleanup)
 
-CSS: `src/embed/embed.css` (imported by `src/main.ts`). DOM cleanup + a11y disabling: `cleanupEmbedChrome()`
-called from `src/boot.ts` (and again after the project loads).
+CSS only: `src/embed/embed.css` (imported by `src/main.ts`).
 
 - `#home` (logo, link to the application)
 - `.bar1 .name` (circuit name input block)
-- `#proj-ctx` (app project ▸ variant context bar, Docs and Bench buttons)
+- `#proj-ctx` (app project ▸ variant context bar, Locks and Bench buttons)
 - `#lvs-status` (in-desk Compile / LVS pill: workspace pages render their own next to fullscreen)
-- `#docs-drawer`, `#bench-panel`, `#docs-btn`, `#bench-btn`
+- `#locks-drawer`, `#locks-btn`, `#bench-btn`
 - `#empty` (app empty-state helper mentioning import/library)
 - Main menu entries: `[data-file="new"]`, `[data-file="open"]`, `[data-file="import-yaml"]`,
   `[data-file="add"]`, `[data-file="save"]`, `[data-file="workspace-save"]`,
@@ -50,11 +49,11 @@ Kept: desk tools (Wire/colour/Note/Snap/Lock/Undo/Redo/Code), parts panel (folde
 mode; the edge handle opens it), selection card/inspector,
 probes/dock/run/Power/Pause/Step controls, camera controls, notes, **Settings** and **Shortcuts**
 (the only main-menu entries in embed mode). Ctrl/Cmd+S and Ctrl/Cmd+O file shortcuts are blocked in
-embed mode (`guardEmbedFileShortcuts`) because the workspace owns files.
+embed mode (`guardEmbedFileShortcuts`), and a file dropped on the desk does nothing, because the workspace owns files.
 
 Fullscreen is handled by the workspace wrapper around the iframe, not by the app. The app canvas
 resizes via the existing `ResizeObserver` on `.desk`, so iframe/fullscreen container changes
-redraw the 3D view at the new size; `html.embed .app` removes the app's `min-width: 760px`.
+redraw the 3D view at the new size.
 
 ---
 
@@ -337,7 +336,7 @@ highlight is an additional blue shell so focus and selection are both visible.
   pin-name/number resolution, error messages, and message validator tests.
 - `tests/probe-target.test.ts`: covered/occupied target rerouting to nearest exposed same-strip hole,
   occupied-hole avoidance, off-board/single-pad fallbacks, deterministic tie-break, metadata.
-- `tests/embed-mode.test.ts`: embed param/classes, `?panel=docs` sanitize, hidden selector/CSS
+- `tests/embed-mode.test.ts`: embed param/classes, `?panel=locks` sanitize, hidden selector/CSS
   coverage, pre-paint script, main/boot wiring, `window.hwbDesk`/postMessage source checks, real
   Three.js overlay source checks, docs coverage.
 
