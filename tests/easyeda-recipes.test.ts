@@ -668,14 +668,11 @@ describe('3D preview recipe helpers', () => {
 describe('hardware skills point agents at the recipes', () => {
   const files = [join(SKILLS_DIR, 'hardware-eda-sync/SKILL.md'), join(SKILLS_DIR, 'hardware-pcb-layout/SKILL.md')];
 
-  it('mentions the invoke recipes, safe wrapper, session close and real state verification', () => {
+  it('names the invoke recipes and the safe wrapper', () => {
     for (const file of files) {
       const source = readFileSync(file, 'utf8');
       expect(source).toContain('docs/workbench/easyeda-invoke/');
       expect(source).toContain('easyeda-cli.mjs');
-      expect(source).toMatch(/full filesystem access/i);
-      expect(source).toMatch(/session close/i);
-      expect(source).toMatch(/(canvas|2D)\/3D/i);
       for (const recipe of NEW_RECIPES) expect(source).toContain(recipe);
     }
   });

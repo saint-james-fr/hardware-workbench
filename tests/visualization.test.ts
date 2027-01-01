@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { runOperation } from '../src/harness/operations/index.ts';
 import type { Finding } from '../src/harness/finding.ts';
 import { makeTempProject, validateManifest, validateProject } from '../src/harness/project.ts';
 import {
@@ -155,6 +156,24 @@ describe('Blender/Cycles visualization adapter', () => {
       validation.findings.some((f) => f.code === 'VISUALIZATION_EXPORT_HASH_MISMATCH' && f.severity === 'error'),
     ).toBe(true);
     expect(visualizationStatus(project, { variant: 'prototype-v4-single' }).status).toBe('invalid');
+  });
+
+  it('logs a sync, and not its dry run', async () => {
+    const project = track(makeTempProject({ name: 'viz-log', visualizationAdapter: 'blender' }));
+    addCircuitVariant(project, 'v1');
+    const render = join(project, 'visualization/renders/hero.png');
+    mkdirSync(join(render, '..'), { recursive: true });
+    writeFileSync(render, 'fake-png-bytes');
+    const sync = (dryRun: boolean) =>
+      runOperation(
+        'hwb_visualization_sync',
+        { projectDir: project, variant: 'v1', revision: 'r1', files: [{ src: render, kind: 'hero' }], dryRun },
+        { repoRoot: project, caller: 'mcp' },
+      );
+    const log = join(project, 'events/tool.jsonl');
+    expect([(await sync(true)).ok, existsSync(log)]).toEqual([true, false]);
+    expect((await sync(false)).ok).toBe(true);
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toHaveLength(1);
   });
 
   it('enforces variant association, duplicate guards and manifest integrity when syncing', () => {

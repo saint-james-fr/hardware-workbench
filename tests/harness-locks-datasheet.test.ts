@@ -1,8 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canonicalizePdfPageText, pdfPageTextSha256, readPdfPageText } from '../src/harness/datasheet';
 import { extractDatasheet, parsePdfPageCount, parsePinTableText } from '../src/harness/datasheet-extract';
 import { canonicalEvidenceJson, canonicalPinoutJson, evidenceSha256, pinoutSha256 } from '../src/harness/lock-hashes';
@@ -17,19 +16,29 @@ const track = (dir: string): string => {
 };
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const REAL_PT2399_PDF = process.env.HWB_TEST_PT2399_PDF ?? '';
-const hasPdftotext = (): boolean => {
-  try {
-    execFileSync('pdftotext', ['-v'], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
+/** What `pdftotext -layout` prints for a pin table. */
+const PIN_PAGE = [
+  'PIN DESCRIPTION',
+  '  Pin Name    I/O            Description                  Pin No.',
+  '     VCC        -     Analog supply voltage input               1',
+  '     REF        -     Analog reference voltage                 2',
+].join('\n');
+
+/** Puts a `pdftotext` first on PATH that prints PIN_PAGE for page 3, and imports a PDF for it to read. */
+const importFakeDatasheet = (project: string): ReturnType<typeof importDatasheetFile> => {
+  const bin = join(project, '../bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'pdftotext'), `#!/bin/sh\n[ "$3" = 3 ] && cat <<'PAGE'\n${PIN_PAGE}\nPAGE\nexit 0\n`);
+  chmodSync(join(bin, 'pdftotext'), 0o755);
+  vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+  const pdf = join(project, '../source.pdf');
+  writeFileSync(pdf, '%PDF-1.4\n% a fake datasheet\n');
+  return importDatasheetFile(project, 'PT2399', pdf, { source: 'https://example.test/PT2399.pdf' });
 };
-const canUseRealPt2399 = (): boolean => hasPdftotext() && REAL_PT2399_PDF !== '' && existsSync(REAL_PT2399_PDF);
 
 const seedDatasheet = (project: string, mpn = 'PT2399'): string => {
   const pdf = Buffer.from('%PDF-1.4\n% lock/datasheet tests\n');
@@ -366,13 +375,10 @@ describe('evidence quote and page-text hash validation', () => {
     expect(findings.some((f) => f.code === 'LOCK_EVIDENCE_QUOTE_MISMATCH')).toBe(false);
   });
 
-  it('validates quote substring and canonical page hash against a real PDF page', () => {
-    if (!canUseRealPt2399()) return;
+  it('validates quote substring and canonical page hash against the PDF page', () => {
     const project = track(makeTempProject({ name: 'quote-real' }));
     mkdirSync(join(project, 'datasheets'), { recursive: true });
-    const imported = importDatasheetFile(project, 'PT2399', REAL_PT2399_PDF, {
-      source: 'https://example.test/PT2399.pdf',
-    });
+    const imported = importFakeDatasheet(project);
     const pageText = readPdfPageText(join(project, 'datasheets/PT2399.pdf'), 3);
     expect(pageText.ok).toBe(true);
     if (!pageText.ok) return;
@@ -485,13 +491,10 @@ describe('datasheet pin-table extraction', () => {
     expect(() => extractDatasheet(project, 'PT2399')).toThrow(/inside the project/);
   });
 
-  it('extracts the real PT2399 PDF page 3 and writes JSON only when requested', () => {
-    if (!canUseRealPt2399()) return;
+  it('extracts a PDF page and writes JSON only when requested', () => {
     const project = track(makeTempProject({ name: 'extract-real' }));
     mkdirSync(join(project, 'datasheets'), { recursive: true });
-    const imported = importDatasheetFile(project, 'PT2399', REAL_PT2399_PDF, {
-      source: 'https://example.test/PT2399.pdf',
-    });
+    const imported = importFakeDatasheet(project);
 
     const dry = extractDatasheet(project, 'PT2399', { pages: [3], write: false });
     expect(dry).toMatchObject({
@@ -501,10 +504,10 @@ describe('datasheet pin-table extraction', () => {
       pages: [3],
       output: 'datasheets/extracted/PT2399.json',
     });
-    expect(dry.rows).toHaveLength(16);
-    expect(dry.rows.find((row) => row.pin === '1')).toMatchObject({ name: 'VCC', page: 3 });
-    expect(dry.rows.find((row) => row.pin === '5')).toMatchObject({ name: 'CLK_O', page: 3 });
-    expect(dry.rows.find((row) => row.pin === '16')?.name).toBe('LPF1-IN');
+    expect(dry.rows).toEqual([
+      { page: 3, pin: '1', name: 'VCC', description: 'Analog supply voltage input' },
+      { page: 3, pin: '2', name: 'REF', description: 'Analog reference voltage' },
+    ]);
     expect(existsSync(join(project, 'datasheets/extracted/PT2399.json'))).toBe(false);
 
     const written = extractDatasheet(project, 'PT2399', { pages: [3] });

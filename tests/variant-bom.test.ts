@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { runBredbordAudit } from '../src/harness/audit';
 import { createBomRevision, exportBom, readBomVersion } from '../src/harness/bom';
+import { runOperation } from '../src/harness/operations/index';
 import { attachOrder } from '../src/harness/orders';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { createProjectVariant } from '../src/harness/variants';
@@ -244,5 +245,17 @@ describe('workspace variant/BOM actions', () => {
       .map((line) => JSON.parse(line) as { tool: string; inputs: Record<string, unknown> });
     expect(events.map((event) => event.tool)).toEqual(['workspace variant new', 'hwb bom new-revision']);
     expect(events[1]!.inputs.variant).toBe('rev-2');
+  });
+
+  it('logs one event when an agent creates a variant', async () => {
+    const project = projectWithVariant('op-variant');
+    const outcome = await runOperation(
+      'hwb_variant_new',
+      { projectDir: project, id: 'rev-2' },
+      { repoRoot: project, caller: 'mcp' },
+    );
+    expect(outcome.ok).toBe(true);
+    const lines = readFileSync(join(project, 'events/tool.jsonl'), 'utf8').trim().split('\n');
+    expect(lines.map((line) => (JSON.parse(line) as { tool: string }).tool)).toEqual(['hwb_variant_new']);
   });
 });

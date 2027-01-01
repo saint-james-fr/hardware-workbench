@@ -1260,6 +1260,7 @@ describe('workspace settings and scaffold defaults', () => {
     const root = mkdtempSync(join(tmpdir(), 'hwb-ws-settings-'));
     temps.push(root);
     const defaults = defaultWorkspaceSettings();
+    delete process.env.HWB_CONFIG_DIR;
     expect(workspaceSettingsPath(root)).toBe(join(root, '.hwb/workspace-settings.json'));
     expect(readWorkspaceSettings(root)).toEqual(defaults);
 

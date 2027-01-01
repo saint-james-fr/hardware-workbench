@@ -19,4 +19,8 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npx vite build
+      - uses: actions/cache@v4
+        with:
+          path: .cache/dormann
+          key: dormann-${{ hashFiles('tests/dormann.test.ts') }}
       - run: npm run test:all

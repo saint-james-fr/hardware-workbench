@@ -99,6 +99,37 @@ describe('desk state', () => {
     expect(versions[0]!.summary).toMatch(/Moved R1/);
   });
 
+  it('never folds an autosave into a version somebody named', () => {
+    let hash = readDeskState(dir, 'v1', REL).yamlHash;
+    const save = (at: string, now: Date) =>
+      (hash = saveDeskState(dir, 'v1', REL, { yaml: withLayout(at), doc: emptyDoc(), baseHash: hash, now }).yamlHash);
+    save('10a, 15a', t0);
+    const named = labelVersion(dir, 'v1', REL, listVersions(dir, 'v1', REL)[0]!.id, 'Works');
+    save('11a, 16a', later(5_000));
+    expect(listVersions(dir, 'v1', REL)).toHaveLength(3);
+    expect(readVersion(dir, 'v1', REL, named.id).yaml).toBe(withLayout('10a, 15a'));
+  });
+
+  it('refuses a changed part or unconnected pin from the desk', () => {
+    const { yamlHash } = readDeskState(dir, 'v1', REL);
+    for (const yaml of [YAML.replace('1k', '2k'), `${YAML}unconnected: [R1.2]\n`])
+      expect(() => saveDeskState(dir, 'v1', REL, { yaml, doc: emptyDoc(), baseHash: yamlHash })).toThrow(
+        expect.objectContaining({ status: 422 }) as DeskStateError,
+      );
+    expect(readFileSync(path.join(dir, REL), 'utf8')).toBe(YAML);
+  });
+
+  it('keeps an edit made outside the desk in History when a version is restored over it', () => {
+    readDeskState(dir, 'v1', REL);
+    const first = listVersions(dir, 'v1', REL)[0]!;
+    const edited = YAML.replace('1k', '2.2k');
+    writeFileSync(path.join(dir, REL), edited);
+    restoreVersion(dir, 'v1', REL, first.id);
+    const versions = listVersions(dir, 'v1', REL);
+    expect(versions.map((v) => v.author)).toEqual(['restore', 'external', 'external']);
+    expect(readVersion(dir, 'v1', REL, versions[1]!.id).yaml).toBe(edited);
+  });
+
   it('records edits made straight to the file as external versions, and an agent can claim them', () => {
     readDeskState(dir, 'v1', REL);
     writeFileSync(path.join(dir, REL), YAML.replace('1k', '2.2k'));
@@ -163,6 +194,7 @@ describe('desk state', () => {
     expect(versions.length).toBeLessThanOrEqual(3);
     expect(versions.some((v) => v.label === 'Named snapshot')).toBe(true);
     expect(versions[0]!.yamlHash).toBe(hash);
+    for (const version of versions) expect(readVersion(dir, 'v1', REL, version.id).yaml).toContain('R1');
     const files = variantFiles(dir, 'v1', REL);
     const pruned = pruneVersions(files, listVersionsFor(files), { maxVersions: 1 }, new Date(base + 9 * 60_000));
     expect(pruned.every((v) => v.label !== undefined || v.id === pruned.at(-1)?.id)).toBe(true);

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
@@ -114,6 +114,7 @@ const model = () => ({
   /** Change the files of the fab zip after they were exported from the board. */
   editZip: (_files: Record<string, string>): void => {},
   unlistedFile: false,
+  editedFile: false,
   staleSource: false,
   bomFootprints: {
     U1: 'SOT-23',
@@ -331,6 +332,7 @@ const build = (mutate: (m: Model) => void = () => {}): { project: string; bundle
       .join('\n'),
   );
   if (m.unlistedFile) write(bundle, 'stray.txt', 'x');
+  if (m.editedFile) write(bundle, Object.keys(files)[0]!, 'edited after the checksums');
   return { project, bundle };
 };
 
@@ -451,6 +453,7 @@ const mutations: [FabCheckCode, string, (m: Model) => void][] = [
         (files['face-Edge_Cuts.gm1'] = files['face-Edge_Cuts.gm1']!.replaceAll('Y-20000000', 'Y-20100000'))),
   ],
   ['FAB_CHECKSUMS', 'unlisted file', (m) => (m.unlistedFile = true)],
+  ['FAB_CHECKSUMS', 'file edited after the export', (m) => (m.editedFile = true)],
 ];
 
 describe('pcb fab-check', () => {
@@ -565,6 +568,15 @@ describe('pcb fab-check', () => {
     expect(fab).toMatchObject({ ok: false, exitCode: 1 });
     expect(fab.text).toContain('FAB_THERMAL_RELIEF');
     expect(fab.text).toContain('Checks not-run:');
+
+    const logged = (): boolean => existsSync(join(project, 'events/tool.jsonl'));
+    const before = logged();
+    await runOperation(
+      'hwb_pcb_export_sync',
+      { projectDir: project, ...options, fabCheckWaiver: 'x', dryRun: true },
+      ctx,
+    );
+    expect([before, logged()]).toEqual([false, false]);
 
     const synced = await runOperation(
       'hwb_pcb_export_sync',

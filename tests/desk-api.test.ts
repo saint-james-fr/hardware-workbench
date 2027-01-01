@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { deskApi } from '../scripts/vite-desk-api';
 import { makeTempProject } from '../src/harness/project';
@@ -97,6 +97,45 @@ describe('desk API', () => {
     const after = (await call('GET', `${base}/versions`)).json.versions as { author: string }[];
     expect(after[0]!.author).toBe('restore');
     expect(after).toHaveLength(4);
+  });
+
+  it('asks for the token before a restore or a name', async () => {
+    const base = '/api/desk/desk-api/v1/versions';
+    const [first] = (await call('GET', base)).json.versions as { id: string; label?: string }[];
+    expect((await call('POST', `${base}/${first!.id}/restore`, {}, null)).status).toBe(403);
+    expect((await call('PUT', `${base}/${first!.id}/label`, { label: 'x' }, 'wrong')).status).toBe(403);
+    expect((await call('GET', base)).json.versions).toEqual([first]);
+  });
+
+  it('refuses a netlist change sent as a layout save', async () => {
+    const base = '/api/desk/desk-api/v1';
+    const state = await call('GET', base);
+    const yaml = String(state.json.yaml).replace('unconnected: [U1.6, ', 'unconnected: [');
+    const saved = await call('PUT', base, { yaml, doc: {}, baseHash: state.json.yamlHash });
+    expect([saved.status, saved.json.code]).toEqual([422, 'INTENT_CHANGED']);
+  });
+
+  it('tells an open desk about a save and about an edit made to the file', async () => {
+    const base = '/api/desk/desk-api/v1';
+    const state = await call('GET', base);
+    const sent: string[] = [];
+    const req = Object.assign(new PassThrough(), { method: 'GET', url: `${base}/events`, headers: {} });
+    const res = { statusCode: 0, setHeader: () => undefined, write: (line: string) => sent.push(line) };
+    await handler(req, res, () => undefined);
+    const events = () =>
+      sent
+        .filter((line) => line.startsWith('data: '))
+        .map((line) => JSON.parse(line.slice(6)) as { version: { author: string }; clientId?: string });
+    try {
+      const desk = compileFromYaml(String(state.json.yaml)).doc;
+      const yaml = patchYamlLayout(String(state.json.yaml), deskToYamlLayout(desk, parse(String(state.json.yaml))));
+      await call('PUT', base, { yaml, doc: desk, baseHash: state.json.yamlHash, clientId: 'tab-1' });
+      expect(events().at(-1)).toMatchObject({ version: { author: 'human' }, clientId: 'tab-1' });
+      writeFileSync(join(project, 'circuits/v1.yaml'), `${yaml}# agent touch\n`);
+      await vi.waitFor(() => expect(events().at(-1)!.version.author).toBe('external'), 5_000);
+    } finally {
+      req.emit('close');
+    }
   });
 
   it('404s unknown projects and variants', async () => {

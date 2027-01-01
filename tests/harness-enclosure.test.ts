@@ -129,6 +129,13 @@ describe('3D-printed enclosure', () => {
     expect(() => build(root)).toThrow(/immutable/);
     expect(checkEnclosure(root, { variant: V }).status).toBe('pass');
 
+    const dry = await runOperation(
+      'hwb_enclosure_build',
+      { projectDir: root, variant: V, revision: 'enc-b', dryRun: true },
+      { repoRoot: ROOT, caller: 'cli' },
+    );
+    expect([dry.ok, existsSync(join(root, 'events/tool.jsonl'))]).toEqual([true, false]);
+
     const outcome = await runOperation(
       'hwb_enclosure_build',
       { projectDir: root, variant: V, revision: 'enc-b' },

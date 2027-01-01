@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Cpu65 } from '../src/engine/sim/cpu65';
 
-const SOURCE = 'https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/';
+const COMMIT = '7954e2dbb49c469ea286070bf46cdd71aeb29e4b';
+const SOURCE = `https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/${COMMIT}/bin_files/`;
 const CACHE = join(process.cwd(), '.cache', 'dormann');
 
 async function fetchCached(name: string): Promise<Buffer> {
