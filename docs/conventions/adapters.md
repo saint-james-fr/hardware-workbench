@@ -20,7 +20,7 @@ official CLI/MCP + VLab extension, KiCad/SKiDL + optional `kicad-mcp-pro`).
 
 ## KiCad / SKiDL import-only path (P2.5)
 
-`scripts/kicad-net-to-bredbord-yaml.mts` is the **Clocker reference** project-specific mapping (3-board perfboard split, TLP2355 breakout pin map, off-board jacks). For generic projects use the harness importer:
+Import a KiCad netlist with the harness importer:
 
 ```bash
 npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --name my-board --out circuits/my-board.yaml --project ~/hardware-projects/my-project

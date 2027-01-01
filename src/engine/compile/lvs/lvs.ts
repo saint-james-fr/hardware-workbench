@@ -1,9 +1,9 @@
 import type { BoardOptions } from '../board/layout.js';
 import { boardIdsInCircuit, endpointLabel } from '../layout/board-endpoint.js';
 import { isBoardHole, type Circuit, type WirePlacement } from '../layout/types.js';
-import { extractNets, nodeOf, terminalsOf, type Extraction } from './extract.js';
-import { lintNetPins } from './netlist-lint.js';
-import type { Finding, FindingPlace } from './placement.js';
+import { extractNets, isReal, nodeOf, terminalsOf, type Extraction } from './extract.js';
+import { lintNets } from './netlist-lint.js';
+import { checkPlacement, type Finding, type FindingCode, type FindingPlace } from './placement.js';
 
 /**
  * Confronte les nets déclarés à ceux extraits de la géométrie. C'est le LVS de
@@ -56,12 +56,13 @@ class Conductors {
   readonly #links = new Map<string, { to: string; wire: WirePlacement }[]>();
 
   constructor(circuit: Circuit, options: BoardOptions) {
-    for (const { endpoint, pin } of terminalsOf(circuit).terminals) {
+    for (const { endpoint, pin } of terminalsOf(circuit, options).terminals) {
       const node = nodeOf(endpoint, options);
       this.#nodeOfPin.set(pin, node);
       this.#pinsAt.set(node, [...(this.#pinsAt.get(node) ?? []), pin]);
     }
     for (const wire of circuit.wires) {
+      if (!isReal(wire.from, options) || !isReal(wire.to, options)) continue;
       const a = nodeOf(wire.from, options);
       const b = nodeOf(wire.to, options);
       if (a === b) continue;
@@ -169,6 +170,31 @@ const explainShort = (
   };
 };
 
+/**
+ * What makes a layout impossible to build as drawn. The other placement checks are advice (a crowded hole, a
+ * lead that has to be bent): they stay out of the verdict.
+ */
+const UNBUILDABLE: ReadonlySet<FindingCode> = new Set(['hole-conflict', 'row-spacing', 'center-gap']);
+
+/** Two declared nets on legs that are one contact inside the part. */
+const joinedInside = (circuit: Circuit, netOf: ReadonlyMap<string, string>): Finding[] =>
+  circuit.rigid.flatMap((part) =>
+    (part.def.joined ?? []).flatMap(([a, b]): Finding[] => {
+      const pins = [`${part.ref}.${a}`, `${part.ref}.${b}`];
+      const [first, second] = pins.map((pin) => netOf.get(pin));
+      if (first === undefined || second === undefined || first === second) return [];
+      return [
+        {
+          severity: 'warning',
+          code: 'joined-inside',
+          ref: part.ref,
+          message: `${pins[0]} (${first}) and ${pins[1]} (${second}) are one contact inside the part, so it always joins these two nets`,
+          place: { pins, wires: [], others: [] },
+        },
+      ];
+    }),
+  );
+
 export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult => {
   const extraction = extractNets(circuit, options);
 
@@ -180,7 +206,7 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
       : `${endpointLabel(from, scoped)} ↔ ${endpointLabel(to, scoped)}`;
 
   const known = new Set(allPins(circuit));
-  const { findings, declaredOf } = lintNetPins(circuit.nets, known);
+  const { findings, declaredOf } = lintNets(circuit.nets, circuit.unconnected, known);
 
   for (const pin of extraction.unplaced) {
     findings.push({
@@ -190,6 +216,20 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
       message: 'this pin of the part is in no hole',
     });
   }
+  circuit.wires.forEach((wire, i) => {
+    for (const end of [wire.from, wire.to]) {
+      if (isReal(end, options)) continue;
+      findings.push({
+        severity: 'error',
+        code: 'off-board',
+        ref: endpointLabel(end, true),
+        message: `wire #${i + 1} goes to a hole that is not on this desk`,
+        place: { pins: [], wires: [wire], others: [] },
+      });
+    }
+  });
+  findings.push(...checkPlacement(circuit, options).filter((f) => UNBUILDABLE.has(f.code)));
+  findings.push(...joinedInside(circuit, declaredOf));
 
   // Shorts first: they are the ones that can damage something.
   for (const net of extraction.nets) {

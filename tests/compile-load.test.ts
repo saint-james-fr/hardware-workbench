@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHole, parsePinRef } from '../src/engine/compile/intent/hole-ref.js';
-import { parseFarads, parseOhms } from '../src/engine/compile/intent/load.js';
+import { parseFarads, parseOhms } from '../src/engine/compile/intent/values.js';
 
 describe('références de trous', () => {
   it('lit la zone principale', () => {

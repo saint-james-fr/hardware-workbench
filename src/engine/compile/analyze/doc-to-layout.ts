@@ -1,52 +1,34 @@
-import type { MainHole, PerfHole } from '../board/layout.js';
+import { formatHole, PERF_ROWS } from '../board/layout.js';
 import type { CircuitDoc, HoleRef, PartDoc } from '../../circuit.js';
 import { isDin5Pin, isJackTerminal } from '../../jack.js';
 import { PARTS } from '../../parts.js';
 import { bredbordNameToCompileHole } from '../emit/holes.js';
 import { boardHole } from '../layout/board-endpoint.js';
+import { footprintOfDeskDef } from '../catalog/registry.js';
+import { CERAMIC_DISC, DIODE_AXIAL, LED_5MM, RESISTOR_QUARTER_WATT } from '../layout/parts-catalog.js';
 import {
-  B0505S_1WR3,
-  CERAMIC_DISC,
-  DIODE_AXIAL,
-  LED_5MM,
-  LM78L05,
-  NMOS_2N7000,
-  PICO_H,
-  POT_10K,
-  RESISTOR_QUARTER_WATT,
-  SN74AHCT125N,
-  SN74HC04N,
-  TLP_OPTO_MODULE,
-  dip,
-} from '../layout/parts-catalog.js';
-import { ROW_SEQUENCE, type FlexiblePart, type RigidPart, type RigidPlacement } from '../layout/parts-types.js';
+  ROW_SEQUENCE,
+  pinHole,
+  type FlexiblePart,
+  type RigidPart,
+  type RigidPlacement,
+} from '../layout/parts-types.js';
 import type { Circuit, Endpoint, FlexibleItem, OffBoardPart, WirePlacement } from '../layout/types.js';
 import type { Hole } from '../board/layout.js';
 
-const rigidDefForBredbord = (defId: string): RigidPart | null => {
-  if (defId === 'pico' || defId === 'pico-h') return PICO_H;
-  if (defId === '74AHCT125') return SN74AHCT125N;
-  if (defId === '74LS04' || defId === '74HC04') return SN74HC04N;
-  if (defId === 'b0505s') return B0505S_1WR3;
-  if (defId === 'tlp-optocoupler') return TLP_OPTO_MODULE;
-  if (defId === 'pot') return POT_10K;
-  if (defId === '2N7000') return NMOS_2N7000;
-  if (defId === 'LM78L05') return LM78L05;
-  const def = PARTS[defId];
-  if (def?.kind !== 'dip') return null;
-  const names: Record<number, string> = {};
-  def.pinNames.forEach((name, i) => {
-    names[i + 1] = name;
-  });
-  return dip(def.pins, names, def.id);
-};
-
 const flexDefForBredbord = (defId: string): FlexiblePart | null => {
-  if (defId === 'resistor') return RESISTOR_QUARTER_WATT;
-  if (defId.startsWith('cap')) return CERAMIC_DISC;
-  if (defId.startsWith('led')) return LED_5MM;
-  if (PARTS[defId]?.kind === 'diode') return DIODE_AXIAL;
-  return null;
+  switch (PARTS[defId]?.kind) {
+    case 'resistor':
+      return RESISTOR_QUARTER_WATT;
+    case 'capacitor':
+      return CERAMIC_DISC;
+    case 'led':
+      return LED_5MM;
+    case 'diode':
+      return DIODE_AXIAL;
+    default:
+      return null;
+  }
 };
 
 const holeFromRef = (ref: HoleRef): Hole | null => {
@@ -55,11 +37,6 @@ const holeFromRef = (ref: HoleRef): Hole | null => {
   } catch {
     return null;
   }
-};
-
-const anchorHoleFromRef = (ref: HoleRef): MainHole | PerfHole | null => {
-  const h = holeFromRef(ref);
-  return h && (h.kind === 'main' || h.kind === 'perf') ? h : null;
 };
 
 const pinBoardId = (part: PartDoc, fallback: string): string => {
@@ -82,18 +59,36 @@ const endpointFromRef = (ref: HoleRef, doc: CircuitDoc): Endpoint | null => {
   return null;
 };
 
-const anchorFromPart = (part: PartDoc, rigid: RigidPart): MainHole | PerfHole | null => {
-  const pin1 = rigid.pins.find((p) => p.id === '1');
-  if (pin1 === undefined) return null;
-  const hole = anchorHoleFromRef(part.pins[0]!);
-  if (hole === null) return null;
-  if (hole.kind === 'perf') {
-    return { kind: 'perf', col: hole.col - pin1.dcol, row: hole.row - pin1.drow };
+/** Where a desk part's footprint is anchored, or null when its pins are not where the footprint puts them (turned around). */
+export const rigidPlacementOf = (part: PartDoc, def: RigidPart): RigidPlacement | null => {
+  const boardId = part.pins[0]?.board;
+  const first = part.pins[0] === undefined ? null : holeFromRef(part.pins[0]);
+  if (boardId === undefined || first === null || first.kind === 'rail') return null;
+  if (part.pins.length !== def.pins.length || part.pins.some((pin) => pin.board !== boardId)) return null;
+  const want = part.pins.map((pin) => {
+    const hole = holeFromRef(pin);
+    return hole === null ? '' : formatHole(hole);
+  });
+  const pin1 = def.pins[0]!;
+  const col = first.col - pin1.dcol;
+  // A perfboard has no channel, so there the anchor's row depends on the package's width: try them all.
+  const anchors: RigidPlacement['anchor'][] =
+    first.kind === 'perf'
+      ? Array.from({ length: PERF_ROWS }, (_, i) => ({ kind: 'perf', col, row: i + 1 }))
+      : ROW_SEQUENCE.filter((_, i) => i === ROW_SEQUENCE.indexOf(first.row) - pin1.drow).map((row) => ({
+          kind: 'main',
+          col,
+          row,
+        }));
+  for (const anchor of anchors) {
+    const placement: RigidPlacement = { ref: part.id, def, boardId, anchor };
+    try {
+      if (def.pins.every((pin, i) => formatHole(pinHole(placement, pin.id)) === want[i])) return placement;
+    } catch {
+      /* off the board from this anchor */
+    }
   }
-  const rowIdx = ROW_SEQUENCE.indexOf(hole.row) - pin1.drow;
-  const anchorRow = ROW_SEQUENCE[rowIdx];
-  if (anchorRow === undefined) return null;
-  return { kind: 'main', col: hole.col - pin1.dcol, row: anchorRow };
+  return null;
 };
 
 /** Rebuild compile `Circuit` from a saved desk document (for pin trace / LVS UI). */
@@ -110,16 +105,10 @@ export const circuitFromDoc = (doc: CircuitDoc, mainBoardId = 'b1'): Circuit | n
     const def = PARTS[part.def];
     if (!def) continue;
     const partBoard = pinBoardId(part, defaultBoardId);
-    const rigidDef = rigidDefForBredbord(part.def);
+    const rigidDef = footprintOfDeskDef(part.def);
     if (rigidDef) {
-      const anchor = anchorFromPart(part, rigidDef);
-      if (anchor)
-        rigid.push({
-          ref: part.id,
-          def: rigidDef,
-          boardId: partBoard,
-          anchor,
-        });
+      const placement = rigidPlacementOf(part, rigidDef);
+      if (placement) rigid.push(placement);
       continue;
     }
     const flexDef = flexDefForBredbord(part.def);

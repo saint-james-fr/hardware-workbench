@@ -525,7 +525,13 @@ function powerSymbol(end: PinEnd, net: SchNet, id: number): Prim[] {
     pen.M(gx - 8, gy).L(gx + 8, gy);
     pen.M(gx - 5, gy + 3.5).L(gx + 5, gy + 3.5);
     pen.M(gx - 2, gy + 7).L(gx + 2, gy + 7);
-    return [{ k: 'path', ink: 'power', d: pen.d, net: id }];
+    const ground: Prim = { k: 'path', ink: 'power', d: pen.d, net: id };
+    if (net.name === 'GND') return [ground];
+    // A 0 V net with its own name (0V_ISO) is not the common ground: say so.
+    return [
+      ground,
+      { k: 'text', s: net.name, size: SIZE.power, ink: 'power', x: gx, y: gy + 17, anchor: 'middle', net: id },
+    ];
   }
   pen.M(...at(10, -6)).L(...at(10, 6));
   const [tx, ty] = at(14, 0);

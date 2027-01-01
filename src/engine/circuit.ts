@@ -160,7 +160,6 @@ export type CompileMeta = {
   declaredNets: readonly { name: string; pins: readonly string[] }[];
   unconnected?: readonly string[];
   splitRails?: boolean;
-  boardKind?: string;
   /** PCB/EDA-authoritative variant: bredbord desk and geometry LVS are intentionally absent. */
   deskSkipped?: boolean;
 };

@@ -261,7 +261,6 @@
         "pins": ["D1.k", "PICO.3"]
       }
     ],
-    "unconnected": ["PICO.*"],
-    "boardKind": "bb830"
+    "unconnected": ["PICO.*"]
   }
 }

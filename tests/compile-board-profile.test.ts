@@ -35,7 +35,7 @@ describe('compile board profile', () => {
       const text = readFileSync(file, 'utf8');
       expect(text).not.toMatch(/\n  N\$\d+:\n/);
       const netlist = parseNetlistYaml(text);
-      expect(lintDeclaredNetlist(netlist).findings).toEqual([]);
+      expect(lintDeclaredNetlist(netlist)).toEqual([]);
     }
   });
 
@@ -101,17 +101,17 @@ describe('compile board profile', () => {
       'circuits/clocker/clocker-perfboard-iso.yaml',
     ]) {
       const text = readFileSync(file, 'utf8');
-      const { lvs, layout } = compileFromYaml(text);
+      const { lvs, layout, boardOpts } = compileFromYaml(text);
       expect(lvs.findings).toEqual([]);
-      expect(checkPlacement(layout, { profile: BB400_PROFILE }).filter((f) => f.severity === 'error')).toEqual([]);
+      expect(checkPlacement(layout, boardOpts).filter((f) => f.severity === 'error')).toEqual([]);
     }
   });
 
   it('compiles full 3-board clocker perfboard desk (2× perma1609 + bb400) LVS-clean with galvanic isolation', () => {
     const text = readFileSync('circuits/clocker/clocker-perfboard-desk.yaml', 'utf8');
-    const { doc, lvs, layout } = compileFromYaml(text);
+    const { doc, lvs, layout, boardOpts } = compileFromYaml(text);
     expect(lvs.findings).toEqual([]);
-    expect(checkPlacement(layout, { profile: BB400_PROFILE }).filter((f) => f.severity === 'error')).toEqual([]);
+    expect(checkPlacement(layout, boardOpts).filter((f) => f.severity === 'error')).toEqual([]);
 
     expect(doc.boards.map((b) => [b.id, b.type])).toEqual([
       ['card-a', 'perma1609'],
@@ -150,9 +150,9 @@ describe('compile board profile', () => {
 
   it('compiles 2× bb830 full-breadboard bench prototype LVS-clean with galvanic isolation and no 3D body collisions', () => {
     const text = readFileSync('circuits/clocker/clocker-breadboard-2x830.yaml', 'utf8');
-    const { doc, lvs, layout } = compileFromYaml(text);
+    const { doc, lvs, layout, boardOpts } = compileFromYaml(text);
     expect(lvs.findings).toEqual([]);
-    expect(checkPlacement(layout).filter((f) => f.severity === 'error')).toEqual([]);
+    expect(checkPlacement(layout, boardOpts).filter((f) => f.severity === 'error')).toEqual([]);
 
     expect(doc.boards.map((b) => [b.id, b.type])).toEqual([
       ['bb-mcu', 'bb830'],
@@ -182,9 +182,9 @@ describe('compile board profile', () => {
 
   it('compiles 2× perma-full Clocker LVS-clean within 60 columns', () => {
     const text = readFileSync('circuits/clocker/clocker-perma-full-2x.yaml', 'utf8');
-    const { doc, lvs, layout } = compileFromYaml(text);
+    const { doc, lvs, layout, boardOpts } = compileFromYaml(text);
     expect(lvs.findings).toEqual([]);
-    expect(checkPlacement(layout).filter((f) => f.severity === 'error')).toEqual([]);
+    expect(checkPlacement(layout, boardOpts).filter((f) => f.severity === 'error')).toEqual([]);
     expect(doc.boards.map((b) => [b.id, b.type])).toEqual([
       ['perma-mcu', 'perma-full'],
       ['perma-iso', 'perma-full'],
@@ -252,9 +252,9 @@ describe('compile board profile', () => {
 
   it('compiles 3-board bench (2× bb400 + perf-az18) LVS-clean, zero readDoc notes, and galvanic isolation', () => {
     const text = readFileSync('circuits/clocker/clocker-breadboard-3x30.yaml', 'utf8');
-    const { doc, lvs, layout } = compileFromYaml(text);
+    const { doc, lvs, layout, boardOpts } = compileFromYaml(text);
     expect(lvs.findings).toEqual([]);
-    expect(checkPlacement(layout, { profile: BB400_PROFILE }).filter((f) => f.severity === 'error')).toEqual([]);
+    expect(checkPlacement(layout, boardOpts).filter((f) => f.severity === 'error')).toEqual([]);
 
     expect(doc.boards.map((b) => [b.id, b.type])).toEqual([
       ['bb-mcu', 'bb400'],

@@ -90,7 +90,8 @@ export const normalizeAssemblyConfig = (raw: unknown): AssemblyConfig => {
 const hasAssemblyConfig = (config: AssemblyConfig): boolean =>
   config.smd !== undefined || (config.breakouts !== undefined && config.breakouts.length > 0);
 
-const variantExplicitDesk = (layout: unknown, desk: unknown): DeskMode | null => {
+/** What a variant's own `meta` says about the desk, or null when it leaves that to the project. */
+export const variantExplicitDesk = (layout: unknown, desk: unknown): DeskMode | null => {
   if (layout === 'netlist') return 'skip';
   if (layout === 'desk') return 'auto';
   if (desk === 'skip') return 'skip';
@@ -100,6 +101,19 @@ const variantExplicitDesk = (layout: unknown, desk: unknown): DeskMode | null =>
     if (desk.skip === false) return 'auto';
   }
   return null;
+};
+
+/** The build settings a variant's YAML carries under `meta`. */
+export const variantOverridesFromDoc = (doc: { meta?: unknown } | null): VariantBuildOverrides => {
+  if (!doc) return {};
+  const meta = isRecord(doc.meta) ? doc.meta : null;
+  if (!meta) return {};
+  return {
+    buildMedium: isBuildMedium(meta.build_medium) ? meta.build_medium : null,
+    assembly: normalizeAssemblyConfig(meta.assembly),
+    layout: meta.layout,
+    desk: meta.desk,
+  };
 };
 
 export const mergeAssemblyConfig = (

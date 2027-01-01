@@ -8,6 +8,8 @@ import {
   isDeskMode,
   normalizeAssemblyConfig,
   resolveEffectiveBuildConfig,
+  variantExplicitDesk,
+  variantOverridesFromDoc,
   type AssemblyConfig,
   type BuildConfigView,
   type BuildMedium,
@@ -16,7 +18,6 @@ import {
   type ProjectBuildDefaults,
   type VariantBuildOverrides,
 } from '../shared/build-config.js';
-import { isRecord } from '../shared/guards.js';
 
 const readYaml = (path: string): Record<string, unknown> | null => readCachedYamlObject(path);
 
@@ -58,18 +59,6 @@ const variantPathFor = (projectDir: string, variantId: string): string | null =>
   return null;
 };
 
-export const variantOverridesFromDoc = (doc: Record<string, unknown> | null): VariantBuildOverrides => {
-  if (!doc) return {};
-  const meta = isRecord(doc.meta) ? doc.meta : null;
-  if (!meta) return {};
-  return {
-    buildMedium: isBuildMedium(meta.build_medium) ? meta.build_medium : null,
-    assembly: normalizeAssemblyConfig(meta.assembly),
-    layout: meta.layout,
-    desk: meta.desk,
-  };
-};
-
 export const readVariantBuildOverrides = (projectDir: string, variantId: string): VariantBuildOverrides => {
   const path = variantPathFor(projectDir, variantId);
   return variantOverridesFromDoc(path ? readYaml(path) : null);
@@ -91,18 +80,6 @@ export const readBuildConfigView = (projectDir: string, variantId: string | null
   const defaults = projectDefaultsFromManifest(manifest);
   const variant = variantId ? readVariantBuildOverrides(projectDir, variantId) : {};
   const effective = resolveEffectiveBuildConfig(defaults, variant);
-  const metaDesk: DeskMode | null =
-    variant.layout === 'netlist'
-      ? 'skip'
-      : variant.layout === 'desk'
-        ? 'auto'
-        : variant.desk === 'skip' || variant.desk === 'auto'
-          ? variant.desk
-          : variant.desk && isRecord(variant.desk) && typeof variant.desk.skip === 'boolean'
-            ? variant.desk.skip
-              ? 'skip'
-              : 'auto'
-            : null;
   return {
     project: {
       buildMedium: defaults.buildMedium ?? null,
@@ -112,7 +89,7 @@ export const readBuildConfigView = (projectDir: string, variantId: string | null
     variant: {
       id: variantId ?? '',
       buildMedium: isBuildMedium(variant.buildMedium) ? variant.buildMedium : null,
-      deskMode: metaDesk,
+      deskMode: variantExplicitDesk(variant.layout, variant.desk),
       layout: typeof variant.layout === 'string' ? variant.layout : null,
       assembly: normalizeAssemblyConfig(variant.assembly),
     },

@@ -1,11 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { compileFromYaml, lvsFromYaml } from '../../engine/compile/pipeline.ts';
 import { listCircuitLibrary } from '../circuits-library.ts';
-import { defineOperation, formatLvs, makeOutcome, readNetlistInput, resolveRepoPath, slugify } from './common.ts';
+import {
+  defineOperation,
+  formatLvs,
+  makeOutcome,
+  readNetlistInput,
+  refuseLayoutLoss,
+  resolveRepoPath,
+  slugify,
+} from './common.ts';
 import { READ_ONLY, WRITE } from './types.ts';
 
 export const circuitOperations = [
@@ -60,20 +67,8 @@ export const circuitOperations = [
     annotations: WRITE,
     run: ({ path, yaml, layoutReset }, ctx) => {
       const abs = resolveRepoPath(ctx, path, { write: true });
-      if (existsSync(abs) && layoutReset !== true) {
-        const before = (parseYaml(readFileSync(abs, 'utf8')) ?? {}) as Record<string, unknown>;
-        const after = (parseYaml(yaml) ?? {}) as Record<string, unknown>;
-        const pinned = (before.meta as Record<string, unknown> | undefined)?.layout === 'desk';
-        if (pinned && (after.placement === undefined || after.wires === undefined)) {
-          return makeOutcome({
-            ok: false,
-            isError: true,
-            exitCode: 1,
-            data: { code: 'DESK_LAYOUT_KEPT' },
-            text: `Refused: ${path} holds a layout a human arranged on the desk (meta.layout: desk). Keep its placement/wires sections (edit parts/nets only; new parts are placed around them), or pass layoutReset: true to discard it.`,
-          });
-        }
-      }
+      const refused = layoutReset === true ? null : refuseLayoutLoss(abs, yaml, path);
+      if (refused) return refused;
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, yaml.endsWith('\n') ? yaml : `${yaml}\n`, 'utf8');
       const rel = relative(ctx.repoRoot, abs).split('\\').join('/');
@@ -148,6 +143,7 @@ export const circuitOperations = [
       const lvsText = formatLvs(lvsFindings);
       let relOut: string;
       if (deskJsonPath !== undefined) {
+        if (!/\.json$/i.test(deskJsonPath)) throw new Error(`deskJsonPath must end in .json: ${deskJsonPath}`);
         const abs = resolveRepoPath(ctx, deskJsonPath, { write: true });
         mkdirSync(dirname(abs), { recursive: true });
         writeFileSync(abs, JSON.stringify(result.doc, null, 2), 'utf8');

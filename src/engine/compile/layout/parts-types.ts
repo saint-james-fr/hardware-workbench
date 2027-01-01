@@ -20,6 +20,8 @@ export type RigidPart = {
   type: string;
   label?: string;
   pins: FootprintPin[];
+  /** Pins that are one contact inside the part, such as a push button's paired legs. */
+  joined?: readonly (readonly [string, string])[];
   /** Entraxe attendu entre les deux rangées de pattes, en mm. Vérifié à la pose. */
   rowSpanMm: number;
   body: { width: number; depth: number; height: number; color: number };

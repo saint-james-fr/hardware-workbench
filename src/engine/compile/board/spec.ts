@@ -27,14 +27,5 @@ export const COLUMNS = 63;
 /** Adafruit Perma-Proto Full (#1606): same ravine grid as MB102, 30+30 columns (not 63). */
 export const PERMA_FULL_COLUMNS = 60;
 
-export const BOARD_LENGTH = 165.1;
-
-/** 50 trous par rail, en 10 groupes de 5 séparés par deux pas. */
+/** Holes per rail, in ten groups of five. */
 export const RAIL_HOLES = 50;
-export const RAIL_GROUP_SIZE = 5;
-export const RAIL_GROUP_GAP = 2 * PITCH;
-
-/** De la rangée `a` au trou de rail le plus proche. */
-export const RAIL_TO_MAIN = 2 * PITCH;
-/** Entre la ligne `+` et la ligne `−` d'une même paire. */
-export const RAIL_PAIR_SPACING = PITCH;

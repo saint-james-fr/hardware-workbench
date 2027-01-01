@@ -1,3 +1,4 @@
+import type { WireColor } from '../../circuit.js';
 import type { WireRole } from './wire-roles.js';
 
 const POWER = /^(vbus|vcc|vdd|v\+|3v3|5v|12v|\+\d)/i;
@@ -18,7 +19,7 @@ export const roleForNet = (name: string | undefined): WireRole => {
 };
 
 /** Map breadborder wire roles to bredbord WireColor names. */
-export const roleToBredbordColor = (role: WireRole): string => {
+export const roleToBredbordColor = (role: WireRole): WireColor => {
   switch (role) {
     case 'vcc':
       return 'red';

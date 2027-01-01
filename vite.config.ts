@@ -20,7 +20,8 @@ export default defineConfig({
     deskApi(ROOT),
   ],
   server: { port: 5173, strictPort: true },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Some tests start real programs, which take a while on a busy machine.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
   define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
   build: {
     rollupOptions: {

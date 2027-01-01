@@ -14,7 +14,7 @@ const netlistYaml = readFileSync(join(import.meta.dirname, '../circuits/breadboa
 describe('placeur-routeur', () => {
   it('produit un montage sans collision composant/composant', () => {
     const circuit = solveNetlist(parseNetlistYaml(netlistYaml));
-    const errors = checkPlacement(circuit).filter((f) => f.severity === 'error' && f.code !== 'hole-conflict');
+    const errors = checkPlacement(circuit).filter((f) => f.severity === 'error');
     expect(errors).toEqual([]);
   });
 

@@ -1103,6 +1103,13 @@ export function defaultValue(def: PartDef): number | undefined {
   }
 }
 
+/** What a netlist calls this part's pins (`D1.a`, `J1.tip`, `U1.14`), in the order of `PartDoc.pins`. */
+export function pinIds(def: PartDef): string[] {
+  if (def.kind === 'led' || def.kind === 'diode') return ['a', 'k'];
+  if (def.kind === 'jack') return [...def.pinNames];
+  return Array.from({ length: pinCount(def) }, (_, i) => String(i + 1));
+}
+
 /** How many legs a part has (and so how many holes it takes). */
 export function pinCount(def: PartDef): number {
   switch (def.kind) {

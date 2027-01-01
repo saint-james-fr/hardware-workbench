@@ -1,4 +1,4 @@
-import { nodeId, type BoardOptions } from '../board/layout.js';
+import { holeExists, nodeId, optionsForBoard, type BoardOptions, type Hole } from '../board/layout.js';
 import { boardHole, boardIdsInCircuit, endpointLabel } from '../layout/board-endpoint.js';
 import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
 import { pinHole } from '../layout/parts-types.js';
@@ -16,8 +16,12 @@ import { pinHole } from '../layout/parts-types.js';
 /** The conductor an endpoint sits on: a row of holes, a rail, or the terminal of a part off the board. */
 export const nodeOf = (endpoint: Endpoint, options: BoardOptions): string => {
   if (!isBoardHole(endpoint)) return `off:${endpoint.ref}`;
-  return `${endpoint.boardId}:${nodeId(endpoint.hole, options)}`;
+  return `${endpoint.boardId}:${nodeId(endpoint.hole, optionsForBoard(options, endpoint.boardId))}`;
 };
+
+/** Is there such a hole on this desk? A wire to one that is not there joins nothing. */
+export const isReal = (endpoint: Endpoint, options: BoardOptions): boolean =>
+  !isBoardHole(endpoint) || holeExists(endpoint.boardId, endpoint.hole, options);
 
 class UnionFind {
   readonly #parent = new Map<string, string>();
@@ -60,33 +64,30 @@ export type Extraction = {
   unplaced: string[];
 };
 
-/** Where every pin of the circuit is, and the pins that are in no hole. */
+/** Where every pin of the circuit is, and the pins that are in no hole of the desk. */
 export const terminalsOf = (
   circuit: Circuit,
+  options: BoardOptions = {},
 ): { terminals: { endpoint: Endpoint; pin: string }[]; unplaced: string[] } => {
   const unplaced: string[] = [];
   const terminals: { endpoint: Endpoint; pin: string }[] = [];
+  const place = (boardId: string, hole: Hole, pin: string): void => {
+    if (holeExists(boardId, hole, options)) terminals.push({ endpoint: boardHole(boardId, hole), pin });
+    else unplaced.push(pin);
+  };
 
   for (const placement of circuit.rigid) {
     for (const pin of placement.def.pins) {
       const ref = `${placement.ref}.${pin.id}`;
       try {
-        terminals.push({
-          endpoint: boardHole(placement.boardId, pinHole(placement, pin.id)),
-          pin: ref,
-        });
+        place(placement.boardId, pinHole(placement, pin.id), ref);
       } catch {
         unplaced.push(ref);
       }
     }
   }
   for (const item of circuit.flexible) {
-    item.at.forEach((hole, i) => {
-      terminals.push({
-        endpoint: boardHole(item.boardId, hole),
-        pin: `${item.ref}.${item.def.leads[i]}`,
-      });
-    });
+    item.at.forEach((hole, i) => place(item.boardId, hole, `${item.ref}.${item.def.leads[i]}`));
   }
   for (const part of circuit.offBoard) {
     for (const terminal of part.terminals) {
@@ -112,13 +113,14 @@ export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extra
     holesOfNode.set(node, (holesOfNode.get(node) ?? new Set()).add(label));
   };
 
-  for (const wire of circuit.wires) {
+  const wires = circuit.wires.filter((wire) => isReal(wire.from, options) && isReal(wire.to, options));
+  for (const wire of wires) {
     sets.union(nodeOf(wire.from, options), nodeOf(wire.to, options));
   }
 
-  const { terminals, unplaced } = terminalsOf(circuit);
+  const { terminals, unplaced } = terminalsOf(circuit, options);
   for (const { endpoint, pin } of terminals) record(endpoint, pin);
-  for (const wire of circuit.wires) {
+  for (const wire of wires) {
     record(wire.from, null);
     record(wire.to, null);
   }

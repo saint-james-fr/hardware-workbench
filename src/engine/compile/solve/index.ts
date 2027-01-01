@@ -1,4 +1,4 @@
-import { resolveClearance } from '../lvs/resolve-clearance.js';
+import { resolveClearance } from './resolve-clearance.js';
 import { nodeId, type Hole } from '../board/layout.js';
 import type { RigidPlacement } from '../layout/parts-types.js';
 import {
@@ -8,21 +8,20 @@ import {
   type OffBoardPart,
   type WirePlacement,
 } from '../layout/types.js';
-import type { Netlist } from './netlist.js';
+import { SOLVE_BOARD_ID, type Netlist } from './netlist.js';
 import { placeFlexibleParts } from './place-flex.js';
 import { placeRigidParts } from './place-rigid.js';
+import { railOwners } from './rails.js';
 import { routeWires } from './route.js';
-
-/** The board every solver works on; a reconciled layout maps its main board onto it. */
-export const SOLVE_BOARD_ID = 'b1';
 
 /**
  * Netlist → montage physique. v1 : heuristiques + étoile de routage ; le score
  * multi-critères (longueur, croisements, blocs fonctionnels) viendra ensuite.
  */
 export const solveNetlist = (netlist: Netlist): Circuit => {
+  const rails = railOwners(netlist.nets, netlist.board);
   const rigid = placeRigidParts(netlist);
-  const flexible = placeFlexibleParts(netlist, rigid);
+  const flexible = placeFlexibleParts(netlist, rigid, [], [], rails);
   const base: Circuit = {
     name: netlist.name,
     ...(netlist.source === undefined ? {} : { source: netlist.source }),
@@ -34,9 +33,7 @@ export const solveNetlist = (netlist: Netlist): Circuit => {
     unconnected: [...netlist.unconnected],
   };
 
-  const wires = routeWires(base, netlist.board);
-  const { circuit, fixes } = resolveClearance({ ...base, wires });
-  return fixes.length === 0 ? circuit : { ...circuit, autoFixes: fixes };
+  return resolveClearance({ ...base, wires: routeWires(base, netlist.board, rails) });
 };
 
 /** What a pinned (hand-edited) layout already has on the desk. Board ids are solve ids (`b1`). */
@@ -67,8 +64,18 @@ export const solveIncremental = (netlist: Netlist, fixed: FixedLayout): Circuit 
       if (end.hole.kind !== 'rail') blocked.add(nodeId(end.hole, netlist.board));
     }
   }
+  const pinned: Circuit = {
+    name: netlist.name,
+    rigid: fixed.rigid,
+    flexible: fixed.flexible,
+    offBoard: fixed.offBoard ?? [],
+    wires: fixed.wires,
+    nets: netlist.nets,
+    unconnected: [],
+  };
+  const rails = railOwners(netlist.nets, netlist.board, pinned);
   const rigid = placeRigidParts(netlist, fixed.rigid, blocked);
-  const flexible = placeFlexibleParts(netlist, rigid, fixed.flexible, wireHoles);
+  const flexible = placeFlexibleParts(netlist, rigid, fixed.flexible, wireHoles, rails);
   const placedRefs = new Set([...fixed.rigid.map((p) => p.ref), ...fixed.flexible.map((f) => f.ref)]);
   const newRefs = new Set(
     [...rigid.map((p) => p.ref), ...flexible.map((f) => f.ref)].filter((ref) => !placedRefs.has(ref)),
@@ -85,7 +92,5 @@ export const solveIncremental = (netlist: Netlist, fixed: FixedLayout): Circuit 
     nets: [...netlist.nets],
     unconnected: [...netlist.unconnected],
   };
-  const wires = routeWires(base, netlist.board, fixed.wires, newRefs);
-  const { circuit, fixes } = resolveClearance({ ...base, wires });
-  return fixes.length === 0 ? circuit : { ...circuit, autoFixes: fixes };
+  return { ...base, wires: routeWires(base, netlist.board, rails, fixed.wires, newRefs) };
 };

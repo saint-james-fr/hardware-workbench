@@ -1,6 +1,8 @@
 import { parse as parseYaml } from 'yaml';
+import { isRecord } from '../../../shared/guards.js';
 import type { DeclaredNet } from '../layout/types.js';
-import { BB830_PROFILE, profileForKind, type CompileBoardProfile } from '../board/profile.js';
+import { isBoardType, type BoardType } from '../../breadboard.js';
+import { BB830_PROFILE, compileProfileOf, profileForKind, type CompileBoardProfile } from '../board/profile.js';
 import type { BoardOptions } from '../board/layout.js';
 import { parsePinRef } from './hole-ref.js';
 import { NetlistError } from './errors.js';
@@ -47,8 +49,8 @@ export type PlacementValue = PlacementAt | { board: string; at: PlacementAt };
 
 export const deskBoardsOf = (doc: NetlistDoc): { id: string; type: string; x: number; z: number }[] | undefined => {
   const desk = doc.meta?.desk;
-  if (desk === undefined || typeof desk === 'string') return undefined;
-  return desk.boards;
+  if (desk === undefined || desk === null || typeof desk === 'string') return undefined;
+  return desk.boards?.map((b, i) => ({ ...b, id: b.id ?? `b${i + 1}` }));
 };
 
 export const defaultBoardIdFromDoc = (doc: NetlistDoc): string => deskBoardsOf(doc)?.[0]?.id ?? 'b1';
@@ -65,7 +67,7 @@ export const unpackPlacement = (
 
 export const deskBoardCount = (doc: NetlistDoc): number => deskBoardsOf(doc)?.length ?? 0;
 
-export const resolveProfileFromDoc = (doc: NetlistDoc): CompileBoardProfile => {
+const resolveProfileFromDoc = (doc: NetlistDoc): CompileBoardProfile => {
   const fromMeta = doc.meta?.board?.trim();
   if (fromMeta !== undefined && fromMeta !== '') return profileForKind(fromMeta);
   const fromBoard = doc.board?.kind?.trim();
@@ -75,25 +77,49 @@ export const resolveProfileFromDoc = (doc: NetlistDoc): CompileBoardProfile => {
 
 /** Resolve compile profile for a specific board id in a mixed multi-board desk. */
 export const profileForBoardId = (doc: NetlistDoc, boardId: string): CompileBoardProfile => {
-  const deskBoard = deskBoardsOf(doc)?.find((b) => b.id === boardId);
-  if (deskBoard !== undefined) {
-    try {
-      return profileForKind(deskBoard.type);
-    } catch {
-      /* fall back to document profile */
-    }
-  }
-  return resolveProfileFromDoc(doc);
+  const type = deskBoardsOf(doc)?.find((b) => b.id === boardId)?.type;
+  return (type === undefined ? null : compileProfileOf(type)) ?? resolveProfileFromDoc(doc);
+};
+
+/** The boards a variant declares, or the single one it gets by default. */
+const boardTypesOf = (doc: NetlistDoc): ReadonlyMap<string, BoardType> => {
+  const declared = deskBoardsOf(doc) ?? [];
+  if (declared.length === 0) return new Map([[defaultBoardIdFromDoc(doc), resolveProfileFromDoc(doc).kind]]);
+  return new Map(
+    declared.map(({ id, type }) => [
+      id,
+      isBoardType(type) ? type : fail(`meta.desk.boards: "${type}" (board ${id}) is not a board type`),
+    ]),
+  );
 };
 
 export const boardOptionsFromDoc = (doc: NetlistDoc): BoardOptions => ({
-  profile: resolveProfileFromDoc(doc),
+  profile: profileForBoardId(doc, defaultBoardIdFromDoc(doc)),
+  boards: boardTypesOf(doc),
   ...(doc.board?.splitRails === true ? { splitRails: true } : {}),
 });
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+/** A section that is not written as the compiler reads it is named here, before anything trips over it. */
+const checkShape = (doc: NetlistDoc): void => {
+  for (const [ref, spec] of Object.entries(doc.parts ?? {})) {
+    if (!isRecord(spec) || !isText(spec.type))
+      fail(`${ref}: a part is written "${ref}: { type: resistor, value: 10k }"`);
+  }
+  const pinList = (where: string, pins: unknown): void => {
+    if (!Array.isArray(pins)) fail(`${where}: write a list of pins, for example [U1.14, R1.1]`);
+    const wrong = pins.find((pin) => !isText(pin) || !/^[^.]+\../.test(pin));
+    if (wrong !== undefined) fail(`${where}: ${JSON.stringify(wrong)} is not a pin (use "U1.14")`);
+  };
+  for (const [name, pins] of Object.entries(doc.nets ?? {})) pinList(`net ${name}`, pins);
+  if (doc.unconnected !== undefined && doc.unconnected !== null) pinList('unconnected', doc.unconnected);
+};
 
 /** `symbolic`: pins and nets only, for a variant with no breadboard; package geometry is not checked. */
 export const docToNetlist = (doc: NetlistDoc, symbolic = false): Netlist => {
   const parts = doc.parts ?? fail('The "parts:" section is missing');
+  checkShape(doc);
   const board = boardOptionsFromDoc(doc);
 
   const rigid: Netlist['rigid'][number][] = [];
@@ -162,8 +188,7 @@ export const docToNetlist = (doc: NetlistDoc, symbolic = false): Netlist => {
 };
 
 export const isNetlistOnly = (doc: NetlistDoc): boolean =>
-  (doc.placement === undefined || Object.keys(doc.placement).length === 0) &&
-  (doc.wires === undefined || doc.wires.length === 0);
+  Object.keys(doc.placement ?? {}).length === 0 && (doc.wires ?? []).length === 0;
 
 export const parseNetlistYaml = (text: string): Netlist => {
   const doc: NetlistDoc = parseYaml(text) ?? fail('The file is empty or unreadable');

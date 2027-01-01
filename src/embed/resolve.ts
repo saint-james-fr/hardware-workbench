@@ -30,7 +30,7 @@ const refOf = (doc: CircuitDoc, part: PartDoc): string => partRef(doc, part.id) 
 export function findPartByRef(doc: CircuitDoc, ref: string): PartDoc | undefined {
   const needle = ref.trim();
   if (!needle) return undefined;
-  const exact = doc.parts.find((p) => p.id === needle || (partRef(doc, p.id) || p.id) === needle);
+  const exact = doc.parts.find((p) => p.id === needle) ?? doc.parts.find((p) => partRef(doc, p.id) === needle);
   if (exact) return exact;
   const lower = needle.toLowerCase();
   return doc.parts.find((p) => p.id.toLowerCase() === lower || (partRef(doc, p.id) || p.id).toLowerCase() === lower);

@@ -1,14 +1,13 @@
 import { parse as parseYaml, parseDocument, isMap, isSeq, YAMLMap, YAMLSeq, type Document } from 'yaml';
-import type { CircuitDoc, HoleRef, PartDoc } from '../../circuit.js';
+import type { CircuitDoc, HoleRef } from '../../circuit.js';
 import type { LvsFinding } from '../../../shared/lvs.js';
 import { formatHole, type Hole } from '../board/layout.js';
 import { extractNets } from '../lvs/extract.js';
 import { loadPinnedGeometry } from '../intent/load.js';
 import { boardOptionsFromDoc, type NetlistDoc, type PlacementValue } from '../intent/parse-doc.js';
 import { FLEXIBLE_TYPES, RIGID_TYPES, rigidDef, type PartSpec } from '../intent/parts-from-spec.js';
-import { parseFarads, parseOhms } from '../intent/values.js';
-import { pinHole, type RigidPlacement } from '../layout/parts-types.js';
-import { allMainHoles } from '../board/layout.js';
+import { specValue } from '../intent/values.js';
+import { rigidPlacementOf } from '../analyze/doc-to-layout.js';
 import { bredbordNameToCompileHole } from './holes.js';
 
 /**
@@ -46,56 +45,6 @@ export const driftCount = (d: DeskDrift): number =>
 
 const deskHole = (ref: HoleRef): Hole => bredbordNameToCompileHole(ref.hole);
 
-const anchorFor = (
-  ref: string,
-  spec: PartSpec,
-  part: PartDoc,
-): { boardId: string; anchor: RigidPlacement['anchor'] } | null => {
-  const def = rigidDef(ref, spec);
-  if (part.pins.length !== def.pins.length) return null;
-  const boardId = part.pins[0]!.board;
-  if (part.pins.some((p) => p.board !== boardId)) return null;
-  const holes = part.pins.map((p) => {
-    try {
-      return deskHole(p);
-    } catch {
-      return null;
-    }
-  });
-  const want = holes.map((h) => (h === null ? '' : formatHole(h)));
-  const matches = (anchor: RigidPlacement['anchor']): boolean => {
-    const placement: RigidPlacement = { ref, def, boardId, anchor };
-    try {
-      return def.pins.every((pin, i) => formatHole(pinHole(placement, pin.id)) === want[i]);
-    } catch {
-      return false;
-    }
-  };
-  const first = holes[0];
-  if (first === null || first === undefined) return null;
-  const pin0 = def.pins[0]!;
-  if (first.kind === 'perf') {
-    const guess = { kind: 'perf' as const, col: first.col - pin0.dcol, row: first.row };
-    for (let dr = -20; dr <= 20; dr++) {
-      const a = { ...guess, row: first.row + dr };
-      if (a.row >= 1 && matches(a)) return { boardId, anchor: a };
-    }
-    return null;
-  }
-  if (first.kind !== 'main') return null;
-  // Usually pin 0 pins the anchor down directly; a brute-force pass covers odd footprints.
-  const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
-  const guessRow = rows[rows.indexOf(first.row) - pin0.drow];
-  if (guessRow !== undefined) {
-    const a = { kind: 'main' as const, col: first.col - pin0.dcol, row: guessRow };
-    if (matches(a)) return { boardId, anchor: a };
-  }
-  for (const h of allMainHoles()) {
-    if (matches(h)) return { boardId, anchor: h };
-  }
-  return null;
-};
-
 /** Desk document → layout sections of the variant's YAML. */
 export const deskToYamlLayout = (desk: CircuitDoc, netlist: NetlistDoc): YamlLayout => {
   const parts = netlist.parts ?? {};
@@ -121,7 +70,7 @@ export const deskToYamlLayout = (desk: CircuitDoc, netlist: NetlistDoc): YamlLay
       continue;
     }
     if (RIGID_TYPES.has(spec.type)) {
-      const found = anchorFor(ref, spec, part);
+      const found = rigidPlacementOf(part, rigidDef(ref, spec));
       if (found === null) {
         unexpressed.push(`${ref}: placed in a way the YAML cannot express (turned around?)`);
         continue;
@@ -220,16 +169,13 @@ export const patchYamlLayout = (text: string, layout: YamlLayout): string => {
   return doc.toString({ lineWidth: 0 });
 };
 
+/** The value the netlist gives a part, or undefined when it has none or one that cannot be read. */
 const yamlValue = (spec: PartSpec): number | undefined => {
-  if (spec.value === undefined) return undefined;
   try {
-    if (spec.type === 'resistor' || spec.type === 'potentiometer')
-      return typeof spec.value === 'number' ? spec.value : parseOhms(String(spec.value));
-    if (spec.type === 'cap-ceramic' || spec.type === 'cap-electrolytic') return parseFarads(spec.value);
+    return specValue(spec);
   } catch {
     return undefined;
   }
-  return undefined;
 };
 
 /** `4700` → `4.7k`, `1e-7` → `100n`: the way netlists write values. */
