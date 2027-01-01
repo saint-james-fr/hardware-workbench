@@ -12,6 +12,7 @@ import {
   DeskStateError,
   labelVersion,
   listVersions,
+  listVersionsFor,
   readDeskState,
   readVersion,
   restoreVersion,
@@ -127,6 +128,7 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
                 doc: b.doc as CircuitDoc,
                 baseHash: b.baseHash,
                 allowIntent: b.allowIntent === true,
+                ...(typeof b.clientId === 'string' ? { clientId: b.clientId } : {}),
                 retention: retention(),
               });
               broadcast(key, {
@@ -158,7 +160,10 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
                   if (ch.timer) clearTimeout(ch.timer);
                   ch.timer = setTimeout(() => {
                     try {
-                      const version = syncExternal(files, undefined, retention());
+                      // Already in History (a commit or a restore from the CLI): still news to the open desks,
+                      // and the desk that saved it itself knows it by its hashes.
+                      const version =
+                        syncExternal(files, { retention: retention() }) ?? listVersionsFor(files).at(-1) ?? null;
                       if (version) broadcast(key, { type: 'changed', yamlHash: version.yamlHash, version });
                     } catch {
                       /* a half-written file: the next event catches it */
@@ -199,7 +204,7 @@ export const deskApi = (root: string, options: DeskApiOptions = {}): Plugin => {
           if (versionAction === 'restore' && method === 'POST') {
             if (!requireToken()) return;
             const b = await body();
-            const result = restoreVersion(project.dir, variant.id, variant.path, versionId, undefined, retention());
+            const result = restoreVersion(project.dir, variant.id, variant.path, versionId, { retention: retention() });
             broadcast(key, {
               type: 'changed',
               yamlHash: result.yamlHash,

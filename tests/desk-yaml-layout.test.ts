@@ -2,13 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse, parseDocument, type YAMLSeq } from 'yaml';
 import { compileFromYaml, lvsFromYaml } from '../src/engine/compile/pipeline';
-import {
-  deskDrift,
-  deskToYamlLayout,
-  netlistFromDesk,
-  patchYamlLayout,
-  stripYamlLayout,
-} from '../src/engine/compile/emit/yaml-layout';
+import { deskDrift, deskToYamlLayout, netlistFromDesk, patchYamlLayout } from '../src/engine/compile/emit/yaml-layout';
 import type { CircuitDoc } from '../src/engine/circuit';
 
 // A real netlist-only file with comments (the clocker/demo-pedal style), from this repo.
@@ -16,6 +10,7 @@ const SOURCE = readFileSync(new URL('../circuits/breadboard-debug.netlist.yaml',
 
 const holes = (d: CircuitDoc) => JSON.stringify(d.parts.map((p) => [p.id, p.pins]).sort());
 const wires = (d: CircuitDoc) => JSON.stringify(d.wires.map((w) => [w.a, w.b]).sort());
+const asWritten = (text: string) => lvsFromYaml(text).findings;
 const errors = (text: string) => lvsFromYaml(text).findings.filter((f) => f.severity === 'error');
 
 const pinned = () => {
@@ -36,13 +31,6 @@ describe('desk → YAML layout', () => {
     expect(parse(yaml).meta.layout).toBe('desk');
     const firstComment = SOURCE.split('\n').find((l) => l.startsWith('#'));
     if (firstComment) expect(yaml).toContain(firstComment);
-  });
-
-  it('strips back to a netlist-only file', () => {
-    const { yaml } = pinned();
-    const stripped = parse(stripYamlLayout(yaml));
-    expect(stripped.placement).toBeUndefined();
-    expect(stripped.wires).toBeUndefined();
   });
 });
 
@@ -126,7 +114,7 @@ describe('drift and update-netlist-from-desk', () => {
     w.b = { board: w.b.board, hole: w.b.hole.replace(/\d+$/, (n) => String(Number(n) + 1)) };
     const layout = deskToYamlLayout(desk, parse(yaml));
     const saved = patchYamlLayout(yaml, layout);
-    const drift = deskDrift(desk, saved, layout);
+    const drift = deskDrift(desk, saved, layout, asWritten(saved));
     expect(drift.lvs.length).toBeGreaterThan(0);
     const fixed = netlistFromDesk(desk, saved);
     expect(errors(fixed)).toEqual([]);
@@ -134,7 +122,7 @@ describe('drift and update-netlist-from-desk', () => {
 
   it('reports no drift for an untouched desk', () => {
     const { before, layout, yaml } = pinned();
-    const drift = deskDrift(before.doc, yaml, layout);
+    const drift = deskDrift(before.doc, yaml, layout, asWritten(yaml));
     expect(drift.removedParts).toEqual([]);
     expect(drift.values).toEqual([]);
     expect(drift.lvs.length).toBe(errors(SOURCE).length);

@@ -1,5 +1,6 @@
 // Workspace UI commands: human-channel writes (BOM/orders, spec/notes/comments/locks, bench events, assets, schematic emit).
 
+import { atomicWriteFile } from '../atomic-write';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,8 +41,6 @@ import {
   WORKSPACE_IMAGE_MAX_BYTES,
   WORKSPACE_NOTES_PATH,
   WorkspaceDataError,
-  atomicWriteBytes,
-  atomicWriteFile,
   normalizeImagePaths,
   normalizeRelPath,
   normalizeSpecPath,
@@ -974,7 +973,7 @@ export const saveWorkspaceAsset = (
   const rel = `assets/notes/${sha256.slice(0, 16)}.${type.ext}`;
   const abs = safeProjectPath(projectDir, rel);
   if (!existsSync(abs)) {
-    atomicWriteBytes(abs, buffer);
+    atomicWriteFile(abs, buffer);
   }
   return {
     path: rel,

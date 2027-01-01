@@ -16,7 +16,12 @@ import {
   type DeskDrift,
 } from '../engine/compile/emit/yaml-layout';
 import { loadPinnedGeometry } from '../engine/compile/intent/load';
-import { boardOptionsFromDoc, type NetlistDoc } from '../engine/compile/intent/parse-doc';
+import {
+  boardOptionsFromDoc,
+  netlistIntent,
+  netlistPartRefs,
+  type NetlistDoc,
+} from '../engine/compile/intent/parse-doc';
 import { runLvs } from '../engine/compile/lvs/lvs';
 import { apiUrls } from '../shared/urls';
 import type { LvsFinding } from '../shared/lvs';
@@ -29,7 +34,8 @@ import {
   type DeskVersion,
   type DeskVersionContent,
 } from '../shared/desk-types';
-import { overlayDesk } from './desk-overlay';
+import type { ProjectBuildDefaults } from '../shared/build-config';
+import { netlistForDesk, overlayDesk } from './desk-overlay';
 import type { Store } from './store';
 
 export type DeskSyncStatus =
@@ -73,8 +79,8 @@ export const checkDesk = (doc: CircuitDoc, netlist: string): { drift: DeskDrift 
   try {
     const layout = deskToYamlLayout(doc, (parseYaml(netlist) ?? {}) as NetlistDoc);
     const yaml = patchYamlLayout(netlist, layout);
-    const drift = deskDrift(doc, yaml, layout);
     const { findings } = runLvs(loadPinnedGeometry(yaml), boardOptionsFromDoc(parseYaml(yaml) as NetlistDoc));
+    const drift = deskDrift(doc, yaml, layout, findings);
     const warn = (code: string, ref: string, message: string): LvsFinding => ({
       severity: 'warning',
       code,
@@ -97,31 +103,7 @@ export const checkDesk = (doc: CircuitDoc, netlist: string): { drift: DeskDrift 
   }
 };
 
-/** The netlist part of a YAML (what an agent edits): parts minus positions, nets, unconnected. */
-const intentKey = (yaml: string): string => {
-  try {
-    const doc = (parseYaml(yaml) ?? {}) as NetlistDoc;
-    const parts = Object.fromEntries(
-      Object.entries(doc.parts ?? {}).map(([ref, spec]) => {
-        const { offBoard: _o, ...rest } = spec;
-        return [ref, rest];
-      }),
-    );
-    return JSON.stringify({ parts, nets: doc.nets ?? {}, unconnected: doc.unconnected ?? [] });
-  } catch {
-    return yaml;
-  }
-};
-
-const partsOf = (yaml: string): Set<string> => {
-  try {
-    return new Set(Object.keys(((parseYaml(yaml) ?? {}) as NetlistDoc).parts ?? {}));
-  } catch {
-    return new Set();
-  }
-};
-
-const token = (): string => document.querySelector(`meta[name="${DESK_TOKEN_META}"]`)?.getAttribute('content') ?? '';
+const tokenMeta = (): Element | null => document.querySelector(`meta[name="${DESK_TOKEN_META}"]`);
 
 class HttpError extends Error {
   constructor(
@@ -133,14 +115,40 @@ class HttpError extends Error {
   }
 }
 
-const call = async <T>(url: string, init: RequestInit = {}): Promise<T> => {
-  const res = await fetch(url, {
+/** The request never got an answer. Anything else that goes wrong has a message of its own. */
+class OfflineError extends Error {}
+
+const request = async (url: string, init?: RequestInit): Promise<Response> => {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw new OfflineError(error instanceof Error ? error.message : String(error));
+  }
+};
+
+/** A restarted server has a new token: takes it from this page as the server sends it now. */
+const renewToken = async (): Promise<boolean> => {
+  const html = await (await request(location.href)).text();
+  const fresh = new RegExp(`<meta[^>]*name="${DESK_TOKEN_META}"[^>]*>`).exec(html)?.[0];
+  const token = fresh && /content="([^"]+)"/.exec(fresh)?.[1];
+  if (!token || token === tokenMeta()?.getAttribute('content')) return false;
+  tokenMeta()?.setAttribute('content', token);
+  return true;
+};
+
+const call = async <T>(url: string, init: RequestInit = {}, retry = true): Promise<T> => {
+  const res = await request(url, {
     ...init,
-    headers: { 'Content-Type': 'application/json', [DESK_TOKEN_HEADER]: token(), ...(init.headers ?? {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      [DESK_TOKEN_HEADER]: tokenMeta()?.getAttribute('content') ?? '',
+      ...(init.headers ?? {}),
+    },
   });
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new HttpError(res.status, String(body.error ?? res.statusText), body);
-  return body as T;
+  if (res.ok) return body as T;
+  if (retry && body.code === 'DESK_TOKEN_REQUIRED' && (await renewToken())) return call<T>(url, init, false);
+  throw new HttpError(res.status, String(body.error ?? res.statusText), body);
 };
 
 /** An agent's (or another desk's) change taken in: undoing it puts the YAML back too. */
@@ -161,6 +169,9 @@ export class DeskSync {
   private unsubscribe: (() => void) | null = null;
   private events: EventSource | null = null;
   private steps: ExternalStep[] = [];
+  /** Undo or redo went across an outside change: the netlist text that goes back with the next save. */
+  private netlistBack: string | null = null;
+  private build: ProjectBuildDefaults = {};
   private stopped = false;
   private previewing: DeskVersion | null = null;
   readonly clientId = Math.random().toString(36).slice(2, 10);
@@ -175,7 +186,7 @@ export class DeskSync {
   /** The desk for this variant, from its files (sidecar if it matches the YAML, else recompiled). */
   async load(): Promise<DeskLoad> {
     const state = await call<DeskState>(apiUrls.deskState(this.projectId, this.variantId));
-    const loaded = this.docFromState(state, null, new Set(state.staleSidecar?.yamlParts ?? []));
+    const loaded = this.docFromState(state, null);
     this.takeState(state, loaded.doc);
     return loaded;
   }
@@ -199,9 +210,10 @@ export class DeskSync {
           return;
         }
         if (event.clientId === this.clientId) return;
-        if (event.yamlHash === this.baseHash && (event.version?.sidecarHash ?? null) === this.sidecarHash) return;
-        void this.pull(event.version);
+        void this.takeIn(event.version);
       };
+      // Connected, or connected again: what changed in between was never announced here.
+      this.events.onopen = () => void this.takeIn(null);
     } catch {
       this.events = null;
     }
@@ -246,27 +258,46 @@ export class DeskSync {
   /** The page is closing: saves what's waiting. True if that may not get through, so ask before leaving. */
   leaving(): boolean {
     if (!this.unsaved) return false;
-    const busy = this.running !== null;
+    // Read first: starting another save forgets that the last one failed.
+    const doubtful = this.running !== null || this.risky;
     void this.flush();
-    return busy || this.risky;
+    return doubtful || this.risky;
   }
 
   private changed(): void {
     if (this.stopped || this.store.peeking) return;
+    this.noteStep();
     if (!this.unsaved) return;
     this.hooks.onStatus({ kind: 'pending' });
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => void this.run(), SAVE_DELAY);
   }
 
-  /** One save at a time; edits made meanwhile are saved right after. */
-  private run(): Promise<void> {
-    if (this.running) {
-      this.again = true;
-      return this.running;
+  /**
+   * Undoing (or redoing) an agent's change puts its netlist back (or forward) as well. Noticed as it
+   * happens: by the time of the save, the desk may have moved on.
+   */
+  private noteStep(): void {
+    if (this.steps.length === 0) return;
+    const now = shape(this.doc());
+    const intent = netlistIntent(this.netlistBack ?? this.yaml);
+    for (const { beforeShape, beforeYaml, afterShape, afterYaml } of this.steps) {
+      if (beforeShape === now && intent === netlistIntent(afterYaml)) this.netlistBack = beforeYaml;
+      else if (afterShape === now && intent === netlistIntent(beforeYaml)) this.netlistBack = afterYaml;
+      else continue;
+      return;
     }
-    this.running = this.save()
-      .catch((error: unknown) => this.failed(error))
+  }
+
+  /** One thing at a time with the files; edits made meanwhile are saved right after. */
+  private async turn<T>(task: () => Promise<T>): Promise<T> {
+    while (this.running) await this.running;
+    const result = task();
+    this.running = result
+      .then(
+        () => undefined,
+        () => undefined,
+      )
       .finally(() => {
         this.running = null;
         if (this.again && !this.stopped) {
@@ -274,7 +305,15 @@ export class DeskSync {
           void this.run();
         }
       });
-    return this.running;
+    return result;
+  }
+
+  private run(): Promise<void> {
+    if (this.running) {
+      this.again = true;
+      return this.running;
+    }
+    return this.turn(() => this.save()).catch((error: unknown) => this.failed(error));
   }
 
   private failed(error: unknown): void {
@@ -283,9 +322,34 @@ export class DeskSync {
       this.hooks.onStatus({ kind: 'error', message: error.message });
       return;
     }
-    this.hooks.onStatus({ kind: 'offline', message: 'Not saved: the dev server is unreachable. Retrying…' });
+    const why = error instanceof Error ? error.message : String(error);
+    this.hooks.onStatus(
+      error instanceof OfflineError
+        ? { kind: 'offline', message: 'Not saved: the dev server is unreachable. Retrying…' }
+        : { kind: 'error', message: `Not saved: the circuit file can't be read (${why}). Retrying…` },
+    );
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => void this.run(), RETRY_DELAY);
+  }
+
+  /** Writes the desk and its YAML; what this sync knows of the files follows once they are written. */
+  private async put(yaml: string, doc: CircuitDoc, allowIntent: boolean): Promise<void> {
+    const json = content(doc);
+    const body = JSON.stringify({ yaml, doc, baseHash: this.baseHash, allowIntent, clientId: this.clientId });
+    // Outlives the page, so leaving right after an edit still saves it; browsers allow that up to 64 KB.
+    const keepalive = new Blob([body]).size < 60_000;
+    this.risky = !keepalive;
+    const result = await call<DeskSaveResult>(apiUrls.deskState(this.projectId, this.variantId), {
+      method: 'PUT',
+      body,
+      keepalive,
+    });
+    this.yaml = yaml;
+    this.baseHash = result.yamlHash;
+    this.sidecarHash = result.version.sidecarHash;
+    this.saved = json;
+    this.hooks.onVersions();
+    if (allowIntent) this.hooks.onNetlist();
   }
 
   private async save(retry = true): Promise<void> {
@@ -298,39 +362,14 @@ export class DeskSync {
     }
     this.hooks.onStatus({ kind: 'saving' });
 
-    // Undoing (or redoing) an agent's change puts its netlist back (or forward) as well.
-    let base = this.yaml;
-    let allowIntent = false;
-    const now = shape(doc);
-    const intent = intentKey(this.yaml);
-    const step = this.steps.find(
-      (s) =>
-        (s.beforeShape === now && intent === intentKey(s.afterYaml)) ||
-        (s.afterShape === now && intent === intentKey(s.beforeYaml)),
-    );
-    if (step) {
-      base = step.beforeShape === now ? step.beforeYaml : step.afterYaml;
-      allowIntent = true;
-    }
+    const back = this.netlistBack;
+    const base = back ?? this.yaml;
     const yaml = patchYamlLayout(base, deskToYamlLayout(doc, (parseYaml(base) ?? {}) as NetlistDoc));
     try {
-      const body = JSON.stringify({ yaml, doc, baseHash: this.baseHash, allowIntent, clientId: this.clientId });
-      // Outlives the page, so leaving right after an edit still saves it; browsers allow that up to 64 KB.
-      const keepalive = new Blob([body]).size < 60_000;
-      this.risky = !keepalive;
-      const result = await call<DeskSaveResult>(apiUrls.deskState(this.projectId, this.variantId), {
-        method: 'PUT',
-        body,
-        keepalive,
-      });
-      this.yaml = yaml;
-      this.baseHash = result.yamlHash;
-      this.sidecarHash = result.version.sidecarHash;
-      this.saved = json;
+      await this.put(yaml, doc, back !== null);
+      if (this.netlistBack === back) this.netlistBack = null;
       this.store.markSaved();
       this.hooks.onStatus({ kind: 'saved', at: Date.now() });
-      this.hooks.onVersions();
-      if (allowIntent) this.hooks.onNetlist();
     } catch (error) {
       if (error instanceof HttpError && error.status === 409 && retry) {
         // Someone else wrote the YAML meanwhile: take their netlist, keep this desk's layout.
@@ -346,23 +385,32 @@ export class DeskSync {
     }
   }
 
+  /** An outside change was announced (or may have been missed). */
+  private async takeIn(version: DeskVersion | null): Promise<void> {
+    try {
+      await this.turn(() => this.pull(version));
+    } catch (error) {
+      this.failed(error);
+    }
+  }
+
   /** Takes in what changed elsewhere, as one undoable step. */
   private async pull(version: DeskVersion | null): Promise<void> {
     if (this.stopped) return;
     const state = await call<DeskState>(apiUrls.deskState(this.projectId, this.variantId));
+    if (this.stopped) return;
     if (state.yamlHash === this.baseHash && (state.head?.sidecarHash ?? null) === this.sidecarHash) return;
-    const desk = this.store.peeking ? null : this.doc();
-    if (this.store.peeking) this.store.unpeek();
+    this.endPreview();
     const current = this.doc();
     const unsaved = content(current) !== this.saved;
     let loaded: DeskLoad;
-    if (unsaved && desk) {
+    if (unsaved) {
       // Edits here not saved yet: this desk's layout over their netlist.
-      const merged = patchYamlLayout(state.yaml, deskToYamlLayout(desk, (parseYaml(state.yaml) ?? {}) as NetlistDoc));
-      const compiled = this.compile(merged);
-      loaded = { ...compiled, doc: overlayDesk(compiled.doc, desk, partsOf(this.yaml)) };
+      const withLayout = (yaml: string): string =>
+        patchYamlLayout(yaml, deskToYamlLayout(current, (parseYaml(yaml) ?? {}) as NetlistDoc));
+      loaded = this.compileOver(withLayout(state.yaml), current, withLayout(this.yaml));
     } else {
-      loaded = this.docFromState(state, current, partsOf(this.yaml));
+      loaded = this.docFromState(state, current);
     }
     const beforeShape = shape(current);
     const beforeYaml = this.yaml;
@@ -370,6 +418,9 @@ export class DeskSync {
       this.store.adopt(loaded.doc);
       this.steps.push({ beforeShape, beforeYaml, afterShape: shape(this.doc()), afterYaml: state.yaml });
       if (this.steps.length > 20) this.steps.shift();
+    } else if (content(loaded.doc) !== content(current)) {
+      // Only programs, EEPROMs or knobs differ: undo never takes those back, so it's no step.
+      this.store.adopt(loaded.doc, { history: false });
     }
     this.takeState(state, this.doc());
     if (unsaved) {
@@ -387,42 +438,52 @@ export class DeskSync {
     this.baseHash = state.yamlHash;
     this.sidecarHash = state.head?.sidecarHash ?? null;
     this.saved = content(doc);
+    this.build = state.build;
+    this.netlistBack = null;
   }
 
   private compile(yaml: string): DeskLoad {
-    const compiled = compileFromYaml(yaml);
+    const compiled = compileFromYaml(yaml, this.build);
     const read = readDoc(compiled.doc);
     if ('error' in read) throw new Error(read.error);
-    return { doc: read.doc, notes: compiled.layout.reconciled ?? [] };
+    return { doc: read.doc, notes: [...(compiled.layout.reconciled ?? []), ...read.notes] };
   }
 
-  private docFromState(state: DeskState, previous: CircuitDoc | null, previousParts: ReadonlySet<string>): DeskLoad {
+  /** A changed YAML on the desk, with everything `old` (the desk saved with `oldYaml`) had that it doesn't say. */
+  private compileOver(
+    yaml: string,
+    old: CircuitDoc | null,
+    oldYaml: string | null,
+    oldParts: readonly string[] = netlistPartRefs(oldYaml ?? ''),
+  ): DeskLoad {
+    const wanted = old ? netlistForDesk(yaml, old, oldYaml, oldParts) : yaml;
+    if (wanted === null) return { doc: old!, notes: [] };
+    const compiled = this.compile(wanted);
+    return { ...compiled, doc: overlayDesk(compiled.doc, old, new Set(oldParts), { now: wanted, before: oldYaml }) };
+  }
+
+  private docFromState(state: DeskState, previous: CircuitDoc | null): DeskLoad {
+    this.build = state.build;
     if (state.sidecar) {
       const read = readDoc(state.sidecar.doc);
-      if (!('error' in read)) return { doc: read.doc, notes: [] };
+      if (!('error' in read)) return { doc: read.doc, notes: read.notes };
     }
-    const compiled = this.compile(state.yaml);
-    const old = state.staleSidecar?.doc ?? previous;
-    const parts = state.staleSidecar ? new Set(state.staleSidecar.yamlParts ?? []) : previousParts;
-    return { ...compiled, doc: overlayDesk(compiled.doc, old, parts) };
+    const stale = state.staleSidecar;
+    if (stale) return this.compileOver(state.yaml, stale.doc, state.staleYaml, stale.yamlParts);
+    return this.compileOver(state.yaml, previous, this.yaml);
   }
 
   /** "Update netlist from desk": the desk's wiring, parts and values become the declared netlist. */
   async updateNetlistFromDesk(): Promise<void> {
+    // The differences on show are the desk's own, not those of a version being looked at.
+    this.endPreview();
     await this.flush();
-    const doc = this.doc();
-    const withLayout = patchYamlLayout(this.yaml, deskToYamlLayout(doc, (parseYaml(this.yaml) ?? {}) as NetlistDoc));
-    const yaml = netlistFromDesk(doc, withLayout);
-    const result = await call<DeskSaveResult>(apiUrls.deskState(this.projectId, this.variantId), {
-      method: 'PUT',
-      body: JSON.stringify({ yaml, doc, baseHash: this.baseHash, allowIntent: true, clientId: this.clientId }),
+    await this.turn(() => {
+      const doc = this.doc();
+      const withLayout = patchYamlLayout(this.yaml, deskToYamlLayout(doc, (parseYaml(this.yaml) ?? {}) as NetlistDoc));
+      return this.put(netlistFromDesk(doc, withLayout), doc, true);
     });
-    this.yaml = yaml;
-    this.baseHash = result.yamlHash;
-    this.sidecarHash = result.version.sidecarHash;
-    this.saved = content(doc);
-    this.hooks.onVersions();
-    this.hooks.onNetlist();
+    this.hooks.onStatus({ kind: 'saved', at: Date.now() });
   }
 
   listVersions(): Promise<{ versions: DeskVersion[] }> {
@@ -462,7 +523,7 @@ export class DeskSync {
       method: 'POST',
       body: JSON.stringify({ clientId: this.clientId }),
     });
-    await this.pull(result.version);
+    await this.turn(() => this.pull(result.version));
   }
 
   async label(version: DeskVersion, label: string): Promise<DeskVersion> {

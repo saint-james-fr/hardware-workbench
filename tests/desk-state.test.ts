@@ -116,7 +116,7 @@ describe('desk state', () => {
     const doc = { ...emptyDoc(), name: 'v-a' };
     saveDeskState(dir, 'v1', REL, { yaml: withLayout('10a, 15a'), doc, baseHash: first.yamlHash, now: t0 });
     const original = listVersions(dir, 'v1', REL).at(-1)!;
-    const restored = restoreVersion(dir, 'v1', REL, original.id, later(60_000));
+    const restored = restoreVersion(dir, 'v1', REL, original.id, { now: later(60_000) });
     expect(readFileSync(path.join(dir, REL), 'utf8')).toBe(YAML);
     expect(restored.version.author).toBe('restore');
     expect(listVersions(dir, 'v1', REL)).toHaveLength(3);

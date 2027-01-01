@@ -68,15 +68,16 @@ export class Store {
 
   /**
    * Takes in a whole new version of the same circuit as one undoable step: what an agent (or another
-   * desk) changed in the project files arrives this way, so Ctrl+Z takes it back.
+   * desk) changed in the project files arrives this way, so Ctrl+Z takes it back. Without `history`
+   * it's what the circuit holds that changed (programs, knobs), which undo leaves alone anyway.
    */
-  adopt(doc: CircuitDoc): void {
+  adopt(doc: CircuitDoc, options: { history?: boolean } = {}): void {
     if (this.peeked) this.unpeek();
     this.update((d) => {
       // Nothing of the old one stays behind, not even fields the new one leaves out (probes, a name).
       for (const key of Object.keys(d)) delete (d as unknown as Record<string, unknown>)[key];
       Object.assign(d, structuredClone(doc));
-    });
+    }, options);
   }
 
   /** Shows another document (a past version) without touching the circuit or its undo history. */

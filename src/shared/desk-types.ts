@@ -2,6 +2,7 @@
 // scripts/vite-desk-api.ts) and the desk (src/app/desk-sync.ts). See docs/conventions/workspace-files.md.
 
 import type { CircuitDoc } from '../engine/circuit';
+import type { ProjectBuildDefaults } from './build-config';
 
 /** Who made a version: the desk (`human`), an agent that said so, a direct file edit, a restore. */
 export type DeskAuthor = 'human' | 'agent' | 'external' | 'restore';
@@ -29,6 +30,8 @@ export type DeskVersion = {
   /** What an agent said it did (`hwb desk commit --message`). */
   message?: string;
   restoredFrom?: string;
+  /** The open desk that saved it: quick saves fold into one version only when they are its own. */
+  clientId?: string;
 };
 
 export type DeskState = {
@@ -41,6 +44,10 @@ export type DeskState = {
   sidecar: DeskSidecar | null;
   /** The sidecar even when stale, for carrying desk details over by stable keys. */
   staleSidecar: DeskSidecar | null;
+  /** The YAML text a stale sidecar was saved with, when History still has it. */
+  staleYaml: string | null;
+  /** The project's build defaults (`hwb.yaml`): they decide whether the variant has a desk at all. */
+  build: ProjectBuildDefaults;
   head: DeskVersion | null;
 };
 

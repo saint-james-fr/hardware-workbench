@@ -1,18 +1,8 @@
 // Shared helpers for workspace read models, settings/project lifecycle and UI commands.
 // Kept internal to the workspace module; callers use the workspace-data.ts facade.
 
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  type Dirent,
-} from 'node:fs';
+import { atomicWriteFile } from '../atomic-write';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import path from 'node:path';
 import { isContainedPath } from '../datasheet';
 import { readCachedText } from '../file-cache';
@@ -167,46 +157,6 @@ export const maxIso = (values: Array<string | null | undefined>): string | null 
     if (best === null || value > best) best = value;
   }
   return best;
-};
-
-export const atomicWriteFile = (file: string, content: string): void => {
-  const dir = path.dirname(file);
-  mkdirSync(dir, { recursive: true });
-  const tmp = path.join(
-    dir,
-    `.${path.basename(file)}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  );
-  try {
-    writeFileSync(tmp, content, 'utf8');
-    renameSync(tmp, file);
-  } catch (error) {
-    try {
-      rmSync(tmp, { force: true });
-    } catch {
-      /* ignore cleanup failure */
-    }
-    throw error;
-  }
-};
-
-export const atomicWriteBytes = (file: string, data: Buffer): void => {
-  const dir = path.dirname(file);
-  mkdirSync(dir, { recursive: true });
-  const tmp = path.join(
-    dir,
-    `.${path.basename(file)}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  );
-  try {
-    writeFileSync(tmp, data);
-    renameSync(tmp, file);
-  } catch (error) {
-    try {
-      rmSync(tmp, { force: true });
-    } catch {
-      /* ignore cleanup failure */
-    }
-    throw error;
-  }
 };
 
 export const walkFiles = (dir: string, relPrefix: string): string[] => {

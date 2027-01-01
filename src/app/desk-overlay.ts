@@ -3,23 +3,72 @@
 // and bends, knob/switch states, EEPROM/firmware/code, notes, probes, bench instruments, rail strips
 // and parts that exist only on the desk. Matching is by stable keys (part ref, a wire's two holes).
 
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { allocId, holeKey, occupancy, type CircuitDoc, type HoleRef, type WireDoc } from '../engine/circuit';
 
 const wireKey = (w: Pick<WireDoc, 'a' | 'b'>): string => [holeKey(w.a), holeKey(w.b)].sort().join('|');
 
 const PART_DETAILS = ['state', 'data', 'initialMemory', 'firmware', 'firmwareName', 'source', 'usbPower'] as const;
 
+type Netlist = {
+  parts?: Record<string, { value?: unknown } | null>;
+  nets?: Record<string, string[]>;
+  unconnected?: string[];
+  placement?: Record<string, unknown>;
+  wires?: string[][];
+};
+
+/**
+ * What to compile for a desk when the YAML changed under it: the new YAML without the parts that were
+ * taken off the desk (they're a difference the user hasn't settled, not something to put back), or null
+ * when nothing but the text changed and `old` is still right. `old` was saved with `oldYaml`, if known.
+ */
+export const netlistForDesk = (
+  yaml: string,
+  old: CircuitDoc,
+  oldYaml: string | null,
+  oldYamlParts: readonly string[],
+): string | null => {
+  const now = (parseYaml(yaml) ?? {}) as Netlist;
+  if (oldYaml !== null && JSON.stringify(now) === JSON.stringify(parseYaml(oldYaml) ?? {})) return null;
+  const gone = new Set(oldYamlParts.filter((ref) => now.parts?.[ref] && !old.parts.some((p) => p.id === ref)));
+  if (gone.size === 0) return yaml;
+  const stays = (pin: string): boolean => !gone.has(pin.slice(0, pin.indexOf('.')));
+  const without = <T>(map: Record<string, T> = {}): Record<string, T> =>
+    Object.fromEntries(Object.entries(map).filter(([ref]) => !gone.has(ref)));
+  return stringifyYaml({
+    ...now,
+    parts: without(now.parts),
+    nets: Object.fromEntries(
+      Object.entries(now.nets ?? {})
+        .map(([name, pins]) => [name, pins.filter(stays)] as const)
+        .filter(([, pins]) => pins.length > 0),
+    ),
+    ...(now.unconnected ? { unconnected: now.unconnected.filter(stays) } : {}),
+    ...(now.placement ? { placement: without(now.placement) } : {}),
+    ...(now.wires ? { wires: now.wires.filter(([a = '', b = '']) => stays(a) && stays(b)) } : {}),
+  });
+};
+
 /**
  * `oldYamlParts`: the parts the YAML had when `old` was saved. A part of `old` that the new YAML
  * lacks was removed by whoever edited the netlist if it was one of those; otherwise it only ever
- * lived on the desk and is kept.
+ * lived on the desk and is kept. `yaml`: the text `old` was saved with and the new one, to keep a value
+ * changed on the desk unless the netlist edit changed that same value.
  */
 export const overlayDesk = (
   fresh: CircuitDoc,
   old: CircuitDoc | null,
   oldYamlParts: ReadonlySet<string> = new Set(),
+  yaml: { before: string | null; now: string } | null = null,
 ): CircuitDoc => {
   if (!old) return fresh;
+  const valueIn = (text: string): ((ref: string) => string) => {
+    const parts = ((parseYaml(text) ?? {}) as Netlist).parts ?? {};
+    return (ref) => JSON.stringify(parts[ref]?.value ?? null);
+  };
+  const before = yaml?.before ? valueIn(yaml.before) : null;
+  const now = yaml ? valueIn(yaml.now) : null;
   const deskOnlyPart = (id: string): boolean => !fresh.parts.some((p) => p.id === id) && !oldYamlParts.has(id);
   const out: CircuitDoc = structuredClone(fresh);
   out.nextId = Math.max(fresh.nextId, old.nextId);
@@ -32,7 +81,8 @@ export const overlayDesk = (
     for (const key of PART_DETAILS) {
       if (was[key] !== undefined) (part as unknown as Record<string, unknown>)[key] = structuredClone(was[key]);
     }
-    if (part.value === undefined && was.value !== undefined) part.value = was.value;
+    const sameInYaml = before !== null && now !== null && before(part.id) === now(part.id);
+    if (was.value !== undefined && (part.value === undefined || sameInYaml)) part.value = was.value;
   }
 
   const oldWires = new Map(old.wires.map((w) => [wireKey(w), w]));
