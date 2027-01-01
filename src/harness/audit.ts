@@ -350,14 +350,6 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
         actual: `${unlabeledOnly.length} BOM item(s) absent from ${circuit ?? 'circuit'} (draft/optional/mechanical)`,
         next_action: 'Keep draft BOM-only items labeled until placed in an approved topology',
       });
-      add({
-        severity: 'info',
-        code: 'BOM_ONLY_NOT_IN_PROOF_NETLIST',
-        ref: unlabeledOnly.join(','),
-        expected: 'BOM refs correspond to proof netlist/schematic for build',
-        actual: `${unlabeledOnly.length} BOM ${bomRevision ?? ''} item(s) absent from ${circuit ?? 'circuit'} (draft/optional/mechanical)`,
-        next_action: 'Decide protection/bypass/mechanical layout in PRODUCT/rev-2 or build planning',
-      });
     }
     if (labeledExtras.length > 0) {
       const summary = [...labeledExtras]
@@ -404,23 +396,6 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
           next_action: 'Reconcile netlist and BOM MPN (or document an accepted equivalent in a new BOM revision)',
         });
       }
-    }
-    const tl072Refs = modelGapAnalysis.parts
-      .filter((part) => part.def === 'TL072CP')
-      .map((part) => part.ref)
-      .sort();
-    if (
-      tl072Refs.length > 0 &&
-      tl072Refs.every((ref) => normalizeToken(String(bomByRef.get(ref)?.mpn ?? '')) === normalizeToken('TL072CP'))
-    ) {
-      add({
-        severity: 'info',
-        code: 'MPN_ALIGNED_TL072CP',
-        ref: tl072Refs.join(','),
-        expected: `Circuit netlist MPN aligned with current BOM rev ${bomRevision ?? '?'} default`,
-        actual: `${circuit ?? 'circuit'} + BOM rev ${bomRevision ?? '?'} use TL072CP for ${tl072Refs.join(', ')}; optional alternatives stay documented in the BOM/spec`,
-        next_action: 'None for PROOF; keep netlist/BOM aligned when topology or default op-amp changes',
-      });
     }
   }
 
@@ -615,14 +590,6 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
       next_action: 'Run a bench session or record a PO waiver',
     });
   } else if (seededBench === context.bench.length) {
-    add({
-      severity: 'info',
-      code: 'BENCH_SEEDED_ONLY',
-      ref: 'events/bench.jsonl',
-      expected: 'Live bench measurements or explicit PO waiver',
-      actual: `${context.bench.length} bench step(s), all seeded`,
-      next_action: 'Keep seeds labeled; live physical bench only if PO exercises it',
-    });
     const benchWaiver = context.decisions.find(
       (decision) =>
         typeof decision.decision === 'string' &&
@@ -631,7 +598,7 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     );
     add({
       severity: 'info',
-      code: 'BENCH_SEEDED_WAIVED',
+      code: 'BENCH_SEEDED_ONLY',
       ref: 'events/bench.jsonl',
       expected: 'Live bench measurements or explicit PO waiver',
       actual: `${context.bench.length} bench step(s), all seeded${
@@ -662,31 +629,21 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
           next_action: 'Resolve the mapping in the order index manifest',
         });
       } else if (status === 'ok' || status === 'matched') {
-        add({
-          severity: 'info',
-          code: 'ORDER_MAPPING_MATCHED',
-          ref: rel,
-          expected: 'Order mapping resolved',
-          actual: `mapping.status: ${status} (bom_revision ${String(order.bom_revision ?? '?')})`,
-          next_action: 'None',
-        });
         const mappingNote = mapping !== null && typeof mapping.note === 'string' ? mapping.note : '';
         const seededOrWaived =
           order.seeded === true ||
           (mapping !== null &&
             (mapping.seeded === true || mapping.live_physical_order === 'waived' || /seed|waiv/i.test(mappingNote)));
-        if (seededOrWaived) {
-          add({
-            severity: 'info',
-            code: 'ORDER_SEEDED_HISTORICAL_MATCHED',
-            ref: rel,
-            expected: 'Order line -> BOM rev -> ref mapping resolved or explicitly waived',
-            actual: `Mapping status ${status} against BOM rev ${String(
-              order.bom_revision ?? mapping?.bom_revision ?? '?',
-            )}; seeded historical order preserved; live physical order waived`,
-            next_action: 'None for PROOF; never claim seeded order live',
-          });
-        }
+        add({
+          severity: 'info',
+          code: 'ORDER_MAPPING_MATCHED',
+          ref: rel,
+          expected: 'Order mapping resolved',
+          actual: `mapping.status: ${status} (bom_revision ${String(order.bom_revision ?? mapping?.bom_revision ?? '?')})${
+            seededOrWaived ? '; seeded or waived, not a live order' : ''
+          }`,
+          next_action: seededOrWaived ? 'None; never claim a seeded order is live' : 'None',
+        });
       }
     }
   }
@@ -735,79 +692,6 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
     });
   }
 
-  const proofDecision = context.decisions.find((decision) => {
-    if (typeof decision.decision !== 'string') return false;
-    const topic = typeof decision.topic === 'string' ? decision.topic : '';
-    return (
-      /proof-only/i.test(decision.decision) &&
-      /(?:^|[^a-z0-9])ds-?1(?:[^a-z0-9]|$)/i.test(`${topic} ${decision.decision}`) &&
-      /topolog|analog|circuit/i.test(decision.decision)
-    );
-  });
-  if (proofDecision !== undefined && typeof proofDecision.decision === 'string') {
-    add({
-      severity: 'info',
-      code: 'ANALOG_TOPOLOGY_PROOF_ONLY',
-      ref: `decisions/log.jsonl#${typeof proofDecision.topic === 'string' ? proofDecision.topic : 'decision'}`,
-      expected: 'Production analog topology reviewed before building',
-      actual: proofDecision.decision.replace(/\s+/g, ' ').trim().slice(0, 400),
-      next_action:
-        'Do not build/ship as production hardware without PRODUCT topology review; proof-only netlist remains accepted only for v1 PROOF',
-    });
-  } else {
-    for (const specFile of context.specFiles) {
-      let text = '';
-      try {
-        text = readFileSync(join(root, specFile), 'utf8');
-      } catch {
-        continue;
-      }
-      if (
-        /proof-only/i.test(text) &&
-        /(?:^|[^a-z0-9])ds-?1(?:[^a-z0-9]|$)/i.test(text) &&
-        /topolog|analog|circuit/i.test(text)
-      ) {
-        add({
-          severity: 'info',
-          code: 'ANALOG_TOPOLOGY_PROOF_ONLY',
-          ref: specFile,
-          expected: 'Production analog topology reviewed before building',
-          actual: `spec marks proof-only DS-1 topology: ${text.replace(/\s+/g, ' ').trim().slice(0, 360)}`,
-          next_action:
-            'Do not build/ship as production hardware without PRODUCT topology review; proof-only netlist remains accepted only for v1 PROOF',
-        });
-        break;
-      }
-    }
-  }
-
-  let rev2Decision: Record<string, unknown> | undefined;
-  for (let i = context.decisions.length - 1; i >= 0; i--) {
-    const decision = context.decisions[i]!;
-    if (typeof decision.topic !== 'string') continue;
-    const topic = decision.topic.trim();
-    if (
-      /^rev2\.tap-tempo(?:\.|$)/i.test(topic) &&
-      typeof decision.decision === 'string' &&
-      decision.decision.trim().length > 0
-    ) {
-      rev2Decision = decision;
-      break;
-    }
-  }
-  if (rev2Decision !== undefined && typeof rev2Decision.decision === 'string') {
-    add({
-      severity: 'info',
-      code: 'REV2_DECISION_CONFIRMED',
-      ref: `decisions/log.jsonl#${String(rev2Decision.topic)}`,
-      expected: 'Rev-2 decision confirmed by PO (DS-2c)',
-      actual: `${rev2Decision.decision.replace(/\s+/g, ' ').trim()}${
-        typeof rev2Decision.ts === 'string' ? ` (${rev2Decision.ts})` : ''
-      }`,
-      next_action: 'None for v1 PROOF',
-    });
-  }
-
   for (const event of context.openQuestions) {
     add({
       severity: 'warning',
@@ -815,7 +699,7 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
       ref: 'events/session.jsonl',
       expected: 'All open questions resolved or explicitly waived',
       actual: typeof event.body === 'string' ? event.body : 'Unresolved open question',
-      next_action: 'Resolve the question in decisions/log.jsonl and mark it resolved in session.jsonl',
+      next_action: `Log the decision, then close it: hwb log session --kind answer --body <answer> --resolved --ref ${String(event.ts)}`,
     });
   }
 

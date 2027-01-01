@@ -81,11 +81,8 @@ imports). Audit adds model findings at info/warning level — **non-blocking, no
 | `3D_ASSET_MANIFEST_DUPLICATE` | warning | Same asset path listed more than once. |
 | `3D_ASSET_HASH_MISMATCH` | warning | Declared `sha256` differs from the on-disk asset digest. |
 
-Related info codes on complete projects include `OFFBOARD_OK` (off-board jack/connector handling)
-and archived proof-report codes (`ANALOG_TOPOLOGY_PROOF_ONLY`, `MPN_ALIGNED_TL072CP`,
-`EDA_SCHEMATIC_VERIFIED_PROOF_ONLY`, `EDA_PCB_ROUTED_DRC_CLEAN`,
-`ORDER_SEEDED_HISTORICAL_MATCHED`, `BENCH_SEEDED_WAIVED`, `REV2_DECISION_CONFIRMED`,
-`BOM_ONLY_NOT_IN_PROOF_NETLIST`); they are informational and do not change audit exit codes.
+Related info codes on complete projects: `OFFBOARD_OK` (off-board jack/connector handling),
+`EDA_SCHEMATIC_VERIFIED_PROOF_ONLY` and `EDA_PCB_ROUTED_DRC_CLEAN`. They do not change audit exit codes.
 
 ## Related
 

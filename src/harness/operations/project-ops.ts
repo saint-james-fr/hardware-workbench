@@ -13,15 +13,27 @@ import {
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../project.ts';
 import { normalizeRelativePath, resolveInsideRoot } from '../safe-path.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../status.ts';
-import { appendDecisionEvent, appendSessionEvent, appendToolEvent, sha256Artifact, type EventBy } from '../tool-log.ts';
+import {
+  SESSION_EVENT_PATH,
+  appendDecisionEvent,
+  appendSessionEvent,
+  appendToolEvent,
+  listOpenQuestions,
+  sha256Artifact,
+  type EventBy,
+} from '../tool-log.ts';
+import { readCachedJsonl } from '../file-cache.ts';
 import { readWorkspaceSettings } from '../settings-file.ts';
+import { EDA_GIT_POLICIES, PROJECT_ADAPTERS } from '../../shared/workspace-settings.ts';
 import {
   defineOperation,
   displayProjectPath,
   expandHome,
   formatValidateFinding,
   makeOutcome,
+  refuseFrozenDoc,
   refuseLayoutLoss,
+  resolveDir,
   resolveProjectDir,
   resolveProjectOutputPath,
 } from './common.ts';
@@ -40,12 +52,12 @@ export const projectOperations = [
       'List supported YAML part types, desk DIP ids, desk palette parts and simulator-model availability (read-only)',
     inputSchema: z.object({ json: z.boolean().optional().describe('Return catalog as JSON') }),
     annotations: READ_ONLY,
-    run: ({ json }) => {
+    run: () => {
       const catalog = buildPartsCatalog();
       return makeOutcome({
         data: { catalog },
         jsonValue: catalog,
-        text: json === true ? JSON.stringify(catalog, null, 2) : formatPartsCatalogMarkdown(catalog),
+        text: formatPartsCatalogMarkdown(catalog),
       });
     },
   }),
@@ -59,8 +71,8 @@ export const projectOperations = [
       json: z.boolean().optional().describe('Return findings as JSON'),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, strict, json }, ctx) => {
-      const dir = resolveProjectDir(ctx, projectDir);
+    run: ({ projectDir, strict }, ctx) => {
+      const dir = resolveDir(ctx, projectDir);
       const useStrict = strict ?? readWorkspaceSettings().gateStrictness === 'strict';
       const { findings } = validateProject(dir, { strict: useStrict });
       const errors = findings.filter((finding) => finding.severity === 'error').length;
@@ -73,7 +85,7 @@ export const projectOperations = [
         ok: errors === 0,
         exitCode: errors > 0 ? 1 : 0,
         data: { projectDir: dir, findings },
-        text: json === true ? JSON.stringify({ projectDir: dir, findings }, null, 2) : body,
+        text: body,
       });
     },
   }),
@@ -86,13 +98,13 @@ export const projectOperations = [
       json: z.boolean().optional().describe('Return context as JSON'),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, json }, ctx) => {
+    run: ({ projectDir }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const context = buildContext(dir);
       return makeOutcome({
         data: context,
         jsonValue: context,
-        text: json === true ? JSON.stringify(context, null, 2) : formatContextMarkdown(context),
+        text: formatContextMarkdown(context),
       });
     },
   }),
@@ -105,13 +117,13 @@ export const projectOperations = [
       json: z.boolean().optional().describe('Return status as JSON'),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, json }, ctx) => {
+    run: ({ projectDir }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const status = buildStatus(dir);
       return makeOutcome({
         data: status,
         jsonValue: status,
-        text: json === true ? JSON.stringify(status, null, 2) : formatStatusMarkdown(status),
+        text: formatStatusMarkdown(status),
       });
     },
   }),
@@ -124,14 +136,14 @@ export const projectOperations = [
       json: z.boolean().optional().describe('Return skills + status as JSON'),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, json }, ctx) => {
+    run: ({ projectDir }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const prime = primeProject(dir);
       const payload = { skills: prime.skills, status: prime.status };
       return makeOutcome({
         data: payload,
         jsonValue: payload,
-        text: json === true ? JSON.stringify(payload, null, 2) : formatPrimeMarkdown(prime),
+        text: formatPrimeMarkdown(prime),
       });
     },
   }),
@@ -276,9 +288,9 @@ export const projectOperations = [
           breakouts: z.array(z.string()).optional(),
         })
         .optional(),
-      schematicAdapter: z.enum(['easyeda-mcp', 'kicad', 'skidl', 'import-only']).optional(),
-      pcbAdapter: z.enum(['easyeda-mcp', 'kicad', 'skidl', 'import-only']).optional(),
-      edaGitPolicy: z.enum(['track', 'ignore', 'manifest_only']).optional(),
+      schematicAdapter: z.enum(PROJECT_ADAPTERS).optional(),
+      pcbAdapter: z.enum(PROJECT_ADAPTERS).optional(),
+      edaGitPolicy: z.enum(EDA_GIT_POLICIES).optional(),
       visualizationAdapter: z
         .enum(['none', 'blender'])
         .optional()
@@ -309,6 +321,7 @@ export const projectOperations = [
         ...(input.verificationMode !== undefined ? { verificationMode: input.verificationMode } : {}),
         ...(input.variantName !== undefined ? { variantName: input.variantName } : {}),
         ...(input.authorName !== undefined ? { authorName: input.authorName } : {}),
+        ...(ctx.caller === 'mcp' ? { via: 'agent' as const } : {}),
       });
       const hwbYamlSha = sha256Artifact(join(created, 'hwb.yaml'));
       appendToolEvent(created, {
@@ -366,7 +379,11 @@ export const projectOperations = [
       refs: z.array(z.string()).optional().describe('Paths or URLs (decision stream)'),
       needsYou: z.boolean().optional().describe('Marks an open question needing the PO (session stream)'),
       needs_you: z.boolean().optional().describe('Alias of needsYou (JSONL field name)'),
-      resolved: z.boolean().optional().describe('Marks a session item resolved'),
+      resolved: z.boolean().optional().describe('Closes an open question (session stream)'),
+      ref: z
+        .string()
+        .optional()
+        .describe('`ts` of the open question to close, from hwb_status (session stream; implies resolved)'),
     }),
     annotations: WRITE,
     mcpDefaultJson: true,
@@ -374,6 +391,7 @@ export const projectOperations = [
       const dir = resolveProjectDir(ctx, input.projectDir);
       const eventBy: EventBy | undefined = input.by;
       const actor = input.actor?.trim() || undefined;
+      const via = ctx.caller === 'mcp' && eventBy === 'human' ? { via: 'agent' as const } : {};
       if (input.stream === 'decision') {
         if (input.topic === undefined || input.decision === undefined) {
           throw new Error('hwb_log decision stream requires `topic` and `decision`');
@@ -385,6 +403,7 @@ export const projectOperations = [
           ...(input.scene !== undefined ? { scene: input.scene } : {}),
           ...(eventBy !== undefined ? { by: eventBy } : {}),
           ...(actor !== undefined ? { actor } : {}),
+          ...via,
           ...(input.rejected !== undefined ? { rejected: input.rejected } : {}),
           ...(input.refs !== undefined ? { refs: input.refs } : {}),
         });
@@ -396,6 +415,15 @@ export const projectOperations = [
       if (input.kind === undefined || input.body === undefined) {
         throw new Error('hwb_log session stream requires `kind` and `body`');
       }
+      if (input.ref !== undefined) {
+        const open = listOpenQuestions(readCachedJsonl(join(dir, SESSION_EVENT_PATH)));
+        if (!open.some((question) => question.ts === input.ref)) {
+          const known =
+            open.map((question) => `${String(question.ts)} ${String(question.body)}`).join('\n') || '(none)';
+          throw new Error(`No open question has ts ${input.ref}. Open questions:\n${known}`);
+        }
+      }
+      const resolved = input.ref !== undefined ? true : input.resolved;
       const event = appendSessionEvent(dir, {
         kind: input.kind,
         body: input.body,
@@ -405,7 +433,9 @@ export const projectOperations = [
         ...(input.needsYou !== undefined || input.needs_you !== undefined
           ? { needs_you: input.needsYou ?? input.needs_you }
           : {}),
-        ...(input.resolved !== undefined ? { resolved: input.resolved } : {}),
+        ...via,
+        ...(resolved !== undefined ? { resolved } : {}),
+        ...(input.ref !== undefined ? { ref: input.ref } : {}),
       });
       return makeOutcome({
         data: event,
@@ -424,7 +454,7 @@ export const projectOperations = [
       json: z.boolean().optional().describe('Return JSON {path, content, bytes} instead of raw content'),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, path, json }, ctx) => {
+    run: ({ projectDir, path }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const abs = resolveInsideRoot(dir, path, { label: 'Read path' });
       if (!existsSync(abs) || !statSync(abs).isFile()) throw new Error(`Project file not found: ${path}`);
@@ -437,7 +467,7 @@ export const projectOperations = [
       return makeOutcome({
         data: { path: rel, content, bytes: buffer.byteLength },
         jsonValue: { path: rel, content, bytes: buffer.byteLength },
-        text: json === true ? JSON.stringify({ path: rel, content, bytes: buffer.byteLength }, null, 2) : content,
+        text: content,
       });
     },
   }),
@@ -445,7 +475,7 @@ export const projectOperations = [
     name: 'hwb_project_file_write',
     cliToolName: 'hwb file write',
     description:
-      'Write a project text file under spec/, circuits/, notes/notes.md, or reports/debug-scenarios/ (project-relative; safe-path checked; desk-pinned circuit layouts are preserved unless layoutReset is true). Auto-logs a tool.run event.',
+      'Write a project text file under spec/, circuits/, notes/notes.md, or reports/debug-scenarios/ (project-relative; safe-path checked; desk-pinned circuit layouts are preserved unless layoutReset is true; a document the user froze is refused until they allow the edit). Auto-logs a tool.run event.',
     inputSchema: z.object({
       projectDir: z.string(),
       path: z
@@ -456,6 +486,10 @@ export const projectOperations = [
         .boolean()
         .optional()
         .describe('Allow dropping a desk-pinned placement/wires layout on a circuit YAML'),
+      frozenApproval: z
+        .string()
+        .optional()
+        .describe('Only after the user allowed this edit of a document they froze: their words, kept in the log'),
       json: z.boolean().optional(),
     }),
     annotations: WRITE,
@@ -475,6 +509,8 @@ export const projectOperations = [
         throw new Error('Bench scenario writes must be YAML files under reports/debug-scenarios/');
       }
       const abs = resolveProjectOutputPath(dir, normalized, ['spec', 'circuits', 'notes', 'reports/debug-scenarios']);
+      const frozen = refuseFrozenDoc(dir, normalized, input.frozenApproval);
+      if (frozen) return frozen;
       if (normalized.startsWith('circuits/') && input.layoutReset !== true) {
         const refused = refuseLayoutLoss(abs, input.content, normalized);
         if (refused) return refused;
@@ -490,6 +526,7 @@ export const projectOperations = [
           path: rel,
           bytes,
           layout_reset: input.layoutReset === true,
+          ...(input.frozenApproval?.trim() ? { frozen_approval: input.frozenApproval.trim() } : {}),
         },
         outputs: {
           artifact: rel,

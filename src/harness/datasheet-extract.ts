@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { loadDatasheetSidecar, readPdfPageText } from './datasheet.ts';
 import { isContainedPath } from './safe-path.ts';
 import { resolvePdfToTextBinary } from './workspace-tools.js';
-import { isRecord } from '../shared/guards.js';
 
 export type DatasheetExtraction = {
   mpn: string;
@@ -22,8 +22,6 @@ const MAX_DEFAULT_PAGES = 10;
 
 const cleanCell = (value: string): string => value.trim().replace(/\s+/g, ' ');
 const isoUtcNow = (): string => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-
-const normalizeRel = (value: string): string => value.replaceAll('\\', '/').replace(/^\.\//, '');
 
 const MONTH_RE =
   /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
@@ -282,36 +280,9 @@ export const extractDatasheet = (
   if (!existsSync(root) || !statSync(root).isDirectory()) {
     throw new Error(`Project directory does not exist: ${root}`);
   }
-  const sidecarRel = `datasheets/${mpn}.sha256.json`;
-  const sidecarAbs = join(root, sidecarRel);
-  if (!existsSync(sidecarAbs) || !statSync(sidecarAbs).isFile()) {
-    throw new Error(`Missing datasheet sidecar: ${sidecarRel} (run \`hwb datasheet fetch ${mpn}\` first)`);
-  }
-  let sidecarRaw: unknown;
-  try {
-    sidecarRaw = JSON.parse(readFileSync(sidecarAbs, 'utf8'));
-  } catch (error) {
-    throw new Error(
-      `Invalid datasheet sidecar JSON (${sidecarRel}): ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  if (!isRecord(sidecarRaw)) {
-    throw new Error(`Invalid datasheet sidecar (${sidecarRel}): expected a JSON object`);
-  }
-  const sidecarSha = typeof sidecarRaw.sha256 === 'string' ? sidecarRaw.sha256.trim() : '';
-  if (!/^[0-9a-f]{64}$/i.test(sidecarSha)) {
-    throw new Error(`Invalid datasheet sidecar (${sidecarRel}): missing 64-hex \`sha256\``);
-  }
-  let pdfRel = `datasheets/${mpn}.pdf`;
-  if (typeof sidecarRaw.file === 'string' && sidecarRaw.file.trim()) {
-    const rawFile = sidecarRaw.file.trim();
-    if (isAbsolute(rawFile)) {
-      throw new Error(`Datasheet sidecar \`file\` must be project-relative: ${rawFile}`);
-    }
-    pdfRel = normalizeRel(rawFile);
-  }
-  const pdfAbs = resolve(root, pdfRel);
-  ensureInside(root, pdfAbs, 'Datasheet PDF path');
+  const loaded = loadDatasheetSidecar(root, mpn);
+  if (!loaded.ok) throw new Error(loaded.message);
+  const { sidecarRel, file: pdfRel, pdfAbs, sha256: sidecarSha } = loaded;
   if (!existsSync(pdfAbs) || !statSync(pdfAbs).isFile()) {
     throw new Error(`Missing datasheet PDF: ${pdfRel} (expected the PDF referenced by ${sidecarRel})`);
   }
@@ -341,26 +312,19 @@ export const extractDatasheet = (
 
   const rows: PinTableRow[] = [];
   for (const page of pages) {
-    let text: string;
-    try {
-      text = execFileSync(pdftotextBinary, ['-layout', '-f', String(page), '-l', String(page), pdfAbs, '-'], {
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-    } catch (error) {
-      const err = error as NodeJS.ErrnoException & { stderr?: string | Buffer };
-      if (err.code === 'ENOENT') {
-        throw new Error('pdftotext is not available on PATH; install poppler-utils to extract datasheet pin tables');
+    const read = readPdfPageText(
+      pdfAbs,
+      page,
+      options?.pdftotext === undefined ? {} : { pdftotext: options.pdftotext },
+    );
+    if (!read.ok) {
+      if (read.code === 'PDFTOTEXT_UNAVAILABLE' || options?.pages !== undefined || page === 1) {
+        throw new Error(`Cannot read ${pdfRel}: ${read.message}`);
       }
-      const detail = err.stderr === undefined ? err.message : String(err.stderr).trim() || err.message;
-      if (options?.pages !== undefined || page === 1) {
-        throw new Error(`pdftotext failed reading ${pdfRel} page ${page}: ${detail}`);
-      }
-      warnings.push(`Could not extract page ${page} of ${pdfRel}: ${detail}`);
+      warnings.push(`Could not extract page ${page} of ${pdfRel}: ${read.message}`);
       continue;
     }
-    const pageRows = parsePinTableText(text, page);
+    const pageRows = parsePinTableText(read.text, page);
     if (pageRows.length === 0) warnings.push(`No pin-table rows parsed on page ${page}`);
     rows.push(...pageRows);
   }
@@ -372,7 +336,7 @@ export const extractDatasheet = (
     mkdirSync(dirname(outputAbs), { recursive: true });
     const payload = {
       mpn,
-      source: { pdf: pdfRel, sidecar: sidecarRel, sha256: sidecarSha.toLowerCase() },
+      source: { pdf: pdfRel, sidecar: sidecarRel, sha256: sidecarSha },
       extracted_at: isoUtcNow(),
       pages,
       rows,

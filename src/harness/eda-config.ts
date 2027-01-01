@@ -2,18 +2,6 @@ import { join } from 'node:path';
 import { readCachedYamlObject } from './file-cache.js';
 import { isNonEmptyString, isRecord } from '../shared/guards.js';
 
-export const EDA_ADAPTER_IDS = ['easyeda-mcp', 'kicad', 'skidl', 'import-only'] as const;
-export const EDA_GIT_POLICIES = ['track', 'ignore', 'manifest_only'] as const;
-
-export type EdaAdapterId = (typeof EDA_ADAPTER_IDS)[number];
-export type EdaGitPolicy = (typeof EDA_GIT_POLICIES)[number];
-
-export const isEdaAdapterId = (value: unknown): value is EdaAdapterId =>
-  typeof value === 'string' && (EDA_ADAPTER_IDS as readonly string[]).includes(value);
-
-export const isEdaGitPolicy = (value: unknown): value is EdaGitPolicy =>
-  typeof value === 'string' && (EDA_GIT_POLICIES as readonly string[]).includes(value);
-
 const adapterFamily = (id: string): string => {
   if (id === 'kicad' || id === 'skidl') return 'kicad';
   return id;

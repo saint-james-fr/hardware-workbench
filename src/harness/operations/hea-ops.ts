@@ -28,12 +28,12 @@ export const heaOperations = [
     description: 'List the vendored HEA reference skills, report templates and deterministic calculators (read-only)',
     inputSchema: z.object({ json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ json }) => {
+    run: () => {
       const catalog = readHeaCatalog();
       return makeOutcome({
         data: { catalog },
         jsonValue: catalog,
-        text: json === true ? JSON.stringify(catalog, null, 2) : formatHeaCatalogMarkdown(catalog),
+        text: formatHeaCatalogMarkdown(catalog),
       });
     },
   }),
@@ -48,12 +48,12 @@ export const heaOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, variant, json }, ctx) => {
+    run: ({ projectDir, variant }, ctx) => {
       const status = buildHeaStatus(resolveProjectDir(ctx, projectDir), variant ?? null);
       return makeOutcome({
         data: status,
         jsonValue: status,
-        text: json === true ? JSON.stringify(status, null, 2) : formatHeaStatusMarkdown(status),
+        text: formatHeaStatusMarkdown(status),
       });
     },
   }),
@@ -69,14 +69,11 @@ export const heaOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ calculator, args, argv, json }) => {
+    run: ({ calculator, args, argv }) => {
       if (!isHeaCalculatorId(calculator)) throw new Error(`Unknown HEA calculator: ${String(calculator)}`);
       const scriptArgs = argv ?? heaCalculatorArgsFromInput(calculator, args ?? {});
       const result = runHeaCalculator(calculator, scriptArgs);
-      const text =
-        json === true
-          ? JSON.stringify(result, null, 2)
-          : `${result.stdout}${result.stderr ? `\n${result.stderr}` : ''}`.trim();
+      const text = `${result.stdout}${result.stderr ? `\n${result.stderr}` : ''}`.trim();
       return makeOutcome({
         ok: result.ok,
         isError: !result.ok,
@@ -95,7 +92,7 @@ export const heaOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ template, json }) => {
+    run: ({ template }) => {
       const file = templateAlias[template] ?? (template.endsWith('.md') ? template : `${template}.md`);
       if (!/^[A-Za-z0-9._-]+\.md$/.test(file)) {
         throw new Error('Usage: hwb hea template <electrical-audit|dfm-report>');
@@ -108,7 +105,7 @@ export const heaOperations = [
       return makeOutcome({
         data: { file, content, bytes: Buffer.byteLength(content, 'utf8') },
         jsonValue: { file, content },
-        text: json === true ? JSON.stringify({ file, content }, null, 2) : content,
+        text: content,
       });
     },
   }),

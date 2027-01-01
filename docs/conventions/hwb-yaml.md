@@ -2,7 +2,7 @@
 
 One file at the **hardware project repo root**. Agents read it before scenes 2–7.
 
-**Strictness:** required keys below are enforced by convention/skills and field-by-field in `hwb validate` using the JSON Schema source `schemas/hwb.project.schema.json` (P2.2).
+**Strictness:** `hwb validate` checks the required keys below field by field, in code. `schemas/hwb.project.schema.json` describes the same rules for editors and other tools; nothing runs it (P2.2).
 
 ## Required keys
 

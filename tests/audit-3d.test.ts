@@ -272,7 +272,7 @@ describe('3D / simulation model gap analysis', () => {
     expect(analysis.gaps.some((gap) => gap.code === '3D_GAP' && gap.ref === 'ENCLOSURE.1590B')).toBe(true);
   });
 
-  it('derives archived proof-report codes from project files without changing audit error behavior', () => {
+  it('reports verified EDA, seeded bench and matched orders as info', () => {
     const project = track(makeTempProject({ name: 'audit-extra-codes' }));
     writeFile(
       project,
@@ -410,16 +410,10 @@ describe('3D / simulation model gap analysis', () => {
     const codes = result.report.findings.map((finding) => finding.code);
     for (const expectedCode of [
       'OFFBOARD_OK',
-      'ANALOG_TOPOLOGY_PROOF_ONLY',
-      'MPN_ALIGNED_TL072CP',
       'EDA_SCHEMATIC_VERIFIED_PROOF_ONLY',
       'EDA_PCB_ROUTED_DRC_CLEAN',
-      'ORDER_SEEDED_HISTORICAL_MATCHED',
       'ORDER_MAPPING_MATCHED',
       'BENCH_SEEDED_ONLY',
-      'BENCH_SEEDED_WAIVED',
-      'REV2_DECISION_CONFIRMED',
-      'BOM_ONLY_NOT_IN_PROOF_NETLIST',
       'BOM_REF_NOT_IN_NETLIST',
       '3D_GAP',
       'SIM_MODEL_GAP',
@@ -428,8 +422,15 @@ describe('3D / simulation model gap analysis', () => {
     }
     expect(codes).not.toContain('MPN_MISMATCH');
     expect(result.report.summary.error).toBe(0);
-    const rev2 = result.report.findings.find((finding) => finding.code === 'REV2_DECISION_CONFIRMED');
-    expect(rev2).toMatchObject({ severity: 'info', ref: 'decisions/log.jsonl#rev2.tap-tempo' });
+    // One finding per fact, and the finding says what is seeded or waived.
+    const actual = (code: string) => result.report.findings.filter((finding) => finding.code === code);
+    expect(actual('BENCH_SEEDED_ONLY').map((finding) => finding.actual)).toEqual([
+      expect.stringContaining('waiver recorded in decisions/log.jsonl#proof.ds2.order-bench'),
+    ]);
+    expect(actual('ORDER_MAPPING_MATCHED').map((finding) => finding.actual)).toEqual([
+      expect.stringContaining('not a live order'),
+    ]);
+    expect(codes.filter((code) => /TL072|REV2|TOPOLOGY/.test(code))).toEqual([]);
     const schematic = result.report.findings.find((finding) => finding.code === 'EDA_SCHEMATIC_VERIFIED_PROOF_ONLY');
     expect(schematic).toMatchObject({ severity: 'info' });
     expect(schematic!.ref).toBe('eda/audit-extra-codes/sch/test/P1.esch2');

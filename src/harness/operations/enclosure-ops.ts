@@ -13,7 +13,7 @@ export const enclosureOperations = [
       'Report the optional 3D-printed enclosure of a variant: adapter, spec, built revision, changed or stale files (read-only, no CAD run)',
     inputSchema: z.object({ projectDir: z.string(), variant: z.string(), json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ projectDir, variant, json }, ctx) => {
+    run: ({ projectDir, variant }, ctx) => {
       const view = readEnclosureView(resolveProjectDir(ctx, projectDir), { variant });
       const failed = view.state === 'invalid';
       const printer = `${view.printer.name}${view.printer.simulated ? ' (simulated)' : ''}, ${view.printer.material}`;
@@ -23,16 +23,13 @@ export const enclosureOperations = [
         exitCode: failed ? 1 : 0,
         data: view,
         jsonValue: view,
-        text:
-          json === true
-            ? JSON.stringify(view, null, 2)
-            : [
-                `Adapter: ${view.adapter}${view.configured ? '' : ' (optional; set enclosure.adapter: build123d in hwb.yaml to opt in)'}`,
-                `Engine: ${view.engineReady ? 'ready' : 'not installed (npm run enclosure:setup)'}`,
-                `Spec: ${view.specPath} (${view.specExists ? 'present' : 'missing'})`,
-                `Printer: ${printer}`,
-                formatEnclosureReport({ ...view, status: view.state }),
-              ].join('\n'),
+        text: [
+          `Adapter: ${view.adapter}${view.configured ? '' : ' (optional; set enclosure.adapter: build123d in hwb.yaml to opt in)'}`,
+          `Engine: ${view.engineReady ? 'ready' : 'not installed (npm run enclosure:setup)'}`,
+          `Spec: ${view.specPath} (${view.specExists ? 'present' : 'missing'})`,
+          `Printer: ${printer}`,
+          formatEnclosureReport({ ...view, status: view.state }),
+        ].join('\n'),
       });
     },
   }),
@@ -48,7 +45,7 @@ export const enclosureOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, variant, revision, json }, ctx) => {
+    run: ({ projectDir, variant, revision }, ctx) => {
       const result = checkEnclosure(resolveProjectDir(ctx, projectDir), {
         variant,
         ...(revision !== undefined ? { revision } : {}),
@@ -60,7 +57,7 @@ export const enclosureOperations = [
         exitCode: passed ? 0 : 1,
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : formatEnclosureReport(result),
+        text: formatEnclosureReport(result),
       });
     },
   }),
@@ -77,7 +74,7 @@ export const enclosureOperations = [
       json: z.boolean().optional(),
     }),
     annotations: WRITE,
-    run: ({ projectDir, variant, revision, dryRun, json }, ctx) => {
+    run: ({ projectDir, variant, revision, dryRun }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const result = buildEnclosure(dir, { variant, revision, dryRun: dryRun === true });
       const passed = result.status === 'pass';
@@ -107,7 +104,7 @@ export const enclosureOperations = [
         exitCode: passed ? 0 : 1,
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : `${formatEnclosureReport(result)}\n${where}`,
+        text: `${formatEnclosureReport(result)}\n${where}`,
       });
     },
   }),

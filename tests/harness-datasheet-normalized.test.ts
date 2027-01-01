@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   checkNormalizedDatasheets,
+  loadNormalizedDatasheet,
   normalizeDatasheet,
-  validateNormalizedDatasheetFile,
   validateNormalizedDatasheets,
   type NormalizedPageReader,
 } from '../src/harness/datasheet-normalized';
@@ -175,7 +175,7 @@ describe('normalized datasheet export', () => {
       max: null,
       unit: 'dB',
     });
-    expect(validateNormalizedDatasheetFile(project, 'PT2399', { pageReader: pageReader() }).findings).toEqual([]);
+    expect(loadNormalizedDatasheet(project, 'PT2399', { pageReader: pageReader() }).findings).toEqual([]);
     expect(validateNormalizedDatasheets(project).filter((f) => f.severity === 'error')).toEqual([]);
     expect(validateNormalizedDatasheets(project).every((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_UNVERIFIED')).toBe(
       true,
@@ -264,7 +264,7 @@ describe('normalized datasheet export', () => {
     const tampered = JSON.parse(before) as Record<string, unknown>;
     tampered.source = { pdf: pdfRel, sidecar: sidecarRel, sha256: 'e'.repeat(64) };
     writeFileSync(join(project, 'datasheets/normalized/PT2399.json'), JSON.stringify(tampered), 'utf8');
-    const check = validateNormalizedDatasheetFile(project, 'PT2399', { pageReader: pageReader() });
+    const check = loadNormalizedDatasheet(project, 'PT2399', { pageReader: pageReader() });
     expect(check.findings.some((f) => f.code === 'DATASHEET_NORMALIZED_STALE' && f.severity === 'error')).toBe(true);
     expect(validateProject(project).findings.some((f) => f.code === 'DATASHEET_NORMALIZED_STALE')).toBe(true);
     expect(sha).toMatch(/^[0-9a-f]{64}$/);
@@ -290,7 +290,7 @@ describe('normalized datasheet export', () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]?.severity).toBe('warning');
     expect(unverified.findings.some((f) => f.severity === 'error')).toBe(false);
-    const findings = validateNormalizedDatasheetFile(project, 'PT2399', {
+    const findings = loadNormalizedDatasheet(project, 'PT2399', {
       pageReader: () => ({ ok: false, code: 'PDFTOTEXT_UNAVAILABLE', message: 'missing pdftotext' }),
     }).findings;
     expect(findings.filter((f) => f.code === 'DATASHEET_NORMALIZED_QUOTE_UNVERIFIED')).toHaveLength(1);

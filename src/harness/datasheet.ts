@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Finding } from './finding.ts';
 import { resolvePdfToTextBinary } from './workspace-tools';
-import { isNonEmptyString } from '../shared/guards';
-import { ensureProjectRoot } from './safe-path';
+import { isNonEmptyString, isRecord } from '../shared/guards';
+import { ensureProjectRoot, isContainedPath } from './safe-path';
 
 export type DatasheetSidecar = {
   mpn: string;
@@ -347,4 +347,56 @@ export const readPdfPageText = (
   }
   pdfPageTextCache.set(cacheKey, { stamp, binary, result });
   return result;
+};
+
+export const isSafeRelativePath = (value: string): boolean => {
+  const normalized = value.replaceAll('\\', '/');
+  if (normalized.length === 0 || normalized.startsWith('/') || /^[A-Za-z]:\//.test(normalized)) return false;
+  if (isAbsolute(value)) return false;
+  return !normalized.split('/').includes('..');
+};
+
+type LoadedSidecar =
+  { ok: true; sidecarRel: string; file: string; sha256: string; pdfAbs: string } | { ok: false; message: string };
+
+/** Read and check `datasheets/<MPN>.sha256.json`, the record that says which PDF the quotes of a part come from. */
+export const loadDatasheetSidecar = (root: string, mpn: string): LoadedSidecar => {
+  const sidecarRel = `datasheets/${mpn}.sha256.json`;
+  const abs = join(root, sidecarRel);
+  if (!existsSync(abs) || !statSync(abs).isFile()) {
+    return {
+      ok: false,
+      message: `Missing datasheet sidecar: ${sidecarRel} (run \`hwb datasheet fetch ${mpn}\` first)`,
+    };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(abs, 'utf8'));
+  } catch (error) {
+    return {
+      ok: false,
+      message: `Invalid datasheet sidecar JSON (${sidecarRel}): ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+  if (!isRecord(parsed)) {
+    return { ok: false, message: `Invalid datasheet sidecar (${sidecarRel}): expected a JSON object` };
+  }
+  const sha = typeof parsed.sha256 === 'string' ? parsed.sha256.trim() : '';
+  if (!/^[0-9a-f]{64}$/i.test(sha)) {
+    return { ok: false, message: `Invalid datasheet sidecar (${sidecarRel}): missing 64-hex \`sha256\`` };
+  }
+  if (typeof parsed.mpn === 'string' && parsed.mpn.trim() !== mpn) {
+    return { ok: false, message: `Datasheet sidecar mpn (${parsed.mpn}) does not match ${mpn}` };
+  }
+  const rawFile =
+    typeof parsed.file === 'string' && parsed.file.trim().length > 0 ? parsed.file.trim() : `datasheets/${mpn}.pdf`;
+  if (!isSafeRelativePath(rawFile)) {
+    return { ok: false, message: `Datasheet PDF path must stay inside the project: ${rawFile}` };
+  }
+  const file = rawFile.replaceAll('\\', '/').replace(/^\.\//, '');
+  const pdfAbs = resolve(root, file);
+  if (!isContainedPath(root, pdfAbs)) {
+    return { ok: false, message: `Datasheet PDF path must stay inside the project: ${rawFile}` };
+  }
+  return { ok: true, sidecarRel, file, sha256: sha.toLowerCase(), pdfAbs };
 };

@@ -1,9 +1,8 @@
 import { atom, child, lists, parseDocument, type SExpr } from './kicad-pcb.ts';
-
-export type AdapterId = 'easyeda-mcp' | 'kicad' | 'skidl' | 'import-only';
+import type { ProjectAdapterId } from '../shared/workspace-settings.ts';
 
 export type AdapterInfo = {
-  id: AdapterId;
+  id: ProjectAdapterId;
   role: 'proof' | 'product' | 'import-only';
   editable: boolean;
   pcb: boolean;

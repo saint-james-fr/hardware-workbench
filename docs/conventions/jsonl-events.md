@@ -15,6 +15,7 @@ Append-only files under `decisions/` and `events/` (`events/locks.jsonl` is writ
 | `scene` | no | int 1–7 | Product scene |
 | `by` | no | `human` \| `agent` \| `tool` (`events/locks.jsonl` requires `human`) |
 | `actor` | no | string ≤ 80 chars: configured human author name from workspace settings (display only; never replaces the `by` role) |
+| `via` | no | `agent`: an agent recorded this line for a person (`by: human` through MCP; decisions and session lines) |
 | `seeded` | no | bool; true for roleplay/seed rows (never claim live) | |
 
 ## `decisions/log.jsonl`
@@ -55,6 +56,12 @@ Example:
 | `kind` | yes | `open_question`, `scene_complete`, `suggested_task`, … |
 | `body` | yes | Human-readable |
 | `needs_you` | no | bool |
+| `resolved` | no | bool; `true` closes an open question |
+| `ref` | no | `ts` of the question that a `resolved: true` line closes |
+
+A question (`kind: open_question` or `needs_you: true`) is never edited. Close it with a new line:
+`hwb log session --kind answer --body "6.35 mm" --resolved --ref <ts>` (`hwb_log` with `ref`); `hwb status` prints
+the `ref` of each open question. Without a `ref`, the line closes the question that has the same `body`.
 
 ## `events/bench.jsonl`
 

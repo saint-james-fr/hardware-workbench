@@ -5,7 +5,8 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { formatFinding } from '../finding.ts';
 import { assertValidBomRevisionId } from '../bom.ts';
-import { resolveProjectInputPath, resolveProjectOutput, resolveRepoFilePath } from '../safe-path.ts';
+import { ensureProjectRoot, resolveProjectInputPath, resolveProjectOutput, resolveRepoFilePath } from '../safe-path.ts';
+import { readDocLocksStrict } from '../workspace/common.ts';
 import type { Operation, OperationContext, OperationDefinition, OperationOutcome } from './types.ts';
 import { isRecord } from '../../shared/guards.ts';
 
@@ -65,10 +66,11 @@ export const expandHome = (value: string, home = homedir()): string => {
   return value;
 };
 
-export const resolveProjectDir = (ctx: OperationContext, dir: string): string => {
-  const expanded = expandHome(dir);
-  return isAbsolute(expanded) ? resolve(expanded) : resolve(ctx.repoRoot, expanded);
-};
+export const resolveDir = (ctx: OperationContext, dir: string): string => resolve(ctx.repoRoot, expandHome(dir));
+
+/** The folder of an existing project: a mistyped path is refused, it never becomes a new project. */
+export const resolveProjectDir = (ctx: OperationContext, dir: string): string =>
+  ensureProjectRoot(resolveDir(ctx, dir));
 
 export const resolveRepoPath = (ctx: OperationContext, relPath: string, options: { write?: boolean } = {}): string =>
   resolveRepoFilePath(ctx.repoRoot, relPath, options);
@@ -153,5 +155,24 @@ export const refuseLayoutLoss = (abs: string, nextYaml: string, displayPath: str
     exitCode: 1,
     data: { code: 'DESK_LAYOUT_KEPT' },
     text: `Refused: ${displayPath} holds a layout a human arranged on the desk (meta.layout: desk). Keep its placement/wires sections (edit parts/nets only; new parts are placed around them), or pass layoutReset: true to discard it.`,
+  });
+};
+
+/**
+ * A refusal when a person froze the document, null when it may be written. `approval` holds the words with which the
+ * user allowed this edit.
+ */
+export const refuseFrozenDoc = (projectDir: string, rel: string, approval?: string): OperationOutcome | null => {
+  const frozen = Object.entries(readDocLocksStrict(projectDir)).some(
+    // Most Mac disks ignore case: Spec/Goals.md is the same file.
+    ([path, lock]) => lock.locked && path.toLowerCase() === rel.toLowerCase(),
+  );
+  if (!frozen || approval?.trim()) return null;
+  return makeOutcome({
+    ok: false,
+    isError: true,
+    exitCode: 1,
+    data: { code: 'DOC_FROZEN', path: rel },
+    text: `Refused: the user froze ${rel}. Ask the user to unfreeze it, or to let you edit it. If they already said yes to this edit, repeat the call with their words in frozenApproval (--frozen-approval).`,
   });
 };

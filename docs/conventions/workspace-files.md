@@ -136,7 +136,7 @@ fall back to template defaults on read while writes reject invalid values with `
   `by: "human"` on session/decision/tool/bench/lock/comments events, `doc-locks.json` entries and comments.
   `by` keeps the `human|agent|tool` role for validation/authority; `actor` records who.
 - **`gateStrictness`** (`standard` | `strict`): `strict` makes `hwb validate` treat warnings as errors and
-  flags any `status: draft` lock as `LOCK_NOT_LOCKED`; `standard` keeps warnings advisory. `--strict`
+  flags any `status: draft` or `stale` lock as `LOCK_NOT_LOCKED`; `standard` keeps warnings advisory. `--strict`
   overrides the setting for one CLI run.
 - **`tools`** (machine-local paths, empty = auto-detect): `pdftotext` (Poppler — used for PDF page
   text/quote hashing and `hwb datasheet extract`, sibling `pdfinfo` preferred when configured),
@@ -284,6 +284,9 @@ Logical document freeze for the workspace; **distinct** from physical-fact locks
 - `PUT .../doc-lock` writes `{ locked, by: "human", at: ISO, note? }`; unlocking keeps the entry
   with `locked: false` (audit timestamp). `path` must be an existing readable project doc.
 - Editing a spec doc whose entry has `locked: true` → `409 DOC_FROZEN` and no file write.
+- Agents are held to the same rule: `hwb_project_file_write` refuses a frozen doc with `DOC_FROZEN`. The agent asks the
+  user to unfreeze it or to allow the edit, and repeats the call with the user's words in `frozenApproval`
+  (`--frozen-approval`), which the tool event keeps.
 
 ### Project notes — `notes/notes.md`
 
@@ -374,15 +377,16 @@ string step IDs intact and scope results by `scenario`.
 
 ## Agent edit recipes
 
-- Edit a spec directly: write `spec/<file>.md`, then append the `doc.edit` event above so the
+- Edit a spec directly: first check `doc-locks.json`; never edit a doc with `locked: true` unless the user allowed
+  that edit. Write `spec/<file>.md`, then append the `doc.edit` event above so the
   workspace shows it as edited.
 - Edit the project notebook: write `notes/notes.md` directly (relative image links like
   `../assets/notes/<file>.png`), then append a `doc.edit` event for `notes/notes.md` if needed.
 - Reference pasted images from agent-authored notes/comments/bench events using their existing
   `assets/notes/<hash>.<ext>` paths; upload new images through the UI or reuse content-addressed
   files under `assets/notes/`.
-- Freeze/unfreeze a doc from a human: `PUT .../doc-lock?path=...` with `{ "locked": true }` (or edit
-  `doc-locks.json` directly if acting as the human owner).
+- Freeze/unfreeze a doc from a human: `PUT .../doc-lock?path=...` with `{ "locked": true }`. An agent does not
+  edit `doc-locks.json` unless the user asks it to.
 - Author a debug procedure: add `reports/debug-scenarios/<id>.yaml`; validate locally with
   `parseDebugScenarioYaml` (tests: `tests/debug-scenarios.test.ts`).
 - After workspace writes, run `npm run hwb -- validate <project>`; workspace mutations never write

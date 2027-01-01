@@ -46,7 +46,7 @@ export const edaOperations = [
     description: 'Read spec/schematic-plan.md for a project (read-only)',
     inputSchema: z.object({ projectDir: z.string(), json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ projectDir, json }, ctx) => {
+    run: ({ projectDir }, ctx) => {
       const result = getSchematicPlan(resolveProjectDir(ctx, projectDir));
       const text =
         result.exists && result.markdown !== null
@@ -57,7 +57,7 @@ export const edaOperations = [
         exitCode: result.exists ? 0 : 1,
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : text,
+        text: text,
       });
     },
   }),
@@ -67,7 +67,7 @@ export const edaOperations = [
     description: 'Report adapter/project/index/manifest readiness for schematic emit (read-only wrapper)',
     inputSchema: z.object({ projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ projectDir, variant, json }, ctx) => {
+    run: ({ projectDir, variant }, ctx) => {
       const report = schematicEmitReport(resolveProjectDir(ctx, projectDir), variant ?? null);
       const lines = [
         ...(report.variant ? [`Variant: ${report.variant}`] : []),
@@ -85,7 +85,7 @@ export const edaOperations = [
         exitCode: report.status === 'ready' ? 0 : 1,
         data: report,
         jsonValue: report,
-        text: json === true ? JSON.stringify(report, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -104,7 +104,7 @@ export const edaOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, net, ref, block, datasheet, page, section, json }, ctx) => {
+    run: ({ projectDir, net, ref, block, datasheet, page, section }, ctx) => {
       const result = explainSchematic(resolveProjectDir(ctx, projectDir), {
         ...(net !== undefined ? { net } : {}),
         ...(ref !== undefined ? { ref } : {}),
@@ -116,7 +116,7 @@ export const edaOperations = [
       return makeOutcome({
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : result.markdown,
+        text: result.markdown,
       });
     },
   }),
@@ -126,7 +126,7 @@ export const edaOperations = [
     description: 'Read spec/pcb-plan.md for a project (read-only)',
     inputSchema: z.object({ projectDir: z.string(), json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ projectDir, json }, ctx) => {
+    run: ({ projectDir }, ctx) => {
       const result = getPcbPlan(resolveProjectDir(ctx, projectDir));
       const text =
         result.exists && result.markdown !== null
@@ -137,7 +137,7 @@ export const edaOperations = [
         exitCode: result.exists ? 0 : 1,
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : text,
+        text: text,
       });
     },
   }),
@@ -147,7 +147,7 @@ export const edaOperations = [
     description: 'Report schematic gate, PCB document, and fab-export readiness (read-only)',
     inputSchema: z.object({ projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ projectDir, variant, json }, ctx) => {
+    run: ({ projectDir, variant }, ctx) => {
       const report = pcbEmitReport(resolveProjectDir(ctx, projectDir), variant ?? null);
       const exitOk = report.status === 'ready' || report.status === 'draft';
       const body = `${report.variant ? `Variant: ${report.variant}\n` : ''}Adapter: ${report.adapter ?? '(unconfigured)'}\nSchematic ready: ${report.schematicReady}\nPCB: ${report.pcbPath ?? '(missing)'} (${report.pcbExists ? 'present' : 'missing'})\nGerber in manifest: ${report.gerberPresent}\nFab check: ${report.fabCheck ? `${report.fabCheck.status} (${report.fabCheck.errors} errors, ${report.fabCheck.warnings} warnings)` : 'n/a'}\nStatus: ${report.status}\n${report.message}`;
@@ -157,7 +157,7 @@ export const edaOperations = [
         exitCode: exitOk ? 0 : 1,
         data: report,
         jsonValue: report,
-        text: json === true ? JSON.stringify(report, null, 2) : body,
+        text: body,
       });
     },
   }),
@@ -173,7 +173,7 @@ export const edaOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, variant, bundle, json }, ctx) => {
+    run: ({ projectDir, variant, bundle }, ctx) => {
       const result = runFabCheck(resolveProjectDir(ctx, projectDir), {
         variant,
         ...(bundle !== undefined ? { bundle: resolveProjectDir(ctx, bundle) } : {}),
@@ -185,7 +185,7 @@ export const edaOperations = [
         exitCode: passed ? 0 : 1,
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : formatFabCheck(result),
+        text: formatFabCheck(result),
       });
     },
   }),
@@ -205,7 +205,7 @@ export const edaOperations = [
       json: z.boolean().optional(),
     }),
     annotations: WRITE,
-    run: ({ projectDir, revision, files, pcbStatus, variant, fabCheckWaiver, dryRun, json }, ctx) => {
+    run: ({ projectDir, revision, files, pcbStatus, variant, fabCheckWaiver, dryRun }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const result = syncPcbExports(dir, {
         revision,
@@ -244,7 +244,7 @@ export const edaOperations = [
       return makeOutcome({
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -255,7 +255,7 @@ export const edaOperations = [
       'Validate spec/footprint-assignments.yaml against a variant circuit and effective EDA adapter (read-only)',
     inputSchema: z.object({ projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ projectDir, variant, json }, ctx) => {
+    run: ({ projectDir, variant }, ctx) => {
       const report = checkFootprints(resolveProjectDir(ctx, projectDir), variant ?? null);
       const lines = [
         ...(report.variant ? [`Variant: ${report.variant} (adapter ${report.adapter ?? '—'})`] : []),
@@ -271,7 +271,7 @@ export const edaOperations = [
         exitCode: report.status === 'ok' ? 0 : 1,
         data: report,
         jsonValue: report,
-        text: json === true ? JSON.stringify(report, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -281,7 +281,7 @@ export const edaOperations = [
     description: 'List EDA, visualization and enclosure adapter capabilities/matrices (read-only)',
     inputSchema: z.object({ json: z.boolean().optional() }),
     annotations: READ_ONLY,
-    run: ({ json }) => {
+    run: () => {
       const payload = {
         adapters: ADAPTER_INFO,
         visualizationAdapters: VISUALIZATION_ADAPTER_INFO,
@@ -290,10 +290,7 @@ export const edaOperations = [
       return makeOutcome({
         data: payload,
         jsonValue: payload,
-        text:
-          json === true
-            ? JSON.stringify(payload, null, 2)
-            : `${formatAdaptersMarkdown()}\n${formatVisualizationAdaptersMarkdown()}\n${formatEnclosureAdaptersMarkdown()}`,
+        text: `${formatAdaptersMarkdown()}\n${formatVisualizationAdaptersMarkdown()}\n${formatEnclosureAdaptersMarkdown()}`,
       });
     },
   }),
@@ -323,7 +320,7 @@ export const edaOperations = [
       json: z.boolean().optional(),
     }),
     annotations: WRITE,
-    run: ({ projectDir, file, mapping, mappingFile, name, out, allowUnmapped, layoutReset, json }, ctx) => {
+    run: ({ projectDir, file, mapping, mappingFile, name, out, allowUnmapped, layoutReset }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const fileAbs = resolveProjectPath(dir, file);
       const parsed = parseKicadNetlist(readFileSync(fileAbs, 'utf8'));
@@ -403,7 +400,7 @@ export const edaOperations = [
         exitCode: partialFailure ? 1 : 0,
         data: payload,
         jsonValue: payload,
-        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -474,7 +471,7 @@ export const edaOperations = [
     }),
     annotations: WRITE,
     mcpDefaultJson: true,
-    run: ({ projectDir, mpn, pages, dryRun, json }, ctx) => {
+    run: ({ projectDir, mpn, pages, dryRun }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const result = extractDatasheet(dir, mpn, {
         ...(pages !== undefined ? { pages } : {}),
@@ -506,7 +503,7 @@ export const edaOperations = [
       return makeOutcome({
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -526,7 +523,7 @@ export const edaOperations = [
     }),
     annotations: READ_ONLY,
     mcpDefaultJson: true,
-    run: ({ category, json }) => {
+    run: ({ category }) => {
       if (category !== undefined) {
         const template = findDatasheetTemplate(category);
         if (template === null) {
@@ -542,10 +539,7 @@ export const edaOperations = [
             exitCode: 1,
             data: payload,
             jsonValue: payload,
-            text:
-              json === true
-                ? JSON.stringify(payload, null, 2)
-                : `No datasheet template for category "${category}". Available: ${available.join(', ')}`,
+            text: `No datasheet template for category "${category}". Available: ${available.join(', ')}`,
           });
         }
         const markdown = formatDatasheetTemplatesMarkdown(category);
@@ -553,7 +547,7 @@ export const edaOperations = [
         return makeOutcome({
           data: payload,
           jsonValue: payload,
-          text: json === true ? JSON.stringify(payload, null, 2) : markdown,
+          text: markdown,
         });
       }
       const markdown = formatDatasheetTemplatesMarkdown();
@@ -561,7 +555,7 @@ export const edaOperations = [
       return makeOutcome({
         data: payload,
         jsonValue: payload,
-        text: json === true ? JSON.stringify(payload, null, 2) : markdown,
+        text: markdown,
       });
     },
   }),
@@ -580,7 +574,7 @@ export const edaOperations = [
     }),
     annotations: WRITE,
     mcpDefaultJson: true,
-    run: ({ projectDir, mpn, file, document, dryRun, json }, ctx) => {
+    run: ({ projectDir, mpn, file, document, dryRun }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       if ((file === undefined) === (document === undefined)) throw new Error('Provide exactly one of file or document');
       let draft: unknown;
@@ -642,7 +636,7 @@ export const edaOperations = [
         exitCode: ok ? 0 : 1,
         data: payload,
         jsonValue: payload,
-        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -657,7 +651,7 @@ export const edaOperations = [
     }),
     annotations: READ_ONLY,
     mcpDefaultJson: true,
-    run: ({ projectDir, mpn, json }, ctx) => {
+    run: ({ projectDir, mpn }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const { results } = checkNormalizedDatasheets(dir, mpn);
       const findings = results.flatMap((result) => result.findings);
@@ -683,7 +677,7 @@ export const edaOperations = [
         exitCode: ok ? 0 : 1,
         data: payload,
         jsonValue: payload,
-        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -699,7 +693,7 @@ export const edaOperations = [
     }),
     annotations: READ_ONLY,
     mcpDefaultJson: true,
-    run: ({ projectDir, netlist, json }, ctx) => {
+    run: ({ projectDir, netlist }, ctx) => {
       const analysis = analyzeModelGaps(resolveProjectDir(ctx, projectDir), {
         ...(netlist !== undefined ? { netlist } : {}),
       });
@@ -719,7 +713,7 @@ export const edaOperations = [
       return makeOutcome({
         data: analysis,
         jsonValue: analysis,
-        text: json === true ? JSON.stringify(analysis, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -731,7 +725,7 @@ export const edaOperations = [
     inputSchema: z.object({ projectDir: z.string(), json: z.boolean().optional() }),
     annotations: READ_ONLY,
     mcpDefaultJson: true,
-    run: ({ projectDir, json }, ctx) => {
+    run: ({ projectDir }, ctx) => {
       const result = crossCheckBenchAgainstSimulator(resolveProjectDir(ctx, projectDir));
       const lines = [
         'Bench simulator cross-check — advisory only; physical human measurements remain authoritative',
@@ -750,7 +744,7 @@ export const edaOperations = [
       return makeOutcome({
         data: result,
         jsonValue: result,
-        text: json === true ? JSON.stringify(result, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
@@ -768,7 +762,7 @@ export const edaOperations = [
     }),
     annotations: READ_ONLY,
     mcpDefaultJson: true,
-    run: ({ projectDir, kind, red, black, json }, ctx) => {
+    run: ({ projectDir, kind, red, black }, ctx) => {
       const result = probeCircuit(resolveProjectDir(ctx, projectDir), {
         kind,
         red,
@@ -796,7 +790,7 @@ export const edaOperations = [
       return makeOutcome({
         data: payload,
         jsonValue: payload,
-        text: json === true ? JSON.stringify(payload, null, 2) : lines.join('\n'),
+        text: lines.join('\n'),
       });
     },
   }),
