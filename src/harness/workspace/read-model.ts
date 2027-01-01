@@ -1032,10 +1032,7 @@ const makeStage = (
 });
 
 /** Aggregate the project overview view from real files on disk. */
-export const readWorkspaceOverview = (
-  project: ProjectSummary,
-  options: OverviewOptions = {},
-): WorkspaceOverview => {
+export const readWorkspaceOverview = (project: ProjectSummary, options: OverviewOptions = {}): WorkspaceOverview => {
   const detail = projectDetail(project, { light: true });
   const projectDir = project.dir;
   const variantId = options.variantId ?? detail.variants[0]?.id ?? null;
