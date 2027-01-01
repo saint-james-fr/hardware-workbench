@@ -264,7 +264,7 @@ export const createWorkspaceDomFixture = (
     listProjects: async () => ({ items: [summary], roots: [root] }),
     fetchProject: async () => projectDetail(summary),
     overview: async (_projectId, variant) =>
-      readWorkspaceOverview(summary, null, { variantId: variant ?? options.variantId ?? null }),
+      readWorkspaceOverview(summary, { variantId: variant ?? options.variantId ?? null }),
     spec: async () => readSpecWorkspace(summary),
     bench: async () => readBenchWorkspace(summary),
     bom: async (_projectId, revision, variant) =>

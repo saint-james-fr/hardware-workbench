@@ -204,7 +204,7 @@ describe('variant-scoped EDA config', () => {
   it('prefers the selected variant adapter, project dir and manifest in workspace overview', () => {
     const project = setup('eda-overview');
     const summary = summaryFor(project);
-    const kicad = readWorkspaceOverview(summary, null, { variantId: 'kicad-variant' });
+    const kicad = readWorkspaceOverview(summary, { variantId: 'kicad-variant' });
     expect(kicad.effectiveEda).toMatchObject({
       variant: 'kicad-variant',
       adapters: { schematic: 'kicad', pcb: 'kicad' },
@@ -216,7 +216,7 @@ describe('variant-scoped EDA config', () => {
     expect(kicad.pcb?.revision).toBe('draft-kicad');
     expect(kicad.pcbReadiness?.variant).toBe('kicad-variant');
 
-    const easyeda = readWorkspaceOverview(summary, null, { variantId: 'easyeda-variant' });
+    const easyeda = readWorkspaceOverview(summary, { variantId: 'easyeda-variant' });
     expect(easyeda.effectiveEda).toMatchObject({
       adapters: { schematic: 'easyeda-mcp', pcb: 'easyeda-mcp' },
       projectDir: 'eda/dual-easyeda',

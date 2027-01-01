@@ -163,8 +163,8 @@ describe('variant-scoped BOM', () => {
     expect(readBomWorkspace(summary, { variant: 'prototype-v1' }).orders).toEqual([]);
     expect(readBomWorkspace(summary, { variant: 'rev-2' }).orders).toEqual(['orders/rev2-order']);
 
-    const overviewProto = readWorkspaceOverview(summary, null, { variantId: 'prototype-v1' });
-    const overviewRev = readWorkspaceOverview(summary, null, { variantId: 'rev-2' });
+    const overviewProto = readWorkspaceOverview(summary, { variantId: 'prototype-v1' });
+    const overviewRev = readWorkspaceOverview(summary, { variantId: 'rev-2' });
     expect(overviewProto.bom?.variant).toBe('prototype-v1');
     expect(overviewRev.bom?.variant).toBe('rev-2');
     expect(validateProject(project).findings.filter((f) => f.severity === 'error')).toEqual([]);
