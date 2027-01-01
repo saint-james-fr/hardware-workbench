@@ -1,14 +1,13 @@
 // What each chip does, pin by pin (pin numbers are the datasheet's, starting at 1), and how its
 // inputs and outputs behave electrically for its logic family.
 
+import type { PartDef } from '../parts';
 import { Cpu65, FLAG } from './cpu65';
 import type { Bit, ChipIO, ChipModel, ChipState, Family, FamilyTraits } from './types';
 
 export type {
   AvrRun,
   Bit,
-  BusLink,
-  BusReader,
   BusRecord,
   BusTap,
   ChipIO,
@@ -264,6 +263,18 @@ function memory32k(nonvolatile: boolean): ChipModel {
   };
 }
 
+/** Four buffers that let go of their line while their enable is high. */
+const buffers: ChipModel = {
+  family: 'LS',
+  vcc: 14,
+  gnd: 7,
+  inputs: BUFFERS.flatMap(([g, a]) => [g, a]),
+  outputs: BUFFERS.map(([, , y]) => y),
+  eval(io) {
+    for (const [g, a, y] of BUFFERS) io.set(y, io.get(g) ? null : io.get(a));
+  },
+};
+
 export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
   '74LS00': quad((a, b) => not((a & b) as Bit), STANDARD_GATES),
   '74LS02': quad((a, b) => not((a | b) as Bit), NOR_GATES),
@@ -283,28 +294,10 @@ export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
   '74LS14': { ...hexInverter, schmitt: { rise: 1.6, fall: 0.8 } },
 
   // Quad buffer: Y follows A while its enable is low, and lets go of the line while it is high.
-  '74LS125': {
-    family: 'LS',
-    vcc: 14,
-    gnd: 7,
-    inputs: BUFFERS.flatMap(([g, a]) => [g, a]),
-    outputs: BUFFERS.map(([, , y]) => y),
-    eval(io) {
-      for (const [g, a, y] of BUFFERS) io.set(y, io.get(g) ? null : io.get(a));
-    },
-  },
+  '74LS125': buffers,
 
   // Same quad tri-state buffer pinout, AHCT family: the clock/RUN buffers in Clocker.
-  '74AHCT125': {
-    family: 'AHCT',
-    vcc: 14,
-    gnd: 7,
-    inputs: BUFFERS.flatMap(([g, a]) => [g, a]),
-    outputs: BUFFERS.map(([, , y]) => y),
-    eval(io) {
-      for (const [g, a, y] of BUFFERS) io.set(y, io.get(g) ? null : io.get(a));
-    },
-  },
+  '74AHCT125': { ...buffers, family: 'AHCT' },
 
   // Dual D flip-flop, rising edge, with preset and clear (active low).
   '74LS74': {
@@ -708,3 +701,36 @@ export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
     eval() {},
   },
 };
+
+/** Whether the simulator has a model for this part (or it is a pure connector). */
+export function isPartModelled(def: PartDef | undefined): boolean {
+  if (!def) return false;
+  switch (def.kind) {
+    case 'resistor':
+    case 'led':
+    case 'diode':
+    case 'pot':
+    case 'slide':
+    case 'pushswitch':
+    case 'button':
+    case 'dipswitch':
+    case 'display':
+    case 'bargraph':
+    case 'network':
+    case 'transistor':
+    case 'capacitor':
+    case 'power':
+    case 'nano':
+    case 'pico':
+    case 'lcd':
+    // Jacks are connectors: their terminals are separate nets by design and need no model.
+    case 'jack':
+      return true;
+    case 'dip':
+      return CHIP_MODELS[def.id] !== undefined;
+    case 'sip':
+      return def.id === 'b0505s';
+    default:
+      return false;
+  }
+}

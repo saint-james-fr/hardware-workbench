@@ -12,7 +12,8 @@ import {
   powerText,
   withPowerJumper,
 } from '../src/engine/parts';
-import { decodeBytes, encodeBytes, Simulator } from '../src/engine/sim/simulator';
+import { decodeBytes, encodeBytes } from '../src/engine/roms';
+import { Simulator } from '../src/engine/sim/simulator';
 import {
   addSample,
   autoLevel,

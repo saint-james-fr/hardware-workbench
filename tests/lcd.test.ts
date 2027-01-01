@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PartDoc } from '../src/engine/circuit';
 import type { Bit, ChipIO, ChipState, Drive } from '../src/engine/sim/chips';
-import { glyph, LCD_MODEL, lcdReading, lcdText } from '../src/engine/sim/lcd';
+import { lcdText } from './helpers/lcd';
+import { glyph, LCD_MODEL, lcdReading } from '../src/engine/sim/lcd';
 import { LCD_PIN_NAMES, PARTS, pinCount } from '../src/engine/parts';
 
 const RS = 4;

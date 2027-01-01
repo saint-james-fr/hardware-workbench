@@ -6,7 +6,7 @@ import { readDoc } from '../src/engine/document';
 import { Connectivity } from '../src/engine/netlist';
 import { Simulator } from '../src/engine/sim/simulator';
 import { compileFromYaml } from '../src/engine/compile/pipeline';
-import { setOwnUf2, setPicoFiles, type PicoFiles } from '../src/engine/sim/pico/chip';
+import { forgetOwnUf2, ownUf2, setOwnUf2, setPicoFiles, type PicoFiles } from '../src/engine/sim/pico/chip';
 import { readProgram, uf2Blocks } from '../src/engine/sim/pico/program';
 import { Bench } from './helpers/bench';
 
@@ -121,7 +121,8 @@ describe('Pico option c: real RP2040 emulation', () => {
     setOwnUf2('pico', { bytes: firmware, name: 'micropython.uf2' });
     await run(b, 0.5);
     expect(serial(b)).toContain('MicroPython');
-    setOwnUf2('pico', null);
+    forgetOwnUf2();
+    expect(ownUf2('pico')).toBeNull();
   });
 
   it('ships a one-click blinking demo in the circuit library', async () => {
@@ -167,6 +168,20 @@ describe('Pico option c: real RP2040 emulation', () => {
     expect(external.sim.snapshot().live).toBe(true);
     expect(external.v(at('VBUS'))).toBeCloseTo(5, 1);
     expect(external.v(at('3V3'))).toBeCloseTo(3.3, 1);
+    // Every ground pin is the same copper: a supply on pin 3 alone runs it and grounds the others.
+    expect(external.sim.snapshot().chips.get('pico')?.powered).toBe(true);
+    expect(external.v(at('GND'))).toBe(0);
+    expect(external.v('c3')).toBe(0);
+
+    // Fed through a switch, it stays off and says why.
+    const switched = new Bench(true)
+      .part('pico', 'pico', PICO_HOLES)
+      .part('sw', 'slide-switch', ['a60', 'a61', 'a62'])
+      .toRail('b60', 'T+', 1)
+      .wire('b61', at('VBUS', 'a'))
+      .toRail(at('GND', 'j'), 'T-', 1);
+    switched.doc.parts.find((p) => p.id === 'pico')!.usbPower = false;
+    expect(switched.run().problems.find((p) => p.partId === 'pico')?.message).toContain('is not followed');
   });
 
   it('runs the old Clocker breadboard circuits on the new Pico and HC inverter', async () => {

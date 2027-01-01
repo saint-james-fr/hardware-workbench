@@ -171,7 +171,7 @@ describe('reading saved circuits', () => {
     ]);
   });
 
-  it('gives a resistor or capacitor of nothing its default, and keeps others in range', () => {
+  it('keeps a 0 Ω link, gives a capacitor of nothing or a negative value its default, and keeps others in range', () => {
     const doc = createDoc();
     const two = [
       { board: 'b1', hole: 'a1' },
@@ -183,9 +183,10 @@ describe('reading saved circuits', () => {
       { id: 'r3', def: 'resistor', pins: two, value: 1e-30 },
       { id: 'c1', def: 'cap-ceramic', pins: two, value: 1e9 },
       { id: 'c2', def: 'cap-ceramic', pins: two, value: 100e-9 },
+      { id: 'c3', def: 'cap-ceramic', pins: two, value: 0 },
     );
     const parts = read(JSON.parse(JSON.stringify(doc))).doc.parts;
-    expect(parts.map((p) => p.value)).toEqual([undefined, undefined, 0.001, 100, 100e-9]);
+    expect(parts.map((p) => p.value)).toEqual([0.001, undefined, 0.001, 100, 100e-9, undefined]);
   });
 
   it('caps how much a circuit can hold, and says what it left out', () => {

@@ -30,9 +30,8 @@ run a real `.uf2` or diagnose real firmware on the desk.
 1. **Found the upstream engine first.** Upstream `qs-1/bredbord` had a full Pico subsystem on
    `rp2040-wasm@0.1.2` (both cores, PIO, ADC, UART, USB CDC, MicroPython, UF2, JIT). We ported the
    Pico core, not the upstream fork:
-   - engine: `src/engine/sim/pico/{core,chip,program,check,wiring,apart,worker}.ts` and the small
-     `src/engine/sim/tft.ts` dependency (TFT part UI was not exposed);
-   - host: `src/app/pico/host.ts` (fetches core/bootrom/firmware assets, worker, program metadata);
+   - engine: `src/engine/sim/pico/{core,chip,program,check,wiring}.ts`;
+   - host: `src/app/pico/host.ts` (fetches core/bootrom/firmware assets, program metadata);
    - asset: `public/pico/micropython.uf2`; dependency `rp2040-wasm@0.1.2`.
 2. **Made Pico a real part kind, not a disguised DIP.** `PartDef` kind `pico` with 40 named pins,
    rows `h/c` (0.7" spacing), 3D green board and schematic symbol; compile catalogue maps YAML
@@ -49,11 +48,11 @@ run a real `.uf2` or diagnose real firmware on the desk.
    - default (`undefined`/`true`): USB supplies VBUS 5 V, 3V3 output 3.3 V and GND; the board is a
      live source (Clocker works out of the box).
    - `usbPower: false` (Pico inspector → Power → **External 5 V on VBUS**): USB power is off; an
-     external 5 V supply on VBUS powers the RP2040 and its onboard regulator still fixes 3V3 at
+     external 5 V supply wired straight to VBUS powers the RP2040 and its onboard regulator still fixes 3V3 at
      3.3 V. Without external 5 V the board is unpowered.
    - The same switch works for Nano in the simulator/schematic nets; Pico exposes it in its card.
 5. **Kept the UI on the fork's design.** The Pico inspector card shows status, power source,
-   editable MicroPython `main.py` saved via the raw REPL, **Load .uf2** (memory-only for the session),
+   editable MicroPython `main.py` saved via the raw REPL, **Load .uf2** (memory-only, dropped when another circuit is opened),
    serial output and the program's pin map. No full-screen TFT modal or upstream CodeMirror editor.
 6. **Verified with real firmware and a demo.** `tests/pico.test.ts` runs MicroPython blink, button
    pull-up, overvoltage, error line, supplied UF2 and both power modes. Local check booted
@@ -73,8 +72,9 @@ warning; old Clocker saves with U10 as `74LS04` migrate to `74HC04`. The locally
 ## What was deliberately not ported
 
 TFT/amp parts and views, Doom, full-screen Pico display modal, upstream Python CodeMirror language
-support, amplifier sound playback. The `apart`/worker path compiles and is present for heavy
-programs, but no screen/amp parts are exposed. `sim.pins` static plumbing was deleted rather than
+support, amplifier sound playback. The worker-thread path for programs that read a
+key list was ported at first and removed on 2026-12-31: no circuit used it, so every program now runs
+in step with the circuit. `sim.pins` static plumbing was deleted rather than
 kept as a second power/behavior model.
 
 ## Reuse checklist for the next missing component
@@ -95,7 +95,7 @@ kept as a second power/behavior model.
 
 ## Files that implement this example
 
-- `src/engine/sim/pico/` + `src/engine/sim/tft.ts`
+- `src/engine/sim/pico/`
 - `src/app/pico/host.ts`, `src/app/simulation.ts`
 - `src/engine/parts.ts`, `src/engine/sim/chips.ts`, `src/engine/sim/simulator.ts`
 - `src/view/components.ts`, `src/view/textures.ts`, `src/ui/inspector.ts`

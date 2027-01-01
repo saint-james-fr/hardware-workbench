@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileFromYaml } from '../src/engine/compile/pipeline.js';
 import { Connectivity } from '../src/engine/netlist.js';
+import { flowStripSegments } from '../src/engine/sim/current-flow.js';
 import { Simulator } from '../src/engine/sim/simulator.js';
 import { Bench, h, pinHole, railNear, sameStrip } from './helpers/bench.js';
 
@@ -49,6 +50,25 @@ describe('B0505S isolated 5 V supply', () => {
     expect(Math.abs(minus - r.volts(h(railNear('T-', 20)))!)).toBeLessThan(1e-4);
     expect(r.problems.some((p) => p.partId === 'u9' && p.code === 'floating_ground_domain')).toBe(true);
     expect(r.problems.some((p) => p.partId === 'u9' && p.code === 'unmodelled_part')).toBe(false);
+  });
+
+  it('says why it gives nothing when a part sits between it and the supply', () => {
+    const b = new Bench();
+    b.part('u9', 'b0505s', ['b10', 'b11', 'b12', 'b13']).toRail('a10', 'T-', 10);
+    b.part('fuse', 'resistor', ['a11', railNear('T+', 11)], { value: 0.1 });
+    expect(b.run().problems.find((p) => p.code === 'b0505s_no_input')?.message).toContain('is not followed');
+  });
+
+  it('counts what the converter puts out in the current of its supply', () => {
+    const b = new Bench(false);
+    (b.doc.supplies ??= []).push({ id: 's1', x: 0, z: 0, volts: 5, limit: 1 });
+    const lead = (id: string, hole: string, to: string): void =>
+      void b.doc.wires.push({ id, a: { board: 's1', hole }, b: h(to), color: 'red' });
+    lead('l1', '-', 'a10');
+    lead('l2', '+', 'a11');
+    b.part('u9', 'b0505s', ['b10', 'b11', 'b12', 'b13']).part('load', 'resistor', ['a12', 'a13'], { value: 50 });
+    // 5.4 V behind 2 Ω into 50 Ω is 104 mA at 5.19 V: 0.54 W, 135 mA at 5 V and 80 %, and 6 mA of its own.
+    expect(b.run().supplies.get('s1')!.amps).toBeCloseTo(0.141, 2);
   });
 
   it('warns below the 20 mA minimum load', () => {
@@ -157,7 +177,7 @@ describe('Clocker smoke simulation', () => {
       expect(r.chips.get(id)?.powered, id).toBe(true);
     }
     const flow = sim.currentFlow(doc);
-    expect(flow.strips.size).toBeGreaterThan(0);
-    expect([...flow.wires.values(), ...flow.strips.values()].every(Number.isFinite)).toBe(true);
+    expect(flowStripSegments(flow).length).toBeGreaterThan(0);
+    expect([...flow.edges.values()].every(Number.isFinite)).toBe(true);
   });
 });

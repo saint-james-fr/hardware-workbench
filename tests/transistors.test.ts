@@ -129,4 +129,44 @@ describe('Transistors', () => {
     expect(measured).toBeGreaterThan(expected * 0.9);
     expect(measured).toBeLessThan(expected * 1.1);
   });
+
+  /** Cross-coupled pairs (1 kΩ collectors, 10 kΩ bases), each joined to the next through 100 kΩ. */
+  const latches = (count: number): { b: Bench; collectors: string[] } => {
+    const b = new Bench();
+    const collectors: string[] = [];
+    let n = 0;
+    const ohms = (from: string, to: string, value: number): unknown =>
+      b.part(`r${n++}`, 'resistor', [from, to], { value });
+    for (let k = 0; k < count; k++) {
+      const [p, q] = [1 + k * 8, 5 + k * 8];
+      for (const col of [p, q]) {
+        b.part(`q${col}`, '2N3904', [`a${col}`, `a${col + 1}`, `a${col + 2}`]).toRail(`b${col}`, 'T-', 1);
+        b.toRail(`j${col + 2}`, 'B+', 1);
+        ohms(`f${col + 2}`, `e${col + 2}`, 1000);
+      }
+      ohms(`c${q + 2}`, `c${p + 1}`, 10_000);
+      ohms(`c${p + 2}`, `c${q + 1}`, 10_000);
+      if (k) ohms(`d${p + 2}`, `d${p - 2}`, 100_000);
+      collectors.push(`b${p + 2}`, `b${q + 2}`);
+    }
+    return { b, collectors };
+  };
+
+  it('puts two coupled latches in a state that lasts, not on the balance between two', () => {
+    const { b, collectors } = latches(2);
+    const r = b.run();
+    const volts = collectors.map((hole) => b.v(hole)).sort((x, y) => x - y);
+    // On: a saturated collector. Off: 5 V less the other base's 0.39 mA through 1 kΩ.
+    expect(volts[1]).toBeLessThan(0.15);
+    expect(volts[2]).toBeGreaterThan(4.4);
+    expect(r.settled).toBe(true);
+  });
+
+  it('says so when there are too many to find one', () => {
+    const r = latches(4).b.run();
+    expect(r.settled).toBe(false);
+    expect(r.problems.map((p) => p.message)).toContain(
+      'The transistors don’t settle on a state: voltages around them may be wrong.',
+    );
+  });
 });

@@ -274,10 +274,7 @@ export class Simulation {
     if (mcu.fault) return mcu.fault;
     if (mcu.progress !== undefined) return 'Saving main.py';
     if (mcu.error) return `Stopped: ${mcu.error.text}, line ${mcu.error.line}`;
-    const { cpu = 1, pace = 1 } = mcu.keepsUp ?? {};
-    const speed = this.speed * pace;
-    if (speed < 0.95) return `Running at ${speed.toFixed(2)}× real time`;
-    return cpu < 0.97 ? `Running, its processor at ${Math.round(cpu * 100)}%` : 'Running';
+    return this.speed < 0.95 ? `Running at ${this.speed.toFixed(2)}× real time` : 'Running';
   }
 
   picoFirmwareName(id: Id): string | null {
@@ -290,7 +287,7 @@ export class Simulation {
     this.restart(id);
   }
 
-  /** What a Pico's program says about itself: its name, pins and keys. */
+  /** What a Pico's program says about itself: its name and pins. */
   picoProgram(id: Id): PicoProgram | null {
     const part = this.store.doc.parts.find((p) => p.id === id);
     return part ? picoProgramOf(part) : null;

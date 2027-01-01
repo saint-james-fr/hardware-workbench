@@ -1,4 +1,4 @@
-// The W65C02S instruction set as one table, shared by the assembler, the disassembler and the CPU tests.
+// The W65C02S instruction set as one table, shared by the assembler, the disassembler and the simulated CPU.
 // Lowercase mnemonics are the undefined opcodes (they act as NOPs of various sizes and lengths).
 
 export type Mode =
@@ -42,56 +42,37 @@ export interface Op {
   code: number;
   mnemonic: string;
   mode: Mode;
-  /** Base cycles, before any of the extras below. */
-  cycles: number;
-  /** +1 cycle when indexing crosses a page. */
-  pageCross: boolean;
-  /** Conditional branch: +1 if taken, +1 more if taken across a page. */
-  branch: boolean;
-  /** BRA: always taken, +1 across a page. */
-  always: boolean;
-  /** Cycle count not checked against the datasheet (BBRx/BBSx). */
-  uncertain: boolean;
   documented: boolean;
 }
 
-// One row per high nibble, one entry per low nibble: MNEMONIC:mode:cycles, then + (page cross),
-// b (conditional branch), a (always-taken branch) or ? (cycle count unverified).
-// ADC/SBC take one extra cycle in decimal mode.
+// One row per high nibble, one entry per low nibble: MNEMONIC:mode. How many clocks each takes is in sim/cpu65.ts.
 const MATRIX = `
-BRK:imp:7 ORA:izx:6 nop:imm:2 nop:imp:1 TSB:zp:5 ORA:zp:3 ASL:zp:5 RMB0:zp:5 PHP:imp:3 ORA:imm:2 ASL:acc:2 nop:imp:1 TSB:abs:6 ORA:abs:4 ASL:abs:6 BBR0:zpr:5?
-BPL:rel:2b ORA:izy:5+ ORA:izp:5 nop:imp:1 TRB:zp:5 ORA:zpx:4 ASL:zpx:6 RMB1:zp:5 CLC:imp:2 ORA:aby:4+ INC:acc:2 nop:imp:1 TRB:abs:6 ORA:abx:4+ ASL:abx:6+ BBR1:zpr:5?
-JSR:abs:6 AND:izx:6 nop:imm:2 nop:imp:1 BIT:zp:3 AND:zp:3 ROL:zp:5 RMB2:zp:5 PLP:imp:4 AND:imm:2 ROL:acc:2 nop:imp:1 BIT:abs:4 AND:abs:4 ROL:abs:6 BBR2:zpr:5?
-BMI:rel:2b AND:izy:5+ AND:izp:5 nop:imp:1 BIT:zpx:4 AND:zpx:4 ROL:zpx:6 RMB3:zp:5 SEC:imp:2 AND:aby:4+ DEC:acc:2 nop:imp:1 BIT:abx:4+ AND:abx:4+ ROL:abx:6+ BBR3:zpr:5?
-RTI:imp:6 EOR:izx:6 nop:imm:2 nop:imp:1 nop:zp:3 EOR:zp:3 LSR:zp:5 RMB4:zp:5 PHA:imp:3 EOR:imm:2 LSR:acc:2 nop:imp:1 JMP:abs:3 EOR:abs:4 LSR:abs:6 BBR4:zpr:5?
-BVC:rel:2b EOR:izy:5+ EOR:izp:5 nop:imp:1 nop:zpx:4 EOR:zpx:4 LSR:zpx:6 RMB5:zp:5 CLI:imp:2 EOR:aby:4+ PHY:imp:3 nop:imp:1 nop:abs:8 EOR:abx:4+ LSR:abx:6+ BBR5:zpr:5?
-RTS:imp:6 ADC:izx:6 nop:imm:2 nop:imp:1 STZ:zp:3 ADC:zp:3 ROR:zp:5 RMB6:zp:5 PLA:imp:4 ADC:imm:2 ROR:acc:2 nop:imp:1 JMP:ind:6 ADC:abs:4 ROR:abs:6 BBR6:zpr:5?
-BVS:rel:2b ADC:izy:5+ ADC:izp:5 nop:imp:1 STZ:zpx:4 ADC:zpx:4 ROR:zpx:6 RMB7:zp:5 SEI:imp:2 ADC:aby:4+ PLY:imp:4 nop:imp:1 JMP:aix:6 ADC:abx:4+ ROR:abx:6+ BBR7:zpr:5?
-BRA:rel:3a STA:izx:6 nop:imm:2 nop:imp:1 STY:zp:3 STA:zp:3 STX:zp:3 SMB0:zp:5 DEY:imp:2 BIT:imm:2 TXA:imp:2 nop:imp:1 STY:abs:4 STA:abs:4 STX:abs:4 BBS0:zpr:5?
-BCC:rel:2b STA:izy:6 STA:izp:5 nop:imp:1 STY:zpx:4 STA:zpx:4 STX:zpy:4 SMB1:zp:5 TYA:imp:2 STA:aby:5 TXS:imp:2 nop:imp:1 STZ:abs:4 STA:abx:5 STZ:abx:5 BBS1:zpr:5?
-LDY:imm:2 LDA:izx:6 LDX:imm:2 nop:imp:1 LDY:zp:3 LDA:zp:3 LDX:zp:3 SMB2:zp:5 TAY:imp:2 LDA:imm:2 TAX:imp:2 nop:imp:1 LDY:abs:4 LDA:abs:4 LDX:abs:4 BBS2:zpr:5?
-BCS:rel:2b LDA:izy:5+ LDA:izp:5 nop:imp:1 LDY:zpx:4 LDA:zpx:4 LDX:zpy:4 SMB3:zp:5 CLV:imp:2 LDA:aby:4+ TSX:imp:2 nop:imp:1 LDY:abx:4+ LDA:abx:4+ LDX:aby:4+ BBS3:zpr:5?
-CPY:imm:2 CMP:izx:6 nop:imm:2 nop:imp:1 CPY:zp:3 CMP:zp:3 DEC:zp:5 SMB4:zp:5 INY:imp:2 CMP:imm:2 DEX:imp:2 WAI:imp:3 CPY:abs:4 CMP:abs:4 DEC:abs:6 BBS4:zpr:5?
-BNE:rel:2b CMP:izy:5+ CMP:izp:5 nop:imp:1 nop:zpx:4 CMP:zpx:4 DEC:zpx:6 SMB5:zp:5 CLD:imp:2 CMP:aby:4+ PHX:imp:3 STP:imp:3 nop:abs:4 CMP:abx:4+ DEC:abx:7 BBS5:zpr:5?
-CPX:imm:2 SBC:izx:6 nop:imm:2 nop:imp:1 CPX:zp:3 SBC:zp:3 INC:zp:5 SMB6:zp:5 INX:imp:2 SBC:imm:2 NOP:imp:2 nop:imp:1 CPX:abs:4 SBC:abs:4 INC:abs:6 BBS6:zpr:5?
-BEQ:rel:2b SBC:izy:5+ SBC:izp:5 nop:imp:1 nop:zpx:4 SBC:zpx:4 INC:zpx:6 SMB7:zp:5 SED:imp:2 SBC:aby:4+ PLX:imp:4 nop:imp:1 nop:abx:4 SBC:abx:4+ INC:abx:7 BBS7:zpr:5?
+BRK:imp ORA:izx nop:imm nop:imp TSB:zp ORA:zp ASL:zp RMB0:zp PHP:imp ORA:imm ASL:acc nop:imp TSB:abs ORA:abs ASL:abs BBR0:zpr
+BPL:rel ORA:izy ORA:izp nop:imp TRB:zp ORA:zpx ASL:zpx RMB1:zp CLC:imp ORA:aby INC:acc nop:imp TRB:abs ORA:abx ASL:abx BBR1:zpr
+JSR:abs AND:izx nop:imm nop:imp BIT:zp AND:zp ROL:zp RMB2:zp PLP:imp AND:imm ROL:acc nop:imp BIT:abs AND:abs ROL:abs BBR2:zpr
+BMI:rel AND:izy AND:izp nop:imp BIT:zpx AND:zpx ROL:zpx RMB3:zp SEC:imp AND:aby DEC:acc nop:imp BIT:abx AND:abx ROL:abx BBR3:zpr
+RTI:imp EOR:izx nop:imm nop:imp nop:zp EOR:zp LSR:zp RMB4:zp PHA:imp EOR:imm LSR:acc nop:imp JMP:abs EOR:abs LSR:abs BBR4:zpr
+BVC:rel EOR:izy EOR:izp nop:imp nop:zpx EOR:zpx LSR:zpx RMB5:zp CLI:imp EOR:aby PHY:imp nop:imp nop:abs EOR:abx LSR:abx BBR5:zpr
+RTS:imp ADC:izx nop:imm nop:imp STZ:zp ADC:zp ROR:zp RMB6:zp PLA:imp ADC:imm ROR:acc nop:imp JMP:ind ADC:abs ROR:abs BBR6:zpr
+BVS:rel ADC:izy ADC:izp nop:imp STZ:zpx ADC:zpx ROR:zpx RMB7:zp SEI:imp ADC:aby PLY:imp nop:imp JMP:aix ADC:abx ROR:abx BBR7:zpr
+BRA:rel STA:izx nop:imm nop:imp STY:zp STA:zp STX:zp SMB0:zp DEY:imp BIT:imm TXA:imp nop:imp STY:abs STA:abs STX:abs BBS0:zpr
+BCC:rel STA:izy STA:izp nop:imp STY:zpx STA:zpx STX:zpy SMB1:zp TYA:imp STA:aby TXS:imp nop:imp STZ:abs STA:abx STZ:abx BBS1:zpr
+LDY:imm LDA:izx LDX:imm nop:imp LDY:zp LDA:zp LDX:zp SMB2:zp TAY:imp LDA:imm TAX:imp nop:imp LDY:abs LDA:abs LDX:abs BBS2:zpr
+BCS:rel LDA:izy LDA:izp nop:imp LDY:zpx LDA:zpx LDX:zpy SMB3:zp CLV:imp LDA:aby TSX:imp nop:imp LDY:abx LDA:abx LDX:aby BBS3:zpr
+CPY:imm CMP:izx nop:imm nop:imp CPY:zp CMP:zp DEC:zp SMB4:zp INY:imp CMP:imm DEX:imp WAI:imp CPY:abs CMP:abs DEC:abs BBS4:zpr
+BNE:rel CMP:izy CMP:izp nop:imp nop:zpx CMP:zpx DEC:zpx SMB5:zp CLD:imp CMP:aby PHX:imp STP:imp nop:abs CMP:abx DEC:abx BBS5:zpr
+CPX:imm SBC:izx nop:imm nop:imp CPX:zp SBC:zp INC:zp SMB6:zp INX:imp SBC:imm NOP:imp nop:imp CPX:abs SBC:abs INC:abs BBS6:zpr
+BEQ:rel SBC:izy SBC:izp nop:imp nop:zpx SBC:zpx INC:zpx SMB7:zp SED:imp SBC:aby PLX:imp nop:imp nop:abs SBC:abx INC:abx BBS7:zpr
 `;
 
 export const OPS: readonly Op[] = MATRIX.trim()
   .split(/\s+/)
   .map((cell, code): Op => {
-    const m = /^(\w+):(\w+):(\d+)([+ba?]?)$/.exec(cell);
-    if (!m) throw new Error(`Bad opcode table entry ${code.toString(16)}: ${cell}`);
-    const [, name, mode, cycles, flag] = m;
+    const [name, mode] = cell.split(':');
     return {
       code,
       mnemonic: name.toUpperCase(),
       mode: mode as Mode,
-      cycles: Number(cycles),
-      pageCross: flag === '+',
-      branch: flag === 'b',
-      always: flag === 'a',
-      uncertain: flag === '?',
       documented: name === name.toUpperCase(),
     };
   });

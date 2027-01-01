@@ -1,15 +1,11 @@
 // What a Pico program says about itself. The Pico SDK lays "binary info" into every program it builds (what
-// `picotool info` prints): its name, what each pin it uses is for, and lists of its own. One such list, named
-// "Keys", is how a program tells the app which keys it takes: each is a KeyboardEvent.code and what it does,
-// "ControlLeft=Fire". So the app knows nothing about any one program; it shows what the program declares.
+// `picotool info` prints): its name and what each pin it uses is for.
 
 export interface PicoProgram {
   /** Empty when the program doesn't say. */
   name: string;
   /** The GPIOs the program has a use for and what it calls them, "TFT SCL", lowest first. */
   pins: { gpio: number; label: string }[];
-  /** The keys it takes, in its own order. */
-  keys: { code: string; does: string }[];
 }
 
 const FLASH = 0x10000000;
@@ -37,11 +33,10 @@ const HEADER_END = 0xe71aa390;
 /** The kinds of entry read here (pico/binary_info/structure.h). */
 const ID_AND_STRING = 6;
 const PINS_WITH_NAMES = 9;
-const NAMED_GROUP = 10;
 const PROGRAM_NAME = 0x02031c86;
 
 export function readProgram(uf2: Uint8Array): PicoProgram {
-  const program: PicoProgram = { name: '', pins: [], keys: [] };
+  const program: PicoProgram = { name: '', pins: [] };
   const blocks = uf2Blocks(uf2).filter((b) => b.address >= FLASH);
   const end = blocks.reduce((n, b) => Math.max(n, b.address - FLASH + b.data.length), 0);
   // The Pico's flash is 2 MB; anything past 16 MB can't even be addressed.
@@ -66,18 +61,11 @@ export function readProgram(uf2: Uint8Array): PicoProgram {
     if (u32(a) === HEADER_START && u32(a + 16) === HEADER_END) list = [u32(a + 4), u32(a + 8)];
   if (!list) return program;
 
-  let keysGroup = '';
-  const strings: { group: string; text: string }[] = [];
   for (let a = list[0]; a < list[1]; a += 4) {
     const at = u32(a);
-    const head = u32(at);
-    const type = head & 0xffff;
-    const tag = head >>> 16;
+    const type = u32(at) & 0xffff;
     if (type === ID_AND_STRING) {
-      const id = u32(at + 4);
-      const value = text(u32(at + 8));
-      if (id === PROGRAM_NAME) program.name = value;
-      else strings.push({ group: `${tag}/${id}`, text: value });
+      if (u32(at + 4) === PROGRAM_NAME) program.name = text(u32(at + 8));
     } else if (type === PINS_WITH_NAMES) {
       // One name for all the pins in the mask, or one each, lowest pin first.
       const names = text(u32(at + 8)).split('|');
@@ -85,14 +73,8 @@ export function readProgram(uf2: Uint8Array): PicoProgram {
       let n = 0;
       for (let gpio = 0; gpio < 30; gpio++)
         if ((mask >>> gpio) & 1) program.pins.push({ gpio, label: names[Math.min(n++, names.length - 1)] });
-    } else if (type === NAMED_GROUP && text(u32(at + 16)) === 'Keys')
-      keysGroup = `${u32(at + 8) >>> 16}/${u32(at + 12)}`;
+    }
   }
   program.pins.sort((a, b) => a.gpio - b.gpio);
-  for (const s of strings) {
-    const eq = s.text.indexOf('=');
-    if (keysGroup && s.group === keysGroup && eq > 0)
-      program.keys.push({ code: s.text.slice(0, eq), does: s.text.slice(eq + 1) });
-  }
   return program;
 }

@@ -24,12 +24,11 @@ import {
   type LedColor,
   type PartDef,
 } from '../engine/parts';
-import { parseRomImage, ROM_PRESETS } from '../engine/roms';
+import { encodeBytes, parseRomImage, ROM_PRESETS } from '../engine/roms';
 import { CHIP_MODELS, GATE_LAYOUTS, type GateLayout } from '../engine/sim/chips';
 import { CUSTOM_IMAGE, IMAGES, parseFirmwareHex, SKETCHES, sketchOf } from '../engine/sim/nano';
 import { picoMain } from '../engine/sim/pico/chip';
 import { uf2Blocks } from '../engine/sim/pico/program';
-import { encodeBytes } from '../engine/sim/simulator';
 import type { Store } from '../app/store';
 import { describeSwitching } from '../app/tools/describe';
 import { Card, READING_MS, checkbox, choice, numberField, select, valueSelect, type InspectorDeps } from './card';

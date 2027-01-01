@@ -38,38 +38,22 @@ export function powerPico(x: PicoExports): void {
   x.rp_adc_input(3, VSYS / 3, VSYS / 3, 0);
 }
 
-/** A bus handed over a word at a time, by GPIO: how the core is to read it. `select` 31 is none. */
-export interface PicoTap {
-  mode: 'serial' | 'i2s';
-  clock: number;
-  data: number;
-  select: number;
-}
-
-/** The buses it hands over (up to four), the pins whose changes are noted, and of those the ones it stops at. */
-export function watchPico(x: PicoExports, taps: readonly PicoTap[], seen: number, stop: number): void {
-  for (let i = 0; i < 4; i++) {
-    const t = taps[i];
-    if (t) x.rp_tap(i, t.mode === 'serial' ? 1 : 2, t.clock, t.data, t.select);
-    else x.rp_tap(i, 0, 0, 0, 31);
-  }
+/** The pins whose changes are noted, and of those the ones it stops at. No bus is read as words (the core's taps). */
+export function watchPico(x: PicoExports, seen: number, stop: number): void {
+  for (let i = 0; i < 4; i++) x.rp_tap(i, 0, 0, 0, 31);
   x.rp_pins_seen(seen >>> 0, stop >>> 0);
 }
 
 /**
  * Changes a chip has made, in time order: when each was (µs of its own time), and what, as eight words (of
- * which 3 on are used): what it drives, where it drives, the kind, and two more. Kind 0 is a change on the pins, 2 one
- * of their pulls too (up, down); 1 is a serial byte on a tap (a: the tap, b: the byte), 3 an I2S sample (a: the tap, the
- * channel above it and the bits above that, b: the sample).
+ * which 3 on are used): what it drives, where it drives, the kind, and for a change of its pulls too: up, down.
  */
 export interface PicoChanges {
   t: Float64Array;
   words: Uint32Array;
 }
-export const PINS = 0;
-export const BYTE = 1;
+/** The kind of a change that sets the pulls too. */
 export const PULLS = 2;
-export const SAMPLE = 3;
 
 /** Takes what the chip noted since the last look, or null if it did nothing. */
 export function takeChanges(x: PicoExports): PicoChanges | null {

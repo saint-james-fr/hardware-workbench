@@ -3,7 +3,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { PARTS, type PartDef } from '../engine/parts';
-import { CHIP_MODELS } from '../engine/sim/chips';
+import { bredbordDefForYamlType } from '../engine/compile/catalog/registry';
+import { isPartModelled } from '../engine/sim/chips';
 import { isNonEmptyString, isRecord } from '../shared/guards';
 import { listCircuitFiles } from './circuit-files.ts';
 import { readCachedJsonl } from './file-cache';
@@ -89,39 +90,6 @@ export type ModelGapOptions = {
 const MANIFEST_REL = 'assets/parts/manifest.yaml';
 const PARTS_DIR_REL = 'assets/parts';
 
-const PART_ALIASES: Readonly<Record<string, string>> = {
-  SN74AHCT125N: '74AHCT125',
-  SN74HC04N: '74HC04',
-  SN74LS04N: '74LS04',
-};
-
-const LED_DEFS: Readonly<Record<string, string>> = {
-  rouge: 'led-red',
-  verte: 'led-green',
-  jaune: 'led-yellow',
-  bleue: 'led-blue',
-  blanche: 'led-white',
-  red: 'led-red',
-  green: 'led-green',
-  yellow: 'led-yellow',
-  blue: 'led-blue',
-  white: 'led-white',
-};
-
-const PARTS_BY_UPPER = new Map(Object.keys(PARTS).map((id) => [id.toUpperCase(), id]));
-
-const findPartDef = (name: string | null): PartDef | null => {
-  if (name === null) return null;
-  const trimmed = name.trim();
-  if (trimmed === '') return null;
-  const direct = PARTS[trimmed];
-  if (direct !== undefined) return direct;
-  const alias = PART_ALIASES[trimmed.toUpperCase()];
-  if (alias !== undefined) return PARTS[alias] ?? null;
-  const caseInsensitive = PARTS_BY_UPPER.get(trimmed.toUpperCase());
-  return caseInsensitive === undefined ? null : (PARTS[caseInsensitive] ?? null);
-};
-
 type ResolvedPart = {
   type: string;
   part: string | null;
@@ -130,112 +98,19 @@ type ResolvedPart = {
   kind: string;
 };
 
+/** The desk part the compiler builds for this YAML part. */
 const resolvePart = (spec: Record<string, unknown>): ResolvedPart => {
   const type = isNonEmptyString(spec.type) ? spec.type.trim() : '';
   const part = isNonEmptyString(spec.part) ? spec.part.trim() : isNonEmptyString(spec.mpn) ? spec.mpn.trim() : null;
-  let defId: string | null = null;
-
-  switch (type.toLowerCase()) {
-    case 'pico-h':
-      defId = 'pico';
-      break;
-    case 'dip': {
-      const resolved = findPartDef(part);
-      defId = resolved !== null ? resolved.id : part !== null ? null : '74LS08';
-      break;
-    }
-    case 'b0505s':
-      defId = 'b0505s';
-      break;
-    case 'tlp-optocoupler':
-      defId = 'tlp-optocoupler';
-      break;
-    case 'potentiometer':
-      defId = 'pot';
-      break;
-    case 'nmos-2n7000':
-      defId = '2N7000';
-      break;
-    case 'lm78l05':
-      defId = 'LM78L05';
-      break;
-    case 'resistor':
-      defId = 'resistor';
-      break;
-    case 'cap-ceramic':
-      defId = 'cap-ceramic';
-      break;
-    case 'cap-electrolytic':
-      defId = 'cap-electrolytic';
-      break;
-    case 'led-5mm': {
-      const color = isNonEmptyString(spec.color) ? spec.color.trim().toLowerCase() : 'rouge';
-      defId = LED_DEFS[color] ?? 'led-red';
-      break;
-    }
-    case 'diode':
-      defId = part !== null && part.toUpperCase() === '1N4007' ? '1N4007' : '1N4148';
-      break;
-    case 'jack-3.5mm':
-      defId = 'jack-3.5mm';
-      break;
-    case 'jack-6.35mm':
-      defId = 'jack-6.35mm';
-      break;
-    case 'din5':
-      defId = 'din5-midi';
-      break;
-    default:
-      break;
+  let def: PartDef | null = null;
+  try {
+    const color = isNonEmptyString(spec.color) ? spec.color.trim() : undefined;
+    def = PARTS[bredbordDefForYamlType(type, part ?? undefined, { color })] ?? null;
+  } catch {
+    // A type the compiler does not know can still name a part of the desk, by its type or its MPN.
+    def = PARTS[type] ?? (part !== null ? PARTS[part] : undefined) ?? null;
   }
-
-  if (defId === null) {
-    const byType = findPartDef(type);
-    if (byType !== null) defId = byType.id;
-  }
-  if (defId === null && part !== null) {
-    const byPart = findPartDef(part);
-    if (byPart !== null) defId = byPart.id;
-  }
-  const def = findPartDef(defId);
-  return {
-    type,
-    part,
-    def,
-    defId: def?.id ?? null,
-    kind: def?.kind ?? 'unknown',
-  };
-};
-
-const isPartModelled = (def: PartDef | null): boolean => {
-  if (def === null) return false;
-  switch (def.kind) {
-    case 'resistor':
-    case 'led':
-    case 'diode':
-    case 'pot':
-    case 'slide':
-    case 'pushswitch':
-    case 'button':
-    case 'dipswitch':
-    case 'display':
-    case 'bargraph':
-    case 'network':
-    case 'transistor':
-    case 'capacitor':
-    case 'power':
-    case 'nano':
-    case 'pico':
-    case 'lcd':
-    case 'jack':
-      return true;
-    case 'dip':
-      return CHIP_MODELS[def.id] !== undefined;
-    case 'sip':
-      return def.id === 'b0505s';
-    default:
-      return false;
-  }
+  return { type, part, def, defId: def?.id ?? null, kind: def?.kind ?? 'unknown' };
 };
 
 /** Curated 3D model quality for catalog parts (never imports Three.js/view). */
@@ -726,7 +601,7 @@ export const analyzeModelGaps = (projectDir: string, options: ModelGapOptions = 
     const asset = findMatchingAsset(assets, [ref, resolved.type, resolved.defId, resolved.part]);
     const catalogQuality = classifyCatalogPart(resolved.def);
     const quality: ModelQuality = asset !== null ? 'project-asset' : catalogQuality;
-    const simModeled = isPartModelled(resolved.def);
+    const simModeled = isPartModelled(resolved.def ?? undefined);
 
     parts.push({
       ref,

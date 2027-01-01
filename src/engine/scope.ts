@@ -317,9 +317,12 @@ export function measure(trace: Samples | undefined, start: number, end: number):
       // Time high in each whole cycle: from a rise to the fall after it.
       let high = 0;
       let cycles = 0;
+      // Both are in time order. This runs at every meter reading, so a fast signal can't search from the start.
+      let next = 0;
       for (let k = 0; k + 1 < rises.length; k++) {
-        const fall = falls.find((f) => f > rises[k] && f < rises[k + 1]);
-        if (fall === undefined) continue;
+        while (next < falls.length && falls[next] <= rises[k]) next++;
+        const fall = falls[next];
+        if (!(fall < rises[k + 1])) continue;
         high += fall - rises[k];
         cycles++;
       }

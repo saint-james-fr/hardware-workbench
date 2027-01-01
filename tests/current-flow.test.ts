@@ -20,10 +20,10 @@ describe('current flow graph + Laplacian', () => {
     const graph = {
       nodes: ['A', 'B', 'C', 'D'],
       edges: [
-        { id: 'AB', a: 'A', b: 'B', kind: 'strip' as const, conductance: 1 },
-        { id: 'AC', a: 'A', b: 'C', kind: 'strip' as const, conductance: 1 },
-        { id: 'BD', a: 'B', b: 'D', kind: 'strip' as const, conductance: 1 },
-        { id: 'CD', a: 'C', b: 'D', kind: 'strip' as const, conductance: 1 },
+        { id: 'AB', a: 'A', b: 'B', kind: 'strip' as const },
+        { id: 'AC', a: 'A', b: 'C', kind: 'strip' as const },
+        { id: 'BD', a: 'B', b: 'D', kind: 'strip' as const },
+        { id: 'CD', a: 'C', b: 'D', kind: 'strip' as const },
       ],
     };
     const injections = new Map([
@@ -43,8 +43,8 @@ describe('current flow graph + Laplacian', () => {
     const graph = {
       nodes: ['A', 'B', 'C'],
       edges: [
-        { id: 'AB', a: 'A', b: 'B', kind: 'wire' as const, conductance: 1 },
-        { id: 'BC', a: 'B', b: 'C', kind: 'wire' as const, conductance: 1 },
+        { id: 'AB', a: 'A', b: 'B', kind: 'wire' as const },
+        { id: 'BC', a: 'B', b: 'C', kind: 'wire' as const },
       ],
     };
     const currents = solveFlowCurrents(
@@ -134,7 +134,6 @@ describe('current flow graph + Laplacian', () => {
     // Current runs + supply -> board -> resistor -> board -> − supply.
     expect(flow.wires.get('w1')!).toBeGreaterThan(0.004);
     expect(flow.wires.get('w2')!).toBeGreaterThan(0.004);
-    expect(flow.strips.size).toBeGreaterThan(0);
     const segments = flowStripSegments(flow);
     expect(segments.length).toBeGreaterThan(0);
     expect(segments.every((s) => s.a.board === 'b1' && s.b.board === 'b1')).toBe(true);

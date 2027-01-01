@@ -2,11 +2,7 @@
 // and boot ROM) runs a little ahead of the circuit, and every change it makes on a pin that's wired
 // to something lands on the circuit at its own moment, one at a time. Where a change on one of those pins
 // could come back to it (wired to another chip that drives pins, or to another of its own), the chip stops
-// there until the circuit has answered, so what it reads is what the circuit did. A bus from it to a part that reads the bus whole (a screen, an amplifier)
-// is handed over a word at a time when nothing else is on those wires.
-//
-// A program that's played (it says which keys it takes) runs on a thread of its own, if nothing it's wired to
-// answers it: see apart.ts.
+// there until the circuit has answered, so what it reads is what the circuit did.
 //
 // It's powered over USB from a computer that opens its USB serial port, which is the Code panel's serial
 // monitor. The flash holds a UF2 image: MicroPython, with the code from the editor saved as main.py in its
@@ -14,23 +10,18 @@
 
 import type { Id, PartDoc } from '../../circuit';
 import { PICO_PIN_NAMES, PICO_POWER } from '../../parts';
-import type { BusLink, ChipIO, ChipModel } from '../types';
+import type { ChipIO, ChipModel } from '../types';
 import type { Jit } from 'rp2040-wasm/jit';
-import type { FromPico, PicoPicture, ToPico } from './apart';
 import {
-  BYTE,
   makePico,
   picoSerialOut,
   powerPico,
   PULLS,
-  SAMPLE,
   takeChanges,
   watchPico,
   type PicoChanges,
   type PicoExports,
-  type PicoTap,
 } from './core';
-import { readProgram } from './program';
 
 export { picoSerialOut, type PicoExports } from './core';
 
@@ -52,7 +43,7 @@ export const PICO_SERIAL_KEEP = 12_000;
 const AHEAD = 2000;
 /** Two moments this close are the same one, µs (a cycle is 8 ns). */
 const SAME = 1e-4;
-/** While its program is still being fetched, or it's on its own thread, it looks again this often, seconds. */
+/** While its program is still being fetched, it looks again this often, seconds. */
 const POLL = 0.005;
 
 /** The programs it comes with, by name, as the part's `state` picks them. MicroPython is the first. */
@@ -64,14 +55,7 @@ export interface PicoFiles {
   core(): Promise<WebAssembly.Module>;
   rom(): Promise<Uint8Array>;
   firmware(name: PicoFirmware): Promise<Uint8Array>;
-  /** A thread that runs worker.ts, where there are such. */
-  thread?(): PicoThread | null;
 }
-export type PicoThread = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
-
-/** How far ahead of the circuit one on its own thread is let go, seconds: enough to last till the next frame. */
-const lead = 0.05;
-
 let files: PicoFiles | null = null;
 export function setPicoFiles(f: PicoFiles): void {
   files = f;
@@ -84,6 +68,8 @@ export function setOwnUf2(id: Id, file: { bytes: Uint8Array; name: string } | nu
   if (file) own.set(id, { ...file, n: ++ownCount });
   else own.delete(id);
 }
+/** Another circuit is opened: a part with the same id there must run its own program. */
+export const forgetOwnUf2 = (): void => own.clear();
 export const ownUf2 = (id: Id): { bytes: Uint8Array; name: string } | null => own.get(id) ?? null;
 
 async function fetchPico(uf2: Uint8Array | PicoFirmware): Promise<[WebAssembly.Module, Uint8Array, Uint8Array]> {
@@ -132,35 +118,19 @@ export class PicoRun {
 
   private x: PicoExports | null = null;
   private jit: Jit | null = null;
-  /** Its own thread instead, once it has started there; what it's to be told next; and how far it has got, µs. */
-  private thread: PicoThread | null = null;
-  private tell: ToPico = {};
-  private reached = 0;
-  private asked = 0;
-  /** Its power-ons and changes of wiring are counted, so what it sent before one is known from what it sent after. */
-  private runs = 0;
-  private wirings = 0;
-  /** The fastest its processor goes there, 1 being a real one, and how fast its time goes by the circuit's. */
-  private cpu = 1;
-  private pace = 1;
-  private last = NaN;
-  private screens: (object | null | undefined)[] = [];
   private loading = false;
   private closed = false;
   private io!: ChipIO;
   /** Circuit time at its power-on, seconds. */
   private start = NaN;
   /** Pin changes still to land on the circuit, in time order, `head` the next of the first lot. */
-  private queue: (PicoChanges & { wirings: number })[] = [];
+  private queue: PicoChanges[] = [];
   private head = 0;
-  private pictures: PicoPicture[] = [];
   /** How it drives its pins, as far as the circuit has been told. */
-  private pins = { out: 0, oe: 0, up: 0, down: 0, led: false };
-  /** GPIOs wired to something, and of those, ones it reads or watches: as masks. */
+  private pins = { out: 0, oe: 0, up: 0, down: 0 };
+  /** GPIOs wired to something, as a mask, and the circuit it was worked out for. */
   private wired = -1;
-  private tapped = 0;
-  private links: readonly BusLink[] = [];
-  private wiredAs = '';
+  private wiredIn: ChipIO | null = null;
   private inputs = -1;
   private volts = [NaN, NaN, NaN];
   private held = false;
@@ -177,39 +147,24 @@ export class PicoRun {
   type(text: string | Uint8Array): void {
     const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text;
     for (const b of bytes) this.typed.push(b);
-    if (this.thread) this.send();
   }
 
   /** Whether the board's LED (GP25) is lit. */
   get led(): boolean {
-    if (this.held) return false;
-    const x = this.x;
-    return x ? !!(x.rp_pin_out() & x.rp_pin_oe() & (1 << PICO_LED_GPIO)) : this.pins.led;
+    const { x } = this;
+    return !this.held && !!x && !!(x.rp_pin_out() & x.rp_pin_oe() & (1 << PICO_LED_GPIO));
   }
 
-  /** How it keeps up on its own thread: its processor's speed, and its time against the circuit's; 1 is all of it. */
-  get keepsUp(): { cpu: number; pace: number } {
-    return { cpu: this.cpu, pace: this.pace };
-  }
-
-  /** It isn't wanted any more: its thread ends. */
+  /** It isn't wanted any more: a program still being fetched must not start. */
   close(): void {
     this.closed = true;
-    this.thread?.terminate();
-    this.thread = null;
   }
 
   /** Brings it up to `io.now`, and returns how long until it next does something, in seconds. */
   step(io: ChipIO): number {
     this.io = io;
-    const wait = this.go(io);
-    this.send();
-    return wait;
-  }
-
-  private go(io: ChipIO): number {
     const { x } = this;
-    if (!x && !(this.thread && this.runs)) {
+    if (!x) {
       this.load();
       for (const g of HEADER_GPIOS) io.set(PICO_GPIO_PIN[g], null);
       return this.fault ? Infinity : POLL;
@@ -220,7 +175,6 @@ export class PicoRun {
       if (!this.held) {
         this.held = true;
         this.forget();
-        if (this.thread) this.tell.to = 0;
         for (const g of HEADER_GPIOS) io.set(PICO_GPIO_PIN[g], null);
         for (const g of HEADER_GPIOS) this.pull(PICO_GPIO_PIN[g], false, false);
       }
@@ -235,7 +189,6 @@ export class PicoRun {
     }
     this.rewire();
     const now = (io.now - this.start) * 1e6;
-    if (!x) return this.follow(now);
     if (this.land(now)) return this.next(now, true);
     // Still ahead of the circuit: wait for the next change it has, or its own time.
     if (x.rp_now_us() > now + SAME) return this.next(now, false);
@@ -248,32 +201,14 @@ export class PicoRun {
     x.rp_run(Math.max(1, Math.round((Math.min(AHEAD, horizon) * hz) / 1e6)));
     this.jit!.pump();
     const changes = takeChanges(x);
-    if (changes) this.queue.push({ ...changes, wirings: this.wirings });
+    if (changes) this.queue.push(changes);
     this.listen(picoSerialOut(x));
     return this.next(now, this.land(now));
   }
 
-  /** On its own thread: lands what it has done by `now` (µs), and lets it go further. */
-  private follow(now: number): number {
-    const changed = this.land(now);
-    this.read();
-    const to = now + lead * 1e6;
-    if (to - this.asked >= 2000) this.tell.to = this.asked = to;
-    if (changed) return this.next(now, true);
-    // Not there yet, so its time stops where it's got to and goes on from here when there's more.
-    const behind = Math.max(0, now - this.reached);
-    this.start += behind / 1e6;
-    const passed = this.io.now - this.last;
-    this.last = this.io.now;
-    if (passed > 0) this.pace += (1 - Math.min(1, behind / 1e6 / passed) - this.pace) * Math.min(1, passed / 0.5);
-    return behind ? POLL : this.next(now, false);
-  }
-
   /** How long until the next change lands, or till the chip's own time, seconds; a moment at least once it's changed a pin. */
   private next(now: number, changed: boolean): number {
-    const due = this.queue.length ? this.queue[0].t[this.head] : Infinity;
-    const picture = this.pictures.length ? this.pictures[0].t : Infinity;
-    const t = Math.min(due, picture, this.x ? (due < Infinity ? due : this.x.rp_now_us()) : now + POLL * 1e6);
+    const t = this.queue.length ? this.queue[0].t[this.head] : this.x!.rp_now_us();
     return Math.max(t - now, changed ? 0.008 : 0) / 1e6;
   }
 
@@ -298,15 +233,6 @@ export class PicoRun {
     const main = file ? null : firmware === 'micropython' ? picoMain(this.part) : null;
     const image = await fetchPico(file ? file.bytes : firmware);
     if (this.closed) return true;
-    const { io } = this;
-    const alone = HEADER_GPIOS.every((g) => {
-      const pin = PICO_GPIO_PIN[g];
-      return !io.connected?.(pin) || io.answers?.(pin) === false;
-    });
-    if (main === null && alone && readProgram(image[2]).keys.length) {
-      const started = await this.openApart(image);
-      if (started !== null) return started;
-    }
     const chip = await makePico(...image);
     if (!chip) return false;
     this.x = chip.x;
@@ -315,145 +241,44 @@ export class PicoRun {
     return true;
   }
 
-  /** Starts it on a thread of its own; null if there's none to be had. */
-  private openApart([core, rom, uf2]: [WebAssembly.Module, Uint8Array, Uint8Array]): Promise<boolean | null> {
-    let thread: PicoThread | null = null;
-    try {
-      thread = files?.thread?.() ?? null;
-    } catch {
-      // It runs in step instead.
-    }
-    if (!thread) return Promise.resolve(null);
-    const own = thread;
-    return new Promise((resolve) => {
-      const failed = (): void => {
-        own.terminate();
-        this.thread = null;
-        resolve(null);
-      };
-      own.onerror = failed;
-      own.onmessage = ({ data }: MessageEvent<FromPico>) => {
-        if (data.did) return this.hear(data.did);
-        if (!data.started && data.why) return failed();
-        own.onerror = (e) => {
-          this.fault = `The Pico stopped: ${e.message}`;
-          this.close();
-        };
-        this.thread = own;
-        if (this.closed) this.close();
-        resolve(!!data.started);
-      };
-      const start: ToPico = { start: { core, rom, uf2 } };
-      own.postMessage(start);
-    });
-  }
-
-  /** What it has done on its own thread. */
-  private hear(did: NonNullable<FromPico['did']>): void {
-    if (did.run !== this.runs || this.held) return;
-    this.reached = did.to;
-    this.cpu = did.cpu;
-    this.pins.led = !!(did.out & did.oe & (1 << PICO_LED_GPIO));
-    if (did.changes) this.queue.push({ ...did.changes, wirings: did.wires });
-    if (did.wires === this.wirings) this.pictures.push(...did.pictures);
-    if (did.serial) this.listen(did.serial);
-  }
-
-  /** Tells it, on its own thread, what there is to tell. */
-  private send(): void {
-    const { thread, tell, typed } = this;
-    if (!thread || !this.runs) return;
-    if (typed.length) tell.typed = Uint8Array.from(typed.splice(0));
-    for (const _ in tell) {
-      thread.postMessage(tell);
-      this.tell = {};
-      break;
-    }
-  }
-
   private power(): void {
     this.forget();
-    this.runs++;
-    if (this.x) powerPico(this.x);
-    else this.tell.run = this.runs;
+    powerPico(this.x!);
     this.volts = [NaN, NaN, NaN];
     this.inputs = -1;
     this.error = null;
   }
   private forget(): void {
-    this.queue.length = this.head = this.pictures.length = 0;
-    this.reached = this.asked = 0;
-    this.pins = { out: 0, oe: 0, up: 0, down: 0, led: false };
+    this.queue.length = this.head = 0;
+    this.pins = { out: 0, oe: 0, up: 0, down: 0 };
   }
 
-  /** Works out again which pins the circuit sees and which buses are handed over, when the wiring has changed. */
+  /** Works out again which pins the circuit sees, when the circuit has been put together again. */
   private rewire(): void {
-    const { io, x } = this;
+    const { io } = this;
+    const x = this.x!;
     let wired = 0;
     for (const g of HEADER_GPIOS) if (io.connected?.(PICO_GPIO_PIN[g])) wired |= 1 << g;
-    const links = io.links ?? [];
-    if (wired === this.wired && links === this.links) return this.watchScreens();
-    this.links = links;
-    let tapped = 0;
-    const gpio = (pin: number): number => PICO_GPIO_PIN.indexOf(pin);
-    const taps = links.map(({ mode, clock, data, select }): PicoTap => {
-      const tap = { mode, clock: gpio(clock), data: gpio(data), select: select ? gpio(select) : 31 };
-      tapped |= (1 << tap.clock) | (1 << tap.data) | (mode === 'i2s' && select ? 1 << tap.select : 0);
-      return tap;
-    });
-    tapped &= wired;
-    const seen = wired & ~tapped;
-    const screens = links.map(
-      ({ screen, select }) =>
-        screen && { reset: gpio(screen.reset), command: gpio(screen.command), select: gpio(select) },
-    );
-    // The circuit is put together again at every edit and press of a button, mostly with these wires as they were.
-    const as = JSON.stringify([wired, taps, screens]);
-    const same = this.wired !== -1 && as === this.wiredAs;
-    this.wiredAs = as;
+    // The same wires in a rebuilt circuit still need its pulls and the pins it stops at set again.
+    if (wired === this.wired && io === this.wiredIn) return;
     this.wired = wired;
-    this.tapped = tapped;
-    if (!same) this.wirings++;
-    if (x) {
-      // It stops where a change could come back to it, so it reads the answer.
-      let stop = 0;
-      for (const g of HEADER_GPIOS) if ((seen >> g) & 1 && io.answers?.(PICO_GPIO_PIN[g]) !== false) stop |= 1 << g;
-      watchPico(x, taps, seen, stop);
-      x.rp_pins_ext((wired | (1 << VBUS_SENSE)) >>> 0);
-      Object.assign(this.pins, { out: x.rp_pin_out(), oe: x.rp_pin_oe(), up: x.rp_pull_up(), down: x.rp_pull_down() });
-    } else {
-      if (!same) {
-        this.tell.wires = {
-          ...{ n: this.wirings, taps, wired, seen },
-          screens: screens.map((s, i) => (s ? { ...s, tft: links[i].screen!.state?.tft } : null)),
-        };
-        this.screens = [];
-        this.pictures.length = 0;
-      }
-      this.watchScreens();
-    }
+    this.wiredIn = io;
+    // It stops where a change could come back to it, so it reads the answer.
+    let stop = 0;
+    for (const g of HEADER_GPIOS) if ((wired >> g) & 1 && io.answers?.(PICO_GPIO_PIN[g]) !== false) stop |= 1 << g;
+    watchPico(x, wired, stop);
+    x.rp_pins_ext((wired | (1 << VBUS_SENSE)) >>> 0);
+    this.pins = { out: x.rp_pin_out(), oe: x.rp_pin_oe(), up: x.rp_pull_up(), down: x.rp_pull_down() };
     this.inputs = -1;
     // From here only changes are noted: start the circuit from how the pins are now.
     this.drive(true);
   }
 
-  /** Says which of the screens it runs have been switched on since it was last told. */
-  private watchScreens(): void {
-    if (this.x) return;
-    this.links.forEach(({ screen }, i) => {
-      if (!screen || screen.state === this.screens[i]) return;
-      // One that was on already goes on as it is.
-      if (screen.state && this.screens[i] !== undefined) (this.tell.fresh ??= []).push(i);
-      this.screens[i] = screen.state;
-    });
-  }
-
   /** Puts its pins on the circuit as it drives them, and its pulls too if they've changed. */
   private drive(pulls: boolean): void {
     const { io, pins } = this;
-    const seen = this.wired & ~this.tapped;
     for (const g of HEADER_GPIOS) {
-      const on = (seen >> g) & 1;
+      const on = (this.wired >> g) & 1;
       if (!on && !pulls) continue;
       const pin = PICO_GPIO_PIN[g];
       io.set(pin, on && (pins.oe >> g) & 1 ? (((pins.out >> g) & 1) as 0 | 1) : null);
@@ -468,13 +293,13 @@ export class PicoRun {
 
   /** Gives the chip the levels on the pins wired to something, and the voltages at its ADC inputs. */
   private read(): void {
-    const { io, x } = this;
+    const { io } = this;
+    const x = this.x!;
     let v = 1 << VBUS_SENSE;
     for (const g of HEADER_GPIOS) if ((this.wired >> g) & 1 && io.get(PICO_GPIO_PIN[g])) v |= 1 << g;
     if (v !== this.inputs) {
       this.inputs = v;
-      if (x) x.rp_set_inputs(v >>> 0);
-      else this.tell.inputs = v;
+      x.rp_set_inputs(v >>> 0);
     }
     for (let ch = 0; ch < 3; ch++) {
       const pin = PICO_GPIO_PIN[ADC_GPIO + ch];
@@ -484,8 +309,7 @@ export class PicoRun {
       this.volts[ch] = volts;
       const steady = io.steady(pin);
       const heading = Number.isFinite(steady) ? Math.max(0, Math.min(3.3, steady)) : volts;
-      if (x) x.rp_adc_input(ch, volts, heading, 0);
-      else (this.tell.adc ??= []).push([ch, volts, heading]);
+      x.rp_adc_input(ch, volts, heading, 0);
     }
   }
 
@@ -494,57 +318,23 @@ export class PicoRun {
    * the next, so whatever reads them sees every edge; true if there was anything.
    */
   private land(now: number): boolean {
-    const { queue } = this;
-    let any = false;
-    while (queue.length) {
-      const { t, words, wirings } = queue[0];
-      const r = this.head * 8;
-      const at = t[this.head];
-      const kind = words[r + 5];
-      const word = kind === BYTE || kind === SAMPLE;
-      // Words on a bus handed over go to their reader as soon as they're due, with the ones after them up to
-      // the next change on another pin: nothing else sees those wires, so only their order with the pins counts.
-      if (!(word && any) && at > now + SAME) break;
-      if (!word && any) break;
-      if (++this.head === t.length) {
-        queue.shift();
-        this.head = 0;
-      }
-      any = true;
-      if (word) {
-        // Which bus it was on is only known by how it was wired then.
-        if (wirings !== this.wirings) continue;
-        const [a, b] = [words[r + 6], words[r + 7]];
-        const link = this.links[a & 0xff];
-        const when = this.start + at / 1e6;
-        if (kind === BYTE) link?.deliver(b & 0xff, 0, 8, when);
-        else link?.deliver(b, (a >> 8) & 0xff, a >>> 16, when);
-        continue;
-      }
-      const { pins } = this;
-      pins.out = words[r + 3];
-      pins.oe = words[r + 4];
-      if (kind === PULLS) {
-        pins.up = words[r + 6];
-        pins.down = words[r + 7];
-      }
-      this.drive(kind === PULLS);
-      break;
+    const { queue, pins } = this;
+    if (!queue.length || queue[0].t[this.head] > now + SAME) return false;
+    const { t, words } = queue[0];
+    const r = this.head * 8;
+    if (++this.head === t.length) {
+      queue.shift();
+      this.head = 0;
     }
-    return this.show(now) || any;
-  }
-
-  /** Gives its screens the pictures that may be shown; true if there were any. */
-  private show(now: number): boolean {
-    let any = false;
-    // What changed on the pins before it has to have landed, and been settled.
-    const t = this.queue.length ? this.queue[0].t[this.head] : Infinity;
-    while (this.pictures.length && this.pictures[0].t <= now + SAME && this.pictures[0].t < t) {
-      const { tap, tft } = this.pictures.shift()!;
-      this.links[tap]?.screen?.show(tft);
-      any = true;
+    pins.out = words[r + 3];
+    pins.oe = words[r + 4];
+    const pulls = words[r + 5] === PULLS;
+    if (pulls) {
+      pins.up = words[r + 6];
+      pins.down = words[r + 7];
     }
-    return any;
+    this.drive(pulls);
+    return true;
   }
 
   /** Sends what's been typed, and goes on saving main.py. */
@@ -631,7 +421,6 @@ export const PICO_MODEL: ChipModel = {
   // RUN has the chip's own pull-up to 3.3 V.
   bias: [{ pin: RUN, volts: () => 3.3, g: 1 / 50000 }],
   clocked: true,
-  taps: true,
   eval(io, s) {
     const key = imageKey(io.part);
     if (s.pico?.key !== key) {

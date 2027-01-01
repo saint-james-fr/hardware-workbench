@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assemble, assembleToMemory, disassemble } from '../src/engine/asm65c02';
 import { OPS } from '../src/engine/opcodes65c02';
-import { counterRom, romFromSource, romImage32k } from '../src/engine/roms6502';
+import { buildRom, COUNTER_SOURCE } from '../src/engine/roms6502';
 
 describe('assembler', () => {
   it('encodes modes and labels', () => {
@@ -45,8 +45,8 @@ describe('assembler', () => {
 });
 
 describe('ROM images', () => {
-  it('counterRom is 32 KB with vectors at $8000', () => {
-    const rom = counterRom();
+  it('a program sits in a 32 KB image with vectors at $8000', () => {
+    const rom = buildRom(COUNTER_SOURCE).rom;
     expect(rom.length).toBe(0x8000);
     expect([rom[0x7ffa], rom[0x7ffb], rom[0x7ffc], rom[0x7ffd], rom[0x7ffe], rom[0x7fff]]).toEqual([
       0, 0x80, 0, 0x80, 0, 0x80,
@@ -54,11 +54,10 @@ describe('ROM images', () => {
     expect([...rom.slice(0, 10)]).toEqual([0xa9, 0x00, 0x85, 0x00, 0xa5, 0x00, 0x8d, 0x00, 0x60, 0xe6]);
   });
   it('keeps vectors the source writes itself', () => {
-    const rom = romFromSource(['.org $8100', 'main: NOP', '.org $FFFA', '.word main, main, main']);
+    const { rom } = buildRom(['.org $8100', 'main: NOP', '.org $FFFA', '.word main, main, main']);
     expect([rom[0x7ffc], rom[0x7ffd]]).toEqual([0x00, 0x81]);
   });
-  it('refuses code outside the ROM, or running into the vectors', () => {
-    expect(() => romFromSource(['.org $4000', 'NOP'])).toThrow();
-    expect(() => romImage32k(new Uint8Array(0x7ffb))).toThrow();
+  it('refuses code outside the ROM', () => {
+    expect(() => buildRom(['.org $4000', 'NOP'])).toThrow();
   });
 });

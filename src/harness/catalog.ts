@@ -1,10 +1,10 @@
 // Catalog metadata exposed to agents (CLI `hwb parts` + MCP `hwb_parts`).
 // Single source of truth: the compile YAML mapping (`listYamlPartTypes`) and the
-// bredbord desk palette (`PARTS` + simulator models in `CHIP_MODELS`).
+// bredbord desk palette (`PARTS` + `isPartModelled`).
 
 import { listYamlPartTypes } from '../engine/compile/intent/parts-from-spec.ts';
 import { PARTS, pinCount, type PartDef } from '../engine/parts.ts';
-import { CHIP_MODELS } from '../engine/sim/chips.ts';
+import { isPartModelled } from '../engine/sim/chips.ts';
 
 export type CatalogDeskPart = {
   id: string;
@@ -29,37 +29,6 @@ export type PartsCatalog = {
   desk: CatalogDeskPart[];
 };
 
-const simModelled = (def: PartDef): boolean | null => {
-  switch (def.kind) {
-    case 'resistor':
-    case 'led':
-    case 'diode':
-    case 'pot':
-    case 'slide':
-    case 'pushswitch':
-    case 'button':
-    case 'dipswitch':
-    case 'display':
-    case 'bargraph':
-    case 'network':
-    case 'transistor':
-    case 'capacitor':
-    case 'power':
-    case 'nano':
-    case 'pico':
-    case 'lcd':
-      return true;
-    case 'dip':
-      return CHIP_MODELS[def.id] !== undefined;
-    case 'sip':
-      return def.id === 'b0505s';
-    case 'jack':
-      return null;
-    default:
-      return false;
-  }
-};
-
 export const buildPartsCatalog = (): PartsCatalog => {
   const yaml = listYamlPartTypes();
   const desk = Object.values(PARTS)
@@ -69,7 +38,7 @@ export const buildPartsCatalog = (): PartsCatalog => {
       title: def.title,
       subtitle: def.subtitle,
       pins: def.kind === 'jack' || def.kind === 'transistor' || def.kind === 'power' ? null : pinCount(def),
-      simModel: simModelled(def),
+      simModel: def.kind === 'jack' ? null : isPartModelled(def),
     }))
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
   return { yaml, desk };

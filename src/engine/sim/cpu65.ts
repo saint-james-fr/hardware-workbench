@@ -5,6 +5,8 @@
 // the next cycle back, so the dummy reads, the stack traffic and the vector pulls show up on the pins
 // the way they do on the real chip, and every instruction takes as many clocks as the datasheet says.
 
+import { OPS, type Mode } from '../opcodes65c02';
+
 const C = 1;
 const Z = 2;
 const I = 4;
@@ -36,71 +38,25 @@ type Cycles<T = void> = Generator<BusCycle, T, number>;
 /** Thrown out of whatever the CPU was doing when RESB is pulled low. */
 const RESET = Symbol('reset');
 
-type Mode =
-  | 'imp'
-  | 'acc'
-  | 'imm'
-  | 'zp'
-  | 'zpx'
-  | 'zpy'
-  | 'abs'
-  | 'abx'
-  | 'aby'
-  | 'izx'
-  | 'izy'
-  | 'izp'
-  | 'rel'
-  | 'ind'
-  | 'iax'
-  | 'zpr'
-  | 'nop1'
-  | 'nop8';
+/** The table's modes, plus the no-ops that take one clock and the one that takes eight. */
+type CpuMode = Mode | 'nop1' | 'nop8';
 
-// The whole opcode matrix, row by row (high nibble) and column by column (low nibble). The 65C02's
-// unused opcodes are all no-ops of various lengths.
-const MATRIX = `
-BRK imp|ORA izx|NOP imm|NOP nop1|TSB zp|ORA zp|ASL zp|RMB0 zp|PHP imp|ORA imm|ASL acc|NOP nop1|TSB abs|ORA abs|ASL abs|BBR0 zpr
-BPL rel|ORA izy|ORA izp|NOP nop1|TRB zp|ORA zpx|ASL zpx|RMB1 zp|CLC imp|ORA aby|INC acc|NOP nop1|TRB abs|ORA abx|ASL abx|BBR1 zpr
-JSR abs|AND izx|NOP imm|NOP nop1|BIT zp|AND zp|ROL zp|RMB2 zp|PLP imp|AND imm|ROL acc|NOP nop1|BIT abs|AND abs|ROL abs|BBR2 zpr
-BMI rel|AND izy|AND izp|NOP nop1|BIT zpx|AND zpx|ROL zpx|RMB3 zp|SEC imp|AND aby|DEC acc|NOP nop1|BIT abx|AND abx|ROL abx|BBR3 zpr
-RTI imp|EOR izx|NOP imm|NOP nop1|NOP zp|EOR zp|LSR zp|RMB4 zp|PHA imp|EOR imm|LSR acc|NOP nop1|JMP abs|EOR abs|LSR abs|BBR4 zpr
-BVC rel|EOR izy|EOR izp|NOP nop1|NOP zpx|EOR zpx|LSR zpx|RMB5 zp|CLI imp|EOR aby|PHY imp|NOP nop1|NOP nop8|EOR abx|LSR abx|BBR5 zpr
-RTS imp|ADC izx|NOP imm|NOP nop1|STZ zp|ADC zp|ROR zp|RMB6 zp|PLA imp|ADC imm|ROR acc|NOP nop1|JMP ind|ADC abs|ROR abs|BBR6 zpr
-BVS rel|ADC izy|ADC izp|NOP nop1|STZ zpx|ADC zpx|ROR zpx|RMB7 zp|SEI imp|ADC aby|PLY imp|NOP nop1|JMP iax|ADC abx|ROR abx|BBR7 zpr
-BRA rel|STA izx|NOP imm|NOP nop1|STY zp|STA zp|STX zp|SMB0 zp|DEY imp|BIT imm|TXA imp|NOP nop1|STY abs|STA abs|STX abs|BBS0 zpr
-BCC rel|STA izy|STA izp|NOP nop1|STY zpx|STA zpx|STX zpy|SMB1 zp|TYA imp|STA aby|TXS imp|NOP nop1|STZ abs|STA abx|STZ abx|BBS1 zpr
-LDY imm|LDA izx|LDX imm|NOP nop1|LDY zp|LDA zp|LDX zp|SMB2 zp|TAY imp|LDA imm|TAX imp|NOP nop1|LDY abs|LDA abs|LDX abs|BBS2 zpr
-BCS rel|LDA izy|LDA izp|NOP nop1|LDY zpx|LDA zpx|LDX zpy|SMB3 zp|CLV imp|LDA aby|TSX imp|NOP nop1|LDY abx|LDA abx|LDX aby|BBS3 zpr
-CPY imm|CMP izx|NOP imm|NOP nop1|CPY zp|CMP zp|DEC zp|SMB4 zp|INY imp|CMP imm|DEX imp|WAI imp|CPY abs|CMP abs|DEC abs|BBS4 zpr
-BNE rel|CMP izy|CMP izp|NOP nop1|NOP zpx|CMP zpx|DEC zpx|SMB5 zp|CLD imp|CMP aby|PHX imp|STP imp|NOP abs|CMP abx|DEC abx|BBS5 zpr
-CPX imm|SBC izx|NOP imm|NOP nop1|CPX zp|SBC zp|INC zp|SMB6 zp|INX imp|SBC imm|NOP imp|NOP nop1|CPX abs|SBC abs|INC abs|BBS6 zpr
-BEQ rel|SBC izy|SBC izp|NOP nop1|NOP zpx|SBC zpx|INC zpx|SMB7 zp|SED imp|SBC aby|PLX imp|NOP nop1|NOP abs|SBC abx|INC abx|BBS7 zpr
-`;
-
-interface Op {
+interface CpuOp {
   readonly name: string;
-  readonly mode: Mode;
+  readonly mode: CpuMode;
   /** Which bit RMBn, SMBn, BBRn and BBSn work on. */
   readonly bit: number;
 }
 
-export const OPCODES: readonly Op[] = MATRIX.trim()
-  .split('\n')
-  .flatMap((row) => row.split('|'))
-  .map((cell): Op => {
-    const [text, mode] = cell.trim().split(' ');
-    const bitOp = /^(RMB|SMB|BBR|BBS)([0-7])$/.exec(text);
-    return { name: bitOp ? bitOp[1] : text, mode: mode as Mode, bit: bitOp ? Number(bitOp[2]) : 0 };
-  });
-
-if (OPCODES.length !== 256) throw new Error(`the opcode matrix has ${OPCODES.length} entries, not 256`);
-
-/** `LDA abs`-style text for an opcode, for showing what the CPU is up to. */
-export function describeOpcode(opcode: number): string {
-  const op = OPCODES[opcode & 0xff];
-  const name = /^(RMB|SMB|BBR|BBS)$/.test(op.name) ? `${op.name}${op.bit}` : op.name;
-  return op.mode === 'imp' || op.mode === 'nop1' ? name : `${name} ${op.mode}`;
-}
+const OPCODES: readonly CpuOp[] = OPS.map((op) => {
+  const bitOp = /^(RMB|SMB|BBR|BBS)([0-7])$/.exec(op.mnemonic);
+  const oneClock = !op.documented && op.mode === 'imp';
+  return {
+    name: bitOp ? bitOp[1] : op.mnemonic,
+    mode: oneClock ? 'nop1' : op.code === 0x5c ? 'nop8' : op.mode,
+    bit: bitOp ? Number(bitOp[2]) : 0,
+  };
+});
 
 const signed = (v: number): number => (v & 0x80 ? v - 256 : v);
 
@@ -296,7 +252,7 @@ export class Cpu65 {
   // ---- addressing: everything up to, not including, the cycle that touches the operand ----
 
   /** `store` accesses always take the extra clock indexing may need; reads only when the index carries into the next page. */
-  private *address(mode: Mode, store: boolean): Cycles<number> {
+  private *address(mode: CpuMode, store: boolean): Cycles<number> {
     switch (mode) {
       case 'imm': {
         const at = this.pc;
@@ -467,7 +423,7 @@ export class Cpu65 {
 
   // ---- the instructions ----
 
-  private *execute({ name, mode, bit }: Op, opcode: number): Cycles {
+  private *execute({ name, mode, bit }: CpuOp, opcode: number): Cycles {
     switch (name) {
       case 'ORA':
       case 'AND':
@@ -619,7 +575,7 @@ export class Cpu65 {
         }
         const lo = yield* this.operand();
         const hi = yield* this.operand();
-        const pointer = (lo | (hi << 8)) + (mode === 'iax' ? this.x : 0);
+        const pointer = (lo | (hi << 8)) + (mode === 'aix' ? this.x : 0);
         yield* this.read(this.pc - 1);
         const target = yield* this.read(pointer);
         const high = yield* this.read(pointer + 1);

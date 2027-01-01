@@ -6,7 +6,7 @@ import { makeTempProject } from '../src/harness/project.js';
 import {
   crossCheckBenchAgainstSimulator,
   evaluateBenchMeasurement,
-  simulateExpectedBenchValue,
+  probeCircuit,
   validateBenchChecklist,
 } from '../src/harness/bench.js';
 import type { TypedBenchStep } from '../src/shared/bench-checklist.js';
@@ -336,35 +336,27 @@ describe('evaluateBenchMeasurement (harness re-export)', () => {
   });
 });
 
-describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
+describe('probeCircuit + crossCheckBenchAgainstSimulator', () => {
   it('simulates DC voltage on a powered compiled circuit (advisory)', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    const step = typedStep({
-      kind: 'dcv',
-      probes: ['PICO.40', 'GND'],
-      expect: { min: 4.5, max: 5.5, unit: 'V' },
-    });
-    const sim = simulateExpectedBenchValue(project, step);
+    const sim = probeCircuit(project, { kind: 'dcv', red: 'PICO.40' });
     expect(sim.supported).toBe(true);
     expect(sim.advisory).toBe(true);
     expect(sim.source).toBe('simulator');
     expect(sim.unit).toBe('V');
     expect(sim.value).toBeCloseTo(5, 6);
-    // Reversed argument order is accepted too.
-    const reversed = simulateExpectedBenchValue(step, project);
-    expect(reversed.value).toBeCloseTo(5, 6);
   });
 
   it('falls back to conservative net-label classification when the circuit is unpowered', () => {
     const project = tempProject();
     writeCircuit(project, 'reg.yaml', REGULATOR_FIXTURE);
-    const rail = simulateExpectedBenchValue(project, typedStep({ kind: 'dcv', probes: ['U5.1', 'GND'] }));
+    const rail = probeCircuit(project, { kind: 'dcv', red: 'U5.1', black: 'GND' });
     expect(rail.supported).toBe(true);
     expect(rail.source).toBe('net-classification');
     expect(rail.unit).toBe('V');
     expect(rail.value).toBeCloseTo(5, 6);
-    const inputRail = simulateExpectedBenchValue(project, typedStep({ kind: 'dcv', probes: ['U5.3', 'GND'] }));
+    const inputRail = probeCircuit(project, { kind: 'dcv', red: 'U5.3', black: 'GND' });
     expect(inputRail.source).toBe('net-classification');
     expect(inputRail.value).toBeCloseTo(9, 6);
   });
@@ -372,21 +364,18 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
   it('derives continuity from declared nets and is explicit about unsupported kinds', () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', PICO_FIXTURE);
-    const same = simulateExpectedBenchValue(project, typedStep({ kind: 'cont', probes: ['R1.1', 'VBUS'] }));
+    const same = probeCircuit(project, { kind: 'cont', red: 'R1.1', black: 'VBUS' });
     expect(same.supported).toBe(true);
     expect(same.source).toBe('net-connectivity');
     expect(same.value).toBe(0);
-    const open = simulateExpectedBenchValue(project, typedStep({ kind: 'cont', probes: ['R1.1', 'GND'] }));
+    const open = probeCircuit(project, { kind: 'cont', red: 'R1.1', black: 'GND' });
     expect(open.supported).toBe(true);
     expect(open.value).toBe(Infinity);
 
-    const ohmsOtherNets = simulateExpectedBenchValue(project, typedStep({ kind: 'ohm', probes: ['R1.1', 'R1.2'] }));
+    const ohmsOtherNets = probeCircuit(project, { kind: 'ohm', red: 'R1.1', black: 'R1.2' });
     expect(ohmsOtherNets.supported).toBe(false);
-    for (const kind of ['acv', 'freq', 'observe'] as const) {
-      const result = simulateExpectedBenchValue(
-        project,
-        typedStep({ kind, probes: kind === 'observe' ? [] : ['PICO.40', 'GND'] }),
-      );
+    for (const kind of ['acv', 'freq'] as const) {
+      const result = probeCircuit(project, { kind, red: 'PICO.40' });
       expect(result.supported).toBe(false);
       expect(result.advisory).toBe(true);
     }
@@ -426,6 +415,7 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
             expect: { min: 4.5, max: 5.5, unit: 'V' },
             answer: 'number',
           },
+          { step: 4, title: 'Look at the LED' },
         ],
       },
       'rail-cross.yaml',
@@ -433,7 +423,7 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
     // Validation itself stays clean; simulator disagreement is advisory warning from cross-check.
     expect(validateBenchChecklist(project)).toEqual([]);
     const cross = crossCheckBenchAgainstSimulator(project);
-    expect(cross.checks.map((c) => c.status)).toEqual(['match', 'mismatch', 'unsupported']);
+    expect(cross.checks.map((c) => c.status)).toEqual(['match', 'mismatch', 'unsupported', 'unsupported']);
     expect(cross.checks[0]!.simulated).toMatchObject({ value: 5, unit: 'V', source: 'simulator' });
     expect(cross.findings).toHaveLength(1);
     const finding = cross.findings[0]!;
@@ -442,5 +432,126 @@ describe('simulateExpectedBenchValue + crossCheckBenchAgainstSimulator', () => {
     expect(finding.ref).toBe('reports/debug-scenarios/rail-cross.yaml#step=2');
     expect(finding.message).toContain('advisory');
     expect(finding.message).toContain('not physical truth');
+  });
+
+  it('reads a DC voltage after the capacitors have charged, and passes the simulator warnings on', () => {
+    const project = tempProject();
+    writeCircuit(
+      project,
+      'rc.yaml',
+      `name: rc
+meta: { board: bb830 }
+parts:
+  PICO: { type: pico-h }
+  R1: { type: resistor, value: 22k }
+  R2: { type: resistor, value: 10k }
+  C1: { type: cap-ceramic, value: 100n }
+  U9: { type: b0505s }
+nets:
+  VBUS: [PICO.40, U9.2]
+  3V3: [PICO.36, R1.1]
+  VREF: [R1.2, R2.1, C1.1]
+  GND: [PICO.3, R2.2, C1.2, U9.1]
+  GND_ISO: [U9.3]
+  +5V_ISO: [U9.4]
+unconnected: [PICO.*]
+`,
+    );
+    const divider = probeCircuit(project, { kind: 'dcv', red: 'VREF' });
+    // 3.3 V over 22k and 10k; at switch-on, with the capacitor empty, it is 0 V.
+    expect(divider).toMatchObject({ supported: true, source: 'simulator' });
+    expect(divider.value).toBeCloseTo((3.3 * 10) / 32, 2);
+    expect(divider.notes?.join('\n')).toContain('readings across the isolation barrier are meaningless');
+  });
+
+  const DIVIDER = (lower: string): string => `name: divider
+meta: { board: bb830 }
+parts:
+  PICO: { type: pico-h }
+  R1: { type: resistor, value: 10k }
+  R2: { type: resistor, value: ${lower} }
+nets:
+  3V3: [PICO.36, R1.1]
+  VREF: [R1.2, R2.1]
+  GND: [PICO.3, R2.2]
+unconnected: [PICO.*]
+`;
+  const voltageStep = (step: number, probes: Record<string, unknown>, min: number, max: number) => ({
+    step,
+    title: `Step ${step}`,
+    instrument: { kind: 'multimeter', mode: 'dcv' },
+    probes,
+    expect: { min, max, unit: 'V' },
+  });
+
+  it("checks a scenario against its own variant's circuit only", () => {
+    const project = tempProject();
+    writeCircuit(project, 'a-old.yaml', DIVIDER('10k'));
+    writeCircuit(project, 'b-new.yaml', DIVIDER('30k'));
+    const scenario = (id: string, variant: string) => ({
+      id,
+      variant,
+      title: id,
+      created_by: 'agent',
+      steps: [voltageStep(1, { red: { net: 'VREF' }, black: { net: 'GND' } }, 2.4, 2.55)],
+    });
+    writeScenario(project, scenario('new', 'b-new'), 'new.yaml');
+    writeScenario(project, scenario('gone', 'c-gone'), 'gone.yaml');
+    const [gone, current] = crossCheckBenchAgainstSimulator(project).checks;
+    expect(current).toMatchObject({ status: 'match' });
+    expect(current!.message).toContain('circuits/b-new.yaml');
+    expect(gone!.status).toBe('unsupported');
+  });
+
+  it('never reads one lead in place of the other', () => {
+    const project = tempProject();
+    writeCircuit(project, 'sim.yaml', DIVIDER('10k'));
+    writeScenario(project, {
+      id: 'holes',
+      title: 'Holes',
+      created_by: 'agent',
+      steps: [
+        voltageStep(1, { red: { hole: '63a' }, black: { net: '3V3' } }, 3, 3.6),
+        voltageStep(2, { red: { net: '3V3' }, black: { hole: '1a' } }, 3, 3.6),
+        voltageStep(3, { black: { net: '3V3' } }, 3, 3.6),
+      ],
+    });
+    expect(crossCheckBenchAgainstSimulator(project).checks.map((c) => c.status)).toEqual([
+      'unsupported',
+      'unsupported',
+      'unsupported',
+    ]);
+  });
+
+  it('says that an open connection is not compared, in the JSON too', () => {
+    const project = tempProject();
+    writeCircuit(project, 'sim.yaml', DIVIDER('10k'));
+    writeScenario(project, {
+      id: 'cont',
+      title: 'Continuity',
+      created_by: 'agent',
+      steps: [
+        {
+          step: 1,
+          title: 'Bypass',
+          instrument: { kind: 'multimeter', mode: 'cont' },
+          probes: { red: { net: 'VREF' }, black: { net: 'GND' } },
+          expect: { max: 1, unit: 'Ω' },
+        },
+      ],
+    });
+    const [check] = crossCheckBenchAgainstSimulator(project).checks;
+    expect(check).toMatchObject({ status: 'inconclusive', simulated: { open: true } });
+    expect(check!.message).toContain('a closed switch or relay is not modelled');
+  });
+
+  it('reads a negative rail as negative', () => {
+    const project = tempProject();
+    writeCircuit(
+      project,
+      'split.yaml',
+      'name: split\nparts:\n  R1: { type: resistor, value: 1k }\nnets:\n  -15V: [R1.1]\n  AGND: [R1.2]\n',
+    );
+    expect(probeCircuit(project, { kind: 'dcv', red: '-15V', black: 'AGND' }).value).toBe(-15);
   });
 });

@@ -3,7 +3,8 @@ import { createDoc } from '../src/engine/circuit';
 import { Connectivity } from '../src/engine/netlist';
 import { type Bit, type ChipIO, type Drive } from '../src/engine/sim/chips';
 import { AvrFirmwareRun, parseFirmwareHex } from '../src/engine/sim/nano';
-import { encodeBytes, Simulator } from '../src/engine/sim/simulator';
+import { encodeBytes } from '../src/engine/roms';
+import { Simulator } from '../src/engine/sim/simulator';
 import { h } from './helpers/bench';
 
 describe('AVR firmware', () => {

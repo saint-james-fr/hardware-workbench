@@ -10,7 +10,7 @@ import { PARTS } from '../engine/parts';
 import { buildRom, COUNTER_SOURCE } from '../engine/roms6502';
 import { CHIP_MODELS } from '../engine/sim/chips';
 import { SKETCHES, sketchOf } from '../engine/sim/nano';
-import { encodeBytes } from '../engine/sim/simulator';
+import { encodeBytes } from '../engine/roms';
 import { select } from './card';
 import { $, el } from './dom';
 import { icon, paintIcons } from './px';
