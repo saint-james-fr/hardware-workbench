@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  listCircuitLibrary,
-  normalizeCircuitQueryPath,
-  resolveCircuitLibraryPath,
-} from '../src/harness/circuits-library.js';
+import { listCircuitLibrary, resolveCircuitLibraryPath } from '../src/harness/circuits-library.js';
 
 describe('circuits library fs', () => {
   const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -25,11 +21,5 @@ describe('circuits library fs', () => {
     const abs = resolveCircuitLibraryPath(root, 'circuits/breadboard-debug.yaml');
     expect(abs.endsWith('circuits/breadboard-debug.yaml')).toBe(true);
     expect(() => resolveCircuitLibraryPath(root, '../package.json')).toThrow();
-  });
-
-  it('normalizes circuit query slugs', () => {
-    expect(normalizeCircuitQueryPath('clocker/clocker-breadboard-2x830')).toBe(
-      'circuits/clocker/clocker-breadboard-2x830.yaml',
-    );
   });
 });

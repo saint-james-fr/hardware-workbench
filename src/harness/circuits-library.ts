@@ -1,13 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizeCircuitQueryPath as normalizeDecodedLibraryPath } from '../shared/urls.js';
-
-export type CircuitLibraryItem = {
-  /** Repo-relative, e.g. `circuits/clocker/foo.yaml` */
-  path: string;
-  name: string;
-  kind: 'netlist' | 'desk';
-};
+import type { CircuitLibraryItem } from '../shared/project-types.js';
 
 const YAML_EXT = /\.ya?ml$/i;
 const READ_PREFIXES = ['circuits/', 'public/circuits/'] as const;
@@ -103,7 +96,3 @@ export const listCircuitLibrary = (root: string): CircuitLibraryItem[] => {
   walkDir(root, path.join(root, 'public', 'circuits'), 'public/circuits/', items);
   return items.sort((a, b) => a.path.localeCompare(b.path));
 };
-
-/** Turn `?circuit=` values (possibly URI-encoded) into a repo-relative library path. */
-export const normalizeCircuitQueryPath = (raw: string): string =>
-  normalizeDecodedLibraryPath(decodeURIComponent(raw.trim()));

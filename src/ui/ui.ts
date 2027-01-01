@@ -20,6 +20,7 @@ import { CodePanel } from './codepanel';
 import { LocksDrawer } from './locks-drawer';
 import { localProjectDatasheetUrl } from '../shared/project-links';
 import {
+  normalizeCircuitQueryPath,
   apiUrls,
   buildWorkspaceHref,
   canonicalDeskUrl,
@@ -51,12 +52,7 @@ import { Box3, Vector3 } from 'three';
 import { listWorkspaces, loadWorkspace, saveWorkspace, slugFromName } from './agent-workspaces';
 import { fetchProject, listProjects, saveProjectLock } from './project-client';
 import type { ProjectDetail, ProjectLock } from '../shared/project-types';
-import {
-  fetchCircuitLibraryDesk,
-  fetchCircuitLibraryNetlist,
-  listCircuitLibrary,
-  normalizeCircuitQueryPath,
-} from './circuit-library';
+import { fetchCircuitLibraryDesk, fetchCircuitLibraryNetlist, listCircuitLibrary } from './circuit-library';
 
 import { NoteLayer } from './notes';
 

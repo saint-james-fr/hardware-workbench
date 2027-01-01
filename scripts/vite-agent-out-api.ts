@@ -4,8 +4,6 @@ import type { Plugin } from 'vite';
 import { atomicWriteFile } from '../src/harness/atomic-write.ts';
 import { errorStatus, readJsonObject, sendJson as json } from './http-util.ts';
 
-const SLUG = /^[\w.-]+$/;
-
 /** Dev-only: read/write desk JSON under `agent-out/` (same tree MCP uses). */
 export const agentOutApi = (root: string): Plugin => {
   const dir = path.join(root, 'agent-out');
@@ -46,10 +44,6 @@ export const agentOutApi = (root: string): Plugin => {
             return;
           }
           const slug = m[1];
-          if (!SLUG.test(slug)) {
-            json(res, 400, { error: 'Bad slug' });
-            return;
-          }
           const file = path.join(dir, `${slug}.breadboard.json`);
 
           if (req.method === 'GET') {

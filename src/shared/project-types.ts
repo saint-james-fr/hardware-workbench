@@ -90,3 +90,11 @@ export type ProjectDetail = ProjectSummary & {
   docs: ProjectDocEntry[];
   edaManifest: Record<string, unknown> | null;
 };
+
+/** One entry of the built-in circuit library. */
+export type CircuitLibraryItem = {
+  /** Repo-relative, e.g. `circuits/clocker/foo.yaml` */
+  path: string;
+  name: string;
+  kind: 'netlist' | 'desk';
+};

@@ -16,6 +16,7 @@ import { appendProjectJsonl } from './jsonl.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
+import { listCircuitFiles } from './circuit-files.js';
 import { buildContext, type HwbContext } from './project.js';
 import { bomCurrentPath, listBomVariantIds } from './bom.js';
 import { projectDefaultsFromManifest } from './build-config.js';
@@ -112,52 +113,30 @@ const scanVariants = (
   circuitsDir: string,
   manifest: Record<string, unknown> | null,
 ): ProjectVariant[] => {
-  const base = path.join(dir, circuitsDir);
-  if (!existsSync(base)) return [];
+  const folder = circuitsDir.replace(/\/+$/, '');
   const projectDefaults = projectDefaultsFromManifest(manifest);
-  const out: ProjectVariant[] = [];
-  const walk = (cur: string, rel: string): void => {
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(cur, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const ent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      const abs = path.join(cur, ent.name);
-      const relPath = rel ? `${rel}/${ent.name}` : ent.name;
-      if (ent.isDirectory()) {
-        walk(abs, relPath);
-        continue;
-      }
-      if (!/\.ya?ml$/i.test(ent.name)) continue;
-      if (/^library\.ya?ml$/i.test(ent.name)) continue;
+  return listCircuitFiles(dir, folder)
+    .map((file): ProjectVariant => {
+      const relPath = file.slice(folder.length + 1);
       const id = relPath.replace(/\.ya?ml$/i, '');
-      const raw = readCachedYamlObject(abs);
-      const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
-      const pathInProject = `${circuitsDir.replace(/\/$/, '')}/${relPath}`;
-      const mirrorCandidate = repoRoot ? `circuits/${projectId}/${relPath}` : null;
-      const mirrorPath =
-        mirrorCandidate && repoRoot && existsSync(path.join(repoRoot, mirrorCandidate)) ? mirrorCandidate : null;
-      const doc = raw as NetlistDoc | null;
+      const raw = readCachedYamlObject(path.join(dir, file));
+      const mirror = `circuits/${projectId}/${relPath}`;
       const effective = resolveEffectiveBuildConfig(projectDefaults, variantOverridesFromDoc(raw));
-      out.push({
+      return {
         id,
-        name,
-        path: pathInProject,
+        name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : id,
+        path: file,
         kind: 'netlist',
-        deskLayoutMode: deskLayoutMode(doc ?? {}, projectDefaults),
+        deskLayoutMode: deskLayoutMode((raw as NetlistDoc | null) ?? {}, projectDefaults),
         buildMedium: effective.buildMedium,
         buildMediumSource: effective.buildMediumSource,
         deskSource: effective.deskSource,
         assembly: effective.assembly,
         assemblySource: effective.assemblySource,
-        mirrorPath,
-      });
-    }
-  };
-  walk(base, '');
-  return out.sort((a, b) => a.id.localeCompare(b.id));
+        mirrorPath: repoRoot && existsSync(path.join(repoRoot, mirror)) ? mirror : null,
+      };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
 };
 
 const sha256File = (file: string): string => {

@@ -1,14 +1,7 @@
 import type { CircuitDoc } from '../engine/circuit.js';
 import { readDoc } from '../engine/document.js';
-import { apiUrls, normalizeCircuitQueryPath } from '../shared/urls';
-
-export { normalizeCircuitQueryPath };
-
-export type CircuitLibraryItem = {
-  path: string;
-  name: string;
-  kind: 'netlist' | 'desk';
-};
+import type { CircuitLibraryItem } from '../shared/project-types';
+import { apiUrls } from '../shared/urls';
 
 export const listCircuitLibrary = async (): Promise<CircuitLibraryItem[]> => {
   try {

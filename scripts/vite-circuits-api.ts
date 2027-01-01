@@ -1,10 +1,7 @@
 import fs from 'node:fs';
 import type { Plugin } from 'vite';
-import {
-  listCircuitLibrary,
-  resolveCircuitLibraryPath,
-  type CircuitLibraryItem,
-} from '../src/harness/circuits-library.ts';
+import type { CircuitLibraryItem } from '../src/shared/project-types.ts';
+import { listCircuitLibrary, resolveCircuitLibraryPath } from '../src/harness/circuits-library.ts';
 import { sendJson as json } from './http-util.ts';
 
 /** Dev-only: list and read YAML / desk JSON under `circuits/` and `public/circuits/`. */
