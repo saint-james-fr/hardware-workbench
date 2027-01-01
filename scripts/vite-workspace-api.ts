@@ -414,6 +414,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             const input: DocEditRequest = {
               path: pathQuery,
               content: body.content as string,
+              ...(typeof body.baseContent === 'string' ? { baseContent: body.baseContent } : {}),
               ...(typeof body.summary === 'string' ? { summary: body.summary } : {}),
             };
             const doc = editSpecDoc(project.dir, input, writeOptions());
@@ -497,7 +498,12 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             const notes = writeWorkspaceNotes(
               project.dir,
               {
-                content: body.content as string,
+                ...(typeof body.append === 'string'
+                  ? { append: body.append }
+                  : {
+                      content: body.content as string,
+                      ...(typeof body.baseContent === 'string' ? { baseContent: body.baseContent } : {}),
+                    }),
                 ...(typeof body.summary === 'string' ? { summary: body.summary } : {}),
               },
               writeOptions(),

@@ -5,7 +5,7 @@ import '../enclosure.css';
 import type { EnclosureFinding, EnclosureView, WorkspaceOverview } from '../../shared/workspace-types';
 import { PAGE_LABELS } from '../../shared/urls';
 import type { EnclosureViewer } from '../enclosure-view';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import {
   copyWithToast,
   el,
@@ -79,13 +79,13 @@ const card = (title: string, body: HTMLElement[], testId: string, aside?: HTMLEl
     ...body,
   );
 
-const copyButton = (ctx: WorkspacePageContext, label: string, text: string, testId: string, cls = ''): HTMLElement => {
+const copyButton = (ctx: ProjectPageContext, label: string, text: string, testId: string, cls = ''): HTMLElement => {
   const button = el('button', { type: 'button', class: `btn sm${cls}`, 'data-testid': testId }, label);
   button.addEventListener('click', () => void copyWithToast(ctx, text, `${label.replace(/^Copy /, '')} copied`));
   return button;
 };
 
-const commandRow = (ctx: WorkspacePageContext, label: string, text: string, testId: string): HTMLElement =>
+const commandRow = (ctx: ProjectPageContext, label: string, text: string, testId: string): HTMLElement =>
   el('div', { class: 'stack-sm' }, el('pre', { class: 'enc-code' }, text), copyButton(ctx, label, text, testId));
 
 const findingRow = (finding: EnclosureFinding): HTMLElement =>
@@ -205,7 +205,7 @@ const printerCard = (view: EnclosureView): HTMLElement => {
   );
 };
 
-function setupCard(ctx: WorkspacePageContext, view: EnclosureView, dir: string): HTMLElement {
+function setupCard(ctx: ProjectPageContext, view: EnclosureView, dir: string): HTMLElement {
   const off = view.state === 'off';
   const step = (done: boolean, ...text: Array<string | HTMLElement>): HTMLElement =>
     el('li', {}, ...text, done ? ' — done' : '');
@@ -244,12 +244,7 @@ function setupCard(ctx: WorkspacePageContext, view: EnclosureView, dir: string):
   );
 }
 
-function render(
-  root: HTMLElement,
-  ctx: WorkspacePageContext,
-  overview: WorkspaceOverview,
-  onRefresh: () => void,
-): void {
+function render(root: HTMLElement, ctx: ProjectPageContext, overview: WorkspaceOverview, onRefresh: () => void): void {
   const view = overview.enclosure;
   if (!view) {
     root.replaceChildren(
@@ -325,13 +320,9 @@ const closeViewer = (): void => {
   viewer = null;
 };
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext, fresh = false): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext, fresh = false): Promise<void> {
   closeViewer();
   const token = mountSeq;
-  if (!ctx.projectId) {
-    root.replaceChildren(head(null), errorBlock('No project selected. Choose a project from Projects.'));
-    return;
-  }
   const again = (): void => void load(root, ctx, true);
   root.replaceChildren(head(null), loadingBlock('Loading enclosure…'));
   try {
@@ -345,6 +336,6 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext, fresh = false)
 }
 
 export const page: WorkspacePageModule = {
-  mount: (root, ctx) => load(root, ctx),
+  mount: load,
   unmount: closeViewer,
 };

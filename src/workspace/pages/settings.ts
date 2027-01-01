@@ -43,7 +43,6 @@ import {
 } from '../../shared/build-config';
 import { isRecord } from '../../shared/guards';
 
-let alive = false;
 let mountSeq = 0;
 let flushPendingSave: (() => void) | null = null;
 
@@ -881,7 +880,6 @@ function renderSettings(
 
 async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   const token = ++mountSeq;
-  alive = true;
   root.replaceChildren(head(ctx), loadingBlock('Loading workspace settings…'));
   let settings = defaultWorkspaceSettings();
   let envOverride = false;
@@ -889,13 +887,13 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
   let toolsStatus: WorkspaceToolStatus[] = [];
   try {
     const response = await ctx.api.getSettings();
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     settings = normalizeWorkspaceSettings(response?.settings);
     envOverride = response?.envOverride === true;
     effectiveRoots = Array.isArray(response?.effectiveRoots) ? response.effectiveRoots : [];
     toolsStatus = Array.isArray(response?.toolsStatus) ? response.toolsStatus : [];
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     // No form on a failed load: saving it would replace the stored settings with the defaults.
     root.replaceChildren(
       head(ctx),
@@ -906,11 +904,11 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
     );
     return;
   }
-  if (!alive || token !== mountSeq) return;
+  if (token !== mountSeq) return;
   try {
     renderSettings(root, ctx, settings, envOverride, effectiveRoots, toolsStatus);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       head(ctx),
@@ -927,7 +925,6 @@ export const page: WorkspacePageModule = {
   unmount() {
     flushPendingSave?.();
     flushPendingSave = null;
-    alive = false;
     mountSeq += 1;
     closeFolderPicker();
   },

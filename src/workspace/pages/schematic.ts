@@ -5,7 +5,7 @@
 import '../schematic.css';
 import type { ArtifactEntry, SchematicSummary, WorkspaceOverview } from '../../shared/workspace-types';
 import type { ProjectBuildDefaults } from '../../shared/build-config';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import { resolveEdaProjectTarget } from '../eda-target';
 import { edaOpenButton } from '../eda-open';
 import { buildEdaHandoffPrompt } from '../eda-handoff-prompt';
@@ -36,7 +36,6 @@ import {
   statusChip,
 } from '../ui';
 
-let alive = false;
 let mountSeq = 0;
 let viewer: SchematicViewer | null = null;
 
@@ -378,12 +377,12 @@ class SchematicViewer {
 // Page
 // ---------------------------------------------------------------------------
 
-const variantOf = (overview: WorkspaceOverview, ctx: WorkspacePageContext) => {
+const variantOf = (overview: WorkspaceOverview, ctx: ProjectPageContext) => {
   const wanted = ctx.variantId ?? overview.variantId;
   return overview.project.variants.find((v) => v.id === wanted) ?? overview.project.variants[0] ?? null;
 };
 
-const circuitPathFor = (overview: WorkspaceOverview, ctx: WorkspacePageContext): string | null => {
+const circuitPathFor = (overview: WorkspaceOverview, ctx: ProjectPageContext): string | null => {
   const variant = variantOf(overview, ctx);
   if (variant?.path) return variant.path;
   const sch = asRecord(overview.schematic?.manifest?.schematic);
@@ -391,14 +390,14 @@ const circuitPathFor = (overview: WorkspaceOverview, ctx: WorkspacePageContext):
 };
 
 function head(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview | null,
   actions: {
     emit: () => Promise<void>;
     downloadPdf: () => void;
   } | null,
 ): HTMLElement {
-  const projectId = overview?.projectId ?? ctx.projectId ?? '';
+  const projectId = ctx.projectId;
   const summary = overview?.schematic ?? null;
   const target = overview
     ? resolveEdaProjectTarget(overview, summary, projectId, ctx)
@@ -521,7 +520,7 @@ function statusStrip(
   return strip;
 }
 
-function handoffCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, circuitPath: string | null): HTMLElement {
+function handoffCard(ctx: ProjectPageContext, overview: WorkspaceOverview, circuitPath: string | null): HTMLElement {
   const projectId = overview.projectId || ctx.projectId || '';
   const summary = overview.schematic;
   const adapter = adapterOf(overview);
@@ -591,7 +590,7 @@ function handoffCard(ctx: WorkspacePageContext, overview: WorkspaceOverview, cir
 }
 
 function detailsCard(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   circuitPath: string | null,
   emitted: ArtifactEntry | null,
@@ -710,7 +709,7 @@ function combinedArtifacts(summary: SchematicSummary | null, overview: Workspace
   return out;
 }
 
-async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview: WorkspaceOverview): Promise<void> {
+async function renderPage(root: HTMLElement, ctx: ProjectPageContext, overview: WorkspaceOverview): Promise<void> {
   const seq = mountSeq;
   const projectId = overview.projectId || ctx.projectId || '';
   const summary = overview.schematic;
@@ -731,7 +730,7 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
       );
       void ctx.refreshShell();
       const fresh = await loadPageOverview(ctx, projectId, ctx.variantId, true);
-      if (!alive || seq !== mountSeq) return;
+      if (seq !== mountSeq) return;
       await renderPage(root, ctx, fresh);
     } catch (error) {
       ctx.toast(`Could not save the PDF: ${error instanceof Error ? error.message : String(error)}`, 'bad');
@@ -777,7 +776,7 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
   if (circuitPath) {
     try {
       const yamlText = await ctx.api.fetchText(projectId, circuitPath);
-      if (!alive || seq !== mountSeq) return;
+      if (seq !== mountSeq) return;
       schematic = drawFromYaml(yamlText, title, {
         buildMedium: overview.project.buildMedium ?? null,
         deskMode: overview.project.deskMode ?? null,
@@ -791,7 +790,7 @@ async function renderPage(root: HTMLElement, ctx: WorkspacePageContext, overview
       };
       stack.replaceChild(statusStrip(overview, circuitPath, counts, emitted), stack.children[1]!);
     } catch (error) {
-      if (!alive || seq !== mountSeq) return;
+      if (seq !== mountSeq) return;
       viewerInstance.setMessage(
         `Could not draw the schematic from ${circuitPath}: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -805,29 +804,18 @@ const adapterOf = (overview: WorkspaceOverview): string | null =>
   overview.project.adapters?.schematic ??
   null;
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
   const projectId = ctx.projectId;
-  if (!projectId) {
-    root.replaceChildren(
-      head(ctx, null, null),
-      errorBlock('No project selected. Choose a project from Projects.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
   const token = ++mountSeq;
-  alive = true;
   viewer?.destroy();
   viewer = null;
   root.replaceChildren(head(ctx, null, null), loadingBlock('Loading schematic…'));
   try {
     const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     await renderPage(root, ctx, overview);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       head(ctx, null, null),
@@ -840,11 +828,8 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    return load(root, ctx);
-  },
+  mount: load,
   unmount() {
-    alive = false;
     mountSeq += 1;
     viewer?.destroy();
     viewer = null;

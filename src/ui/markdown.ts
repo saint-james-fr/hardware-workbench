@@ -71,9 +71,10 @@ const imageHtml = (alt: string, rawHref: string, options: MarkdownRenderOptions)
 };
 
 const inline = (text: string, options: MarkdownRenderOptions, anchors: ReadonlySet<string>): string => {
-  // Protect code spans and backslash-escaped punctuation before formatting replacement.
+  // Protect code spans and backslash-escaped punctuation before formatting replacement. The marks that hold their
+  // places are private-use characters: the document itself may not bring its own.
   const codeSpans: string[] = [];
-  let working = text.replace(/`([^`]+)`/g, (_m, code: string) => {
+  let working = text.replace(/[\uE000-\uE005]/g, '').replace(/`([^`]+)`/g, (_m, code: string) => {
     codeSpans.push(`<code>${escapeHtml(code)}</code>`);
     return `\uE000${codeSpans.length - 1}\uE001`;
   });
@@ -85,10 +86,17 @@ const inline = (text: string, options: MarkdownRenderOptions, anchors: ReadonlyS
   let out = escapeHtml(working);
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, href: string) => imageHtml(alt, href, options));
-  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) =>
+  // The link pass must never see the HTML of an image: a `[` of its alt text would pair with a later `](`, and the
+  // quotes of the new tag would end the alt attribute. An image mark is not a link target either.
+  const images: string[] = [];
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, href: string) => {
+    images.push(imageHtml(alt, href, options));
+    return `\uE004${images.length - 1}\uE005`;
+  });
+  out = out.replace(/\[([^\]]+)\]\(([^)\s\uE004]+)\)/g, (_m, label: string, href: string) =>
     linkHtml(label, href, options, anchors),
   );
+  out = out.replace(/\uE004(\d+)\uE005/g, (_m, index: string) => images[Number(index)] ?? '');
   out = out.replace(/\uE000(\d+)\uE001/g, (_m, index: string) => codeSpans[Number(index)] ?? '');
   out = out.replace(/\uE002(\d+)\uE003/g, (_m, index: string) => escapeHtml(escapes[Number(index)] ?? ''));
   return out;

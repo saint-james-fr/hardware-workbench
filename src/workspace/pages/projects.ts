@@ -14,7 +14,6 @@ import {
   summarizeLocks,
 } from '../ui';
 
-let alive = false;
 let mountSeq = 0;
 
 function head(ctx: WorkspacePageContext): HTMLElement {
@@ -137,6 +136,7 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
   });
   confirmBtn.addEventListener('click', () => {
     if (busy) return;
+    const seq = mountSeq;
     busy = true;
     deleteBtn.disabled = true;
     confirmBtn.disabled = true;
@@ -145,17 +145,17 @@ function projectCard(project: ProjectSummary, ctx: WorkspacePageContext, reload:
     void ctx.api
       .deleteProject(project.id)
       .then(async () => {
-        if (!alive) return;
+        if (seq !== mountSeq) return;
         ctx.toast(`Moved "${name}" to .hwb-trash`, 'ok');
         try {
           await ctx.refreshShell();
         } catch {
           // refreshShell reports its own warning toast
         }
-        if (alive) reload();
+        if (seq === mountSeq) reload();
       })
       .catch((error: unknown) => {
-        if (!alive) return;
+        if (seq !== mountSeq) return;
         busy = false;
         deleteBtn.disabled = false;
         confirmBtn.disabled = false;
@@ -203,17 +203,16 @@ function renderProjects(
 
 async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   const token = ++mountSeq;
-  alive = true;
   root.replaceChildren(head(ctx), loadingBlock('Loading projects…'));
   const reload = (): void => {
     void mount(root, ctx);
   };
   try {
     const data = await ctx.api.listProjects();
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     renderProjects(root, ctx, data, reload);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       head(ctx),
@@ -228,7 +227,6 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 export const page: WorkspacePageModule = {
   mount,
   unmount() {
-    alive = false;
     mountSeq += 1;
   },
 };

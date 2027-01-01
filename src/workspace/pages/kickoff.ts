@@ -29,7 +29,6 @@ import {
 import { buildKickoffPrompt, copyWithToast, el, errorBlock, icon, loadingBlock, pageHead, setFieldError } from '../ui';
 import { cardHead, choiceCards, closeFolderPicker, openFolderPicker, optionSelect } from '../settings-controls';
 
-let alive = false;
 let mountSeq = 0;
 
 export type KickoffOptionValues = {
@@ -68,8 +67,9 @@ export const buildScaffoldRequestPayload = (input: {
     adapters: { schematic: input.options.schematic, pcb: input.options.pcb },
     edaGitPolicy: input.options.edaGitPolicy,
     ...(input.options.verificationMode ? { verificationMode: input.options.verificationMode } : {}),
-    ...(input.options.buildMedium ? { buildMedium: input.options.buildMedium } : {}),
-    ...(input.options.deskMode ? { deskMode: input.options.deskMode } : {}),
+    // `null` is the "not set" choice: without it the server would use the default of the settings.
+    ...(input.options.buildMedium !== undefined ? { buildMedium: input.options.buildMedium } : {}),
+    ...(input.options.deskMode !== undefined ? { deskMode: input.options.deskMode } : {}),
   };
 };
 
@@ -490,6 +490,7 @@ function renderKickoff(
     if (creating) return;
     const dir = requireDir();
     if (!dir) return;
+    const seq = mountSeq;
     creating = true;
     createButton.disabled = true;
     createButton.textContent = 'Creating…';
@@ -498,13 +499,13 @@ function renderKickoff(
       const options = currentOptions();
       const created = await ctx.api.scaffoldProject(buildScaffoldRequestPayload({ dir, name, options }));
       ctx.toast(`Project created: ${created.name}`, 'ok');
-      if (!alive) return;
+      if (seq !== mountSeq) return;
       try {
         await ctx.refreshShell();
       } catch {
         // refreshShell reports its own warnings
       }
-      if (alive) showCreated(created);
+      if (seq === mountSeq) showCreated(created);
     } catch (error) {
       creating = false;
       createButton.disabled = false;
@@ -589,37 +590,36 @@ function renderKickoff(
 
 async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
   const token = ++mountSeq;
-  alive = true;
   root.replaceChildren(head(), loadingBlock('Preparing kickoff…'));
   let roots: string[] = [];
   let rootsError: string | null = null;
   try {
     const data = await ctx.api.listProjects();
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     roots = data.roots;
   } catch (error) {
     rootsError = error instanceof Error ? error.message : String(error);
   }
-  if (!alive || token !== mountSeq) return;
+  if (token !== mountSeq) return;
   let settings = defaultWorkspaceSettings();
   let settingsError: string | null = null;
   try {
     if (typeof ctx.api.getSettings === 'function') {
       const data = await ctx.api.getSettings();
-      if (!alive || token !== mountSeq) return;
+      if (token !== mountSeq) return;
       settings = normalizeWorkspaceSettings(data?.settings);
     }
   } catch (error) {
     settingsError = error instanceof Error ? error.message : String(error);
     settings = defaultWorkspaceSettings();
   }
-  if (!alive || token !== mountSeq) return;
+  if (token !== mountSeq) return;
   const baseRoot = roots[0]?.replace(/\/+$/, '');
   const defaultDir = baseRoot ? `${baseRoot}/new-project` : '~/hardware-projects/new-project';
   try {
     renderKickoff(root, ctx, roots, defaultDir, rootsError, settings, settingsError);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       head(),
@@ -634,7 +634,6 @@ async function mount(root: HTMLElement, ctx: WorkspacePageContext): Promise<void
 export const page: WorkspacePageModule = {
   mount,
   unmount() {
-    alive = false;
     mountSeq += 1;
     closeFolderPicker();
   },

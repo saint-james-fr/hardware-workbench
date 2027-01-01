@@ -67,6 +67,8 @@ Everything the UI writes is a plain project file documented in
 
 - **Specs**: edit markdown in `spec/**/*.md` (UI saves via token-protected workspace API and appends
   a `doc.edit` event to `events/session.jsonl`).
+  Unsaved documents, comments and decisions stay when the page is left, also when the file was removed
+  (the list then offers Copy text and Discard); closing the tab asks first.
 - **Project notes**: one notebook `notes/notes.md` with images in `assets/notes/<sha256-16>.<png|jpg|webp|gif>`;
   topbar **Notes** button (or `N`) opens a persistent side panel available on every project page
   (docked on wide normal pages, overlay on Breadboard/Bench and below 1180px). The panel has a

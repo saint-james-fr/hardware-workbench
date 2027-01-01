@@ -23,7 +23,7 @@ import {
   saveBomItemsViewPreference,
   type BomPageState,
 } from './bom-model';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import {
   copyWithToast,
   createTabs,
@@ -44,7 +44,6 @@ import {
   type TabsController,
 } from '../ui';
 
-let alive = false;
 let mountSeq = 0;
 let closeActiveModal: (() => void) | null = null;
 
@@ -67,7 +66,7 @@ type BomHandlers = {
 };
 
 function artifactHref(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   projectId: string,
   artifacts: ArtifactEntry[],
   value: string,
@@ -429,7 +428,7 @@ const diffSummary = (entry: BomDiffEntry): string => {
 };
 
 function buildHead(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   projectId: string,
   state: BomPageState,
   artifacts: ArtifactEntry[],
@@ -519,7 +518,7 @@ function buildHead(
 }
 
 function renderSelected(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   projectId: string,
   view: BomWorkspaceView,
   onSelect: (revision: string) => void,
@@ -663,7 +662,7 @@ type ItemRowData = {
 const itemNote = (item: BomItem): string =>
   [item.grade, item.note].filter((v): v is string => typeof v === 'string' && !!v.trim()).join(' · ');
 
-function itemTableRow(ctx: WorkspacePageContext, rowData: ItemRowData, withNotes: boolean): HTMLElement {
+function itemTableRow(ctx: ProjectPageContext, rowData: ItemRowData, withNotes: boolean): HTMLElement {
   const { item, refs, qty } = rowData;
   const links = bomItemLinks(item);
   const primaryHref = links[0]?.href ?? null;
@@ -768,7 +767,7 @@ function itemTableRow(ctx: WorkspacePageContext, rowData: ItemRowData, withNotes
 }
 
 function renderItems(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   items: BomItem[],
   fileHref: string | null,
   viewMode: BomViewMode,
@@ -897,7 +896,7 @@ function renderRevisionsNav(
 }
 
 function buildExportsTab(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   projectId: string,
   view: BomWorkspaceView,
   artifacts: ArtifactEntry[],
@@ -953,7 +952,7 @@ function buildExportsTab(
 
 function renderBom(
   root: HTMLElement,
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   projectId: string,
   state: BomPageState,
   handlers: BomHandlers,
@@ -1120,7 +1119,7 @@ function openFormDialog(options: {
 }
 
 type DialogOptions<Result, Extra extends unknown[] = []> = {
-  ctx: WorkspacePageContext;
+  ctx: ProjectPageContext;
   projectId: string;
   variant: string | null;
   versions: BomVersionSummary[];
@@ -1271,21 +1270,10 @@ function openOrderDialog(options: DialogOptions<OrderAttachUploadResult, [bomRev
   });
 }
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
   dismissThumbPreview();
   const projectId = ctx.projectId;
-  if (!projectId) {
-    root.replaceChildren(
-      bomHead(),
-      errorBlock('No project selected. Choose a project from Projects.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
   const token = ++mountSeq;
-  alive = true;
   const variant = ctx.variantId ?? null;
   const overviewFor = (fresh = false) => loadPageOverview(ctx, projectId, variant, fresh);
   root.replaceChildren(bomHead(variant), loadingBlock('Loading BOM data…'));
@@ -1295,7 +1283,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   try {
     [overview, view] = await Promise.all([overviewFor(), ctx.api.bom(projectId, null, variant)]);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       bomHead(variant),
@@ -1306,7 +1294,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
     );
     return;
   }
-  if (!alive || token !== mountSeq) return;
+  if (token !== mountSeq) return;
 
   const state: BomPageState = {
     overview,
@@ -1347,7 +1335,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
   };
 
   const render = (): void => {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     renderBom(
       root,
       ctx,
@@ -1361,7 +1349,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
           void ctx.api
             .bom(projectId, revision, variant)
             .then((next) => {
-              if (!alive || token !== mountSeq) return;
+              if (token !== mountSeq) return;
               state.view = next;
               state.busyRevision = null;
               render();
@@ -1369,7 +1357,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
               focused?.focus({ preventScroll: true });
             })
             .catch((error: unknown) => {
-              if (!alive || token !== mountSeq) return;
+              if (token !== mountSeq) return;
               state.busyRevision = null;
               render();
               const message = error instanceof Error ? error.message : String(error);
@@ -1405,7 +1393,7 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
               ctx.toast(`Exported ${result.artifact.split('/').pop() ?? result.artifact}`, 'ok');
             })
             .catch((error: unknown) => {
-              if (!alive || token !== mountSeq) return;
+              if (token !== mountSeq) return;
               state.busyAction = null;
               render();
               focusExports();
@@ -1473,11 +1461,8 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    return load(root, ctx);
-  },
+  mount: load,
   unmount() {
-    alive = false;
     mountSeq += 1;
     dismissThumbPreview();
     closeActiveModal?.();

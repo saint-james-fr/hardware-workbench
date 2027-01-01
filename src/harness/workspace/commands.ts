@@ -520,6 +520,12 @@ export const attachWorkspaceOrder = (
   });
 };
 
+/** Refuse a save that would overwrite text the page never showed: agents write the same files directly. */
+const assertDocUnchanged = (rel: string, current: string | null, base: string | undefined): void => {
+  if (base === undefined || base === (current ?? '')) return;
+  throw new WorkspaceDataError(409, 'DOC_CHANGED', `${rel} changed since you opened it. Nothing was saved.`);
+};
+
 /** Write a spec markdown file (human channel) + append a validate-compatible `doc.edit` event. */
 export const editSpecDoc = (
   projectDir: string,
@@ -535,6 +541,7 @@ export const editSpecDoc = (
   if (locks[rel]?.locked === true) {
     throw new WorkspaceDataError(409, 'DOC_FROZEN', `Document is frozen by a human lock: ${rel}`);
   }
+  assertDocUnchanged(rel, readCachedText(abs), input.baseContent);
   const now = options.now ?? new Date().toISOString();
   const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
   atomicWriteFile(abs, input.content);
@@ -806,18 +813,25 @@ export const writeWorkspaceNotes = (
   input: NotesEditRequest,
   options: WorkspaceWriteOptions = {},
 ): ProjectNotes => {
-  if (!isRecord(input) || typeof input.content !== 'string') {
-    throw new WorkspaceDataError(400, 'INVALID_BODY', '`content` must be a string');
-  }
-  if (input.content.length > WORKSPACE_NOTES_MAX_CHARS) {
-    throw new WorkspaceDataError(413, 'NOTES_TOO_LARGE', 'Notes are larger than the 1,000,000 character limit');
-  }
   const abs = safeProjectPath(projectDir, WORKSPACE_NOTES_PATH);
   const previous = readCachedText(abs);
-  if (previous === input.content) return readWorkspaceNotes(projectDir);
+  let content: string;
+  if (isRecord(input) && 'append' in input && typeof input.append === 'string') {
+    const kept = (previous ?? '').trimEnd();
+    content = kept ? `${kept}\n\n${input.append}` : input.append;
+  } else if (isRecord(input) && 'content' in input && typeof input.content === 'string') {
+    assertDocUnchanged(WORKSPACE_NOTES_PATH, previous, input.baseContent);
+    content = input.content;
+  } else {
+    throw new WorkspaceDataError(400, 'INVALID_BODY', '`content` or `append` must be a string');
+  }
+  if (content.length > WORKSPACE_NOTES_MAX_CHARS) {
+    throw new WorkspaceDataError(413, 'NOTES_TOO_LARGE', 'Notes are larger than the 1,000,000 character limit');
+  }
+  if (previous === content) return readWorkspaceNotes(projectDir);
   const now = options.now ?? new Date().toISOString();
   const summary = isNonEmptyString(input.summary) ? input.summary.trim() : undefined;
-  atomicWriteFile(abs, input.content);
+  atomicWriteFile(abs, content);
   appendProjectJsonl(projectDir, 'events/session.jsonl', {
     ts: now,
     kind: 'doc.edit',

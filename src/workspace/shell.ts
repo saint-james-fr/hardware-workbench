@@ -77,12 +77,10 @@ const PROJECT_NAV: ReadonlyArray<{ page: PageId; icon: string; stage?: StageId; 
 type ShellState = {
   route: WorkspaceRoute;
   projects: ProjectSummary[];
-  roots: string[];
   projectsLoaded: boolean;
   project: ProjectDetail | null;
   overview: WorkspaceOverview | null;
   resolvedVariant: string | null;
-  projectError: string | null;
   /** The URL names a project that does not exist: the chrome then shows no project. */
   projectMissing: boolean;
 };
@@ -139,12 +137,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
   const currentUrl = (): string => `${location.pathname}${location.search}${location.hash}`;
 
-  /** Replace the address with the canonical workspace URL for a route (no history entry). */
-  function replaceWorkspaceUrl(route: WorkspaceRoute, hash = location.hash): void {
-    const target = workspaceRouteHref(route, { hash });
-    if (target !== currentUrl()) history.replaceState({}, '', target);
-  }
-
   /** Write a route to the address bar (push or replace), skipping no-op writes. */
   function writeWorkspaceUrl(route: WorkspaceRoute, mode: 'push' | 'replace' | 'none', hash = ''): void {
     if (mode === 'none') return;
@@ -155,17 +147,15 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   }
 
   const initialRoute = parseWorkspaceRoute(location.search);
-  replaceWorkspaceUrl(initialRoute, location.hash);
+  writeWorkspaceUrl(initialRoute, 'replace', location.hash);
 
   const state: ShellState = {
     route: initialRoute,
     projects: [],
-    roots: [],
     projectsLoaded: false,
     project: null,
     overview: null,
     resolvedVariant: initialRoute.variant,
-    projectError: null,
     projectMissing: false,
   };
 
@@ -186,7 +176,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       name: v.name,
     }));
   const projectNeedsYou = (): Array<{ id: string; kind: string; title: string; detail: string; target?: string }> =>
-    state.overview?.needsYou ?? state.project?.needsYou ?? state.overview?.project.needsYou ?? [];
+    state.overview?.needsYou ?? state.project?.needsYou ?? [];
   const projectDocs = () => state.project?.docs ?? state.overview?.project.docs ?? [];
 
   // ---- Toasts ----
@@ -310,7 +300,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     apply(pageRoot);
     root.classList.toggle('ws-root--desk', desk);
     shellEl.classList.toggle('ws-shell--desk', desk);
-    mainCol.classList.toggle('ws-main-col--desk', desk);
     pageRoot.classList.toggle('ws-main--desk', desk);
     pageRoot.classList.toggle('page-root--desk', desk);
     pageRoot.classList.toggle('content--desk', desk);
@@ -846,7 +835,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       const data = await api.listProjects();
       if (seq !== navSeq) return;
       state.projects = data.items;
-      state.roots = data.roots;
       state.projectsLoaded = true;
       keepFocus(sidebar, renderSidebar);
     } catch (error) {
@@ -901,7 +889,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         .then((data) => {
           if (seq !== navSeq) return;
           state.projects = data.items;
-          state.roots = data.roots;
           state.projectsLoaded = true;
         })
         .catch((error: unknown) => {
@@ -915,7 +902,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           .then((project) => {
             if (seq !== navSeq) return;
             state.project = project;
-            state.projectError = null;
             const resolved = resolveVariant(state.route.variant, project.variants);
             if (resolved !== state.route.variant) {
               const canonical = normalizeWorkspaceRoute({
@@ -924,7 +910,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
                 variant: resolved,
               });
               state.route = canonical;
-              replaceWorkspaceUrl(canonical, location.hash);
+              writeWorkspaceUrl(canonical, 'replace', location.hash);
             }
             state.resolvedVariant = resolved;
           })
@@ -1066,7 +1052,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       loaded = await pageLoaders[route.page]();
     } catch (error) {
       if (seq !== navSeq) return;
-      renderPageError(error, () => void showRoute(state.route, { urlMode: 'none', focus: true }));
+      renderPageError(error, () => void showRoute(state.route, { urlMode: 'none', focus: true, force: true }));
       return;
     }
     if (seq !== navSeq) return;
@@ -1077,26 +1063,12 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       await pageModule.mount(pageRoot, ctx);
     } catch (error) {
       if (seq !== navSeq) return;
-      if (currentPage === pageModule) currentPage = null;
-      try {
-        pageModule.unmount?.();
-      } catch {
-        // ignore secondary cleanup failures
-      }
-      renderPageError(error, () => void showRoute(state.route, { urlMode: 'none', focus: true }));
+      unmountCurrentPage();
+      renderPageError(error, () => void showRoute(state.route, { urlMode: 'none', focus: true, force: true }));
       return;
     }
-    if (seq !== navSeq) {
-      if (currentPage === pageModule) {
-        currentPage = null;
-        try {
-          pageModule.unmount?.();
-        } catch {
-          // ignore
-        }
-      }
-      return;
-    }
+    // A newer route already unmounted this one; the same module may now be mounted for it.
+    if (seq !== navSeq) return;
     if (focus) focusPageRoot();
     if (hash) scheduleHashScroll(hash);
   }
@@ -1104,7 +1076,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   // ---- Route application ----
   async function showRoute(
     input: WorkspaceRoute | { page: PageId; project?: string | null; variant?: string | null },
-    options: { urlMode?: 'push' | 'replace' | 'none'; focus?: boolean; hash?: string | null } = {},
+    options: { urlMode?: 'push' | 'replace' | 'none'; focus?: boolean; hash?: string | null; force?: boolean } = {},
   ): Promise<void> {
     const normalized = normalizeWorkspaceRoute(input);
     const mode = options.urlMode ?? 'none';
@@ -1112,7 +1084,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     const routeChanged = !routesEqual(state.route, normalized);
     writeWorkspaceUrl(normalized, mode, hashPart);
 
-    if (!routeChanged && firstRouteApplied) {
+    if (!routeChanged && firstRouteApplied && options.force !== true) {
       if (hashPart) scheduleHashScroll(hashPart);
       return;
     }
@@ -1130,13 +1102,11 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       state.project = null;
       state.overview = null;
       state.resolvedVariant = null;
-      state.projectError = null;
       overviewRequest = null;
     } else if (state.project && state.project.id !== normalized.project) {
       state.project = null;
       state.overview = null;
       state.resolvedVariant = normalized.variant;
-      state.projectError = null;
       overviewRequest = null;
     } else if (!state.project) {
       state.resolvedVariant = normalized.variant;
@@ -1159,7 +1129,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           if (seq !== navSeq) return;
           state.project = null;
           state.overview = null;
-          state.projectError = errorMessage(error);
           state.projectMissing = (error as { status?: number }).status === 404;
           updateChrome();
           if (state.projectMissing) {
@@ -1175,12 +1144,14 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
             focusPageRoot();
             return;
           }
-          renderProjectError(state.projectError, () => void showRoute(state.route, { urlMode: 'none', focus: true }));
+          renderProjectError(
+            errorMessage(error),
+            () => void showRoute(state.route, { urlMode: 'none', focus: true, force: true }),
+          );
           return;
         }
         if (seq !== navSeq) return;
         state.project = project;
-        state.projectError = null;
       }
 
       const resolved = resolveVariant(normalized.variant, project.variants);
@@ -1191,7 +1162,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
           variant: resolved,
         });
         state.route = canonical;
-        replaceWorkspaceUrl(canonical, location.hash);
+        writeWorkspaceUrl(canonical, 'replace', location.hash);
         if (normalized.variant) {
           toast(`Variant "${normalized.variant}" not found${resolved ? `, showing "${resolved}"` : ''}`, 'warn');
         }

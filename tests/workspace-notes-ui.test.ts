@@ -70,6 +70,10 @@ describe('rendered markdown editor round-trip', () => {
       '---',
       '',
       '## Next',
+      '',
+      'Use ~~10k~~ 22k.',
+      '',
+      '##### Detail',
     ].join('\n');
     const out = canonicalMarkdown(md);
     expect(out).toContain('# Goals');
@@ -84,6 +88,8 @@ describe('rendered markdown editor round-trip', () => {
     expect(out).toContain('```ts\nconst x = 1;\n```');
     expect(out).toContain('---');
     expect(out).toContain('## Next');
+    expect(out).toContain('~~10k~~');
+    expect(out).toContain('##### Detail');
     expect(canonicalMarkdown(out)).toBe(out);
     expect(canonicalMarkdown('')).toBe('');
   });

@@ -1,7 +1,7 @@
 // Pure Spec & decisions page view-model helpers (decision labels/state, doc path matching, prompts).
 
 import type { DecisionEntry, DocLock, SpecWorkspaceView } from '../../shared/workspace-types';
-import type { WorkspacePageContext } from '../types';
+import type { ProjectPageContext } from '../types';
 import { buildSpecHandoffPrompt, formatTimestamp, openQuestionInfo } from '../view-utils';
 
 export const SPEC_PAGE_LEAD = 'Freeze a file to stop agents editing it.';
@@ -45,7 +45,7 @@ export function lockSummaryText(lock: DocLock | null): string {
   return `${who}${when}${note}`;
 }
 
-export function specHandoffPrompt(ctx: WorkspacePageContext, view: SpecWorkspaceView | null): string {
+export function specHandoffPrompt(ctx: ProjectPageContext, view: SpecWorkspaceView | null): string {
   return buildSpecHandoffPrompt({
     projectId: ctx.projectId,
     dir: ctx.project?.dir ?? '',
@@ -55,9 +55,9 @@ export function specHandoffPrompt(ctx: WorkspacePageContext, view: SpecWorkspace
   });
 }
 
-export function specQuestionsPrompt(ctx: WorkspacePageContext, view: SpecWorkspaceView): string {
+export function specQuestionsPrompt(ctx: ProjectPageContext, view: SpecWorkspaceView): string {
   const lines: string[] = [
-    `Open questions for project "${ctx.projectId ?? 'project'}" at ${ctx.project?.dir || '<project folder>'}.`,
+    `Open questions for project "${ctx.projectId}" at ${ctx.project?.dir || '<project folder>'}.`,
     '',
   ];
   if (!view.openQuestions.length) {

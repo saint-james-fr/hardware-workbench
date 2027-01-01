@@ -10,7 +10,7 @@ import {
   type BuildMedium,
   type DeskMode,
 } from '../../shared/build-config';
-import type { PageId, WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { PageId, ProjectPageContext, WorkspacePageModule } from '../types';
 import { PAGE_LABELS, stagePage } from '../router';
 import {
   STAGE_ORDER,
@@ -33,7 +33,6 @@ import {
   svgIcon,
 } from '../ui';
 
-let alive = false;
 let mountSeq = 0;
 
 /** Items of the queue that show before "Show more". */
@@ -41,13 +40,8 @@ const NEEDS_SHOWN = 5;
 
 type NeedsItem = WorkspaceOverview['needsYou'][number];
 
-function head(
-  name: string,
-  tagline: string | null,
-  ctx: WorkspacePageContext,
-  actions: HTMLElement[] = [],
-): HTMLElement {
-  return pageHead({ title: name || ctx.projectId || 'Project', ...(tagline ? { lead: tagline } : {}), actions });
+function head(name: string, tagline: string | null, actions: HTMLElement[] = []): HTMLElement {
+  return pageHead({ title: name, ...(tagline ? { lead: tagline } : {}), actions });
 }
 
 const buildSelect = (options: Array<[string, string]>, value: string, testId: string): HTMLSelectElement => {
@@ -61,7 +55,7 @@ const buildSelect = (options: Array<[string, string]>, value: string, testId: st
 };
 
 function projectDetailsCard(
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: WorkspaceOverview,
   facts: HTMLElement,
   reload: () => void,
@@ -162,8 +156,9 @@ function projectDetailsCard(
     const smd = variantSmd.value as AssemblySmd | '';
     const variantAssembly =
       !smd && breakouts.length === 0 ? null : { ...(smd ? { smd } : {}), ...(breakouts.length ? { breakouts } : {}) };
+    const seq = mountSeq;
     void ctx.api
-      .updateProjectConfig(overview.projectId || ctx.projectId || '', {
+      .updateProjectConfig(ctx.projectId, {
         project: {
           buildMedium: projectMedium.value ? (projectMedium.value as BuildMedium) : null,
           deskMode: projectDesk.value ? (projectDesk.value as DeskMode) : null,
@@ -178,7 +173,8 @@ function projectDetailsCard(
       .then(async () => {
         ctx.toast('Project configuration saved', 'ok');
         await ctx.refreshShell();
-        reload();
+        // Left during the save: this root now shows another page.
+        if (seq === mountSeq) reload();
       })
       .catch((error: unknown) => {
         save.disabled = false;
@@ -248,7 +244,7 @@ function orderedStages(rows: StageRow[]): StageRow[] {
   );
 }
 
-function queueItem(item: NeedsItem, ctx: WorkspacePageContext): HTMLElement {
+function queueItem(item: NeedsItem, ctx: ProjectPageContext): HTMLElement {
   const kind = item.kind ?? '';
   const iconName =
     kind === 'lock' ? 'lock' : kind === 'open_question' ? 'question' : kind === 'order_mapping' ? 'order' : 'warn';
@@ -282,7 +278,7 @@ function queueItem(item: NeedsItem, ctx: WorkspacePageContext): HTMLElement {
   return row;
 }
 
-function activityRow(event: HistoryEvent, ctx: WorkspacePageContext, deskSkipped: boolean): HTMLElement {
+function activityRow(event: HistoryEvent, ctx: ProjectPageContext, deskSkipped: boolean): HTMLElement {
   const stage = stagePage(event.stage);
   const page = deskSkipped && stage === 'bredbord' ? 'history' : stage;
   const link = el('a', {
@@ -307,9 +303,9 @@ function activityRow(event: HistoryEvent, ctx: WorkspacePageContext, deskSkipped
   return link;
 }
 
-function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: WorkspaceOverview): void {
+function renderOverview(root: HTMLElement, ctx: ProjectPageContext, overview: WorkspaceOverview): void {
   const project = overview.project;
-  const name = ctx.project?.name ?? project.name ?? ctx.projectId ?? 'Project';
+  const name = ctx.project?.name ?? project.name;
   const tagline = projectTagline(ctx.project) ?? projectTagline(project);
   const stages = orderedStages(overview.stages ?? []);
   const needsYou: NeedsItem[] = overview.needsYou?.length
@@ -453,40 +449,23 @@ function renderOverview(root: HTMLElement, ctx: WorkspacePageContext, overview: 
         ),
   );
 
-  root.replaceChildren(
-    head(name, tagline, ctx, [copyResume, openWork]),
-    needsSection,
-    statusCard,
-    activity,
-    detailsCard,
-  );
+  root.replaceChildren(head(name, tagline, [copyResume, openWork]), needsSection, statusCard, activity, detailsCard);
 }
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
   const projectId = ctx.projectId;
-  if (!projectId) {
-    root.replaceChildren(
-      pageHead({ title: 'Project' }),
-      errorBlock('No project selected. Choose a project from Projects.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
   const token = ++mountSeq;
-  alive = true;
   const title = ctx.project?.name ?? projectId;
-  root.replaceChildren(head(title, projectTagline(ctx.project), ctx), loadingBlock('Loading project overview…'));
+  root.replaceChildren(head(title, projectTagline(ctx.project)), loadingBlock('Loading project overview…'));
   try {
     const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     renderOverview(root, ctx, overview);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
-      head(title, projectTagline(ctx.project), ctx),
+      head(title, projectTagline(ctx.project)),
       errorBlock(`Could not load project overview: ${message}`, {
         title: 'Overview unavailable',
         retry: () => void load(root, ctx),
@@ -496,11 +475,8 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    return load(root, ctx);
-  },
+  mount: load,
   unmount() {
-    alive = false;
     mountSeq += 1;
   },
 };

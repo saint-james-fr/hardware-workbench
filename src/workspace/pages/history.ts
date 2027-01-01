@@ -2,7 +2,7 @@
 // timestamps; Copy resume prompt top-right; accessible tabs including the log files.
 
 import type { ArtifactEntry, HistoryEvent, WorkspaceOverview } from '../../shared/workspace-types';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import { PAGE_LABELS } from '../router';
 import {
   buildResumePrompt,
@@ -23,7 +23,6 @@ import {
   type TabDef,
 } from '../ui';
 
-let alive = false;
 let mountSeq = 0;
 
 const PAGE_LEAD = 'What happened in this project, newest first.';
@@ -81,8 +80,8 @@ export function historyEventsForTab(events: HistoryEvent[], tab: HistoryTabId): 
   return sorted.filter((event) => eventTab(event) === tab);
 }
 
-function head(ctx: WorkspacePageContext, overview: WorkspaceOverview | null): HTMLElement {
-  const projectId = overview?.projectId ?? ctx.projectId ?? 'project';
+function head(ctx: ProjectPageContext, overview: WorkspaceOverview | null): HTMLElement {
+  const projectId = ctx.projectId;
   const name = overview?.project.name ?? ctx.project?.name ?? projectId;
   const dir = overview?.project.dir ?? ctx.project?.dir ?? '';
   const prompt = buildResumePrompt({
@@ -138,7 +137,7 @@ function eventTimeline(events: HistoryEvent[]): HTMLElement {
   return timeline;
 }
 
-function filesTimeline(artifacts: ArtifactEntry[], ctx: WorkspacePageContext): HTMLElement {
+function filesTimeline(artifacts: ArtifactEntry[], ctx: ProjectPageContext): HTMLElement {
   if (!artifacts.length) return emptyTimeline('No log files yet.');
   const timeline = el('div', { class: 'timeline history-list' });
   fillInSteps(timeline, artifacts, (artifact) => {
@@ -161,7 +160,7 @@ function filesTimeline(artifacts: ArtifactEntry[], ctx: WorkspacePageContext): H
     row.appendChild(main);
     const tag = el('div', { class: 'ev-tag' });
     const newTab = opensInNewTab(artifact);
-    const href = artifact.url || ctx.api.contentUrl(ctx.projectId ?? '', artifact.path);
+    const href = artifact.url || ctx.api.contentUrl(ctx.projectId, artifact.path);
     tag.appendChild(
       el(
         'a',
@@ -181,7 +180,7 @@ function filesTimeline(artifacts: ArtifactEntry[], ctx: WorkspacePageContext): H
   return timeline;
 }
 
-function renderHistory(root: HTMLElement, ctx: WorkspacePageContext, overview: WorkspaceOverview): void {
+function renderHistory(root: HTMLElement, ctx: ProjectPageContext, overview: WorkspaceOverview): void {
   const events = overview.history ?? [];
   const observability = filterObservabilityArtifacts(overview.artifacts ?? []);
   const counts: Record<HistoryTabId, number> = {
@@ -215,27 +214,16 @@ function renderHistory(root: HTMLElement, ctx: WorkspacePageContext, overview: W
   root.replaceChildren(head(ctx, overview), card);
 }
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
   const projectId = ctx.projectId;
-  if (!projectId) {
-    root.replaceChildren(
-      pageHead({ title: PAGE_LABELS.history, lead: PAGE_LEAD }),
-      errorBlock('No project selected. Choose a project from Projects.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
   const token = ++mountSeq;
-  alive = true;
   root.replaceChildren(head(ctx, null), loadingBlock('Loading history…'));
   try {
     const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     renderHistory(root, ctx, overview);
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       head(ctx, null),
@@ -248,11 +236,8 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    return load(root, ctx);
-  },
+  mount: load,
   unmount() {
-    alive = false;
     mountSeq += 1;
   },
 };

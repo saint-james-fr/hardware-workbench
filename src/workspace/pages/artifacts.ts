@@ -2,7 +2,7 @@
 // Pure filter/sort helper is exported for focused tests.
 
 import type { ArtifactEntry, StageId } from '../../shared/workspace-types';
-import type { WorkspacePageContext, WorkspacePageModule } from '../types';
+import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import {
   copyWithToast,
   el,
@@ -22,7 +22,6 @@ import {
   stageToken,
 } from '../ui';
 
-let alive = false;
 let mountSeq = 0;
 
 const PAGE_LEAD = 'Every file of the project.';
@@ -81,7 +80,7 @@ export function filterAndSortArtifacts(
   return sorted;
 }
 
-function head(ctx: WorkspacePageContext, overviewDir: string, paths: string[]): HTMLElement {
+function head(ctx: ProjectPageContext, overviewDir: string, paths: string[]): HTMLElement {
   const copyBtn = el(
     'button',
     { type: 'button', class: 'btn', 'data-testid': 'artifacts-copy-list' },
@@ -98,9 +97,9 @@ function head(ctx: WorkspacePageContext, overviewDir: string, paths: string[]): 
   });
 }
 
-function artifactRow(artifact: ArtifactEntry, ctx: WorkspacePageContext): HTMLElement {
+function artifactRow(artifact: ArtifactEntry, ctx: ProjectPageContext): HTMLElement {
   const newTab = opensInNewTab(artifact);
-  const href = artifact.url || ctx.api.contentUrl(ctx.projectId ?? '', artifact.path);
+  const href = artifact.url || ctx.api.contentUrl(ctx.projectId, artifact.path);
   const row = el('a', {
     class: 'file-item',
     href,
@@ -130,7 +129,7 @@ function artifactRow(artifact: ArtifactEntry, ctx: WorkspacePageContext): HTMLEl
 
 function renderArtifacts(
   root: HTMLElement,
-  ctx: WorkspacePageContext,
+  ctx: ProjectPageContext,
   overview: { dir: string; artifacts: ArtifactEntry[] },
 ): void {
   const allArtifacts = overview.artifacts.slice();
@@ -223,30 +222,19 @@ function renderArtifacts(
   root.replaceChildren(pageHeader, card);
 }
 
-async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void> {
+async function load(root: HTMLElement, ctx: ProjectPageContext): Promise<void> {
   const projectId = ctx.projectId;
-  if (!projectId) {
-    root.replaceChildren(
-      pageHead({ title: 'Artifacts', lead: PAGE_LEAD }),
-      errorBlock('No project selected. Choose a project from Projects.', {
-        title: 'No project',
-        links: [el('a', { class: 'btn sm', href: ctx.hrefFor('projects') }, 'Projects')],
-      }),
-    );
-    return;
-  }
   const token = ++mountSeq;
-  alive = true;
   root.replaceChildren(head(ctx, ctx.project?.dir ?? '', []), loadingBlock('Loading artifacts…'));
   try {
     const overview = await loadPageOverview(ctx, projectId, ctx.variantId);
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     renderArtifacts(root, ctx, {
       dir: overview.project.dir ?? ctx.project?.dir ?? '',
       artifacts: overview.artifacts ?? [],
     });
   } catch (error) {
-    if (!alive || token !== mountSeq) return;
+    if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);
     root.replaceChildren(
       head(ctx, ctx.project?.dir ?? '', []),
@@ -259,11 +247,8 @@ async function load(root: HTMLElement, ctx: WorkspacePageContext): Promise<void>
 }
 
 export const page: WorkspacePageModule = {
-  mount(root, ctx) {
-    return load(root, ctx);
-  },
+  mount: load,
   unmount() {
-    alive = false;
     mountSeq += 1;
   },
 };

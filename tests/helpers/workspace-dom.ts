@@ -12,6 +12,7 @@ import {
   readBenchWorkspace,
   readBomWorkspace,
   readSpecWorkspace,
+  readWorkspaceNotes,
   readWorkspaceOverview,
   readWorkspaceSettings,
   saveWorkspaceAsset,
@@ -102,6 +103,7 @@ export const installWorkspaceDom = (): DomTeardown => {
     'MouseEvent',
     'KeyboardEvent',
     'PointerEvent',
+    'PopStateEvent',
     'File',
     'FileReader',
     'Blob',
@@ -123,6 +125,8 @@ export const installWorkspaceDom = (): DomTeardown => {
     'cancelAnimationFrame',
     'matchMedia',
     'scrollTo',
+    'location',
+    'history',
   ]);
   for (const key of candidates) {
     const value = (win as unknown as Record<string, unknown>)[key];
@@ -356,9 +360,8 @@ export const createWorkspaceDomFixture = (
       calls.logBench.push(input);
       return { event: appendWorkspaceBenchEvent(dir, input, { now: '2026-12-19T02:00:00Z' }) };
     },
-    notes: async () => ({ path: 'notes/notes.md', content: '', exists: false, updatedAt: null }),
-    saveNotes: async (_projectId, input) =>
-      writeWorkspaceNotes(dir, { content: input.content }, { now: '2026-12-19T02:00:00Z' }),
+    notes: async () => readWorkspaceNotes(dir),
+    saveNotes: async (_projectId, input) => writeWorkspaceNotes(dir, input, { now: '2026-12-19T02:00:00Z' }),
     uploadAsset: async (projectId, input) => saveWorkspaceAsset(dir, projectId, input),
     scaffoldProject: async (input) => ({ id: input.dir, dir: join(root, input.dir), name: input.dir }),
     listDirs: async (path) => ({

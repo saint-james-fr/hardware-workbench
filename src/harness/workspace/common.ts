@@ -299,6 +299,7 @@ export const readDocLocks = (projectDir: string): Record<string, DocLock> => {
         by: typeof raw.by === 'string' && raw.by.trim() ? raw.by : 'human',
         at: typeof raw.at === 'string' ? raw.at : '',
       };
+      if (typeof raw.actor === 'string' && raw.actor.trim()) lock.actor = raw.actor;
       if (typeof raw.note === 'string' && raw.note.trim()) lock.note = raw.note;
       locks[rel] = lock;
     }

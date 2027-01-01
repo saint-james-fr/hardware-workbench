@@ -16,7 +16,7 @@ type NotesMode = 'preview' | 'edit';
 const unsaved = new Map<string, { base: string; draft: string; composer: string }>();
 
 const appendNote = (content: string, block: string): string => {
-  const base = content.replace(/\s+$/, '');
+  const base = content.trimEnd();
   return base ? `${base}\n\n${block}` : block;
 };
 
@@ -90,7 +90,8 @@ export class NotesPanel {
     if (this.isOpen) return;
     this.host.hidden = false;
     this.onOpenChange?.(true);
-    if (!this.notes && !this.loading) void this.load();
+    // Agents write the same file: show what it holds now.
+    if (!this.loading && !this.saving && !this.dirty) void this.load();
     this.render();
   }
 
@@ -125,12 +126,16 @@ export class NotesPanel {
     const projectId = this.projectId;
     if (!projectId) return;
     const seq = ++this.loadSeq;
+    const draftBefore = this.draft;
     this.loading = true;
     this.error = null;
     if (this.isOpen) this.render();
     try {
       const notes = await this.api.notes(projectId);
       if (seq !== this.loadSeq || projectId !== this.projectId) return;
+      this.loading = false;
+      // Text typed during the request stays, with the version it started from: saving it then checks the file.
+      if (this.draft !== draftBefore) return;
       this.notes = notes;
       this.draft = notes.content;
       const kept = unsaved.get(projectId);
@@ -145,7 +150,6 @@ export class NotesPanel {
           }
         }
       }
-      this.loading = false;
       if (this.isOpen) this.render();
     } catch (error) {
       if (seq !== this.loadSeq || projectId !== this.projectId) return;
@@ -160,21 +164,39 @@ export class NotesPanel {
     return this.notes !== null && this.draft !== this.notes.content;
   }
 
-  /** `added` is the note block to append: an unsaved edit of the notebook then stays in the editor. */
-  private async saveNotes(nextContent: string, summary: string, added?: string): Promise<boolean> {
+  /** Save the edited notebook, or add one note: an unsaved edit of the notebook then stays in the editor. */
+  private async saveNotes(edit: { content: string } | { append: string }): Promise<boolean> {
     const projectId = this.projectId;
     if (!projectId || this.saving) return false;
-    const seq = this.loadSeq;
+    // A read that is still running would bring back the text from before this save.
+    const seq = ++this.loadSeq;
+    this.loading = false;
     const draftSent = this.draft;
     const composerSent = this.composer;
+    const added = 'append' in edit ? edit.append : undefined;
     const editPending = added !== undefined && this.dirty;
+    const shown = this.notes?.content ?? '';
     this.saving = true;
     this.error = null;
     if (this.isOpen) this.render();
     try {
-      const saved = await this.api.saveNotes(projectId, { content: nextContent, summary });
-      if (projectId !== this.projectId || seq !== this.loadSeq) return false;
-      this.notes = saved;
+      const saved = await this.api.saveNotes(
+        projectId,
+        'append' in edit
+          ? { ...edit, summary: 'Added note' }
+          : { ...edit, baseContent: shown, summary: 'Edited notes' },
+      );
+      if (projectId !== this.projectId || seq !== this.loadSeq) {
+        // The project was left meanwhile: a note that is in the file must not wait in the composer.
+        const kept = unsaved.get(projectId);
+        if (kept && added !== undefined && kept.composer === composerSent) {
+          kept.composer = '';
+          if (kept.draft === kept.base) unsaved.delete(projectId);
+        }
+        return false;
+      }
+      // An edit in progress keeps the version it started from: saving it then finds text that an agent wrote.
+      this.notes = editPending ? { ...saved, content: appendNote(shown, added) } : saved;
       // Keep what was typed while the save was running.
       if (editPending) this.draft = appendNote(this.draft, added);
       else if (this.draft === draftSent) this.draft = saved.content;
@@ -185,8 +207,17 @@ export class NotesPanel {
       return true;
     } catch (error) {
       if (projectId !== this.projectId || seq !== this.loadSeq) return false;
+      let message = error instanceof Error ? error.message : String(error);
+      if ((error as { status?: number }).status === 409) {
+        // Show the newer file next to the draft, so that saving again is a decision.
+        const latest = await this.api.notes(projectId).catch(() => null);
+        if (projectId !== this.projectId || seq !== this.loadSeq) return false;
+        if (latest) {
+          this.notes = latest;
+          message = 'notes/notes.md changed while you were editing it. Save replaces it with yours; Reload shows it.';
+        }
+      }
       this.saving = false;
-      const message = error instanceof Error ? error.message : String(error);
       this.error = message;
       this.render();
       this.toast(`Could not save notes: ${message}`, 'bad');
@@ -373,7 +404,7 @@ export class NotesPanel {
         }
         const stamp = formatTimestamp(new Date().toISOString());
         const block = `## ${stamp} · human\n\n${text}\n`;
-        void this.saveNotes(appendNote(this.notes?.content ?? '', block), 'Added note', block);
+        void this.saveNotes({ append: block });
       });
       attachBtn.addEventListener('click', () => {
         if (this.saving || !composerHandle) return;
@@ -453,7 +484,7 @@ export class NotesPanel {
     saveBtn.addEventListener('click', () => {
       const next = editorHandle?.getMarkdown() ?? '';
       if (next === savedCanonical) return;
-      void this.saveNotes(next, 'Edited notes');
+      void this.saveNotes({ content: next });
     });
   }
 }

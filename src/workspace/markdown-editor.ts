@@ -43,7 +43,7 @@ export type MarkdownEditorHandle = {
 };
 
 const starterKitOptions = {
-  heading: { levels: [1, 2, 3, 4] as Array<1 | 2 | 3 | 4> },
+  heading: { levels: [1, 2, 3, 4, 5, 6] as Array<1 | 2 | 3 | 4 | 5 | 6> },
   link: {
     openOnClick: false,
     autolink: true,
@@ -52,7 +52,6 @@ const starterKitOptions = {
     HTMLAttributes: { target: null, rel: null },
   },
   underline: false as const,
-  strike: false as const,
 };
 
 /**
@@ -106,6 +105,7 @@ type ToolbarButton = {
   testId?: string;
   run: () => void;
   isActive?: () => boolean;
+  /** Without it the button follows the editor: off while it is read-only. */
   isEnabled?: () => boolean;
 };
 
@@ -126,9 +126,11 @@ function createToolbarButton(editor: Editor, spec: ToolbarButton): HTMLButtonEle
     spec.run();
   });
   (button as HTMLButtonElement & { syncToolbar?: () => void }).syncToolbar = () => {
-    const active = spec.isActive?.() === true;
-    button.classList.toggle('on', active);
-    button.setAttribute('aria-pressed', String(active));
+    if (spec.isActive) {
+      const active = spec.isActive();
+      button.classList.toggle('on', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
     button.disabled = spec.isEnabled ? !spec.isEnabled() : !editor.isEditable;
   };
   return button;
@@ -401,53 +403,30 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
       },
     ];
     const divider = el('span', { class: 'md-tool-divider', 'aria-hidden': 'true' });
-    for (const spec of buttons) {
+    const history: ToolbarButton[] = [
+      {
+        label: 'Undo',
+        title: 'Undo',
+        testId: 'md-tool-undo',
+        run: () => editor.chain().focus().undo().run(),
+        isEnabled: () => editor.can().undo(),
+      },
+      {
+        label: 'Redo',
+        title: 'Redo',
+        testId: 'md-tool-redo',
+        run: () => editor.chain().focus().redo().run(),
+        isEnabled: () => editor.can().redo(),
+      },
+    ];
+    const add = (spec: ToolbarButton): void => {
       const button = createToolbarButton(editor, spec);
       toolButtons.push(button);
       toolbar.appendChild(button);
-    }
+    };
+    buttons.forEach(add);
     toolbar.appendChild(divider);
-    const undo = el(
-      'button',
-      {
-        type: 'button',
-        class: 'md-tool-btn',
-        title: 'Undo',
-        'aria-label': 'Undo',
-        'data-testid': 'md-tool-undo',
-      },
-      'Undo',
-    ) as HTMLButtonElement;
-    undo.addEventListener('mousedown', (event) => event.preventDefault());
-    undo.addEventListener('click', (event) => {
-      event.preventDefault();
-      editor.chain().focus().undo().run();
-    });
-    toolButtons.push(undo);
-    (undo as HTMLButtonElement & { syncToolbar?: () => void }).syncToolbar = () => {
-      undo.disabled = !editor.can().undo();
-    };
-    const redo = el(
-      'button',
-      {
-        type: 'button',
-        class: 'md-tool-btn',
-        title: 'Redo',
-        'aria-label': 'Redo',
-        'data-testid': 'md-tool-redo',
-      },
-      'Redo',
-    ) as HTMLButtonElement;
-    redo.addEventListener('mousedown', (event) => event.preventDefault());
-    redo.addEventListener('click', (event) => {
-      event.preventDefault();
-      editor.chain().focus().redo().run();
-    });
-    (redo as HTMLButtonElement & { syncToolbar?: () => void }).syncToolbar = () => {
-      redo.disabled = !editor.can().redo();
-    };
-    toolButtons.push(redo);
-    toolbar.append(undo, redo);
+    history.forEach(add);
     root.append(toolbar);
   }
 
