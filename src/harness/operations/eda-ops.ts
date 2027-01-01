@@ -732,7 +732,7 @@ export const edaOperations = [
         ...result.checks.map((check) => {
           const sim =
             check.simulated !== undefined
-              ? ` (${check.simulated.value}${check.simulated.unit} via ${check.simulated.source})`
+              ? ` (${check.simulated.open ? 'open' : `${check.simulated.value}${check.simulated.unit}`} via ${check.simulated.source})`
               : '';
           return `  ${check.status.toUpperCase()} ${check.checklist} #${String(check.step)}: ${check.message}${sim}`;
         }),

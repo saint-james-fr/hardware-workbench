@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify as stringifyYaml } from 'yaml';
+import { runOperation } from '../src/harness/operations/index';
 import { makeTempProject } from '../src/harness/project.js';
 import {
   crossCheckBenchAgainstSimulator,
@@ -523,7 +524,7 @@ unconnected: [PICO.*]
     ]);
   });
 
-  it('says that an open connection is not compared, in the JSON too', () => {
+  it('says that an open connection is not compared, in the JSON too', async () => {
     const project = tempProject();
     writeCircuit(project, 'sim.yaml', DIVIDER('10k'));
     writeScenario(project, {
@@ -543,6 +544,12 @@ unconnected: [PICO.*]
     const [check] = crossCheckBenchAgainstSimulator(project).checks;
     expect(check).toMatchObject({ status: 'inconclusive', simulated: { open: true } });
     expect(check!.message).toContain('a closed switch or relay is not modelled');
+    const { text } = await runOperation(
+      'hwb_bench_verify',
+      { projectDir: project },
+      { repoRoot: project, caller: 'cli' },
+    );
+    expect(text).toContain('(open via net-connectivity)');
   });
 
   it('reads a negative rail as negative', () => {
