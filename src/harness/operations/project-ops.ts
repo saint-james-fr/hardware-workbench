@@ -11,10 +11,10 @@ import {
   type DeskRetention,
 } from '../desk-state.ts';
 import { buildContext, createProject, formatContextMarkdown, validateProject } from '../project.ts';
-import { resolveInsideRoot } from '../safe-path.ts';
+import { normalizeRelativePath, resolveInsideRoot } from '../safe-path.ts';
 import { buildStatus, formatPrimeMarkdown, formatStatusMarkdown, primeProject } from '../status.ts';
 import { appendDecisionEvent, appendSessionEvent, appendToolEvent, sha256Artifact, type EventBy } from '../tool-log.ts';
-import { readRepoWorkspaceSettings } from '../workspace-tools.ts';
+import { readWorkspaceSettings } from '../settings-file.ts';
 import {
   defineOperation,
   displayProjectPath,
@@ -28,7 +28,7 @@ import {
 import { READ_ONLY, WRITE, WRITE_NON_DESTRUCTIVE } from './types.ts';
 
 const retentionOf = (): DeskRetention => {
-  const settings = readRepoWorkspaceSettings().retention;
+  const settings = readWorkspaceSettings().retention;
   return { maxVersions: settings.deskHistoryMaxVersions, maxAgeDays: settings.deskHistoryMaxAgeDays };
 };
 
@@ -61,7 +61,7 @@ export const projectOperations = [
     annotations: READ_ONLY,
     run: ({ projectDir, strict, json }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
-      const useStrict = strict ?? readRepoWorkspaceSettings().gateStrictness === 'strict';
+      const useStrict = strict ?? readWorkspaceSettings().gateStrictness === 'strict';
       const { findings } = validateProject(dir, { strict: useStrict });
       const errors = findings.filter((finding) => finding.severity === 'error').length;
       const warnings = findings.filter((finding) => finding.severity === 'warning').length;
@@ -461,7 +461,7 @@ export const projectOperations = [
     annotations: WRITE,
     run: (input, ctx) => {
       const dir = resolveProjectDir(ctx, input.projectDir);
-      const normalized = input.path.replaceAll('\\', '/').replace(/^\.\//, '');
+      const normalized = normalizeRelativePath(input.path, 'Output path');
       if (normalized.startsWith('notes/') && normalized !== 'notes/notes.md') {
         throw new Error('Only notes/notes.md is writable under notes/');
       }

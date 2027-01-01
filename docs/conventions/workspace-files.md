@@ -16,7 +16,8 @@ workspace-level pages (`projects`, `kickoff`, `settings`). Canonical route parsi
 `src/shared/urls.ts` (see [docs/workbench/urls.md](../workbench/urls.md)).
 
 Existing read APIs still serve project summaries/details/content:
-`GET /api/projects`, `GET /api/projects/:id`, `GET /api/projects/:id/content?path=...`.
+`GET /api/projects`, `GET /api/projects/:id`, `GET /api/projects/:id/content?path=...` (same path rules
+and content types as the workspace content route).
 
 ## Auth & path safety
 
@@ -27,7 +28,8 @@ Existing read APIs still serve project summaries/details/content:
   `scripts/vite-workspace-api.ts`).
 - Missing/wrong token → `403` `{ "error": "…", "code": "WORKSPACE_TOKEN_REQUIRED" }`.
 - Errors are always JSON `{ "error": string, "code"?: string }` (`400` bad input/path, `403` auth,
-  `404` missing project/doc, `405` wrong method, `409` frozen doc / invalid target).
+  `404` missing project/doc, `405` wrong method, `409` frozen doc / invalid target / two project folders
+  with the same name (`PROJECT_ID_AMBIGUOUS`, which names both), `413` body over 256 MB).
 - **Containment:** paths are project-relative, normalized, checked with `path.relative`/symlink
   resolution, and must stay inside the project root. `..`, absolute paths, NUL bytes and symlink
   escapes are rejected. Writes only touch known groups/files:
@@ -119,7 +121,7 @@ fall back to template defaults on read while writes reject invalid values with `
   "defaultVariantName": "prototype-v1",
   "authorName": "",
   "gateStrictness": "standard",
-  "tools": { "pdftotext": "", "easyedaCli": "", "kicadCli": "", "skidlPython": "" },
+  "tools": { "pdftotext": "", "easyedaCli": "", "kicadCli": "" },
   "retention": { "deskHistoryMaxVersions": 100, "deskHistoryMaxAgeDays": 90 }
 }
 ```
@@ -139,12 +141,12 @@ fall back to template defaults on read while writes reject invalid values with `
 - **`tools`** (machine-local paths, empty = auto-detect): `pdftotext` (Poppler — used for PDF page
   text/quote hashing and `hwb datasheet extract`, sibling `pdfinfo` preferred when configured),
   `easyedaCli` (EasyEDA Pro executable; `scripts/easyeda-cli.mjs` reads it when `HWB_EASYEDA_CLI` is
-  unset), `kicadCli` (PATH + `/Applications` KiCad app bundles), `skidlPython` (PATH Python, or a
-  `.venv`/`venv` with SKiDL installed discovered under the configured project roots; version read from
-  `dist-info` metadata). `GET/PUT /api/workspace/settings` returns `toolsStatus` (`available`,
+  unset), `kicadCli` (PATH + `/Applications` KiCad app bundles). `GET/PUT /api/workspace/settings`
+  returns `toolsStatus` (`available`,
   `resolved`, `version`, `detail`) for the Settings page, which pre-fills empty fields with detected
   paths. The Settings UI autosaves every change (no Save button); resetting to template defaults
-  requires a second confirming click.
+  requires a second confirming click. A settings file that exists but cannot be read is never
+  overwritten: the write answers `409 SETTINGS_UNREADABLE`.
 - **`retention`**: desk history pruning limits (`0` = unlimited) applied when a new version is
   recorded: oldest unlabeled versions beyond `maxVersions` or older than `maxAgeDays` are dropped and
   unreferenced objects deleted; newest and named versions are always kept.
@@ -155,7 +157,8 @@ fall back to template defaults on read while writes reject invalid values with `
 
 - `dir` may be absolute, `~/…`, or relative (resolved under the first configured root).
 - Roots come from `HWB_PROJECT_ROOTS` (`path.delimiter`-separated), else `projectRoots` in `.hwb/workspace-settings.json` (**Settings → Project roots**), else the default `~/hardware-projects`. Each entry is an absolute or `~/...` folder; a root can be a project folder itself or a folder holding `hwb.yaml` subfolders.
-- Target must resolve **strictly inside** a root and must not exist or be an empty directory.
+- Target must sit **directly** in a root (not nested, not hidden, and not in a root that is itself a
+  project, where it would never be listed) and must not exist or be an empty directory.
 - `name` defaults to the target basename; must be kebab-case (`^[a-z0-9][a-z0-9-]*$`).
 - Workspace settings apply as defaults (adapters, git policy, `verificationMode`, `defaultVariantName`,
   `authorName`); request fields override adapters/git policy/verification mode per project.
@@ -163,7 +166,7 @@ fall back to template defaults on read while writes reject invalid values with `
   path) the initial `verification.mode` decision.
 - Returns `{ id, dir: <absolute>, name }` (`id` = manifest name = `name`).
 - Errors: `400 OUTSIDE_ROOTS` / `INVALID_DIR` / `INVALID_NAME` / `INVALID_VERIFICATION_MODE`,
-  `409 TARGET_NOT_EMPTY`.
+  `409 TARGET_NOT_EMPTY`, `409 PROJECT_EXISTS` (another project already has that name).
 
 ## File contracts
 

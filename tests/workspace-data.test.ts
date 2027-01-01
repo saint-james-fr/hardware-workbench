@@ -1292,7 +1292,6 @@ describe('workspace settings and scaffold defaults', () => {
         pdftotext: '/opt/homebrew/bin/pdftotext',
         easyedaCli: '',
         kicadCli: '/tmp/kicad-cli',
-        skidlPython: '',
       },
       retention: { deskHistoryMaxVersions: 50, deskHistoryMaxAgeDays: 30 },
     });

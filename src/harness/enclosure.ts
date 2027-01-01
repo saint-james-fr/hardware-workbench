@@ -12,9 +12,12 @@ import { z } from 'zod';
 import { apiUrls } from '../shared/urls';
 import { isNonEmptyString, isRecord } from '../shared/guards.ts';
 import type { EnclosureFinding, EnclosurePartReport, EnclosurePrinter, EnclosureView } from '../shared/workspace-types';
+import { normalizeProjectFolder } from './safe-path.ts';
 import { mutableManifestScopeForVariant } from './eda-config.ts';
 import { readCachedYamlObject } from './file-cache.ts';
-import { cachedSha256Artifact, listVisualizationVariants } from './visualization.ts';
+import { listCircuitVariants } from './circuit-files.ts';
+import { formatFinding } from './finding.ts';
+import { cachedSha256Artifact } from './visualization.ts';
 
 export const ENCLOSURE_ADAPTER_IDS = ['none', 'build123d'] as const;
 export type EnclosureAdapterId = (typeof ENCLOSURE_ADAPTER_IDS)[number];
@@ -91,7 +94,14 @@ const printerSchema = z.strictObject({
 const configSchema = z.strictObject({
   adapter: z.enum(ENCLOSURE_ADAPTER_IDS).default('none'),
   project_dir: text
-    .refine((dir) => !/^[\\/]|(^|[\\/])\.\.([\\/]|$)/.test(dir), 'must stay inside the project')
+    .transform((dir, ctx) => {
+      try {
+        return normalizeProjectFolder(dir, 'enclosure.project_dir');
+      } catch (error) {
+        ctx.addIssue(error instanceof Error ? error.message : String(error));
+        return z.NEVER;
+      }
+    })
     .default('mechanical'),
   python_path: text.nullable().default(null),
   printer: printerSchema.default(printerSchema.parse({})),
@@ -431,7 +441,7 @@ export const validateEnclosureProject = (
   const { config, issues } = validateEnclosureBlock(raw);
   findings.push(...issues);
   if (config.adapter === 'none' || issues.length > 0) return;
-  const known = listVisualizationVariants(root);
+  const known = listCircuitVariants(root);
   const manifest = readCachedYamlObject(join(root, manifestRel(config)));
   const built = manifest && isRecord(manifest.variants) ? Object.keys(manifest.variants) : [];
   for (const variant of built.filter((id) => !known.includes(id))) {
@@ -459,15 +469,6 @@ export const validateEnclosureProject = (
   }
 };
 
-const findingLine = (finding: EnclosureFinding): string => {
-  const hints = [
-    finding.expected !== undefined ? `expected=${String(finding.expected)}` : '',
-    finding.actual !== undefined ? `actual=${String(finding.actual)}` : '',
-    finding.next_action !== undefined ? `next=${finding.next_action}` : '',
-  ].filter(Boolean);
-  return `${finding.severity === 'error' ? 'ERROR' : 'WARN'} [${finding.code}] ${finding.ref}: ${finding.message}${hints.length > 0 ? ` (${hints.join('; ')})` : ''}`;
-};
-
 export const formatEnclosureReport = (result: {
   status: string;
   variant: string | null;
@@ -482,6 +483,6 @@ export const formatEnclosureReport = (result: {
       ([name, part]) =>
         `  ${name}: ${part.size_mm.join(' × ')} mm, ${part.mass_g} g solid, thinnest wall ${part.thinnest_wall_mm} mm, nearest part ${part.nearest_component ?? '-'} ${part.nearest_component_mm ?? '-'} mm${part.screw_engagement_mm !== null ? `, ${part.screw_engagement_mm} mm of thread` : ''}`,
     ),
-    ...result.findings.map(findingLine),
+    ...result.findings.map((finding) => formatFinding(finding)),
   ].join('\n');
 };

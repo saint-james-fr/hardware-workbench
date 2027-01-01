@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -52,38 +52,6 @@ describe('workspace toolchain paths', () => {
       ok: false,
       code: 'PDFTOTEXT_UNAVAILABLE',
     });
-  });
-
-  it('auto-discovers a workspace virtualenv that has SKiDL installed', () => {
-    if (process.platform === 'win32') return;
-    const home = mkdtempSync(join(tmpdir(), 'hwb-tools-skidl-'));
-    temps.push(home);
-    const emptyBin = join(home, 'empty-bin');
-    mkdirSync(emptyBin);
-    const venvRoot = join(home, 'projects', 'pedal', '.venv');
-    mkdirSync(join(venvRoot, 'bin'), { recursive: true });
-    const python = join(venvRoot, 'bin', 'python');
-    writeFileSync(python, '#!/bin/sh\nexit 0\n', 'utf8');
-    chmodSync(python, 0o755);
-    const site = join(venvRoot, 'lib', 'python3.12', 'site-packages');
-    mkdirSync(join(site, 'skidl'), { recursive: true });
-    mkdirSync(join(site, 'skidl-2.3.0.dist-info'), { recursive: true });
-    writeFileSync(
-      join(site, 'skidl-2.3.0.dist-info', 'METADATA'),
-      'Metadata-Version: 2.1\nName: skidl\nVersion: 2.3.0\n',
-      'utf8',
-    );
-    const tools = { ...defaultWorkspaceSettings().tools };
-    const statuses = detectWorkspaceTools(tools, {
-      home,
-      envPath: emptyBin,
-      searchRoots: [join(home, 'projects')],
-    });
-    const skidl = statuses.find((status) => status.key === 'skidlPython')!;
-    expect(skidl.available).toBe(true);
-    expect(skidl.resolved).toBe(python);
-    expect(skidl.version).toBe('2.3.0');
-    expect(skidl.detail).toContain('virtualenv');
   });
 
   it('finds bare commands on the supplied PATH', () => {

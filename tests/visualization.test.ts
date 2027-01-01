@@ -3,7 +3,8 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { makeTempProject, validateManifest, validateProject, type Finding } from '../src/harness/project.ts';
+import type { Finding } from '../src/harness/finding.ts';
+import { makeTempProject, validateManifest, validateProject } from '../src/harness/project.ts';
 import {
   detectBlender,
   formatVisualizationAdaptersMarkdown,

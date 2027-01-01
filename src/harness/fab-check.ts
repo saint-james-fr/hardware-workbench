@@ -9,6 +9,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
+import { applyWaivers, formatFinding } from './finding.ts';
 import { RIGID_TYPES, rigidDef, type PartSpec } from '../engine/compile/intent/parts-from-spec.ts';
 import { assertValidBomVariant, locateBomRevision, parseCsvRows } from './bom.ts';
 import { mutableManifestScopeForVariant } from './eda-config.ts';
@@ -274,7 +275,7 @@ export const runFabCheck = (
   if (!existsSync(join(root, 'hwb.yaml'))) throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
   const variant = assertValidBomVariant(options.variant);
   const constraintsPath = `spec/fab-constraints/${variant}.yaml`;
-  const findings: FabFinding[] = [];
+  let findings: FabFinding[] = [];
   const ran = new Set<FabCheckCode>();
 
   const report = (
@@ -1186,12 +1187,7 @@ export const runFabCheck = (
     }
   }
 
-  for (const finding of findings) {
-    const waiver = c.waivers.find((w) => w.code === finding.code && w.ref === finding.ref);
-    if (!waiver || finding.severity !== 'error') continue;
-    finding.severity = 'warning';
-    finding.message += ` [waived by ${waiver.by}: ${waiver.reason}]`;
-  }
+  findings = applyWaivers(findings, c.waivers);
 
   const checks = Object.fromEntries(
     FAB_CHECK_CODES.map((code) => [
@@ -1214,16 +1210,7 @@ export const formatFabCheck = (result: FabCheckResult): string => {
   return [
     `Fab check: ${result.status.toUpperCase()} (${errors} errors, ${result.findings.length - errors} warnings)`,
     `Constraints: ${result.constraintsPath}`,
-    ...result.findings.map(formatValidateFindingLine),
+    ...result.findings.map((finding) => formatFinding(finding)),
     ...(['fail', 'pass', 'not-run'] as const).map((state) => `Checks ${state}: ${byState(state).join(', ') || '-'}`),
   ].join('\n');
-};
-
-const formatValidateFindingLine = (f: FabFinding): string => {
-  const hints = [
-    f.expected !== undefined ? `expected=${String(f.expected)}` : '',
-    f.actual !== undefined ? `actual=${String(f.actual)}` : '',
-    f.next_action !== undefined ? `next=${f.next_action}` : '',
-  ].filter(Boolean);
-  return `${f.severity === 'error' ? 'ERROR' : 'WARN'} [${f.code}] ${f.ref}: ${f.message}${hints.length > 0 ? ` (${hints.join('; ')})` : ''}`;
 };

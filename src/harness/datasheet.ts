@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import type { Finding } from './project';
+import type { Finding } from './finding.ts';
 import { resolvePdfToTextBinary } from './workspace-tools';
 import { isNonEmptyString } from '../shared/guards';
 import { ensureProjectRoot } from './safe-path';
@@ -42,13 +42,6 @@ export const parseStrictIsoTimestamp = (value: unknown): number | null => {
   if (day > daysInMonth || hour > 23 || minute > 59 || second > 59) return null;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : null;
-};
-
-/** True when `abs` resolves to a path strictly inside `root` (no `..` false positives). */
-export const isContainedPath = (root: string, abs: string): boolean => {
-  const rel = relative(resolve(root), abs);
-  if (rel === '' || isAbsolute(rel)) return false;
-  return rel !== '..' && !rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`);
 };
 
 const writeSidecarAndPdf = (

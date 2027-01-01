@@ -24,6 +24,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { resolveInsideRoot } from './safe-path.ts';
 
 export type AppendJsonlOptions = {
   /** Serialize appends across processes with a sibling hidden lock file. Default true. */
@@ -149,3 +150,7 @@ export const appendJsonlRecord = (
     release?.();
   }
 };
+
+/** Append to an event stream of a project; a stream that links out of the project is refused. */
+export const appendProjectJsonl = (projectDir: string, rel: string, record: Record<string, unknown>): void =>
+  appendJsonlRecord(resolveInsideRoot(projectDir, rel), record);

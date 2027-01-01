@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { isContainedPath, parseStrictIsoTimestamp, quoteMatchesPageText, readPdfPageText } from './datasheet.js';
+import { parseStrictIsoTimestamp, quoteMatchesPageText, readPdfPageText } from './datasheet.js';
+import { isContainedPath } from './safe-path.ts';
 import {
   findDatasheetTemplate,
   findDatasheetTemplateParameter,
   templateParamMatchesText,
 } from './datasheet-templates.js';
-import type { Finding } from './project.js';
+import type { Finding } from './finding.ts';
 import { isRecord } from '../shared/guards.js';
 
 const MPN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

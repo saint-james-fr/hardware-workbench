@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { listCircuitFiles } from './circuit-files.ts';
 import { adaptersCompatible, manifestScopeForVariant, resolveEffectiveEda } from './eda-config.ts';
 import {
   customSectionNames,
@@ -145,49 +146,39 @@ const partBlockLabels = (spec: Record<string, unknown>): string[] => [
 ];
 
 const readCircuitDocs = (root: string): CircuitDoc[] => {
-  const dir = join(root, 'circuits');
-  if (!existsSync(dir)) return [];
   const docs: CircuitDoc[] = [];
-  const walk = (current: string): void => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const abs = join(current, entry.name);
-      if (entry.isDirectory()) {
-        walk(abs);
-        continue;
-      }
-      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
-      const parsed = readCachedYamlObject(abs);
-      if (parsed === null || !isRecord(parsed.parts)) continue;
-      const parts: Record<string, Record<string, unknown>> = {};
-      for (const [ref, spec] of Object.entries(parsed.parts)) {
-        if (isRecord(spec)) parts[ref] = spec;
-      }
-      const nets: Record<string, string[]> = {};
-      if (isRecord(parsed.nets)) {
-        for (const [name, pins] of Object.entries(parsed.nets)) {
-          if (Array.isArray(pins)) {
-            nets[name] = pins.filter((pin): pin is string => typeof pin === 'string');
-          }
+  for (const rel of listCircuitFiles(root)) {
+    const abs = join(root, rel);
+    const parsed = readCachedYamlObject(abs);
+    if (parsed === null || !isRecord(parsed.parts)) continue;
+    const parts: Record<string, Record<string, unknown>> = {};
+    for (const [ref, spec] of Object.entries(parsed.parts)) {
+      if (isRecord(spec)) parts[ref] = spec;
+    }
+    const nets: Record<string, string[]> = {};
+    if (isRecord(parsed.nets)) {
+      for (const [name, pins] of Object.entries(parsed.nets)) {
+        if (Array.isArray(pins)) {
+          nets[name] = pins.filter((pin): pin is string => typeof pin === 'string');
         }
       }
-      const meta = isRecord(parsed.meta) ? parsed.meta : null;
-      const blocks = [
-        ...stringList(parsed.block),
-        ...stringList(parsed.blocks),
-        ...stringList(meta?.block),
-        ...stringList(meta?.blocks),
-      ];
-      const docName = isNonEmptyString(parsed.name) ? parsed.name.trim() : null;
-      docs.push({
-        path: relative(root, abs).split('\\').join('/'),
-        name: docName,
-        blocks: [...new Set(blocks)],
-        parts,
-        nets,
-      });
     }
-  };
-  walk(dir);
+    const meta = isRecord(parsed.meta) ? parsed.meta : null;
+    const blocks = [
+      ...stringList(parsed.block),
+      ...stringList(parsed.blocks),
+      ...stringList(meta?.block),
+      ...stringList(meta?.blocks),
+    ];
+    const docName = isNonEmptyString(parsed.name) ? parsed.name.trim() : null;
+    docs.push({
+      path: relative(root, abs).split('\\').join('/'),
+      name: docName,
+      blocks: [...new Set(blocks)],
+      parts,
+      nets,
+    });
+  }
   return docs.sort((a, b) => a.path.localeCompare(b.path));
 };
 

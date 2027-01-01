@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { isValidVariantName } from '../shared/workspace-settings.js';
+import { circuitFileId, listCircuitFiles } from './circuit-files.ts';
 import { validateBomItemExtras } from './bom-extras.js';
 import { resolveVariantBuildConfig } from './build-config.js';
-import type { Finding } from './project';
+import type { Finding } from './finding.ts';
 import { isNonEmptyString, isRecord } from '../shared/guards.js';
 import { ensureProjectRoot } from './safe-path.js';
 
@@ -124,27 +125,9 @@ export const assertValidBomVariant = (variant: unknown): string => {
   return variant;
 };
 
-// Scan project circuit variant ids (circuits YAML files minus library.yaml).
-export const listProjectVariantIds = (projectDir: string): string[] => {
-  const root = resolve(projectDir);
-  const circuitsDir = join(root, 'circuits');
-  if (!existsSync(circuitsDir)) return [];
-  const ids: string[] = [];
-  const walk = (dir: string, rel: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const abs = join(dir, entry.name);
-      const relPath = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        walk(abs, relPath);
-        continue;
-      }
-      if (!/\.ya?ml$/i.test(entry.name) || /^library\.ya?ml$/i.test(entry.name)) continue;
-      ids.push(relPath.replace(/\.ya?ml$/i, ''));
-    }
-  };
-  walk(circuitsDir, '');
-  return ids.sort();
-};
+/** Ids of all circuits of the project, subfolders included. */
+export const listProjectVariantIds = (projectDir: string): string[] =>
+  listCircuitFiles(resolve(projectDir)).map(circuitFileId);
 
 /** Variant folders that currently hold a BOM store. */
 export const listBomVariantIds = (projectDir: string): string[] => {

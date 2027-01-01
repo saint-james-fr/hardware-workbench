@@ -335,8 +335,8 @@ Manual Cursor-compatible config (project-scoped; start **readonly**):
 ### 3d. SKiDL (optional Python netlist generation)
 
 SKiDL generates KiCad-format netlists programmatically; HWB imports them through the same
-`adapter kicad-import` path. Install it in an isolated venv (Python 3.10+) and point workspace
-Settings -> Local toolchain -> SKiDL Python (or `tools.skidlPython`) at that interpreter:
+`adapter kicad-import` path. HWB never runs SKiDL itself, so there is nothing to configure: install it
+in an isolated venv (Python 3.10+):
 
 ```bash
 python3 -m venv ~/.venvs/skidl

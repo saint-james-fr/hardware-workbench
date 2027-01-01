@@ -7,14 +7,16 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, type Di
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { stringify as stringifyYaml } from 'yaml';
-import { isContainedPath, parseStrictIsoTimestamp } from './datasheet.js';
+import { parseStrictIsoTimestamp } from './datasheet.js';
+import { isContainedPath, resolveInsideRoot } from './safe-path.ts';
+import { WorkspaceDataError } from './workspace-error.ts';
 import { readCachedJsonl, readCachedYamlObject } from './file-cache.js';
-import { appendJsonlRecord } from './jsonl.js';
+import { appendProjectJsonl } from './jsonl.js';
 import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext, type HwbContext } from './project.js';
-import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds } from './bom.js';
+import { bomCurrentPath, listBomVariantIds } from './bom.js';
 import { projectDefaultsFromManifest } from './build-config.js';
 import { resolveEffectiveBuildConfig, variantOverridesFromDoc } from '../shared/build-config.js';
 import type {
@@ -42,9 +44,6 @@ const DOC_GROUPS: Record<string, ProjectDocEntry['group']> = {
   visualization: 'visualization',
   mechanical: 'mechanical',
 };
-
-/** Top-level dirs a project file endpoint may serve (read-only docs drawer). */
-const READABLE_PREFIXES = [...Object.keys(DOC_GROUPS), 'assets'];
 
 /** Cheap stat stamp used to validate cached project summaries without re-reading files. */
 const fileStamp = (file: string): string => {
@@ -483,7 +482,6 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
   }
   const focusVariant = variants.find((variant) => bomRevisions[variant.id] !== null) ?? variants[0] ?? null;
   const bomRevision = focusVariant ? (bomRevisions[focusVariant.id] ?? null) : null;
-  void bomVariantCurrentRel;
   return {
     id,
     name: id,
@@ -515,8 +513,7 @@ const summaryForDir = (dir: string, repoRoot: string | null): ProjectSummary | n
     summaryCache.delete(key);
     return null;
   }
-  // `projectFromDir` may migrate legacy BOM files, so re-stamp after it ran.
-  summaryCache.set(key, { signature: projectSignature(dir), summary });
+  summaryCache.set(key, { signature, summary });
   return summary;
 };
 
@@ -547,9 +544,18 @@ export const discoverProjects = (roots: string[], repoRoot: string | null = null
   return projects.sort((a, b) => a.id.localeCompare(b.id));
 };
 
+/** The project with this id. Two folders with the same id are refused: a guess would edit or delete the wrong one. */
 export const findProject = (roots: string[], id: string, repoRoot: string | null = null): ProjectSummary | null => {
   if (!/^[\w.-]+$/.test(id)) return null;
-  return discoverProjects(roots, repoRoot).find((p) => p.id === id) ?? null;
+  const found = discoverProjects(roots, repoRoot).filter((p) => p.id === id);
+  if (found.length > 1) {
+    throw new WorkspaceDataError(
+      409,
+      'PROJECT_ID_AMBIGUOUS',
+      `${found.length} folders hold a project named "${id}": ${found.map((p) => p.dir).join(', ')}. Change \`name\` in the hwb.yaml of one of them, or move it out of the project folders.`,
+    );
+  }
+  return found[0] ?? null;
 };
 
 export type ProjectDetailOptions = {
@@ -579,46 +585,10 @@ export const projectDetail = (
   };
 };
 
-/** Safe resolution of a project-relative file for reading/writing docs endpoints. */
-export const resolveProjectPath = (projectDir: string, rel: string, mode: 'read' | 'lock' = 'read'): string => {
-  const normalized = rel.replaceAll('\\', '/').replace(/^\/+/, '');
-  if (!normalized || normalized.includes('\0')) throw new Error('Invalid path');
-  if (normalized.split('/').includes('..')) throw new Error('Path escapes project root');
-  const first = normalized.split('/')[0] ?? '';
-  if (mode === 'read') {
-    if (!READABLE_PREFIXES.includes(first) && normalized !== 'hwb.yaml') {
-      throw new Error(`Reading is limited to project docs dirs (${READABLE_PREFIXES.join(', ')})`);
-    }
-  } else if (first !== 'locks' || !/^locks\/[\w.-]+\.yaml$/.test(normalized)) {
-    throw new Error('Writing is limited to locks/*.yaml');
-  }
-  if (mode === 'read' && !/^[\w./-]+$/.test(normalized)) throw new Error('Invalid characters in path');
-  const abs = path.resolve(projectDir, normalized);
-  const fromRoot = path.relative(projectDir, abs);
-  if (fromRoot.startsWith('..') || path.isAbsolute(fromRoot)) throw new Error('Path escapes project root');
-  return abs;
-};
-
-export const projectContentType = (rel: string): string => {
-  if (/\.pdf$/i.test(rel)) return 'application/pdf';
-  if (/\.(jpe?g)$/i.test(rel)) return 'image/jpeg';
-  if (/\.png$/i.test(rel)) return 'image/png';
-  if (/\.webp$/i.test(rel)) return 'image/webp';
-  if (/\.gif$/i.test(rel)) return 'image/gif';
-  if (/\.svg$/i.test(rel)) return 'image/svg+xml; charset=utf-8';
-  if (/\.jsonl$/i.test(rel)) return 'application/x-ndjson; charset=utf-8';
-  if (/\.json$/i.test(rel)) return 'application/json; charset=utf-8';
-  if (/\.ya?ml$/i.test(rel)) return 'text/yaml; charset=utf-8';
-  if (/\.md$/i.test(rel)) return 'text/markdown; charset=utf-8';
-  if (/\.csv$/i.test(rel)) return 'text/csv; charset=utf-8';
-  return 'text/plain; charset=utf-8';
-};
-
-/** Read a safe project file as a Buffer (text or PDF). */
-export const readProjectFile = (projectDir: string, rel: string): Buffer => {
-  const abs = resolveProjectPath(projectDir, rel, 'read');
-  if (!existsSync(abs)) throw new Error(`Not found: ${rel}`);
-  return readFileSync(abs);
+/** Absolute path of a lock file; anything else than `locks/<name>.yaml` inside the project is refused. */
+export const resolveLockPath = (projectDir: string, rel: string): string => {
+  if (!/^locks\/[\w.-]+\.yaml$/.test(rel)) throw new Error('Writing is limited to locks/*.yaml');
+  return resolveInsideRoot(projectDir, rel, { label: 'Lock path' });
 };
 
 export type LockEventInput = {
@@ -650,7 +620,7 @@ export const appendLockEvent = (projectDir: string, input: LockEventInput): Reco
   if (input.evidence_sha256) record.evidence_sha256 = input.evidence_sha256;
   if (typeof input.reason === 'string' && input.reason.trim()) record.reason = input.reason.trim();
   if (typeof input.note === 'string' && input.note.trim()) record.note = input.note.trim();
-  appendJsonlRecord(path.join(projectDir, 'events', 'locks.jsonl'), record);
+  appendProjectJsonl(projectDir, 'events/locks.jsonl', record);
   return record;
 };
 
@@ -692,7 +662,7 @@ export const setProjectLock = (
   },
 ): ProjectLock => {
   if (input.actor !== 'human') throw new Error('Only a human can lock or unlock physical facts');
-  const abs = resolveProjectPath(projectDir, rel, 'lock');
+  const abs = resolveLockPath(projectDir, rel);
   if (!existsSync(abs)) throw new Error(`Lock file not found: ${rel}`);
   const cached = readCachedYamlObject(abs);
   if (!cached) throw new Error(`Cannot parse ${rel}`);

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { mockWorkspaceHref, surfaceRedirect } from '../scripts/vite-surface-routing';
+import { surfaceRedirect } from '../scripts/vite-surface-routing';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -51,29 +51,8 @@ describe('dev surface routing', () => {
     expect(to('/app/?page=bench&project=p')).toBeUndefined();
   });
 
-  it('redirects design-lab mock pages to real workspace routes', () => {
-    expect(surfaceRedirect('/docs/workbench/mock/projects.html')).toEqual({
-      status: 302,
-      location: '/app/?page=projects',
-    });
-    expect(surfaceRedirect('/docs/workbench/mock/kickoff.html')).toEqual({
-      status: 302,
-      location: '/app/?page=kickoff',
-    });
-    expect(surfaceRedirect('/docs/workbench/mock/project-home.html')).toEqual({
-      status: 302,
-      location: '/app/?page=home&project=demo-pedal&variant=prototype-v1',
-    });
-    expect(surfaceRedirect('/docs/workbench/mock/bredbord.html')).toEqual({
-      status: 302,
-      location: '/app/?page=bredbord&project=demo-pedal&variant=prototype-v1',
-    });
-    expect(surfaceRedirect('/docs/workbench/mock/')).toEqual({
-      status: 302,
-      location: '/app/?page=projects',
-    });
-    expect(mockWorkspaceHref('bench-multimeter.html')).toBe('/app/?page=bench&project=demo-pedal&variant=prototype-v1');
-    expect(mockWorkspaceHref('unknown.html')).toBe('/app/?page=projects');
+  it('serves the mocks as files, so that a new one can be opened', () => {
+    expect(surfaceRedirect('/docs/workbench/mock/projects.html')).toBeNull();
   });
 
   it('leaves real app assets and APIs untouched', () => {

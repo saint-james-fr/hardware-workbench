@@ -1,13 +1,13 @@
 // Shared helpers for workspace read models, settings/project lifecycle and UI commands.
 // Kept internal to the workspace module; callers use the workspace-data.ts facade.
 
+import { WorkspaceDataError } from '../workspace-error.ts';
 import { atomicWriteFile } from '../atomic-write';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import path from 'node:path';
-import { isContainedPath } from '../datasheet';
+import { resolveInsideRoot } from '../safe-path.ts';
 import { readCachedText } from '../file-cache';
 import { normalizeProjectPath } from '../../shared/project-links';
-import { projectContentType } from '../project-registry';
 import { apiUrls } from '../../shared/urls';
 import type { DocLock, DocLocksFile } from '../../shared/workspace-types';
 import { isRecord } from '../../shared/guards';
@@ -40,19 +40,35 @@ export const WORKSPACE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const WORKSPACE_IMAGE_MAX_COUNT = 12;
 export const WORKSPACE_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif)$/i;
 
-export const workspaceContentType = (rel: string): string => {
-  if (/\.zip$/i.test(rel)) return 'application/zip';
-  if (/\.tsv$/i.test(rel)) return 'text/tab-separated-values; charset=utf-8';
-  if (/\.(jpe?g)$/i.test(rel)) return 'image/jpeg';
-  if (/\.png$/i.test(rel)) return 'image/png';
-  if (/\.webp$/i.test(rel)) return 'image/webp';
-  if (/\.gif$/i.test(rel)) return 'image/gif';
-  if (/\.svg$/i.test(rel)) return 'image/svg+xml; charset=utf-8';
-  if (/\.glb$/i.test(rel)) return 'model/gltf-binary';
-  if (/\.(stl|3mf|step)$/i.test(rel)) return 'application/octet-stream';
-  if (/\.(eprj3?|epcb2?|epro)$/i.test(rel)) return 'application/octet-stream';
-  return projectContentType(rel);
+const CONTENT_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  zip: 'application/zip',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  svg: 'image/svg+xml; charset=utf-8',
+  glb: 'model/gltf-binary',
+  stl: 'application/octet-stream',
+  '3mf': 'application/octet-stream',
+  step: 'application/octet-stream',
+  eprj: 'application/octet-stream',
+  eprj3: 'application/octet-stream',
+  epcb: 'application/octet-stream',
+  epcb2: 'application/octet-stream',
+  epro: 'application/octet-stream',
+  jsonl: 'application/x-ndjson; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  yaml: 'text/yaml; charset=utf-8',
+  yml: 'text/yaml; charset=utf-8',
+  md: 'text/markdown; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  tsv: 'text/tab-separated-values; charset=utf-8',
 };
+
+export const workspaceContentType = (rel: string): string =>
+  CONTENT_TYPES[path.extname(rel).slice(1).toLowerCase()] ?? 'text/plain; charset=utf-8';
 
 export type WorkspaceContentMeta = {
   realPath: string;
@@ -66,34 +82,15 @@ export type WorkspaceContentMeta = {
 /** Validate a project-relative artifact path and return stat metadata (no file body read). */
 export const statWorkspaceContent = (projectDir: string, rel: string): WorkspaceContentMeta => {
   const normalized = rel.replaceAll('\\', '/').replace(/^\/+/, '');
-  if (!normalized || normalized.includes('\0')) {
-    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Invalid path');
-  }
-  if (normalized.split('/').includes('..') || normalized.startsWith('/')) {
-    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
-  }
+  const abs = safeProjectPath(projectDir, normalized);
   const first = normalized.split('/')[0] ?? '';
   if (!WORKSPACE_READ_GROUPS.has(first) && !WORKSPACE_READ_ROOT_FILES.has(normalized)) {
     throw new WorkspaceDataError(403, 'PATH_NOT_READABLE', `Reading is limited to project files: ${normalized}`);
   }
-  const abs = path.resolve(projectDir, normalized);
-  if (!isContainedPath(projectDir, abs)) {
-    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
-  }
   if (!existsSync(abs)) {
     throw new WorkspaceDataError(404, 'FILE_NOT_FOUND', `Not found: ${normalized}`);
   }
-  let real: string;
-  try {
-    real = realpathSync(abs);
-    const rootReal = realpathSync(projectDir);
-    if (!isContainedPath(rootReal, real)) {
-      throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
-    }
-  } catch (error) {
-    if (error instanceof WorkspaceDataError) throw error;
-    throw new WorkspaceDataError(404, 'FILE_NOT_FOUND', `Not found: ${normalized}`);
-  }
+  const real = realpathSync(abs);
   const stat = statSync(real);
   if (stat.isDirectory()) {
     throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path is a directory');
@@ -120,18 +117,6 @@ export const readWorkspaceContent = (projectDir: string, rel: string): { data: B
   const meta = statWorkspaceContent(projectDir, rel);
   return { data: readFileSync(meta.realPath), contentType: meta.contentType };
 };
-
-export class WorkspaceDataError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.name = 'WorkspaceDataError';
-    this.code = code;
-    this.status = status;
-  }
-}
 
 export const statFile = (file: string): { bytes: number; updatedAt: string | null } => {
   try {
@@ -221,17 +206,11 @@ export const realpathOfExistingAncestor = (abs: string): string => {
 
 /** Resolve a project-relative path and verify it (including symlinks) stays inside the project. */
 export const safeProjectPath = (projectDir: string, rel: string): string => {
-  if (rel.includes('\0')) throw new WorkspaceDataError(400, 'INVALID_PATH', 'Invalid project path');
-  const abs = path.resolve(projectDir, rel);
-  if (!isContainedPath(projectDir, abs)) {
-    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
+  try {
+    return resolveInsideRoot(projectDir, rel);
+  } catch (error) {
+    throw new WorkspaceDataError(400, 'INVALID_PATH', error instanceof Error ? error.message : String(error));
   }
-  const rootReal = realpathSync(projectDir);
-  const targetReal = realpathOfExistingAncestor(abs);
-  if (targetReal !== rootReal && !isContainedPath(rootReal, targetReal)) {
-    throw new WorkspaceDataError(400, 'INVALID_PATH', 'Path escapes project root');
-  }
-  return abs;
 };
 
 /** Sniff an uploaded raster image from its magic bytes; SVG/HTML/scripts are never accepted. */

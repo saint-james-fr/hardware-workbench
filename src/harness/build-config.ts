@@ -3,7 +3,13 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readCachedYamlObject } from './file-cache.js';
+import { WorkspaceDataError } from './workspace-error.ts';
+import { isRecord } from '../shared/guards.ts';
 import {
+  ASSEMBLY_SMD_MODES,
+  BUILD_MEDIA,
+  DESK_MODES,
+  isAssemblySmd,
   isBuildMedium,
   isDeskMode,
   normalizeAssemblyConfig,
@@ -95,4 +101,44 @@ export const readBuildConfigView = (projectDir: string, variantId: string | null
     },
     effective,
   };
+};
+
+/** Build settings from a request. `undefined` leaves a value alone, `null` clears it. */
+export type BuildConfigInput = {
+  buildMedium?: BuildMedium | null;
+  deskMode?: DeskMode | null;
+  assembly?: AssemblyConfig | null;
+};
+
+/** Check `buildMedium`, `deskMode` and `assembly` of a request body; throws a 400 that names the bad one. */
+export const parseBuildConfigInput = (input: Record<string, unknown>): BuildConfigInput => {
+  const out: BuildConfigInput = {};
+  const { buildMedium, deskMode, assembly } = input;
+  const invalid = (code: string, name: string, value: unknown, allowed: readonly string[]) =>
+    new WorkspaceDataError(400, code, `Invalid ${name} ${JSON.stringify(value)} (allowed: ${allowed.join(', ')})`);
+
+  if (buildMedium === null || isBuildMedium(buildMedium)) out.buildMedium = buildMedium;
+  else if (buildMedium !== undefined) throw invalid('INVALID_BUILD_MEDIUM', 'buildMedium', buildMedium, BUILD_MEDIA);
+
+  if (deskMode === null || isDeskMode(deskMode)) out.deskMode = deskMode;
+  else if (deskMode !== undefined) throw invalid('INVALID_DESK_MODE', 'deskMode', deskMode, DESK_MODES);
+
+  if (assembly === null) out.assembly = null;
+  else if (assembly !== undefined) {
+    if (!isRecord(assembly)) {
+      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', '`assembly` must be an object with optional smd/breakouts');
+    }
+    if (assembly.smd !== undefined && !isAssemblySmd(assembly.smd)) {
+      throw invalid('INVALID_ASSEMBLY', 'assembly.smd', assembly.smd, ASSEMBLY_SMD_MODES);
+    }
+    const { breakouts } = assembly;
+    if (
+      breakouts !== undefined &&
+      (!Array.isArray(breakouts) || !breakouts.every((id) => typeof id === 'string' && id.trim()))
+    ) {
+      throw new WorkspaceDataError(400, 'INVALID_ASSEMBLY', 'assembly.breakouts must be a list of module ids');
+    }
+    out.assembly = normalizeAssemblyConfig(assembly);
+  }
+  return out;
 };

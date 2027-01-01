@@ -13,7 +13,7 @@
 // never override human physical measurements.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import {
   benchStepKind,
@@ -30,7 +30,8 @@ import {
 } from '../shared/bench-checklist.js';
 import { parseDebugScenarioYaml } from '../shared/debug-scenarios.js';
 import type { DebugProbePoint, DebugScenario, DebugStep } from '../shared/workspace-types.js';
-import type { Finding } from './project.js';
+import { listCircuitFiles } from './circuit-files.ts';
+import type { Finding } from './finding.ts';
 import { compileFromYaml } from '../engine/compile/pipeline.js';
 import { Connectivity } from '../engine/netlist.js';
 import { Simulator, type SimResult } from '../engine/sim/simulator.js';
@@ -154,94 +155,83 @@ const addPartPin = (facts: CircuitFacts, partRef: string, pin: string): void => 
 };
 
 const loadCircuitFacts = (projectDir: string): CircuitFacts[] => {
-  const circuitsDir = join(projectDir, 'circuits');
-  if (!existsSync(circuitsDir)) return [];
   const out: CircuitFacts[] = [];
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const abs = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(abs);
-        continue;
-      }
-      if (!entry.name.endsWith('.yaml') || entry.name === 'library.yaml') continue;
-      const rel = relative(projectDir, abs).split('\\').join('/');
-      let text: string;
-      try {
-        text = readFileSync(abs, 'utf8');
-      } catch {
-        continue;
-      }
-      let parsed: unknown;
-      try {
-        parsed = parseYaml(text);
-      } catch {
-        continue; // validateProject reports CIRCUIT_YAML_PARSE
-      }
-      if (!isRecord(parsed)) continue;
-      const facts: CircuitFacts = {
-        path: rel,
-        text,
-        parts: new Set(),
-        nets: new Set(),
-        pins: new Set(),
-        pinsByPart: new Map(),
-        pinToNet: new Map(),
-      };
-      if (isRecord(parsed.nets)) {
-        for (const [name, pins] of Object.entries(parsed.nets)) {
-          facts.nets.add(name);
-          if (!Array.isArray(pins)) continue;
-          for (const pin of pins) {
-            if (typeof pin !== 'string' || pin.trim() === '') continue;
-            const cleanPin = pin.trim();
-            const dot = cleanPin.indexOf('.');
-            if (dot > 0) {
-              addPartPin(facts, cleanPin.slice(0, dot), cleanPin.slice(dot + 1));
-            }
-            facts.pins.add(cleanPin);
-            if (!facts.pinToNet.has(cleanPin)) facts.pinToNet.set(cleanPin, name);
-          }
-        }
-      }
-      if (Array.isArray(parsed.unconnected)) {
-        for (const entry of parsed.unconnected) {
-          if (typeof entry !== 'string' || entry.trim() === '') continue;
-          const pin = entry.trim();
-          if (pin.endsWith('.*')) continue;
-          const dot = pin.indexOf('.');
-          if (dot > 0) {
-            facts.pins.add(pin);
-            addPartPin(facts, pin.slice(0, dot), pin.slice(dot + 1));
-          }
-        }
-      }
-      if (isRecord(parsed.parts)) {
-        for (const [ref, rawSpec] of Object.entries(parsed.parts)) {
-          facts.parts.add(ref);
-          if (!facts.pinsByPart.has(ref)) facts.pinsByPart.set(ref, new Set());
-          if (!isRecord(rawSpec) || typeof rawSpec.type !== 'string') continue;
-          const spec = rawSpec as unknown as PartSpec;
-          try {
-            if (spec.offBoard !== undefined) {
-              const off = offBoardFromSpec(ref, spec);
-              for (const terminal of off.terminals) addPartPin(facts, ref, terminal);
-            } else if (RIGID_TYPES.has(spec.type)) {
-              const def = rigidDef(ref, spec);
-              for (const pin of def.pins) addPartPin(facts, ref, pin.id);
-            } else if (FLEXIBLE_TYPES.has(spec.type)) {
-              const { def } = flexibleDef(ref, spec);
-              for (const lead of def.leads) addPartPin(facts, ref, lead);
-            }
-          } catch {
-            // Malformed/unknown part specs keep pins referenced by nets/unconnected only.
-          }
-        }
-      }
-      if (facts.parts.size > 0 || facts.nets.size > 0) out.push(facts);
+  for (const rel of listCircuitFiles(projectDir)) {
+    const abs = join(projectDir, rel);
+    let text: string;
+    try {
+      text = readFileSync(abs, 'utf8');
+    } catch {
+      continue;
     }
-  };
-  walk(circuitsDir);
+    let parsed: unknown;
+    try {
+      parsed = parseYaml(text);
+    } catch {
+      continue; // validateProject reports CIRCUIT_YAML_PARSE
+    }
+    if (!isRecord(parsed)) continue;
+    const facts: CircuitFacts = {
+      path: rel,
+      text,
+      parts: new Set(),
+      nets: new Set(),
+      pins: new Set(),
+      pinsByPart: new Map(),
+      pinToNet: new Map(),
+    };
+    if (isRecord(parsed.nets)) {
+      for (const [name, pins] of Object.entries(parsed.nets)) {
+        facts.nets.add(name);
+        if (!Array.isArray(pins)) continue;
+        for (const pin of pins) {
+          if (typeof pin !== 'string' || pin.trim() === '') continue;
+          const cleanPin = pin.trim();
+          const dot = cleanPin.indexOf('.');
+          if (dot > 0) {
+            addPartPin(facts, cleanPin.slice(0, dot), cleanPin.slice(dot + 1));
+          }
+          facts.pins.add(cleanPin);
+          if (!facts.pinToNet.has(cleanPin)) facts.pinToNet.set(cleanPin, name);
+        }
+      }
+    }
+    if (Array.isArray(parsed.unconnected)) {
+      for (const entry of parsed.unconnected) {
+        if (typeof entry !== 'string' || entry.trim() === '') continue;
+        const pin = entry.trim();
+        if (pin.endsWith('.*')) continue;
+        const dot = pin.indexOf('.');
+        if (dot > 0) {
+          facts.pins.add(pin);
+          addPartPin(facts, pin.slice(0, dot), pin.slice(dot + 1));
+        }
+      }
+    }
+    if (isRecord(parsed.parts)) {
+      for (const [ref, rawSpec] of Object.entries(parsed.parts)) {
+        facts.parts.add(ref);
+        if (!facts.pinsByPart.has(ref)) facts.pinsByPart.set(ref, new Set());
+        if (!isRecord(rawSpec) || typeof rawSpec.type !== 'string') continue;
+        const spec = rawSpec as unknown as PartSpec;
+        try {
+          if (spec.offBoard !== undefined) {
+            const off = offBoardFromSpec(ref, spec);
+            for (const terminal of off.terminals) addPartPin(facts, ref, terminal);
+          } else if (RIGID_TYPES.has(spec.type)) {
+            const def = rigidDef(ref, spec);
+            for (const pin of def.pins) addPartPin(facts, ref, pin.id);
+          } else if (FLEXIBLE_TYPES.has(spec.type)) {
+            const { def } = flexibleDef(ref, spec);
+            for (const lead of def.leads) addPartPin(facts, ref, lead);
+          }
+        } catch {
+          // Malformed/unknown part specs keep pins referenced by nets/unconnected only.
+        }
+      }
+    }
+    if (facts.parts.size > 0 || facts.nets.size > 0) out.push(facts);
+  }
   return out.sort((a, b) => a.path.localeCompare(b.path));
 };
 

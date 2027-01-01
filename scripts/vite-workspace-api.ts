@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { IndexHtmlTransformContext, Plugin } from 'vite';
@@ -15,7 +15,6 @@ import {
   editSpecDoc,
   readBenchWorkspace,
   readSpecWorkspace,
-  statWorkspaceContent,
   readWorkspaceContent,
   readWorkspaceOverview,
   attachWorkspaceOrder,
@@ -50,7 +49,14 @@ import type {
   ScaffoldRequest,
   WorkspaceBenchEventInput,
 } from '../src/shared/workspace-types.js';
-import { etagMatches, injectTokenMeta, readJsonObject, sendJson as json, tokenMatches } from './http-util.ts';
+import {
+  errorStatus,
+  injectTokenMeta,
+  readJsonObject,
+  sendJson as json,
+  sendProjectFile,
+  tokenMatches,
+} from './http-util.ts';
 
 /** Header carrying the per-dev-server workspace human-channel token (injected into /app/ HTML). */
 export const WORKSPACE_TOKEN_HEADER = 'x-hwb-workspace-token';
@@ -136,7 +142,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
           try {
             const settings = readWorkspaceSettings(root, settingsOptions);
             const effectiveRoots = workspaceProjectRoots(root, settingsOptions);
-            detectWorkspaceTools(settings.tools, { searchRoots: effectiveRoots });
+            detectWorkspaceTools(settings.tools);
             // Warm project discovery + caches off the request path as well.
             discoverProjects(effectiveRoots, root);
           } catch {
@@ -181,7 +187,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
                 defaults: defaultWorkspaceSettings(),
                 envOverride: Boolean(envRaw && envRaw.trim()),
                 effectiveRoots,
-                toolsStatus: detectWorkspaceTools(settings.tools, { searchRoots: effectiveRoots }),
+                toolsStatus: detectWorkspaceTools(settings.tools),
               });
               return;
             }
@@ -193,7 +199,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               const effectiveRoots = workspaceProjectRoots(root, settingsOptions);
               json(res, 200, {
                 settings,
-                toolsStatus: detectWorkspaceTools(settings.tools, { searchRoots: effectiveRoots }),
+                toolsStatus: detectWorkspaceTools(settings.tools),
                 envOverride: Boolean(envRaw && envRaw.trim()),
                 effectiveRoots,
               });
@@ -319,21 +325,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
               json(res, 400, { error: 'Missing path query' });
               return;
             }
-            const meta = statWorkspaceContent(project.dir, rel);
-            res.setHeader('Cache-Control', 'private, no-cache');
-            res.setHeader('ETag', meta.etag);
-            res.setHeader('Last-Modified', meta.lastModified);
-            if (etagMatches(req.headers['if-none-match'], meta.etag)) {
-              res.statusCode = 304;
-              res.end();
-              return;
-            }
-            const data = readFileSync(meta.realPath);
-            res.statusCode = 200;
-            res.setHeader('Content-Type', meta.contentType);
-            res.setHeader('Content-Length', String(data.byteLength));
-            res.setHeader('X-Content-Type-Options', 'nosniff');
-            res.end(data);
+            sendProjectFile(req, res, project.dir, rel);
             return;
           }
 
@@ -532,7 +524,7 @@ export const workspaceApi = (root: string, options: WorkspaceApiOptions = {}): P
             json(res, error.status, { error: error.message, code: error.code });
             return;
           }
-          json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+          json(res, errorStatus(error, 400), { error: error instanceof Error ? error.message : String(error) });
         }
       });
     },

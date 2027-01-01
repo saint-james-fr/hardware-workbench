@@ -10,6 +10,7 @@ import {
   locateBomRevision,
   resolveBomVariant,
 } from './bom';
+import { listCircuitFiles } from './circuit-files.ts';
 import { isBomExtraKind } from './bom-extras';
 import { analyzeModelGaps } from './model-gaps';
 import { buildContext } from './project';
@@ -136,19 +137,8 @@ const findNetlistFile = (root: string, explicit?: string, preferredVariant?: str
       if (existsSync(candidate)) return candidate;
     }
   }
-  const dir = join(root, 'circuits');
-  if (!existsSync(dir)) return null;
-  const files: string[] = [];
-  const walk = (current: string): void => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const abs = join(current, entry.name);
-      if (entry.isDirectory()) walk(abs);
-      else if (entry.name.endsWith('.yaml') && entry.name !== 'library.yaml') files.push(abs);
-    }
-  };
-  walk(dir);
-  files.sort();
-  for (const file of files) {
+  for (const rel of listCircuitFiles(root)) {
+    const file = join(root, rel);
     const parsed = readCachedYamlObject(file);
     if (parsed !== null && isRecord(parsed.parts)) return file;
   }
@@ -296,8 +286,9 @@ export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptio
   }
 
   for (const finding of context.findings) {
+    if (finding.code === 'DESK_BREDBORD_SKIPPED' && finding.ref === circuit) continue; // reported above
     add({
-      severity: finding.severity === 'error' ? 'error' : 'warning',
+      severity: finding.severity,
       code: finding.code,
       ref: finding.ref,
       expected: finding.expected ?? 'Convention-compliant project files',

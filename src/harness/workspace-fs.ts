@@ -4,16 +4,7 @@
 import { readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-
-export type DirectoryListingEntry = { name: string; path: string };
-
-export type DirectoryListing = {
-  path: string;
-  name: string;
-  parent: string | null;
-  home: string;
-  dirs: DirectoryListingEntry[];
-};
+import type { DirectoryListing } from '../shared/workspace-types.ts';
 
 export class DirectoryListingError extends Error {
   constructor(
@@ -56,7 +47,7 @@ export const listDirectories = (requested?: string | null, options: { home?: str
   } catch {
     throw new DirectoryListingError('UNREADABLE', `Could not read folder: ${real}`);
   }
-  const dirs: DirectoryListingEntry[] = [];
+  const dirs: DirectoryListing['dirs'] = [];
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue;
     const child = path.join(real, entry.name);

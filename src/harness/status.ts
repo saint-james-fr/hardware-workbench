@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { benchmarkState, buildContext, type Finding, type HwbContext } from './project';
+import type { Finding } from './finding.ts';
+import { benchmarkState, buildContext, type HwbContext } from './project';
 import { buildHeaStatus, HEA_ADVISORY_NOTE, type HeaStatus } from './hea.ts';
 import { isRecord } from '../shared/guards.ts';
 
