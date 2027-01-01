@@ -304,9 +304,9 @@ describe('JSONL schema enforcement', () => {
 
 describe('orders validation', () => {
   const seedBom = (project: string): void => {
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
       [
         'revision: 2026-12-18-a',
         'reason: "order test BOM"',
@@ -318,7 +318,7 @@ describe('orders validation', () => {
       ].join('\n'),
     );
     writeFileSync(
-      join(project, 'bom/current.yaml'),
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
       'revision: 2026-12-18-a\nreason: "order test BOM"\nsince: "2026-12-18T00:00:00Z"\n',
     );
   };
@@ -379,13 +379,13 @@ describe('orders validation', () => {
 describe('status gate detail labels seeds and waivers', () => {
   it('labels seeded/waived order and bench details while keeping gates PASS', () => {
     const project = track(makeTempProject({ name: 'status-labels' }));
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
       'revision: 2026-12-18-a\nreason: "status test"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
     );
     writeFileSync(
-      join(project, 'bom/current.yaml'),
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
       'revision: 2026-12-18-a\nreason: "status test"\nsince: "2026-12-18T00:00:00Z"\n',
     );
     mkdirSync(join(project, 'orders/2026-12-18-digikey'), { recursive: true });

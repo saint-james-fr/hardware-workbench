@@ -32,6 +32,7 @@ import {
   displayProjectPath,
   formatValidateFinding,
   makeOutcome,
+  refuseLayoutLoss,
   resolveProjectDir,
   resolveProjectOutputPath,
   resolveProjectPath,
@@ -315,10 +316,14 @@ export const edaOperations = [
         .boolean()
         .optional()
         .describe('Accept partial import with unmapped refs (otherwise the tool result is marked isError)'),
+      layoutReset: z
+        .boolean()
+        .optional()
+        .describe('Allow discarding a desk-pinned placement/wires layout in --out (the human loses their arrangement)'),
       json: z.boolean().optional(),
     }),
     annotations: WRITE,
-    run: ({ projectDir, file, mapping, mappingFile, name, out, allowUnmapped, json }, ctx) => {
+    run: ({ projectDir, file, mapping, mappingFile, name, out, allowUnmapped, layoutReset, json }, ctx) => {
       const dir = resolveProjectDir(ctx, projectDir);
       const fileAbs = resolveProjectPath(dir, file);
       const parsed = parseKicadNetlist(readFileSync(fileAbs, 'utf8'));
@@ -338,8 +343,11 @@ export const edaOperations = [
       let artifactAbs: string | null = null;
       if (out !== undefined) {
         const abs = resolveProjectOutputPath(dir, out, ['circuits']);
+        const yaml = stringifyYaml(result.doc);
+        const refused = layoutReset === true ? null : refuseLayoutLoss(abs, yaml, out);
+        if (refused) return refused;
         mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, stringifyYaml(result.doc), 'utf8');
+        writeFileSync(abs, yaml, 'utf8');
         artifact = relative(dir, abs).split('\\').join('/');
         artifactAbs = abs;
       }

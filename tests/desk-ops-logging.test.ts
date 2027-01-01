@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { TOOL_NAMES, runOperation } from '../src/harness/operations/index.ts';
+import { runOperation } from '../src/harness/operations/index.ts';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { sha256Artifact } from '../src/harness/tool-log';
 
@@ -24,9 +24,8 @@ const readEvents = (projectDir: string): Array<Record<string, unknown>> =>
 
 const run = (name: string, input: unknown) => runOperation(name, input, { repoRoot: ROOT, caller: 'mcp' });
 
-describe('desk and migration operations auto-log artifacts', () => {
+describe('desk operations auto-log artifacts', () => {
   it('logs desk commit, restore and label with artifact sha256', async () => {
-    expect(TOOL_NAMES.filter((name) => name.startsWith('hwb_bom_'))).toContain('hwb_bom_migrate');
     const project = track(makeTempProject({ name: 'desk-ops-log' }));
     mkdirSync(join(project, 'circuits'), { recursive: true });
     const circuit = join(project, 'circuits/prototype-v1.yaml');
@@ -63,35 +62,5 @@ describe('desk and migration operations auto-log artifacts', () => {
     expect(commitOut.sha256).toBe(sha256Artifact(circuit));
     expect((events[2]!.outputs as { artifact: string }).artifact).toBe('.hwb/desk-history/prototype-v1/index.jsonl');
     expect(validateProject(project).findings.filter((finding) => finding.code.startsWith('JSONL'))).toEqual([]);
-  });
-
-  it('logs bom migrate with hashed migrated artifacts', async () => {
-    const project = track(makeTempProject({ name: 'bom-migrate-log' }));
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
-    writeFileSync(
-      join(project, 'bom/versions/2026-12-19-a.yaml'),
-      'revision: 2026-12-19-a\nreason: "legacy"\nitems:\n  - { ref: U1, mpn: TL072CP, qty: 1 }\n',
-    );
-    writeFileSync(
-      join(project, 'bom/current.yaml'),
-      'revision: 2026-12-19-a\nreason: "legacy"\nsince: "2026-12-19T00:00:00Z"\n',
-    );
-    const migrated = await run('hwb_bom_migrate', { projectDir: project });
-    expect(migrated.ok).toBe(true);
-    expect(migrated.structured).toMatchObject({ migrated: true });
-    const event = readEvents(project).at(-1)!;
-    expect(event.tool).toBe('hwb_bom_migrate');
-    const outputs = event.outputs as {
-      artifact?: string;
-      sha256?: string;
-      artifacts: Array<{ path: string; sha256: string }>;
-    };
-    expect(outputs.artifacts.length).toBeGreaterThan(0);
-    for (const artifact of outputs.artifacts) {
-      expect(artifact.sha256).toBe(sha256Artifact(join(project, artifact.path)));
-    }
-    if (outputs.artifact) {
-      expect(outputs.sha256).toBe(sha256Artifact(join(project, outputs.artifact)));
-    }
   });
 });

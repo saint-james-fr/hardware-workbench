@@ -4,7 +4,7 @@ import { stringify as stringifyYaml } from 'yaml';
 import {
   assertValidBomRevisionId,
   locateBomRevision,
-  migrateLegacyBom,
+  findColumn,
   parseCsvRows,
   readBomVersion,
   resolveBomVariant,
@@ -77,12 +77,6 @@ const isGitIgnoredOrderBlob = (fileName: string): boolean => {
 const asTrimmedString = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
 
-const headerKey = (value: string): string =>
-  value
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '');
-
 const normalizePartKey = (value: unknown): string => {
   if (typeof value === 'string') return value.trim().toUpperCase();
   if (typeof value === 'number') return String(value).trim().toUpperCase();
@@ -92,11 +86,6 @@ const normalizePartKey = (value: unknown): string => {
 const bomQtyOf = (item: BomItem): number | null => {
   if (item.qty === undefined) return 1;
   return typeof item.qty === 'number' && Number.isFinite(item.qty) && item.qty > 0 ? item.qty : null;
-};
-
-const findColumn = (rawHeader: string[], aliases: string[]): number => {
-  const normalizedAliases = aliases.map(headerKey);
-  return rawHeader.findIndex((cell) => normalizedAliases.includes(headerKey(cell)));
 };
 
 const parseOrderQty = (raw: string): { qty: number | null; reason: string | null } => {
@@ -119,17 +108,11 @@ const parseVendorOrderLines = (
   const rows = parseCsvRows(text, delimiter);
   if (rows.length === 0) return null;
   const rawHeader = rows[0]!;
-  const refIdx = findColumn(rawHeader, ['ref', 'designator', 'reference', 'customer reference']);
-  const mpnIdx = findColumn(rawHeader, [
-    'mpn',
-    'manufacturer part',
-    'manufacturer_part_number',
-    'manufacturer part number',
-    'part number',
-  ]);
+  const refIdx = findColumn(rawHeader, 'ref');
+  const mpnIdx = findColumn(rawHeader, 'mpn');
   if (refIdx < 0 && mpnIdx < 0) return null;
-  const qtyIdx = findColumn(rawHeader, ['quantity', 'qty', 'count']);
-  const lineIdx = findColumn(rawHeader, ['line', 'line no', 'line number', 'order line', 'item', 'index', '#']);
+  const qtyIdx = findColumn(rawHeader, 'qty');
+  const lineIdx = findColumn(rawHeader, 'line');
   const warnings: string[] = [];
   if (rows.length <= 1) {
     warnings.push(`Vendor CSV ${fileName} has a header but no data rows`);
@@ -230,6 +213,12 @@ const parseVendorOrderLines = (
       qty,
     });
   }
+  const refs = lines.flatMap((line) => line.bom_ref ?? []);
+  const repeated = [...new Set(refs.filter((ref, i) => refs.indexOf(ref) !== i))];
+  const missing = version.items.map((item) => item.ref).filter((ref) => !refs.includes(ref));
+  if (repeated.length > 0) warnings.push(`${fileName}: ordered more than once: ${repeated.join(', ')}`);
+  // One BOM is often split over several vendors, so this says what is left and does not fail the order.
+  if (missing.length > 0) warnings.push(`${fileName}: BOM ${revision} parts not in this order: ${missing.join(', ')}`);
   return { lines, unresolved, warnings };
 };
 
@@ -241,7 +230,6 @@ export const attachOrder = (projectDir: string, options: OrderAttachOptions): Or
     throw new Error('A non-empty --bom-revision is required for order attach');
   }
   assertValidBomRevisionId(options.bomRevision);
-  migrateLegacyBom(root, options.variant ? { variant: options.variant } : {});
   const resolvedLocation = locateBomRevision(root, options.bomRevision, options.variant ?? null);
   const variant =
     options.variant !== undefined && options.variant.trim()
@@ -285,6 +273,10 @@ export const attachOrder = (projectDir: string, options: OrderAttachOptions): Or
   for (const entry of fileEntries) {
     if (seenNames.has(entry.name)) throw new Error(`Duplicate order file name: ${entry.name}`);
     seenNames.add(entry.name);
+    const dest = join(orderDirAbs, entry.name);
+    if (existsSync(dest) && dest !== entry.source) {
+      throw new Error(`Order file already exists: ${orderDirRel}/${entry.name}`);
+    }
   }
 
   const warnings: string[] = [];

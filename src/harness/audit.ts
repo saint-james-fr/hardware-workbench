@@ -8,7 +8,6 @@ import {
   isValidBomRevisionId,
   listBomVariantIds,
   locateBomRevision,
-  migrateLegacyBom,
   resolveBomVariant,
 } from './bom';
 import { isBomExtraKind } from './bom-extras';
@@ -166,11 +165,6 @@ const normalizeToken = (value: string): string =>
 export const runBredbordAudit = (projectDir: string, options: BredbordAuditOptions = {}): BredbordAuditResult => {
   const root = resolve(projectDir);
   if (!existsSync(join(root, 'hwb.yaml'))) throw new Error(`Not a hardware project (missing hwb.yaml): ${root}`);
-  try {
-    migrateLegacyBom(root);
-  } catch {
-    /* validation reports migration conflicts */
-  }
   const context = buildContext(root);
   const ts = (options.now ?? new Date().toISOString()).replace(/\.\d+Z$/, 'Z');
   const explicitBomRevision = options.bomRevision === undefined ? null : assertValidBomRevisionId(options.bomRevision);

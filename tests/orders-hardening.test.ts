@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { importBom } from '../src/harness/bom';
 import { attachOrder } from '../src/harness/orders';
 import { makeTempProject } from '../src/harness/project';
 
@@ -18,9 +19,9 @@ afterEach(() => {
 const seedProject = (name: string): string => {
   const project = makeTempProject({ name });
   track(join(project, '..'));
-  mkdirSync(join(project, 'bom/versions'), { recursive: true });
+  mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
   writeFileSync(
-    join(project, 'bom/versions/2026-12-18-a.yaml'),
+    join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
     [
       'revision: 2026-12-18-a',
       'reason: "initial proof BOM"',
@@ -32,7 +33,7 @@ const seedProject = (name: string): string => {
     ].join('\n'),
   );
   writeFileSync(
-    join(project, 'bom/current.yaml'),
+    join(project, 'bom/variants/prototype-v1/current.yaml'),
     'revision: 2026-12-18-a\nreason: "initial proof BOM"\nsince: "2026-12-18T00:00:00Z"\n',
   );
   return project;
@@ -211,5 +212,35 @@ describe('order attach hardening', () => {
     expect(existsSync(join(orderDir, 'Invoice-cleanup.pdf'))).toBe(false);
     expect(existsSync(join(orderDir, 'index.yaml'))).toBe(false);
     expect(existsSync(join(orderDir, 'conflict.csv'))).toBe(true);
+  });
+
+  it('reads the manufacturer part number, not the "Part Number" of the shop before it', () => {
+    const project = seedProject('order-columns');
+    const csv = sourceFile(
+      project,
+      'shop.csv',
+      'Part Number,Manufacturer Part Number,Customer Reference,Quantity\n296-1775-5-ND,TL072CP,U1,1\n1.0MXBK-ND,MFR-25FBF52-1M,R1,2\n',
+    );
+    expect(attachOrder(project, base([csv], 'columns')).mappingStatus).toBe('matched');
+    const imported = importBom(project, { file: csv, reason: 'shop', dryRun: true });
+    expect(imported.items.map((item) => item.mpn)).toEqual(['TL072CP', 'MFR-25FBF52-1M']);
+  });
+
+  it('names parts ordered twice or not at all', () => {
+    const project = seedProject('order-gaps');
+    const csv = sourceFile(project, 'order.csv', 'ref,mpn,quantity\nU1,TL072CP,1\nU1,TL072CP,1\n');
+    expect(attachOrder(project, base([csv], 'gaps')).warnings).toEqual([
+      'order.csv: ordered more than once: U1',
+      'order.csv: BOM 2026-12-18-a parts not in this order: R1',
+    ]);
+  });
+
+  it('never overwrites a file that is already in the order folder', () => {
+    const project = seedProject('order-overwrite');
+    mkdirSync(join(project, 'orders/o1'), { recursive: true });
+    writeFileSync(join(project, 'orders/o1/invoice.pdf'), 'OLD');
+    const pdf = sourceFile(project, 'invoice.pdf', 'NEW');
+    expect(() => attachOrder(project, base([pdf], 'o1'))).toThrow(/already exists: orders\/o1\/invoice\.pdf/);
+    expect(readFileSync(join(project, 'orders/o1/invoice.pdf'), 'utf8')).toBe('OLD');
   });
 });

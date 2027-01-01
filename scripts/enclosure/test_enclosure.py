@@ -98,6 +98,8 @@ def main():
         expect("ENC_ASSEMBLY", part({**block, "role": "fitted"}))
         expect("ENC_PLUG_BLOCKED", part({**block, "role": "fitted"}))
         expect("ENC_CLEARANCE", edit(("parts", "tray", "gap_mm"), 0.1))
+        # RV1's body ends at x = 25: a block that starts there touches it without cutting into it.
+        expect("ENC_CLEARANCE", part(script(tmp, "touching", "Pos(27.5, -20, 5.6) * Box(5, 5, 4)")))
         expect("ENC_STACK", edit(("faceplate_z",), 9))
         expect("ENC_SCREW", edit(("parts", "tray", "screw", "length_mm"), 6), rebuild=False)
         expect("ENC_SCREW", edit(("holes",), [(7, -7, 3.2), *HOLES[1:]]), rebuild=False)

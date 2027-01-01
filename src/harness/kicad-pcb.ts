@@ -98,17 +98,17 @@ export const parseSExpr = (text: string): SExpr[] => {
   return root;
 };
 
-const lists = (node: SExpr[], head?: string): SExpr[][] =>
+export const lists = (node: SExpr[], head?: string): SExpr[][] =>
   node.filter((item): item is SExpr[] => Array.isArray(item) && (head === undefined || item[0] === head));
-const child = (node: SExpr[], head: string): SExpr[] | undefined => lists(node, head)[0];
-const atom = (node: SExpr[] | undefined, index = 1): string => {
+export const child = (node: SExpr[], head: string): SExpr[] | undefined => lists(node, head)[0];
+export const atom = (node: SExpr[] | undefined, index = 1): string => {
   const value = node?.[index];
   return typeof value === 'string' ? value : '';
 };
 const num = (node: SExpr[] | undefined, index = 1): number => Number(atom(node, index)) || 0;
 const xy = (node: SExpr[] | undefined): Point => [num(node, 1), num(node, 2)];
 
-const parseDocument = (text: string, head: string): SExpr[] => {
+export const parseDocument = (text: string, head: string): SExpr[] => {
   const doc = parseSExpr(text)[0];
   if (!Array.isArray(doc) || doc[0] !== head) throw new Error(`Not a ${head} file`);
   return doc;

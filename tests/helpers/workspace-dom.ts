@@ -153,9 +153,9 @@ const seedFixtureProject = (
   );
   writeFileSync(join(dir, 'spec/goals.md'), '# Goals\n\nBuild a verifiable DOM fixture pedal.\n', 'utf8');
   writeFileSync(join(dir, 'spec/open-questions.md'), '# Open questions\n\n- Enclosure?\n', 'utf8');
-  mkdirSync(join(dir, 'bom/versions'), { recursive: true });
+  mkdirSync(join(dir, 'bom/variants/prototype-v1/versions'), { recursive: true });
   writeFileSync(
-    join(dir, 'bom/versions/2026-12-19-a.yaml'),
+    join(dir, 'bom/variants/prototype-v1/versions/2026-12-19-a.yaml'),
     [
       'revision: 2026-12-19-a',
       'reason: "DOM fixture BOM"',
@@ -168,7 +168,7 @@ const seedFixtureProject = (
     'utf8',
   );
   writeFileSync(
-    join(dir, 'bom/current.yaml'),
+    join(dir, 'bom/variants/prototype-v1/current.yaml'),
     'revision: 2026-12-19-a\nreason: "DOM fixture BOM"\nsince: "2026-12-19T00:00:00Z"\n',
     'utf8',
   );

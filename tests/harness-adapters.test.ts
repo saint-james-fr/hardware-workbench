@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   formatAdaptersMarkdown,
-  getAdapterInfo,
   kicadNetlistToBredbordDoc,
   parseImportMapping,
   parseKicadNetlist,
 } from '../src/harness/adapters';
+import { runOperation } from '../src/harness/operations/index';
 import { makeTempProject } from '../src/harness/project';
 import { explainSchematic, schematicEmitReport } from '../src/harness/schematic';
 
@@ -79,8 +79,38 @@ describe('P2.5 adapter depth (KiCad/SKiDL import-only)', () => {
     expect(line).toContain('`kicad`');
     expect(line).toContain('`skidl`');
     expect(line).toContain('`import-only`');
-    expect(getAdapterInfo('import-only')?.editable).toBe(false);
-    expect(getAdapterInfo('kicad')?.role).toBe('product');
+    expect(line).toContain('| `import-only` | import-only | no |');
+    expect(line).toContain('| `kicad` | product | yes |');
+  });
+
+  it('keeps a net that SKiDL did not name, reads escaped quotes, and refuses a file without parts', () => {
+    const net = `(export (components (comp (ref "R1") (value "10k \\"1%\\"")) (comp (ref "R2") (value "1k")))
+      (nets (net (code 1) (name "N$1") (node (ref "R1") (pin "1")) (node (ref "R2") (pin "1")))
+        (net (code 2) (name "unconnected-(R1-Pad2)") (node (ref "R1") (pin "2")))
+        (net (code 3) (name "N$2") (node (ref "R2") (pin "2")) (node (ref "R2") (pin "3")))))`;
+    const parsed = parseKicadNetlist(net);
+    expect(parsed.components[0]!.value).toBe('10k "1%"');
+    const { doc, warnings } = kicadNetlistToBredbordDoc(parsed, { name: 'x' });
+    expect(doc.nets).toEqual({ N$1: ['R1.1', 'R2.1'] });
+    expect(doc.unconnected).toEqual(['R1.2', 'R2.2', 'R2.3']);
+    expect(warnings).toMatchObject([{ code: 'KICAD_NET_UNNAMED' }]);
+    expect(() => parseKicadNetlist('hello')).toThrow(/Not a export|export/);
+    expect(() => parseKicadNetlist('(export (components) (nets))')).toThrow(/no components/);
+    expect(() => parseKicadNetlist(net.slice(0, 60))).toThrow(/truncated/);
+  });
+
+  it('does not replace a layout a human arranged on the desk', async () => {
+    const project = track(makeTempProject({ name: 'kicad-desk' }));
+    const circuit = join(project, 'circuits/main.yaml');
+    const before = 'name: Main\nmeta: { layout: desk }\nparts: {}\nnets: {}\nplacement: { R1: [10a, 14a] }\n';
+    writeFileSync(circuit, before);
+    writeFileSync(join(project, 'board.net'), KICAD_NET);
+    const input = { projectDir: project, file: 'board.net', out: 'circuits/main.yaml', allowUnmapped: true };
+    const run = (extra = {}) =>
+      runOperation('hwb_adapter_kicad_import', { ...input, ...extra }, { repoRoot: project, caller: 'cli' });
+    expect(await run()).toMatchObject({ ok: false, data: { code: 'DESK_LAYOUT_KEPT' } });
+    expect(readFileSync(circuit, 'utf8')).toBe(before);
+    expect((await run({ layoutReset: true })).ok).toBe(true);
   });
 
   it('parses a KiCad/SKiDL netlist and converts mapped/passive parts with NC handling', () => {

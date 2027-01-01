@@ -28,9 +28,9 @@ afterEach(() => {
 });
 
 const seedBom = (project: string): void => {
-  mkdirSync(join(project, 'bom/versions'), { recursive: true });
+  mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
   writeFileSync(
-    join(project, 'bom/versions/2026-12-18-a.yaml'),
+    join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
     [
       'revision: 2026-12-18-a',
       'reason: "path-safety test BOM"',
@@ -42,7 +42,7 @@ const seedBom = (project: string): void => {
     ].join('\n'),
   );
   writeFileSync(
-    join(project, 'bom/current.yaml'),
+    join(project, 'bom/variants/prototype-v1/current.yaml'),
     'revision: 2026-12-18-a\nreason: "path-safety test BOM"\nsince: "2026-12-18T00:00:00Z"\n',
   );
 };

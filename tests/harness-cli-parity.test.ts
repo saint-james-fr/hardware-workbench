@@ -20,10 +20,10 @@ afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const seedBom = (project: string): void => {
-  mkdirSync(join(project, 'bom/versions'), { recursive: true });
+const seedBom = (project: string, variant = 'prototype-v1'): void => {
+  mkdirSync(join(project, `bom/variants/${variant}/versions`), { recursive: true });
   writeFileSync(
-    join(project, 'bom/versions/2026-12-18-a.yaml'),
+    join(project, `bom/variants/${variant}/versions/2026-12-18-a.yaml`),
     [
       'revision: 2026-12-18-a',
       'reason: "initial proof BOM"',
@@ -35,7 +35,7 @@ const seedBom = (project: string): void => {
     ].join('\n'),
   );
   writeFileSync(
-    join(project, 'bom/current.yaml'),
+    join(project, `bom/variants/${variant}/current.yaml`),
     'revision: 2026-12-18-a\nreason: "initial proof BOM"\nsince: "2026-12-18T00:00:00Z"\n',
   );
 };
@@ -97,7 +97,7 @@ describe('P2.1 harness CLI parity', () => {
 
   it('imports a supplier CSV/JSON as a new source:import revision with mapping warnings', () => {
     const project = track(makeTempProject({ name: 'bom-import' }));
-    seedBom(project);
+    seedBom(project, 'prototype');
     seedCircuit(project);
     const csv = join(project, 'supplier-sbom.csv');
     writeFileSync(
@@ -374,11 +374,11 @@ describe('P2.1 harness CLI parity', () => {
     seedBom(project);
     seedCircuit(project);
     writeFileSync(
-      join(project, 'bom/current.yaml'),
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
       'revision: 2026-12-18-a\nreason: "initial proof BOM"\nsince: "2026-12-18T00:00:00Z"\n',
     );
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
       [
         'revision: 2026-12-18-a',
         'reason: "initial proof BOM"',
@@ -423,9 +423,9 @@ describe('P2.1 harness CLI parity', () => {
       join(project, 'circuits/prototype.yaml'),
       ['name: audit-mpn-fallback', 'parts:', '  U1: { type: dip, mpn: TL072CP }', 'nets: {}', ''].join('\n'),
     );
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
       [
         'revision: 2026-12-18-a',
         'reason: "draft bom"',
@@ -437,7 +437,7 @@ describe('P2.1 harness CLI parity', () => {
       ].join('\n'),
     );
     writeFileSync(
-      join(project, 'bom/current.yaml'),
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
       'revision: 2026-12-18-a\nreason: "draft bom"\nsince: "2026-12-18T00:00:00Z"\n',
     );
     const first = runBredbordAudit(project, { now: '2026-12-18T10:00:00Z' });

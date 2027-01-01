@@ -34,7 +34,6 @@ import {
   isValidBomVariant,
   listBomVariantIds,
   locateBomRevision,
-  migrateLegacyBom,
   validateBomRevisions,
 } from './bom.js';
 import {
@@ -1832,12 +1831,6 @@ const validateDeskSidecars = (projectDir: string, findings: Finding[], manifest:
 };
 
 const validateBom = (projectDir: string, findings: Finding[]): void => {
-  // Upgrade legacy project-level BOMs lazily before validating (idempotent; keeps projects clean).
-  try {
-    migrateLegacyBom(projectDir);
-  } catch {
-    /* migration conflicts are surfaced by the legacy file validation below */
-  }
   for (const variant of listBomVariantIds(projectDir)) {
     const currentRel = bomVariantCurrentRel(variant);
     const currentPath = bomCurrentPath(projectDir, variant);
@@ -2330,14 +2323,6 @@ const validateLinks = (projectDir: string, findings: Finding[]): void => {
   }
 
   const bomVersionFiles: string[] = [];
-  const legacyVersionsDir = join(projectDir, 'bom/versions');
-  if (existsSync(legacyVersionsDir)) {
-    for (const name of readdirSync(legacyVersionsDir)
-      .filter((f) => f.endsWith('.yaml'))
-      .sort()) {
-      bomVersionFiles.push(`bom/versions/${name}`);
-    }
-  }
   for (const variant of listBomVariantIds(projectDir)) {
     const dir = join(projectDir, bomVariantDirRel(variant), 'versions');
     if (!existsSync(dir)) continue;
@@ -2880,11 +2865,6 @@ export const buildContext = (projectDir: string): HwbContext => {
     (event) => (event.kind === 'open_question' || event.needs_you === true) && event.resolved !== true,
   );
 
-  try {
-    migrateLegacyBom(root);
-  } catch {
-    /* validation reports migration conflicts */
-  }
   const bomVariantIds = listBomVariantIds(root);
   const bomVariant = bomVariantIds[0] ?? null;
   const bomCurrent = bomVariant === null ? null : readCachedYamlObject(bomCurrentPath(root, bomVariant));

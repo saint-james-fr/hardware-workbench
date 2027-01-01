@@ -605,8 +605,13 @@ export const runFabCheck = (
       for (const net of Object.keys(c.power_nets)) {
         if (!netPins.has(net)) gap(net, 'power_nets entry names a net that does not exist');
       }
+      // The name alone misses VBAT or -12V; the supply pins of the ICs and modules name them.
+      const supplied = Object.entries(c.supply_pins).flatMap(([ref, { source: _source, ...pins }]) =>
+        /^[UA]\d/.test(ref) ? Object.values(pins).filter((net) => !/GND/i.test(net)) : [],
+      );
       for (const net of netPins.keys()) {
-        if (POWER_NET.test(net) && !c.power_nets[net]) gap(net, 'power net is missing from power_nets');
+        if ((POWER_NET.test(net) || supplied.includes(net)) && !c.power_nets[net])
+          gap(net, 'power net is missing from power_nets');
       }
       const sourced: Array<[string, { source: string }]> = [
         ...Object.entries(c.supply_pins),
