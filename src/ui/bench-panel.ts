@@ -90,7 +90,7 @@ export class BenchPanel {
   refreshSelection(): void {
     if (!this.isOpen) return;
     const picks: Pick[] = this.deps.tools.group.length
-      ? this.deps.tools.group
+      ? [...this.deps.tools.group]
       : this.deps.tools.selection
         ? [this.deps.tools.selection]
         : [];

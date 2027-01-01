@@ -67,6 +67,15 @@ function speckle(g: CanvasRenderingContext2D, w: number, h: number, count: numbe
 
 const boardTextures = new Map<string, THREE.CanvasTexture>();
 
+/** A drawn board top as a texture, kept for the other pieces of that board; its UVs are millimetres from the middle. */
+function boardTexture(spec: BoardSpec, canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = toTexture(canvas);
+  tex.repeat.set(1 / spec.length, 1 / spec.width);
+  tex.offset.set(0.5, 0.5);
+  boardTextures.set(spec.type, tex);
+  return tex;
+}
+
 /**
  * The printed top face of a breadboard. Mapped onto the board's extruded cap, whose UVs are the
  * shape's own millimetre coordinates, so repeat/offset turn millimetres into 0..1.
@@ -146,11 +155,7 @@ export function boardTopTexture(spec: BoardSpec): THREE.CanvasTexture {
       g.fillText(num, X(L / 2 - 2.65), y);
     }
 
-    const tex = toTexture(canvas);
-    tex.repeat.set(1 / L, 1 / W);
-    tex.offset.set(0.5, 0.5);
-    boardTextures.set(spec.type, tex);
-    return tex;
+    return boardTexture(spec, canvas);
   }
 
   if (spec.type === 'data-bus') {
@@ -176,11 +181,7 @@ export function boardTopTexture(spec: BoardSpec): THREE.CanvasTexture {
       drawBreadboardHole(g, X(hole.x), Z(hole.z), mm);
     }
 
-    const tex = toTexture(canvas);
-    tex.repeat.set(1 / L, 1 / W);
-    tex.offset.set(0.5, 0.5);
-    boardTextures.set(spec.type, tex);
-    return tex;
+    return boardTexture(spec, canvas);
   }
 
   if (railStrip(spec.type)) {
@@ -211,11 +212,7 @@ export function boardTopTexture(spec: BoardSpec): THREE.CanvasTexture {
       g.fillStyle = color;
       for (const end of [lo - 1.4, hi + 1.4]) g.fillText(sym, X(v ? across : end), Z(v ? end : across));
     }
-    const tex = toTexture(canvas);
-    tex.repeat.set(1 / L, 1 / W);
-    tex.offset.set(0.5, 0.5);
-    boardTextures.set(spec.type, tex);
-    return tex;
+    return boardTexture(spec, canvas);
   }
 
   if (spec.type === 'power-rail') {
@@ -245,11 +242,7 @@ export function boardTopTexture(spec: BoardSpec): THREE.CanvasTexture {
       g.textBaseline = 'middle';
       g.fillText(rails[track], x, Z(-spec.width / 2 + 2.7));
     }
-    const tex = toTexture(canvas);
-    tex.repeat.set(1 / L, 1 / W);
-    tex.offset.set(0.5, 0.5);
-    boardTextures.set(spec.type, tex);
-    return tex;
+    return boardTexture(spec, canvas);
   }
 
   // The centre channel is a shallow groove; shade it as one.
@@ -317,21 +310,11 @@ export function boardTopTexture(spec: BoardSpec): THREE.CanvasTexture {
     g.fillText(sym, X(colX(cols > 40 ? cols - 1.4 : cols - 0.4)), Z(gridZ(row)));
   }
 
-  const tex = toTexture(canvas);
-  tex.repeat.set(1 / L, 1 / W);
-  tex.offset.set(0.5, 0.5);
-  boardTextures.set(spec.type, tex);
-  return tex;
+  return boardTexture(spec, canvas);
 }
-
-const chipTextures = new Map<string, THREE.CanvasTexture>();
 
 /** Top marking of a DIP package: notch and pin-1 dimple on the left, part number in the middle. */
 export function chipTopTexture(label: string, lengthMm: number, widthMm: number): THREE.CanvasTexture {
-  const key = `${label}|${lengthMm}|${widthMm}`;
-  const cached = chipTextures.get(key);
-  if (cached) return cached;
-
   const PX = 28;
   const [canvas, g] = canvas2d(lengthMm * PX, widthMm * PX);
   const w = canvas.width;
@@ -371,9 +354,7 @@ export function chipTopTexture(label: string, lengthMm: number, widthMm: number)
   g.font = canvasFont('label', 700, size);
   g.fillText(label, w / 2 + 0.5 * PX, h / 2);
 
-  const tex = toTexture(canvas);
-  chipTextures.set(key, tex);
-  return tex;
+  return toTexture(canvas);
 }
 
 /** A warm grey bench with a faint square grid: the workbench's own desk colour. */
@@ -408,12 +389,8 @@ export function deskTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-const switchTextures = new Map<number, THREE.CanvasTexture>();
-
 /** Top of a DIP switch: a window per switch, numbers along the near side, "ON" along the far side. */
 export function dipSwitchTexture(n: number, lengthMm: number, widthMm: number): THREE.CanvasTexture {
-  const cached = switchTextures.get(n);
-  if (cached) return cached;
   const PX = 24;
   const [canvas, g] = canvas2d(lengthMm * PX, widthMm * PX);
   const w = canvas.width;
@@ -436,20 +413,11 @@ export function dipSwitchTexture(n: number, lengthMm: number, widthMm: number): 
   g.textAlign = 'left';
   g.font = canvasFont('label', 700, 1.15 * PX);
   g.fillText('ON', x0 - 0.85 * PX, 1.05 * PX);
-  const tex = toTexture(canvas);
-  switchTextures.set(n, tex);
-  return tex;
+  return toTexture(canvas);
 }
-
-const codeTextures = new Map<string, THREE.CanvasTexture>();
-
-/** The value code printed on a ceramic disc capacitor, e.g. "104". */
-const networkTextures = new Map<string, THREE.CanvasTexture>();
 
 /** The printed face of a resistor network: a dot at pin 1, then its value code. */
 export function networkTexture(code: string): THREE.CanvasTexture {
-  const cached = networkTextures.get(code);
-  if (cached) return cached;
   const [canvas, g] = canvas2d(512, 112);
   g.fillStyle = '#1d1d20';
   g.fillRect(0, 0, 512, 112);
@@ -461,17 +429,11 @@ export function networkTexture(code: string): THREE.CanvasTexture {
   g.textBaseline = 'middle';
   g.font = canvasFont('label', 600, 50);
   g.fillText(`A${code}J`, 280, 58);
-  const tex = toTexture(canvas);
-  networkTextures.set(code, tex);
-  return tex;
+  return toTexture(canvas);
 }
-
-const transistorTextures = new Map<string, THREE.CanvasTexture>();
 
 /** The flat face of a TO-92 transistor: its type, printed in white on the black package. */
 export function transistorTexture(name: string): THREE.CanvasTexture {
-  const cached = transistorTextures.get(name);
-  if (cached) return cached;
   const [canvas, g] = canvas2d(256, 256);
   g.fillStyle = '#1d1d20';
   g.fillRect(0, 0, 256, 256);
@@ -480,14 +442,11 @@ export function transistorTexture(name: string): THREE.CanvasTexture {
   g.textBaseline = 'middle';
   g.font = canvasFont('label', 600, 52);
   g.fillText(name, 128, 132);
-  const tex = toTexture(canvas);
-  transistorTextures.set(name, tex);
-  return tex;
+  return toTexture(canvas);
 }
 
+/** The value code printed on a ceramic disc capacitor, e.g. "104". */
 export function capacitorCodeTexture(code: string): THREE.CanvasTexture {
-  const cached = codeTextures.get(code);
-  if (cached) return cached;
   const [canvas, g] = canvas2d(96, 52);
   g.fillStyle = '#c4712c';
   g.fillRect(0, 0, 96, 52);
@@ -496,20 +455,14 @@ export function capacitorCodeTexture(code: string): THREE.CanvasTexture {
   g.textBaseline = 'middle';
   g.font = canvasFont('label', 700, 34);
   g.fillText(code, 48, 28);
-  const tex = toTexture(canvas);
-  codeTextures.set(code, tex);
-  return tex;
+  return toTexture(canvas);
 }
-
-const sleeveTextures = new Map<string, THREE.CanvasTexture>();
 
 /**
  * The plastic sleeve of an electrolytic capacitor, wrapped around a cylinder: u goes round from the
  * front (+z), so the − stripe at u = 0.25 faces +x, the − leg. v runs up the can.
  */
 export function electrolyticTexture(label: string): THREE.CanvasTexture {
-  const cached = sleeveTextures.get(label);
-  if (cached) return cached;
   const W = 512;
   const Hh = 256;
   const [canvas, g] = canvas2d(W, Hh);
@@ -530,17 +483,11 @@ export function electrolyticTexture(label: string): THREE.CanvasTexture {
   g.font = canvasFont('label', 600, 30);
   g.fillText(label, 0, 0);
   g.restore();
-  const tex = toTexture(canvas);
-  sleeveTextures.set(label, tex);
-  return tex;
+  return toTexture(canvas);
 }
-
-const diodeTextures = new Map<boolean, THREE.CanvasTexture>();
 
 /** A diode body, glass or black epoxy, with its cathode band near v = 1 (the second leg). */
 export function diodeTexture(glass: boolean): THREE.CanvasTexture {
-  const cached = diodeTextures.get(glass);
-  if (cached) return cached;
   const [canvas, g] = canvas2d(32, 256);
   if (glass) {
     const shine = g.createLinearGradient(0, 0, 32, 0);
@@ -552,9 +499,7 @@ export function diodeTexture(glass: boolean): THREE.CanvasTexture {
   g.fillRect(0, 0, 32, 256);
   g.fillStyle = glass ? '#141414' : '#c9ccd1';
   g.fillRect(0, 256 * 0.12, 32, 256 * 0.16);
-  const tex = toTexture(canvas);
-  diodeTextures.set(glass, tex);
-  return tex;
+  return toTexture(canvas);
 }
 
 const BAND_HEX: Record<string, string> = {
@@ -572,12 +517,8 @@ const BAND_HEX: Record<string, string> = {
   silver: '#babdc2',
 };
 
-const resistorTextures = new Map<number, THREE.CanvasTexture>();
-
 /** Body of a carbon-film resistor. v runs along the body from lead A (v = 0) to lead B. */
 export function resistorTexture(ohms: number): THREE.CanvasTexture {
-  const cached = resistorTextures.get(ohms);
-  if (cached) return cached;
   const [canvas, g] = canvas2d(64, 256);
   g.fillStyle = '#d9c8a2';
   g.fillRect(0, 0, 64, 256);
@@ -588,12 +529,8 @@ export function resistorTexture(ohms: number): THREE.CanvasTexture {
     const v = at[i];
     g.fillRect(0, (1 - v - 0.04) * 256, 64, 0.08 * 256);
   });
-  const tex = toTexture(canvas);
-  resistorTextures.set(ohms, tex);
-  return tex;
+  return toTexture(canvas);
 }
-
-let nanoTexture: THREE.CanvasTexture | null = null;
 
 /**
  * The top of an Arduino Nano's board, `lengthMm` long with the USB end at the left: blue solder
@@ -604,7 +541,6 @@ export function nanoTopTexture(
   widthMm: number,
   pins: readonly { x: number; z: number; name: string }[],
 ): THREE.CanvasTexture {
-  if (nanoTexture) return nanoTexture;
   const PX = 24;
   const [canvas, g] = canvas2d(lengthMm * PX, widthMm * PX);
   const X = (x: number): number => (x + lengthMm / 2) * PX;
@@ -641,11 +577,8 @@ export function nanoTopTexture(
     ['L', 3.6],
   ] as const)
     g.fillText(label, X(-11.9), Z(z));
-  nanoTexture = toTexture(canvas);
-  return nanoTexture;
+  return toTexture(canvas);
 }
-
-let picoTexture: THREE.CanvasTexture | null = null;
 
 /** The top of a Raspberry Pi Pico, `lengthMm` long with the USB end at the left: green solder mask, castellated pads and the GPIO numbers. */
 export function picoTopTexture(
@@ -653,7 +586,6 @@ export function picoTopTexture(
   widthMm: number,
   pins: readonly { x: number; z: number; name: string }[],
 ): THREE.CanvasTexture {
-  if (picoTexture) return picoTexture;
   const PX = 24;
   const [canvas, g] = canvas2d(lengthMm * PX, widthMm * PX);
   const X = (x: number): number => (x + lengthMm / 2) * PX;
@@ -683,11 +615,8 @@ export function picoTopTexture(
   g.fillText('Raspberry Pi Pico', X(13), Z(-0.4));
   g.font = canvasFont('label', 600, 0.8 * PX);
   g.fillText('BOOTSEL', X(-14.5), Z(-0.2));
-  picoTexture = toTexture(canvas);
-  return picoTexture;
+  return toTexture(canvas);
 }
-
-let bobTexture: THREE.CanvasTexture | null = null;
 
 /** The top of a SparkFun BOB-13655 SOIC-8→DIP adapter carrying a TLP optocoupler: red board, silver pads, chip. */
 export function bobTopTexture(
@@ -695,7 +624,6 @@ export function bobTopTexture(
   widthMm: number,
   pins: readonly { x: number; z: number; name: string }[],
 ): THREE.CanvasTexture {
-  if (bobTexture) return bobTexture;
   const PX = 42;
   const [canvas, g] = canvas2d(lengthMm * PX, widthMm * PX);
   const X = (x: number): number => (x + lengthMm / 2) * PX;
@@ -740,6 +668,5 @@ export function bobTopTexture(
     g.font = canvasFont('mono', 700, 0.42 * PX);
     g.fillText(pin.name, x, z - Math.sign(z) * 1.65 * PX);
   }
-  bobTexture = toTexture(canvas);
-  return bobTexture;
+  return toTexture(canvas);
 }

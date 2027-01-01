@@ -5,7 +5,8 @@
 // is taken in as one undoable step, so Ctrl+Z takes back an agent's change too.
 
 import { parse as parseYaml } from 'yaml';
-import { withoutBenchLeads, type CircuitDoc } from '../engine/circuit';
+import type { CircuitDoc } from '../engine/circuit';
+import { settledDesk } from '../engine/rails';
 import { readDoc } from '../engine/document';
 import { compileFromYaml } from '../engine/compile/pipeline';
 import {
@@ -193,7 +194,7 @@ export class DeskSync {
 
   /** The desk as it is saved: temporary Bench multimeter leads never are. */
   private doc(): CircuitDoc {
-    return withoutBenchLeads(this.store.doc);
+    return settledDesk(this.store.doc);
   }
 
   /** Begins autosaving and listening; call once the loaded document is on the desk. */

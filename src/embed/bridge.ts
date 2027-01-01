@@ -498,7 +498,7 @@ export function installDeskBridge(deps: DeskBridgeDeps): HwbDeskApi {
       sendError(message);
       return { ok: false, error: message };
     }
-    fitBox(sync.meterBounds(meter.id));
+    fitBox(sync.itemBounds(meter.id));
     return { ok: true };
   };
 

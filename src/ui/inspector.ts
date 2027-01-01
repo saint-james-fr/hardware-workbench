@@ -551,7 +551,7 @@ export class Inspector {
         card.live,
         () => now()?.volts ?? 0,
         { min: 0, max: 30, step: 0.1, unit: 'V', label: 'Voltage' },
-        (v) => tools.setSupply(id, { volts: v }, true),
+        (v) => tools.setSupply(id, { volts: v }),
       ),
     );
     card.row(
@@ -560,12 +560,12 @@ export class Inspector {
         card.live,
         () => now()?.limit ?? 1,
         { min: 0.1, max: 5, step: 0.05, unit: 'A', label: 'Current limit' },
-        (v) => tools.setSupply(id, { limit: v }, true),
+        (v) => tools.setSupply(id, { limit: v }),
       ),
     );
     card.row(
       '',
-      checkbox(!now()?.off, 'Output on', (on) => tools.setSupply(id, { off: !on }, true)),
+      checkbox(!now()?.off, 'Output on', (on) => tools.setSupply(id, { off: !on })),
     );
     card.reading('Giving', () => {
       if (!sim.isOn || now()?.off) return 'Nothing';

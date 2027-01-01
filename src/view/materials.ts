@@ -169,3 +169,21 @@ export function ghostify(obj: THREE.Object3D, valid: boolean): void {
     o.renderOrder = 2;
   });
 }
+
+/** How a material normally looks, remembered the first time it's asked for, before anything fades it. */
+export function solidLook(material: THREE.Material): { opacity: number; transparent: boolean; depthWrite: boolean } {
+  return (material.userData.solidLook ??= {
+    opacity: material.opacity,
+    transparent: material.transparent,
+    depthWrite: material.depthWrite,
+  });
+}
+
+/** Fades a material to `factor` of its normal look; 1 puts it back exactly. */
+export function fade(material: THREE.Material, factor: number): void {
+  const look = solidLook(material);
+  const transparent = factor < 1 || look.transparent;
+  if (material.transparent !== transparent) material.needsUpdate = true;
+  material.transparent = transparent;
+  material.opacity = look.opacity * factor;
+}

@@ -247,7 +247,7 @@ export class SceneSync {
     // cases instead of visually passing through them.
     for (const supply of doc.supplies ?? []) obstacles.push(...supplyObstacles(supply));
     for (const meter of doc.meters ?? []) {
-      const box = this.meterBounds(meter.id);
+      const box = this.itemBounds(meter.id);
       if (box) obstacles.push(...meterObstacles(box, meter.z));
     }
     for (const scope of doc.scopes ?? []) {
@@ -390,14 +390,6 @@ export class SceneSync {
     return this.supplyDocs.get(id);
   }
 
-  supplyBounds(id: Id): THREE.Box3 | undefined {
-    const supply = this.supplyDocs.get(id);
-    if (!supply) return undefined;
-    const box = new THREE.Box3();
-    this.supplies.expand(box, supply);
-    return box;
-  }
-
   meter(id: Id): MeterDoc | undefined {
     return this.meterDocs.get(id);
   }
@@ -406,19 +398,18 @@ export class SceneSync {
     return this.scopeDocs.get(id);
   }
 
-  meterBounds(id: Id): THREE.Box3 | undefined {
-    const meter = this.meterDocs.get(id);
-    if (!meter) return undefined;
+  /** The box round a bench instrument, part or board. */
+  itemBounds(id: Id): THREE.Box3 | undefined {
+    const layer = this.supplyDocs.has(id)
+      ? this.supplies
+      : this.meterDocs.has(id)
+        ? this.meters
+        : this.scopeDocs.has(id)
+          ? this.scopes
+          : null;
+    if (!layer) return this.partBounds(id) ?? this.boardBounds(id);
     const box = new THREE.Box3();
-    this.meters.expand(box, id);
-    return box;
-  }
-
-  scopeBounds(id: Id): THREE.Box3 | undefined {
-    const scope = this.scopeDocs.get(id);
-    if (!scope) return undefined;
-    const box = new THREE.Box3();
-    this.scopes.expand(box, id);
+    layer.expand(box, id);
     return box;
   }
 

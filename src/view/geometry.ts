@@ -130,7 +130,7 @@ export function owned<T extends THREE.BufferGeometry | THREE.Material>(resource:
 /** Frees the geometries and materials an object owns; shared, cached ones are left alone. */
 export function disposeOwned(obj: THREE.Object3D): void {
   obj.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.Line)) return;
     if (o.geometry.userData.owned) o.geometry.dispose();
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) if (m.userData.owned) m.dispose();
@@ -174,4 +174,21 @@ export function ribbon(path: readonly THREE.Vector3[]): THREE.BufferGeometry {
   g.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
   g.setIndex(index);
   return g;
+}
+
+/** A rectangle with rounded corners, its middle at 0, 0. */
+export function roundedRect(w: number, h: number, r: number): THREE.Shape {
+  const x = -w / 2;
+  const y = -h / 2;
+  const s = new THREE.Shape();
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return s;
 }

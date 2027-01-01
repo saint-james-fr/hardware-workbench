@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { BOARD_HEIGHT as H } from '../engine/breadboard';
-import { ledCoreGeometry, ledLensGeometry, litBarGeometry, litSegmentGeometry, powerLedGeometry } from './components';
+import { ledCoreGeometry, ledBody, litBarGeometry, litSegmentGeometry, powerLedGeometry } from './components';
 
 export interface GlowItem {
   /** A 5 mm or 3 mm LED, a little surface-mount LED (power module, Nano), one segment of a display, or a display's halo. */
@@ -151,7 +151,7 @@ export class Glow {
     }
     for (const [key, list] of groups) {
       const [size, hex, step] = key.split('|').map(Number);
-      instanced(ledLensGeometry(size), litLens(hex, step), list);
+      instanced(ledBody(size), litLens(hex, step), list);
     }
     for (const size of [5, 3]) {
       instanced(

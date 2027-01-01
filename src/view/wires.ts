@@ -8,7 +8,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOARD_HEIGHT as H } from '../engine/breadboard';
 import type { HoleRef, Id, WireColor, WireDoc } from '../engine/circuit';
 import { owned, ribbon, roundCorners, tube } from './geometry';
-import { ghostify, palette, ribbonDepthMaterial, themed, tinMaterial, wireMaterial, WIRE_HEX } from './materials';
+import {
+  fade,
+  ghostify,
+  palette,
+  ribbonDepthMaterial,
+  solidLook,
+  themed,
+  tinMaterial,
+  wireMaterial,
+  WIRE_HEX,
+} from './materials';
 import { BASE_HEIGHT, heightAt, Router, WIRE_RADIUS, type Obstacle, type Route } from './routing';
 import { FLOW_MIN_CURRENT, flowSpeed, flowStripSegments, type FlowCurrents } from '../engine/sim/current-flow';
 
@@ -388,7 +398,6 @@ const sameRoute = (r: Route | null, s: Route | null): boolean =>
     r.heights.length === s.heights.length &&
     r.heights.every((h, i) => Math.abs(h - s.heights[i]) < 1e-6));
 
-/** What a wire carries while the circuit runs: high, low, or neither (floating or in between). */
 /** A mesh of wires' insulation; ribbons turn to face the light when they cast their shadows. */
 function insulationMesh(geometry: THREE.BufferGeometry, color: WireColor): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, wireMaterial(color, quality.ribbon));
@@ -764,14 +773,9 @@ export class WireLayer {
       if (!(o instanceof THREE.Mesh) || this.sleeves.includes(o)) return;
       if (o !== this.flow?.mesh) o.castShadow = !this.hidden;
       const mat = o.material as THREE.Material;
-      mat.userData.base ??= { opacity: mat.opacity, transparent: mat.transparent, depthWrite: mat.depthWrite };
-      const base = mat.userData.base as { opacity: number; transparent: boolean; depthWrite: boolean };
-      const transparent = factor < 1 || base.transparent;
-      if (mat.transparent !== transparent) mat.needsUpdate = true;
-      mat.transparent = transparent;
-      mat.opacity = base.opacity * factor;
+      fade(mat, factor);
       // A wire that is barely there must not cut off what is behind it.
-      mat.depthWrite = base.depthWrite && !this.hidden;
+      mat.depthWrite = solidLook(mat).depthWrite && !this.hidden;
     });
   }
 

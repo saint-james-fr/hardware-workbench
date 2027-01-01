@@ -31,12 +31,12 @@ export interface Describing {
   scopeLevel(id: Id): number;
 }
 
-/** How a voltage reads to TTL logic. */
 /** A pin switching faster than the screen shows: how often, and how much of the time it's high. */
 export function describeSwitching(s: Switching): string {
   return `Switching, ${formatFrequency(s.hz)}, ${Math.round(s.duty * 100)} % high`;
 }
 
+/** How a voltage reads to TTL logic. */
 export function describeVolts(v: number): string {
   if (!Number.isFinite(v)) return 'Floating';
   const level = v >= 2 ? 'high' : v <= 0.8 ? 'low' : 'invalid';

@@ -35,6 +35,12 @@ export class Fit {
     return part && PARTS[part.def];
   }
 
+  /** Where a part that stands on the desk by itself (a panel jack) is; undefined for one that sits in a board's holes. */
+  onDesk(id: Id): { x: number; z: number } | undefined {
+    const part = this.part(id);
+    return part?.x !== undefined && part.z !== undefined ? { x: part.x, z: part.z } : undefined;
+  }
+
   /** Why a lead can't go in these holes, if it can't: one has a lead in it, or is under a part (other than those ignored). */
   holesReason(refs: readonly HoleRef[], ignore?: Ignore): string | undefined {
     for (const ref of refs) {

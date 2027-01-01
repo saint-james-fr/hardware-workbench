@@ -1,4 +1,4 @@
-import { withoutBenchLeads } from '../engine/circuit';
+import { settledDesk } from '../engine/rails';
 import type { CircuitDoc } from '../engine/circuit.js';
 import { readDoc } from '../engine/document.js';
 import { safeFileName } from './dom.js';
@@ -80,7 +80,7 @@ export const saveWorkspace = async (slug: string, doc: CircuitDoc): Promise<'dis
   if (!SLUG.test(slug)) throw new Error('Use only letters, numbers, dots, dashes and underscores');
   const name = doc.name?.trim() || slug;
   const updatedAt = Date.now();
-  const stored = withoutBenchLeads(doc);
+  const stored = settledDesk(doc);
   const body = JSON.stringify(stored);
   let disk = false;
   try {
