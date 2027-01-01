@@ -25,6 +25,31 @@ export function findArtifactByPath(
   if (exact) return exact;
   return artifacts.find((a) => a.path.endsWith(`/${target}`) || target.endsWith(`/${a.path}`));
 }
+
+/** Short uppercase file-type badge label derived from extension or artifact kind. */
+export function fileTypeLabel(pathOrName: string, kind?: string | null): string {
+  const path = typeof pathOrName === 'string' ? pathOrName : '';
+  const clean = path.split(/[?#]/)[0] ?? path;
+  const base = clean.split('/').pop() ?? clean;
+  const dot = base.lastIndexOf('.');
+  if (dot > 0 && dot < base.length - 1) {
+    // `.kicad_pcb` → PCB: the badge holds about six letters.
+    return base
+      .slice(dot + 1)
+      .toUpperCase()
+      .replace(/^KICAD_/, '')
+      .slice(0, 6);
+  }
+  if (typeof kind === 'string' && kind.trim()) {
+    const upper = kind
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+    return upper.length ? upper.slice(0, 6) : 'FILE';
+  }
+  return 'FILE';
+}
+
 export function firstString(...values: unknown[]): string | null {
   for (const value of values) {
     if (typeof value === 'string' && value.trim()) return value.trim();

@@ -13,7 +13,6 @@ export type BomItemGroup = {
   /** All reference designators merged into this group, in first-seen order. */
   refs: string[];
   /** Number of BOM lines merged into this group. */
-  lineCount: number;
   /** Summed quantity, or joined text when a line has a non-numeric quantity. */
   qty: number | string;
 };
@@ -94,7 +93,6 @@ export function groupBomItems(items: readonly BomItem[]): BomItemGroup[] {
     return {
       item: groupItems[0]!,
       refs,
-      lineCount: groupItems.length,
       qty: sumQty(groupItems),
     };
   });

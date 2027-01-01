@@ -502,19 +502,7 @@ async function load(root: HTMLElement, ctx: ProjectPageContext, fresh = false): 
   try {
     const overview = await loadPageOverview(ctx, projectId, ctx.variantId, fresh);
     if (token !== mountSeq) return;
-    const gallery: RenderGalleryView = overview.renders ?? {
-      configured: false,
-      adapter: 'none',
-      projectDir: 'visualization',
-      outputDir: 'visualization/renders',
-      manifestPath: 'visualization/manifest.yaml',
-      manifestExists: false,
-      revision: null,
-      activeVariant: ctx.variantId ?? overview.variantId ?? null,
-      entries: [],
-      warnings: [],
-    };
-    renderOverview(root, ctx, overview, gallery, onRefresh);
+    renderOverview(root, ctx, overview, overview.renders, onRefresh);
   } catch (error) {
     if (token !== mountSeq) return;
     const message = error instanceof Error ? error.message : String(error);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildPcbChecklist, buildPcbHandoffPrompt, detectPcbHandoffMode } from '../src/workspace/pcb-handoff-prompt';
+import { buildPcbChecklist, buildPcbHandoffPrompt } from '../src/workspace/pcb-handoff-prompt';
 import type { PcbReadiness } from '../src/shared/workspace-types';
 
 const ready: PcbReadiness = {
@@ -38,10 +38,11 @@ const states = (input: Partial<typeof noEvidence>): Record<string, string> =>
 
 describe('pcb handoff prompt', () => {
   it('detects existing vs greenfield mode', () => {
-    expect(detectPcbHandoffMode(null)).toBe('greenfield');
-    expect(detectPcbHandoffMode(undefined)).toBe('greenfield');
-    expect(detectPcbHandoffMode({ ...ready, pcbExists: false })).toBe('greenfield');
-    expect(detectPcbHandoffMode(ready)).toBe('existing-pcb');
+    const mode = (readiness: PcbReadiness | null): string =>
+      /mode \*\*(.+?)\*\*/.exec(buildPcbHandoffPrompt({ readiness }))![1]!;
+    expect(mode(null)).toBe('greenfield');
+    expect(mode({ ...ready, pcbExists: false })).toBe('greenfield');
+    expect(mode(ready)).toBe('existing PCB');
   });
 
   it('marks a step done only with evidence for the active variant and revision', () => {
@@ -97,7 +98,6 @@ describe('pcb handoff prompt', () => {
       adapter: 'easyeda-mcp',
       edaProjectDir: 'eda/demo-pedal',
       readiness: ready,
-      mode: 'existing-pcb',
       bomRevision: '2026-12-18-d',
       hasJlcExport: false,
       edaGitPolicy: 'track',
@@ -132,7 +132,6 @@ describe('pcb handoff prompt', () => {
       adapter: 'kicad',
       edaProjectDir: 'eda/clocker',
       readiness: { ...ready, adapter: 'kicad', pcbExists: false, pcbPath: null },
-      mode: 'greenfield',
       bomRevision: '2026-12-18-b',
     });
     expect(prompt).toContain('kicad-cli pcb drc');
@@ -151,7 +150,6 @@ describe('pcb handoff prompt', () => {
       pcbSource: 'eda/kicad/board.kicad_pcb',
       drc: 'Found 0 DRC violations',
     };
-    expect(detectPcbHandoffMode(kicad)).toBe('existing-pcb');
     const steps = buildPcbChecklist({ ...noEvidence, readiness: kicad });
     expect(steps[1]).toMatchObject({
       id: 'pcb-layout',
@@ -171,7 +169,6 @@ describe('pcb handoff prompt', () => {
       adapter: 'kicad',
       edaProjectDir: 'eda/kicad',
       readiness: kicad,
-      mode: 'existing-pcb',
       bomRevision: '2026-12-19-b',
     });
     expect(prompt).toContain('- PCB document: `eda/kicad/board.kicad_pcb`');

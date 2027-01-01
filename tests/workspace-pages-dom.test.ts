@@ -141,6 +141,93 @@ describe('workspace pages mount through WorkspacePageModule', () => {
     }
   });
 
+  it('keeps what is typed for another step while a result is being saved', async () => {
+    const fixture = createWorkspaceDomFixture('dom-bench-race', { page: 'bench' });
+    const { rootEl } = fixture;
+    const save = fixture.ctx.api.logBench;
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fixture.ctx.api.logBench = async (...args) => {
+      await gate;
+      return save(...args);
+    };
+    await mount(fixture, benchPage);
+    try {
+      const button = (label: string): HTMLButtonElement =>
+        Array.from(rootEl.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === label)!;
+      button('Log pass').click();
+      await flushDom(1);
+      rootEl.querySelector<HTMLButtonElement>('[data-step-key="2"]')!.click();
+      const reading = rootEl.querySelector<HTMLInputElement>('#bench-reading-input')!;
+      reading.value = 'no bridges';
+      reading.dispatchEvent(new Event('input'));
+      release();
+      await flushDom(10);
+      expect(fixture.calls.logBench).toHaveLength(1);
+      expect(rootEl.querySelector('[data-step-key="2"]')!.getAttribute('aria-expanded')).toBe('true');
+      expect(rootEl.querySelector<HTMLInputElement>('#bench-reading-input')!.value).toBe('no bridges');
+    } finally {
+      benchPage.unmount?.();
+    }
+  });
+
+  it('does not attach a photo to the step that was opened during its upload', async () => {
+    const fixture = createWorkspaceDomFixture('dom-bench-photo', { page: 'bench' });
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fixture.ctx.api.uploadAsset = async () => {
+      await gate;
+      return { path: 'reports/assets/late.png' } as Awaited<ReturnType<typeof fixture.ctx.api.uploadAsset>>;
+    };
+    await mount(fixture, benchPage);
+    try {
+      const paste = new Event('paste', { bubbles: true, cancelable: true });
+      const photo = new File([new Uint8Array([1])], 'late.png', { type: 'image/png' });
+      Object.defineProperty(paste, 'clipboardData', { value: { files: [photo], items: [] } });
+      fixture.rootEl.querySelector('.bench-attach')!.dispatchEvent(paste);
+      await flushDom(10);
+      fixture.rootEl.querySelector<HTMLButtonElement>('[data-step-key="2"]')!.click();
+      release();
+      await flushDom(10);
+      expect(fixture.toasts.at(-1)?.message).toContain('not attached');
+      Array.from(fixture.rootEl.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent?.trim() === 'Log pass')!
+        .click();
+      await flushDom(10);
+      expect(JSON.stringify(fixture.calls.logBench)).not.toContain('late.png');
+    } finally {
+      benchPage.unmount?.();
+    }
+  });
+
+  it('keeps the BOM page busy until the refresh after an export is done', async () => {
+    const fixture = createWorkspaceDomFixture('dom-bom-busy', { page: 'bom' });
+    await mount(fixture, bomPage);
+    try {
+      const read = fixture.ctx.api.bom;
+      let release = (): void => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      fixture.ctx.api.bom = async (...args) => {
+        await gate;
+        return read(...args);
+      };
+      const exportButton = (): HTMLButtonElement =>
+        fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="bom-export-digikey"]')!;
+      const newRevision = (): void =>
+        fixture.rootEl.querySelector<HTMLButtonElement>('[data-testid="bom-new-revision"]')!.click();
+      exportButton().click();
+      await flushDom();
+      newRevision();
+      expect(document.querySelector('[data-testid="bom-new-revision-reason"]')).toBeNull();
+      release();
+      await flushDom();
+      newRevision();
+      expect(document.querySelector('[data-testid="bom-new-revision-reason"]')).toBeTruthy();
+    } finally {
+      bomPage.unmount?.();
+    }
+  });
+
   it('shows checklist-only Bench, Bredbord empty state and PCB CTA for a PCB-only project', async () => {
     const benchFixture = createWorkspaceDomFixture('dom-bench-pcb', { page: 'bench', buildMedium: 'pcb' });
     await mount(benchFixture, benchPage);

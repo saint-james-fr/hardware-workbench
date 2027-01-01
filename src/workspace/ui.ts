@@ -4,7 +4,7 @@
 import type { ArtifactEntry, StageId, StageState, WorkspaceOverview } from '../shared/workspace-types';
 import type { PageId, ToastTone, WorkspacePageContext } from './types';
 import { PAGE_LABELS, apiUrls, buildWorkspaceHref, deskHref, isPageId } from '../shared/urls';
-import { firstString } from './view-utils';
+import { fileTypeLabel, firstString } from './view-utils';
 
 /** Page overview load: shares the shell's in-flight request when available (tests fall back to the API). */
 export function loadPageOverview(
@@ -15,7 +15,13 @@ export function loadPageOverview(
 ): Promise<WorkspaceOverview> {
   return ctx.loadOverview ? ctx.loadOverview(fresh) : ctx.api.overview(projectId, variant);
 }
-export { buildSpecHandoffPrompt, findArtifactByPath, formatTimestamp, openQuestionInfo } from './view-utils';
+export {
+  buildSpecHandoffPrompt,
+  fileTypeLabel,
+  findArtifactByPath,
+  formatTimestamp,
+  openQuestionInfo,
+} from './view-utils';
 
 // ---------------------------------------------------------------------------
 // Tiny DOM builder
@@ -253,30 +259,6 @@ export function formatBytes(bytes: number | null | undefined): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/** Short uppercase file-type badge label derived from extension or artifact kind. */
-export function fileTypeLabel(pathOrName: string, kind?: string | null): string {
-  const path = typeof pathOrName === 'string' ? pathOrName : '';
-  const clean = path.split(/[?#]/)[0] ?? path;
-  const base = clean.split('/').pop() ?? clean;
-  const dot = base.lastIndexOf('.');
-  if (dot > 0 && dot < base.length - 1) {
-    // `.kicad_pcb` → PCB: the badge holds about six letters.
-    return base
-      .slice(dot + 1)
-      .toUpperCase()
-      .replace(/^KICAD_/, '')
-      .slice(0, 6);
-  }
-  if (typeof kind === 'string' && kind.trim()) {
-    const upper = kind
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '');
-    return upper.length ? upper.slice(0, 6) : 'FILE';
-  }
-  return 'FILE';
 }
 
 export function safeHttpUrl(raw: string | null | undefined): string | null {

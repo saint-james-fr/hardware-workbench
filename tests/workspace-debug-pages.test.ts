@@ -18,13 +18,13 @@ import {
   formatEventTimestamp,
   formatMeasurement,
   formatProbeLabel,
-  isTrustedDeskEvent,
   mapDebugProbeToDesk,
   nextStepKeyAfter,
   selectionSummary,
   selectionTokens,
   stepKey,
 } from '../src/workspace/pages/bench-model.js';
+import { isTrustedDeskEvent } from '../src/workspace/desk-message.js';
 
 const src = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
 

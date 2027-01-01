@@ -7,7 +7,8 @@ import type { ArtifactEntry, SchematicSummary, WorkspaceOverview } from '../../s
 import type { ProjectBuildDefaults } from '../../shared/build-config';
 import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import { resolveEdaProjectTarget } from '../eda-target';
-import { edaOpenButton } from '../eda-open';
+import { edaOpenButton, handoffPromptCard, manifestSummary, revealButton } from '../eda-open';
+import { adapterKind } from '../handoff-prompt';
 import { buildEdaHandoffPrompt } from '../eda-handoff-prompt';
 import { compileFromYaml } from '../../engine/compile/pipeline';
 import { drawSchematic, SHEET_H, SHEET_W, type Schematic } from '../../engine/schematic/schematic';
@@ -19,7 +20,6 @@ import { PAGE_LABELS } from '../../shared/urls';
 import { selectSchematicPdfs } from '../schematic-pdf';
 import {
   asRecord,
-  copyWithToast,
   el,
   errorBlock,
   fileTypeLabel,
@@ -29,10 +29,8 @@ import {
   kvRow,
   loadingBlock,
   loadPageOverview,
-  manifestRows,
   modKeyLabel,
   pageHead,
-  sectionTitle,
   statusChip,
 } from '../ui';
 
@@ -41,7 +39,7 @@ let viewer: SchematicViewer | null = null;
 
 /** The EDA program behind an adapter id, as people call it. */
 const edaToolName = (adapter: string | null): string =>
-  adapter === 'easyeda-mcp' ? 'EasyEDA' : adapter === 'kicad' || adapter === 'skidl' ? 'KiCad' : 'the EDA tool';
+  ({ easyeda: 'EasyEDA', kicad: 'KiCad', other: 'the EDA tool' })[adapterKind(adapter)];
 
 const safeVariantId = (id: string): string => id.replace(/[^A-Za-z0-9._-]+/g, '-') || 'schematic';
 
@@ -66,18 +64,6 @@ function downloadPdf(name: string, bytes: Uint8Array): void {
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function manifestChips(summary: SchematicSummary | null): HTMLElement[] {
-  const sch = asRecord(summary?.manifest?.schematic);
-  const chips: HTMLElement[] = [];
-  const parity = typeof sch?.netlabel_parity === 'string' ? sch.netlabel_parity : '';
-  if (/exact/i.test(parity)) chips.push(statusChip('Netlist matches', 'ok', true));
-  const drc = typeof sch?.drc === 'string' ? sch.drc : '';
-  if (/\b0\s+(fatalError\/)?errors?\b/i.test(drc) || /0\s+fatalError\/error/i.test(drc)) {
-    chips.push(statusChip('DRC 0 errors', 'ok', true));
-  }
-  return chips;
 }
 
 // ---------------------------------------------------------------------------
@@ -475,7 +461,6 @@ function head(
 }
 
 function statusStrip(
-  overview: WorkspaceOverview,
   circuitPath: string | null,
   counts: { sheets: number; symbols: number; nets: number } | null,
   emitted: ArtifactEntry | null,
@@ -499,7 +484,6 @@ function statusStrip(
       emitted ? `PDF saved ${formatTimestamp(emitted.updatedAt)}` : 'No PDF saved yet',
     ),
   );
-  for (const chip of manifestChips(overview.schematic)) left.appendChild(chip);
   strip.appendChild(left);
   if (emitted) {
     strip.appendChild(
@@ -552,13 +536,6 @@ function handoffCard(ctx: ProjectPageContext, overview: WorkspaceOverview, circu
     needsYou: overview.needsYou,
   });
 
-  const card = el('section', { class: 'card pad stack-sm ws-schem-handoff', 'data-testid': 'schematic-handoff' });
-  const titleRow = el('div', { class: 'row wrap' });
-  if (stale) titleRow.appendChild(statusChip('Out of date', 'warn', true));
-  else if (hasProject) titleRow.appendChild(statusChip('Project exists', '', true));
-  else titleRow.appendChild(statusChip('No project yet', 'warn', true));
-  card.appendChild(sectionTitle(`Hand over to ${edaToolName(adapter)}`, titleRow));
-
   const statusLine = stale
     ? `The ${edaToolName(adapter)} project was made from ${sourceNetlist}, not from ${circuitPath}. Ask your agent to make it again with the prompt below.`
     : hasProject
@@ -566,27 +543,18 @@ function handoffCard(ctx: ProjectPageContext, overview: WorkspaceOverview, circu
       : adapter
         ? `No ${edaToolName(adapter)} project for ${circuitPath ?? 'this variant'} yet. Give the prompt to your agent to create it.`
         : 'No EDA tool is set for this project (adapters.schematic in hwb.yaml).';
-  card.appendChild(el('p', { class: 'meta-line' }, statusLine));
-
-  const actions = el('div', { class: 'actions' });
-  const copyBtn = el(
-    'button',
-    { type: 'button', class: 'btn sm', 'data-testid': 'schematic-copy-handoff-prompt' },
-    'Copy agent prompt',
-  );
-  copyBtn.addEventListener('click', () => {
-    void copyWithToast(ctx, prompt, 'Agent handoff prompt copied');
+  return handoffPromptCard(ctx, {
+    testId: 'schematic',
+    title: `Hand over to ${edaToolName(adapter)}`,
+    chip: stale
+      ? statusChip('Out of date', 'warn', true)
+      : hasProject
+        ? statusChip('Project exists', '', true)
+        : statusChip('No project yet', 'warn', true),
+    status: statusLine,
+    prompt,
+    copied: 'Agent handoff prompt copied',
   });
-  actions.appendChild(copyBtn);
-  card.appendChild(actions);
-
-  const details = el('details', { class: 'ws-schem-prompt', 'data-testid': 'schematic-handoff-prompt' });
-  details.appendChild(el('summary', {}, 'Agent handoff prompt'));
-  details.appendChild(el('p', { class: 'small mut' }, 'Paste this into your agent.'));
-  const pre = el('pre', { class: 'ws-schem-prompt-text' }, prompt);
-  details.appendChild(pre);
-  card.appendChild(details);
-  return card;
 }
 
 function detailsCard(
@@ -629,26 +597,11 @@ function detailsCard(
     );
   }
   if (target.folder) {
-    const reveal = el('button', { type: 'button', class: 'datasheet-link' }, `${target.folder} · Reveal in Finder`);
-    reveal.addEventListener('click', () => {
-      void ctx.api
-        .revealPath(projectId, target.folder!)
-        .then(() => ctx.toast(`Opened ${target.folder} in Finder`, 'ok'))
-        .catch((error: unknown) =>
-          ctx.toast(`Could not open folder: ${error instanceof Error ? error.message : String(error)}`, 'warn'),
-        );
-    });
-    kv.appendChild(kvRow('Project folder', reveal));
+    kv.appendChild(kvRow('Project folder', revealButton(ctx, projectId, target.folder)));
   }
   details.appendChild(kv);
 
-  const manifest = manifestRows(summary?.manifest, 10);
-  if (manifest.length) {
-    details.appendChild(el('div', { class: 'field-label' }, 'Manifest summary'));
-    const manifestKv = el('div', { class: 'kv' });
-    for (const row of manifest) manifestKv.appendChild(kvRow(row.key, row.value, { mono: true }));
-    details.appendChild(manifestKv);
-  }
+  details.append(...manifestSummary(summary?.manifest));
 
   const artifactPaths = combinedArtifacts(summary, overview);
   if (artifactPaths.length) {
@@ -751,7 +704,7 @@ async function renderPage(root: HTMLElement, ctx: ProjectPageContext, overview: 
 
   const stack = el('div', { class: 'stack' });
   stack.appendChild(viewerInstance.root);
-  stack.appendChild(statusStrip(overview, circuitPath, null, emitted));
+  stack.appendChild(statusStrip(circuitPath, null, emitted));
   const pdfs = selectSchematicPdfs(
     overview.artifacts ?? [],
     variant?.id ?? null,
@@ -788,7 +741,7 @@ async function renderPage(root: HTMLElement, ctx: ProjectPageContext, overview: 
         symbols: schematic.sheets.reduce((n, sheet) => n + sheet.parts.length, 0),
         nets: schematic.nets.length,
       };
-      stack.replaceChild(statusStrip(overview, circuitPath, counts, emitted), stack.children[1]!);
+      stack.replaceChild(statusStrip(circuitPath, counts, emitted), stack.children[1]!);
     } catch (error) {
       if (seq !== mountSeq) return;
       viewerInstance.setMessage(

@@ -37,19 +37,11 @@
   flex: 1 1 auto;
   min-height: 0;
 }
-.content:has(> .desk-page),
-.content:has(> .page-root > .desk-page),
+/* The shell sets this class before the page module is loaded. */
 .content--desk {
   padding: 0 !important;
   max-width: none !important;
   width: 100%;
-}
-.content:has(> .desk-page),
-.content:has(> .page-root > .desk-page) {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 .desk-page .desk-frame {

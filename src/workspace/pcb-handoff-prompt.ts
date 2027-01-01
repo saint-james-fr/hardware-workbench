@@ -1,8 +1,14 @@
 // Agent handoff prompt for PCB layout & fab (Scene 6). Complements schematic eda-handoff-prompt.ts.
 
 import type { PcbReadiness } from '../shared/workspace-types.ts';
-
-export type PcbHandoffMode = 'greenfield' | 'existing-pcb';
+import {
+  adapterKind,
+  joinForward,
+  needsYouLines,
+  summarizeLocks,
+  type HandoffLock,
+  type HandoffNeed,
+} from './handoff-prompt';
 
 /** `ok` needs evidence for the active variant and revision; without evidence a step is `unknown`. */
 export type PcbChecklistStep = {
@@ -14,21 +20,6 @@ export type PcbChecklistStep = {
 };
 
 const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-export function detectPcbHandoffMode(readiness: PcbReadiness | null | undefined): PcbHandoffMode {
-  if (readiness?.pcbExists) return 'existing-pcb';
-  return 'greenfield';
-}
-
-type AdapterKind = 'easyeda' | 'kicad' | 'other';
-
-const adapterKind = (adapter: string | null | undefined): AdapterKind => {
-  if (adapter === 'easyeda-mcp') return 'easyeda';
-  if (adapter === 'kicad' || adapter === 'skidl' || (typeof adapter === 'string' && /kicad/i.test(adapter))) {
-    return 'kicad';
-  }
-  return 'other';
-};
 
 const baseName = (path: string): string => path.split('/').pop() ?? path;
 
@@ -140,52 +131,12 @@ export type PcbHandoffPromptInput = {
   edaProjectDir?: string | null;
   edaProjectName?: string | null;
   readiness: PcbReadiness | null | undefined;
-  mode: PcbHandoffMode;
   bomRevision?: string | null;
   hasJlcExport?: boolean;
   edaGitPolicy?: string | null;
-  locks?: Array<{
-    ref: string;
-    mpn?: string | null;
-    status?: string | null;
-    effectiveStatus?: string | null;
-    staleReason?: string | null;
-  }> | null;
-  needsYou?: Array<{ title: string; detail?: string | null }> | null;
+  locks?: HandoffLock[] | null;
+  needsYou?: HandoffNeed[] | null;
 };
-
-function joinForward(base: string, rel: string): string {
-  const cleanRel = rel.replace(/\\/g, '/').replace(/^\/+/, '');
-  if (!base || /^<.*>$/.test(base.trim())) return cleanRel;
-  if (/^\//.test(rel)) return rel.replace(/\\/g, '/');
-  return `${base.replace(/\\/g, '/').replace(/\/+$/, '')}/${cleanRel}`;
-}
-
-function summarizePcbLocks(locks: PcbHandoffPromptInput['locks']): {
-  line: string;
-  hasBlockers: boolean;
-} {
-  if (!locks || locks.length === 0) {
-    return { line: 'none recorded yet', hasBlockers: false };
-  }
-  const locked: string[] = [];
-  const attention: string[] = [];
-  for (const lock of locks) {
-    const state = (lock.effectiveStatus || lock.status || 'unknown').toLowerCase();
-    if (state === 'locked') locked.push(lock.ref);
-    else
-      attention.push(
-        `${lock.ref}${lock.mpn ? ` (${lock.mpn})` : ''} [${lock.staleReason ? `${state}: ${lock.staleReason}` : state}]`,
-      );
-  }
-  if (attention.length === 0) {
-    return { line: `${locked.length} human-locked (${locked.join(', ')})`, hasBlockers: false };
-  }
-  return {
-    line: `${locked.length} locked; ${attention.length} need attention — ${attention.join(', ')}`,
-    hasBlockers: true,
-  };
-}
 
 export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
   const r = input.readiness ?? null;
@@ -200,8 +151,10 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
   const indexAbs = joinForward(dir, indexRel);
   const variantFlag = input.variantId ? ` --variant ${variant}` : '';
   const bomRev = input.bomRevision || '<bom-rev>';
-  const modeLabel = input.mode === 'existing-pcb' ? 'existing PCB' : 'greenfield';
-  const lockInfo = summarizePcbLocks(input.locks);
+  // A board that exists is never made again from the schematic.
+  const boardExists = r?.pcbExists === true;
+  const modeLabel = boardExists ? 'existing PCB' : 'greenfield';
+  const lockInfo = summarizeLocks(input.locks, 'none recorded yet');
 
   const skills = [
     '.agents/skills/hardware-pcb-layout/SKILL.md',
@@ -264,13 +217,7 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
     lines.push(`- EDA git policy: \`${input.edaGitPolicy}\``);
   }
   lines.push(`- Pinout locks (G2): ${lockInfo.line}`);
-  if (input.needsYou && input.needsYou.length > 0) {
-    const items = input.needsYou
-      .slice(0, 4)
-      .map((item) => (item.detail ? `${item.title} (${item.detail})` : item.title))
-      .join('; ');
-    lines.push(`- Open human items: ${items}`);
-  }
+  lines.push(...needsYouLines(input.needsYou));
   lines.push('');
 
   lines.push('## Hard rules & stop conditions');
@@ -282,7 +229,7 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
       '- Do not edit `.epcb2` / `.eprj3` on disk while the EasyEDA GUI has the project open; close every headless session you open (`session close --session <id>`).',
     );
   }
-  if (input.mode === 'existing-pcb') {
+  if (boardExists) {
     lines.push('- **Do not recreate or overwrite the schematic from YAML** in **existing PCB** mode.');
   }
   lines.push(
@@ -301,7 +248,7 @@ export function buildPcbHandoffPrompt(input: PcbHandoffPromptInput): string {
     lines.push(
       `1. Preflight EasyEDA bridge: \`node scripts/easyeda-cli.mjs doctor\` (confirm \`connected: true\`), then open headless: \`node scripts/easyeda-cli.mjs open --path ${indexAbs} --headless true\`.`,
     );
-    if (input.mode === 'existing-pcb') {
+    if (boardExists) {
       lines.push(
         `2. Inspect existing PCB doc \`${r?.pcbPath ?? '(discover .epcb2)'}\` without recreating the schematic. Verify footprints against BOM revision \`${bomRev}\` and board outline/mounting holes against \`spec/pcb-plan.md\`.`,
       );
