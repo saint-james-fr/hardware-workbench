@@ -62,7 +62,6 @@ describe('bredbord MCP stdio round-trip', () => {
           'hwb_desk_label',
           'hwb_project_file_read',
           'hwb_project_file_write',
-          'hwb_bom_migrate',
         ]),
       );
       expect(tools.tools.find((tool) => tool.name === 'circuits_list')?.annotations?.readOnlyHint).toBe(true);
@@ -156,13 +155,13 @@ describe('bredbord MCP stdio round-trip', () => {
 
   it('serves project-level hwb_validate, hwb_status, and hwb_context over stdio', async () => {
     const project = makeTempProject({ name: 'mcp-project' });
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
       'revision: 2026-12-18-a\nreason: "mcp smoke"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
     );
     writeFileSync(
-      join(project, 'bom/current.yaml'),
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
       'revision: 2026-12-18-a\nreason: "mcp smoke"\nsince: "2026-12-18T00:00:00Z"\n',
     );
     const transport = new StdioClientTransport({
@@ -216,9 +215,9 @@ describe('bredbord MCP stdio round-trip', () => {
 
   it('serves write-capable project workflow tools over stdio', async () => {
     const project = makeTempProject({ name: 'mcp-write-project' });
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-a.yaml'),
+      join(project, 'bom/variants/prototype/versions/2026-12-18-a.yaml'),
       [
         'revision: 2026-12-18-a',
         'reason: "mcp write smoke"',
@@ -229,7 +228,7 @@ describe('bredbord MCP stdio round-trip', () => {
       ].join('\n'),
     );
     writeFileSync(
-      join(project, 'bom/current.yaml'),
+      join(project, 'bom/variants/prototype/current.yaml'),
       'revision: 2026-12-18-a\nreason: "mcp write smoke"\nsince: "2026-12-18T00:00:00Z"\n',
     );
     writeFileSync(

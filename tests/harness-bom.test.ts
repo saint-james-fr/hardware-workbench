@@ -25,9 +25,9 @@ afterEach(() => {
 
 const seedProject = (name: string): string => {
   const project = track(makeTempProject({ name }));
-  mkdirSync(join(project, 'bom/versions'), { recursive: true });
+  mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
   writeFileSync(
-    join(project, 'bom/versions/2026-12-18-a.yaml'),
+    join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
     [
       'revision: 2026-12-18-a',
       'reason: "initial proof BOM"',
@@ -39,7 +39,7 @@ const seedProject = (name: string): string => {
     ].join('\n'),
   );
   writeFileSync(
-    join(project, 'bom/current.yaml'),
+    join(project, 'bom/variants/prototype-v1/current.yaml'),
     'revision: 2026-12-18-a\nreason: "initial proof BOM"\nsince: "2026-12-18T00:00:00Z"\n',
   );
   return project;
@@ -48,9 +48,8 @@ const seedProject = (name: string): string => {
 describe('hwb bom slice', () => {
   it('creates a new revision from current without touching the source, then validates cleanly', () => {
     const project = seedProject('bom-new');
-    const sourceBefore = parseYaml(readFileSync(join(project, 'bom/versions/2026-12-18-a.yaml'), 'utf8')) as {
-      items: unknown[];
-    };
+    const source = join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml');
+    const sourceBefore = readFileSync(source, 'utf8');
     const result = createBomRevision(project, {
       reason: 'swap op-amp',
       revision: '2026-12-18-b',
@@ -63,12 +62,7 @@ describe('hwb bom slice', () => {
       versionPath: 'bom/variants/prototype-v1/versions/2026-12-18-b.yaml',
       currentPath: 'bom/variants/prototype-v1/current.yaml',
     });
-    const migratedSource = parseYaml(
-      readFileSync(join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'), 'utf8'),
-    );
-    expect(migratedSource).toMatchObject({ revision: '2026-12-18-a', variant: 'prototype-v1' });
-    expect(migratedSource.items).toEqual(sourceBefore.items);
-    expect(existsSync(join(project, 'bom/versions/2026-12-18-a.yaml'))).toBe(false);
+    expect(readFileSync(source, 'utf8')).toBe(sourceBefore);
     const version = parseYaml(
       readFileSync(join(project, 'bom/variants/prototype-v1/versions/2026-12-18-b.yaml'), 'utf8'),
     );
@@ -154,7 +148,7 @@ describe('hwb bom slice', () => {
   it('diffs revisions by ref and formats added/removed/changed items', () => {
     const project = seedProject('bom-diff');
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-b.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-b.yaml'),
       [
         'revision: 2026-12-18-b',
         'reason: "rev b changes"',
@@ -177,10 +171,31 @@ describe('hwb bom slice', () => {
     expect(() => diffBomRevisions(project, '2026-12-18-a', '2099-01-01-a')).toThrow(/not found/);
   });
 
+  it('compares the revisions of the variant that was asked for', () => {
+    const project = seedProject('bom-diff-variant');
+    for (const [variant, mpn] of [
+      ['main', 'MAIN'],
+      ['lite', 'LITE'],
+    ]) {
+      mkdirSync(join(project, `bom/variants/${variant}/versions`), { recursive: true });
+      for (const id of ['2026-12-20-a', '2026-12-20-b']) {
+        writeFileSync(
+          join(project, `bom/variants/${variant}/versions/${id}.yaml`),
+          `revision: ${id}\nreason: ${variant}\nitems:\n  - { ref: U1, mpn: ${mpn}-${id.slice(-1)} }\n`,
+        );
+      }
+    }
+    const main = diffBomRevisions(project, '2026-12-20-a', '2026-12-20-b', 'main');
+    expect(main).toMatchObject({ variant: 'main', toReason: 'main', entries: [{ changes: [{ to: 'MAIN-b' }] }] });
+    expect(formatBomDiff(main)).toContain('(main)');
+    expect(() => diffBomRevisions(project, '2026-12-20-a', '2026-12-20-b')).toThrow(/lite, main\); pass --variant/);
+    expect(() => diffBomRevisions(project, '2026-12-20-a', '2026-12-20-b', 'prototype-v1')).toThrow(/not found/);
+  });
+
   it('validates revision filename, duplicate refs, and item fields', () => {
     const project = seedProject('bom-validate');
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-z.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-z.yaml'),
       [
         'revision: wrong-id',
         'reason: "bad rev"',
@@ -197,8 +212,8 @@ describe('hwb bom slice', () => {
     expect(findings.some((f) => f.code === 'BOM_ITEM_FIELD')).toBe(true);
     expect(findings.some((f) => f.code === 'BOM_ITEM_QTY')).toBe(true);
 
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
-    writeFileSync(join(project, 'bom/versions/2026-12-18-y.yaml'), '- not-an-object\n');
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
+    writeFileSync(join(project, 'bom/variants/prototype-v1/versions/2026-12-18-y.yaml'), '- not-an-object\n');
     expect(validateProject(project).findings.some((f) => f.code === 'BOM_VERSION_INVALID')).toBe(true);
   });
 
@@ -228,7 +243,7 @@ describe('hwb bom slice', () => {
       expect(() => importBom(project, { file: supplier, reason: 'x', revision: bad })).toThrow(/YYYY-MM-DD/);
     }
     expect(existsSync(join(project, 'bom/outside.yaml'))).toBe(true);
-    expect(existsSync(join(project, 'bom/versions/2026-12-18-b.yaml'))).toBe(false);
+    expect(existsSync(join(project, 'bom/variants/prototype-v1/versions/2026-12-18-b.yaml'))).toBe(false);
     const exportsDir = join(project, 'bom/variants/prototype-v1/exports');
     expect(existsSync(exportsDir) ? readdirSync(exportsDir).filter((name) => name.endsWith('.csv')) : []).toEqual([]);
   });
@@ -236,11 +251,11 @@ describe('hwb bom slice', () => {
   it('validates every version file and filename shape even when current is null or missing', () => {
     const project = seedProject('bom-validate-all');
     writeFileSync(
-      join(project, 'bom/versions/not-a-revision.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/not-a-revision.yaml'),
       'revision: not-a-revision\nreason: "bad filename"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
     );
     writeFileSync(
-      join(project, 'bom/versions/2026-12-18-b.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-18-b.yaml'),
       [
         'revision: 2026-12-18-b',
         'reason: "duplicate refs"',
@@ -251,20 +266,27 @@ describe('hwb bom slice', () => {
         '',
       ].join('\n'),
     );
-    writeFileSync(join(project, 'bom/current.yaml'), 'revision: null\nreason: "not initialized"\nsince: null\n');
+    writeFileSync(
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
+      'revision: null\nreason: "not initialized"\nsince: null\n',
+    );
     let findings = validateBomRevisions(project);
     expect(
       findings.some(
-        (finding) => finding.code === 'BOM_REVISION_ID' && finding.ref === 'bom/versions/not-a-revision.yaml',
+        (finding) =>
+          finding.code === 'BOM_REVISION_ID' &&
+          finding.ref === 'bom/variants/prototype-v1/versions/not-a-revision.yaml',
       ),
     ).toBe(true);
     expect(
       findings.some(
-        (finding) => finding.code === 'BOM_DUPLICATE_REF' && finding.ref === 'bom/versions/2026-12-18-b.yaml',
+        (finding) =>
+          finding.code === 'BOM_DUPLICATE_REF' &&
+          finding.ref === 'bom/variants/prototype-v1/versions/2026-12-18-b.yaml',
       ),
     ).toBe(true);
 
-    rmSync(join(project, 'bom/current.yaml'));
+    rmSync(join(project, 'bom/variants/prototype-v1/current.yaml'));
     findings = validateBomRevisions(project);
     expect(findings.some((finding) => finding.code === 'BOM_REVISION_ID')).toBe(true);
     expect(findings.some((finding) => finding.code === 'BOM_DUPLICATE_REF')).toBe(true);

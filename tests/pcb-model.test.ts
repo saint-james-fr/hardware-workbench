@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ArtifactEntry, WorkspaceOverview } from '../src/shared/workspace-types';
-import {
-  buildPcbFilesView,
-  selectPcbPreviews,
-  variantOfPath,
-} from '../src/workspace/pcb-model';
+import { buildPcbFilesView, selectPcbPreviews, variantOfPath } from '../src/workspace/pcb-model';
 import { pcbDrcStatus } from '../src/shared/pcb-drc';
 
 const artifact = (path: string, extra: Partial<ArtifactEntry> = {}): ArtifactEntry => ({

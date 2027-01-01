@@ -198,18 +198,18 @@ describe('workspaceApi read endpoints', () => {
 
   it('serves BOM revisions and diff publicly, with 404 for unknown revisions', async () => {
     const { project, middleware } = setupProject();
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-a.yaml'),
       'revision: 2026-12-19-a\nreason: "first"\nitems:\n  - { ref: R1, mpn: "10k", qty: 1 }\n',
       'utf8',
     );
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-b.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-b.yaml'),
       'revision: 2026-12-19-b\nreason: "second"\nitems:\n  - { ref: R1, mpn: "22k", qty: 2 }\n',
       'utf8',
     );
-    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-b\n', 'utf8');
+    writeFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'revision: 2026-12-19-b\n', 'utf8');
 
     const current = await invoke(middleware, { method: 'GET', url: '/api/workspace/projects/ws-api/bom' });
     expect(current.status).toBe(200);
@@ -267,13 +267,13 @@ describe('workspaceApi read endpoints', () => {
 
   it('exports/imports BOM and attaches orders through token-protected action endpoints', async () => {
     const { project, middleware } = setupProject();
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-a.yaml'),
       'revision: 2026-12-19-a\nreason: "first"\nitems:\n  - { ref: R1, mpn: "10k", qty: 1 }\n',
       'utf8',
     );
-    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-a\n', 'utf8');
+    writeFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'revision: 2026-12-19-a\n', 'utf8');
 
     const forged = await invoke(middleware, {
       method: 'POST',

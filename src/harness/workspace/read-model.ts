@@ -10,7 +10,6 @@ import {
   bomVariantDirRel,
   bomVariantExportsRel,
   bomVariantVersionRel,
-  migrateLegacyBom,
   resolveBomVariant,
 } from '../bom';
 import { derivePcbDrc, isOtherPcbRevision, pcbEmitReport } from '../pcb.ts';
@@ -479,11 +478,6 @@ const readBomSummary = (
   docs: ProjectDocEntry[] = [],
   requestedVariant?: string | null,
 ): BomSummary | null => {
-  try {
-    migrateLegacyBom(projectDir);
-  } catch {
-    /* read model stays best-effort; validation surfaces conflicts */
-  }
   const variant = resolveBomVariant(projectDir, requestedVariant ?? null);
   const currentPath = bomCurrentPath(projectDir, variant);
   const current = existsSync(currentPath) ? readCachedYamlObject(currentPath) : null;
@@ -543,13 +537,18 @@ const readBomSummary = (
   };
 };
 
-const bomItemField = (item: BomItem, field: string): string => {
-  const raw = (item as unknown as Record<string, unknown>)[field];
+const bomItemField = (item: object | undefined, field: string): string => {
+  const raw = (item as Record<string, unknown> | undefined)?.[field];
   if (raw === undefined || raw === null) return '';
-  return typeof raw === 'string' ? raw : String(raw);
+  return isRecord(raw) ? JSON.stringify(raw) : String(raw);
 };
 
-const diffBomItems = (before: BomItem[], after: BomItem[]): BomDiffEntry[] => {
+/** `raw` holds the YAML items too: a field the page does not model, such as `lcsc`, still decides what is ordered. */
+const diffBomItems = (before: BomItem[], after: BomItem[], raw: [unknown, unknown]): BomDiffEntry[] => {
+  const [rawBefore, rawAfter] = raw.map(
+    (items) =>
+      new Map((Array.isArray(items) ? items : []).filter(isRecord).map((item) => [String(item.ref).trim(), item])),
+  ) as [Map<string, Record<string, unknown>>, Map<string, Record<string, unknown>>];
   const beforeByRef = new Map(before.map((item) => [item.ref, item]));
   const afterByRef = new Map(after.map((item) => [item.ref, item]));
   const refs = [...new Set([...beforeByRef.keys(), ...afterByRef.keys()])].sort((a, b) => a.localeCompare(b));
@@ -583,6 +582,15 @@ const diffBomItems = (before: BomItem[], after: BomItem[]): BomDiffEntry[] => {
     if (!prev || !next) continue;
     const changes = fields
       .map((field) => ({ field, before: bomItemField(prev, field), after: bomItemField(next, field) }))
+      .concat(
+        [...new Set([rawBefore, rawAfter].flatMap((items) => Object.keys(items.get(ref) ?? {})))]
+          .filter((field) => field !== 'ref' && !fields.includes(field))
+          .map((field) => ({
+            field,
+            before: bomItemField(rawBefore.get(ref), field),
+            after: bomItemField(rawAfter.get(ref), field),
+          })),
+      )
       .filter((change) => change.before !== change.after);
     if (changes.length > 0) entries.push({ ref, status: 'changed', changes, before: prev, after: next });
   }
@@ -598,11 +606,6 @@ export const readBomWorkspace = (
   const projectDir = detail.dir;
   const projectId = detail.id;
   const docs = detail.docs;
-  try {
-    migrateLegacyBom(projectDir, options.variant ? { variant: options.variant } : {});
-  } catch (error) {
-    throw new WorkspaceDataError(400, 'BOM_MIGRATION_FAILED', error instanceof Error ? error.message : String(error));
-  }
   const variant = resolveBomVariant(projectDir, options.variant ?? null);
   const currentPath = bomCurrentPath(projectDir, variant);
   const currentRaw = existsSync(currentPath) ? readCachedYamlObject(currentPath) : null;
@@ -730,7 +733,7 @@ export const readBomWorkspace = (
   if (previousRevision) {
     const prevEntry = entries.get(previousRevision)!;
     const parsedPrev = parseBomVersionObject(projectDir, projectId, docs, prevEntry.raw);
-    diff = diffBomItems(parsedPrev.items, parsedSelected.items);
+    diff = diffBomItems(parsedPrev.items, parsedSelected.items, [prevEntry.raw?.items, selectedEntry.raw?.items]);
   }
 
   return {

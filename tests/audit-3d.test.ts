@@ -27,7 +27,7 @@ const sha256 = (content: string | Buffer): string => createHash('sha256').update
 const seedBom = (project: string, refs: Array<{ ref: string; mpn: string }>): void => {
   writeFile(
     project,
-    'bom/versions/2026-12-18-a.yaml',
+    'bom/variants/prototype-v1/versions/2026-12-18-a.yaml',
     [
       'revision: 2026-12-18-a',
       'reason: "3d audit test BOM"',
@@ -42,7 +42,7 @@ const seedBom = (project: string, refs: Array<{ ref: string; mpn: string }>): vo
   );
   writeFile(
     project,
-    'bom/current.yaml',
+    'bom/variants/prototype-v1/current.yaml',
     'revision: 2026-12-18-a\nreason: "3d audit test BOM"\nsince: "2026-12-18T00:00:00Z"\n',
   );
 };

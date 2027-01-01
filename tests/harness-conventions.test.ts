@@ -125,9 +125,9 @@ describe('hwb conventions v0', () => {
       join(base, 'spec/goals.md'),
       '# Goals\n\nSee [missing](missing.md) and [audit](../reports/audit.md).\n\n[ok](https://example.com).\n',
     );
-    mkdirSync(join(base, 'bom/versions'), { recursive: true });
+    mkdirSync(join(base, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(base, 'bom/versions/2026-12-18-a.yaml'),
+      join(base, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
       'revision: 2026-12-18-a\nitems: []\nlinks:\n  spec: spec/missing-spec.md\n  circuit: circuits/missing.yaml\n',
     );
     const findings = validateProject(base).findings;
@@ -158,14 +158,16 @@ describe('hwb conventions v0', () => {
 
   it('checks BOM current pointer resolves to a version file', () => {
     const base = track(makeTempProject({ name: 'bad-bom' }));
-    mkdirSync(join(base, 'bom'), { recursive: true });
+    mkdirSync(join(base, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(base, 'bom/current.yaml'),
+      join(base, 'bom/variants/prototype-v1/current.yaml'),
       'revision: 2026-12-18-a\nreason: test\nsince: "2026-12-18T00:00:00Z"\n',
     );
     expect(validateProject(base).findings.some((f) => f.code === 'BOM_VERSION_MISSING')).toBe(true);
-    mkdirSync(join(base, 'bom/versions'), { recursive: true });
-    writeFileSync(join(base, 'bom/versions/2026-12-18-a.yaml'), 'revision: 2026-12-18-a\nitems: []\n');
+    writeFileSync(
+      join(base, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
+      'revision: 2026-12-18-a\nitems: []\n',
+    );
     expect(validateProject(base).findings.some((f) => f.code === 'BOM_VERSION_MISSING')).toBe(false);
   });
 

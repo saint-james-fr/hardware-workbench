@@ -274,13 +274,15 @@ def check(job, scene, files):
         volume = sum(s.volume for s in solids)
 
         boards = [("main board", scene.pcb)] + ([("faceplate", scene.face)] if scene.face else [])
+        clashes = set()
         for ref, shape in boards + scene.components:
             if (v := overlap(part, shape)) > VOLUME_EPS:
+                clashes.add(ref)
                 fail("ENC_CLASH", f"{name}/{ref}", "the printed part cuts into it", "no overlap", f"{v:.2f} mm3")
         gaps = [(part.distance_to(shape), ref) for ref, shape in scene.components]
         nearest = min(gaps, default=(math.inf, None))
         for gap, ref in gaps:
-            if 0 < gap < limits["clearance_mm"] - 1e-6:
+            if ref not in clashes and gap < limits["clearance_mm"] - 1e-6:  # 0 is touching
                 fail("ENC_CLEARANCE", f"{name}/{ref}", "too close for a printed part", limits["clearance_mm"], round(gap, 2))
         if fitted:
             for ref, shape in boards:

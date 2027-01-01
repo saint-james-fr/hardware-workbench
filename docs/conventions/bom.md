@@ -16,15 +16,8 @@ stores `revision`, `variant`, `reason`, `since`, optional `previous_revision`, `
 `status`, and `items`. Revision ids are `YYYY-MM-DD-<suffix>` (e.g. `2026-03-18-b`). The harness
 validates the shape on every path operation and rejects separators/`..`.
 
-## Legacy migration (automatic)
-
-Older projects used project-global `bom/current.yaml` + `bom/versions/*.yaml` + `bom/exports/*`.
-`hwb bom migrate [--variant <id>]` moves them into `bom/variants/<variant>/` (variant from the file,
-else the project's first circuit variant, else `prototype-v1`), stamps `variant` on revisions/current
-pointer, updates order indexes with `variant`, and removes the legacy files. Migration is idempotent;
-BOM reads/writes, `hwb validate`, context/status and workspace reads also run it lazily, and conflicts
-refuse before overwriting anything. If the project has no circuit variant yet, a starter
-`circuits/<variant>.yaml` is created.
+Files in the layout from before variants (`bom/current.yaml`, `bom/versions/`, `bom/exports/`) are not read:
+`hwb validate` reports them as `BOM_LEGACY_LAYOUT`. Move them by hand to `bom/variants/<variant>/`.
 
 `bom/variants/<variant>/exports/` is variant-scoped. New orders store `variant` alongside
 `bom_revision`; legacy order indexes without `variant` resolve by revision.
@@ -33,7 +26,6 @@ refuse before overwriting anything. If the project has no circuit variant yet, a
 
 ```bash
 npm run hwb -- variant new --id <variant-id> [--name <label>] [--from <variant-id>] [--copy-layout] [--project <dir>]
-npm run hwb -- bom migrate [--variant <id>] [--project <dir>]
 npm run hwb -- bom new-revision --reason "..." [--variant <id>] [--from <rev>] [--id <rev>] [--project <dir>]
 npm run hwb -- bom diff <from-rev> <to-rev> [--variant <id>] [--project <dir>]
 npm run hwb -- bom export --vendor digikey|jlcpcb --revision <rev> [--variant <id>] [--project <dir>]
@@ -51,13 +43,13 @@ npm run hwb -- order attach <files...> --vendor <vendor> --bom-revision <rev> [-
 ## Validation (`hwb validate`)
 
 - Every variant current pointer (`bom/variants/<variant>/current.yaml`) must point to an existing revision file; `variant` fields must match their folder.
-- Every `bom/variants/*/versions/*.yaml` and any legacy `bom/versions/*.yaml` are validated for filename/id shape, `revision` match, variant match, non-empty `reason`, `items` list, unique refs, non-empty MPN, positive numeric qty, optional BOM item extras (`kind`, `needed_qty`, `order_qty`, `pack_size`, `used_by`/`for_ref`, `included_on`, `note`).
+- Every `bom/variants/*/versions/*.yaml` is validated for filename/id shape, `revision` match, variant match, non-empty `reason`, `items` list, unique refs, non-empty MPN, positive numeric qty, optional BOM item extras (`kind`, `needed_qty`, `order_qty`, `pack_size`, `used_by`/`for_ref`, `included_on`, `note`).
 - Breakout-extra rules use the **effective per-variant** build medium (`variant meta.build_medium` overrides project `build_medium`) and declared `meta.assembly.smd`. A `kind: breakout` row warns `BOM_BREAKOUT_ON_PCB` only when the variant is effectively `pcb` without a declared breakout/mixed assembly; declaring `meta.assembly: { smd: breakout|mixed, breakouts: [...] }` downgrades it to info. Mixed repos (Clocker) set `meta.build_medium: perfboard` on the perfboard variant so its BOB rows stay valid.
 - Current pointer with `revision: null` is a warning (`BOM_NOT_INITIALIZED`), not an error; fresh projects with no BOM files stay clean.
 
 ## Exports / imports / orders
 
-Exports are immutable under `bom/variants/<variant>/exports/`; re-running the same path is refused. DigiKey is `ref,mpn,quantity,description,package`; JLCPCB is fab-only (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`). `bom import` normalizes CSV/JSON (aliases; duplicate/unknown/quantity warnings against the selected variant’s circuit refs) into `source: import` revision. `order attach` copies files under `orders/<id>/` and writes `variant`, `bom_revision`, mapped `lines` and `mapping`; vendor CSV matching is heuristic.
+Exports are immutable under `bom/variants/<variant>/exports/`; re-running the same path is refused. DigiKey is `ref,mpn,quantity,description,package`; JLCPCB is fab-only (`board,revision,quantity,layers,thickness_mm,copper_oz,color,surface,smt_assembly`). `bom import` normalizes CSV/JSON (aliases; duplicate/unknown/quantity warnings against the selected variant’s circuit refs) into `source: import` revision. `order attach` copies files under `orders/<id>/` and writes `variant`, `bom_revision`, mapped `lines` and `mapping`; vendor CSV matching is heuristic. It prefers the `Manufacturer Part Number` column over the shop's own `Part Number`, warns about parts ordered twice or missing, and never overwrites a file in the order folder.
 
 ## BOM ↔ PCB / EDA variant workflow
 
@@ -76,7 +68,7 @@ choices), so:
    chain (`EDA_BOM_REVISION_INVALID` / `EDA_BOM_REVISION_MISSING`) and warns when the declared
    link is stale relative to the variant's current BOM (`EDA_BOM_REVISION_STALE`).
 5. Use `hwb bom diff <old> <new> --variant <variant>` to review the PCB-driven BOM delta before
-   ordering/fab.
+   ordering/fab. Revision ids repeat across variants: without `--variant`, ids that exist in several variants are refused.
 
 Other variants' BOMs are untouched: each variant maintains its own revision chain, orders, and
 exports. This is the standard way to handle PCB edits such as EasyEDA LCSC substitutions — make a

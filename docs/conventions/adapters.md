@@ -27,7 +27,8 @@ npm run hwb -- adapter kicad-import --file board.net --mapping mapping.json --na
 ```
 
 - Parses KiCad `.net` (also SKiDL output): components (`ref`, `value`, `footprint`, `libsource`) and nets/nodes.
-- **SKiDL NC nets** (`N$1`, `N$2`, …) are emitted into `unconnected:`, never `nets:`.
+- **No-connect nets** go to `unconnected:`, never `nets:`: KiCad's `unconnected-(…)`, and SKiDL's `N$1`, `N$2`, … when all their pins are on one part. An `N$1` that joins several parts is a real net without a name: it stays in `nets:` with a `KICAD_NET_UNNAMED` warning.
+- A file without components is refused, and an import never replaces a layout arranged on the desk (`meta.layout: desk`) unless `--layout-reset` is given.
 - Auto-maps only plain designators: `^R\d+$` resistor, `^C\d+$` ceramic/electrolytic by value, `^LED\d+$`, `^D\d+$` diode. Multi-letter prefixes that merely start with the same letter (`RV1` potentiometer, `CN1` connector, `DC1` jack, `RN1` resistor network) stay unmapped with a `KICAD_PART_UNMAPPED` warning unless explicitly mapped.
 - Everything else needs an explicit mapping entry (see shapes below). Optional `pins` remaps netlist chip/SOIC pin numbers to package pad/breakout numbers for **both** regular nets and `N$N` NC nets. Optional `unconnected` lists **package/DIP pads** that are deliberately NC and is **not** remapped through `pins`.
   - `unconnected` trap: numeric overlap between `pins` keys (chip pins) and `unconnected` values (package pads) is expected on breakouts — e.g. the TLP2355 BOB-13655 fixture maps chip SO-6 pins 4/5 → DIP pads 6/7 while DIP pads 4/5 are deliberately NC. There is no automatic warning for that numeric overlap because the two keys live in different numbering layers.

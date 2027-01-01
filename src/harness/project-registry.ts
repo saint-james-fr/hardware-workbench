@@ -14,7 +14,7 @@ import { evidenceSha256, pinoutSha256 } from './lock-hashes.js';
 import { deskLayoutMode } from '../engine/compile/intent/desk-policy.js';
 import type { NetlistDoc } from '../engine/compile/intent/parse-doc.js';
 import { buildContext, type HwbContext } from './project.js';
-import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds, migrateLegacyBom } from './bom.js';
+import { bomCurrentPath, bomVariantCurrentRel, listBomVariantIds } from './bom.js';
 import { projectDefaultsFromManifest } from './build-config.js';
 import { resolveEffectiveBuildConfig, variantOverridesFromDoc } from '../shared/build-config.js';
 import type {
@@ -466,11 +466,6 @@ const projectFromDir = (dir: string, repoRoot: string | null): ProjectSummary | 
       : 'circuits';
   const variants = scanVariants(dir, id, repoRoot, circuitsDir, manifest);
   const locks = readProjectLocks(dir);
-  try {
-    migrateLegacyBom(dir);
-  } catch {
-    /* validation reports migration conflicts; discovery stays best-effort */
-  }
   const bomRevisions: Record<string, string | null> = {};
   for (const variant of variants) {
     if (!/^[\w.-]+$/.test(variant.id)) continue;

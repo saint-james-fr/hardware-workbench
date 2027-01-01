@@ -176,9 +176,9 @@ describe('workspace overview aggregation', () => {
     writeFileSync(join(project, 'spec/goals.md'), '# Goals\n\nShip a pedal.\n', 'utf8');
     mkdirSync(join(project, 'circuits'), { recursive: true });
     writeFileSync(join(project, 'circuits/prototype-v1.yaml'), 'name: Proto v1\nparts: {}\nnets: {}\n');
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-a.yaml'),
       [
         'revision: 2026-12-19-a',
         'reason: "initial BOM"',
@@ -189,12 +189,16 @@ describe('workspace overview aggregation', () => {
       ].join('\n'),
     );
     writeFileSync(
-      join(project, 'bom/current.yaml'),
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
       'revision: 2026-12-19-a\nreason: "initial BOM"\nsince: "2026-12-19T00:00:00Z"\n',
       'utf8',
     );
-    mkdirSync(join(project, 'bom/exports'), { recursive: true });
-    writeFileSync(join(project, 'bom/exports/digikey-2026-12-19-a.csv'), 'ref,mpn\nR1,10k\n', 'utf8');
+    mkdirSync(join(project, 'bom/variants/prototype-v1/exports'), { recursive: true });
+    writeFileSync(
+      join(project, 'bom/variants/prototype-v1/exports/digikey-2026-12-19-a.csv'),
+      'ref,mpn\nR1,10k\n',
+      'utf8',
+    );
     mkdirSync(join(project, 'orders/2026-12-19-digikey'), { recursive: true });
     writeFileSync(join(project, 'orders/2026-12-19-digikey/index.yaml'), 'order_id: 1\n');
     mkdirSync(join(project, 'reports/schematic'), { recursive: true });
@@ -449,15 +453,15 @@ describe('workspace overview aggregation', () => {
       pcbSource: 'eda/kicad/board.kicad_pcb',
       bomRevision: '2026-12-19-b',
       drc: 'Found 0 DRC violations',
-      status: 'ready',
+      status: 'draft',
     });
   });
 
   it('enriches BOM items with thumbnails, datasheet links, source links and search links', () => {
     const project = tempProject('ws-bom-assets');
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-a.yaml'),
       [
         'revision: 2026-12-19-a',
         'reason: "assets"',
@@ -469,7 +473,7 @@ describe('workspace overview aggregation', () => {
         '',
       ].join('\n'),
     );
-    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-a\n', 'utf8');
+    writeFileSync(join(project, 'bom/variants/prototype-v1/current.yaml'), 'revision: 2026-12-19-a\n', 'utf8');
     mkdirSync(join(project, 'datasheets'), { recursive: true });
     writeFileSync(join(project, 'datasheets/B0505S-1WR3.pdf'), '%PDF-1.4\n', 'utf8');
     mkdirSync(join(project, 'assets/bom'), { recursive: true });
@@ -563,9 +567,9 @@ describe('history stages', () => {
 describe('BOM revisions workspace', () => {
   it('lists revisions, selects one, computes diff vs previous and preserves item enrichment', () => {
     const project = tempProject('ws-bom-rev');
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-a.yaml'),
       [
         'revision: 2026-12-19-a',
         'reason: "initial build"',
@@ -577,11 +581,12 @@ describe('BOM revisions workspace', () => {
         '  - { ref: R1, mpn: "10k", qty: 1, description: "resistor", footprint: axial }',
         '  - { ref: R2, mpn: "1k", qty: 1, description: "old resistor", footprint: axial }',
         '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
+        '  - { ref: U2, mpn: TL072CDT, lcsc: C6961, qty: 1, description: "op-amp", footprint: SO-8 }',
         '',
       ].join('\n'),
     );
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-b.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-b.yaml'),
       [
         'revision: 2026-12-19-b',
         'reason: "cost-aware revision"',
@@ -592,10 +597,15 @@ describe('BOM revisions workspace', () => {
         '  - { ref: R1, mpn: "22k", qty: 2, description: "resistor", footprint: axial, grade: "1%" }',
         '  - { ref: U1, mpn: TL072CP, qty: 1, description: "op-amp", footprint: DIP-8 }',
         '  - { ref: C1, mpn: "100n", qty: 1, description: "capacitor", footprint: radial }',
+        '  - { ref: U2, mpn: TL072CDT, lcsc: C7063, qty: 1, description: "op-amp", footprint: SO-8 }',
         '',
       ].join('\n'),
     );
-    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-b\nreason: "cost-aware revision"\n', 'utf8');
+    writeFileSync(
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
+      'revision: 2026-12-19-b\nreason: "cost-aware revision"\n',
+      'utf8',
+    );
 
     const summary = summaryFor(project);
     const view = readBomWorkspace(summary);
@@ -606,8 +616,8 @@ describe('BOM revisions workspace', () => {
     expect(view.selected?.links).toEqual({});
     expect(view.selected?.items.find((i) => i.ref === 'R1')?.grade).toBe('1%');
     expect(view.versions.map((v) => [v.revision, v.isCurrent, v.itemCount])).toEqual([
-      ['2026-12-19-a', false, 3],
-      ['2026-12-19-b', true, 3],
+      ['2026-12-19-a', false, 4],
+      ['2026-12-19-b', true, 4],
     ]);
     expect(view.previousRevision).toBe('2026-12-19-a');
     const byRef = Object.fromEntries(view.diff.map((d) => [d.ref, d]));
@@ -616,6 +626,7 @@ describe('BOM revisions workspace', () => {
     expect(byRef.R2?.status).toBe('removed');
     expect(byRef.C1?.status).toBe('added');
     expect(byRef.U1).toBeUndefined();
+    expect(byRef.U2?.changes).toEqual([{ field: 'lcsc', before: 'C6961', after: 'C7063' }]);
 
     const first = readBomWorkspace(summary, { revision: '2026-12-19-a' });
     expect(first.selected?.revision).toBe('2026-12-19-a');
@@ -637,10 +648,10 @@ describe('BOM revisions workspace', () => {
 
 describe('BOM workspace actions', () => {
   const seedBom = (project: string): void => {
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
-    mkdirSync(join(project, 'bom/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
+    mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
     writeFileSync(
-      join(project, 'bom/versions/2026-12-19-a.yaml'),
+      join(project, 'bom/variants/prototype-v1/versions/2026-12-19-a.yaml'),
       [
         'revision: 2026-12-19-a',
         'reason: "initial"',
@@ -650,7 +661,11 @@ describe('BOM workspace actions', () => {
         '',
       ].join('\n'),
     );
-    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-19-a\nreason: "initial"\n', 'utf8');
+    writeFileSync(
+      join(project, 'bom/variants/prototype-v1/current.yaml'),
+      'revision: 2026-12-19-a\nreason: "initial"\n',
+      'utf8',
+    );
   };
 
   it('exports a revision directly to a vendor CSV and logs a tool event', () => {

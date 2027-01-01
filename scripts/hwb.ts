@@ -28,7 +28,6 @@ const usage = `Usage:
   npm run hwb -- file read <path> --project <dir> [--json]
   npm run hwb -- file write <path> --project <dir> (--file <source>|--content <text>) [--layout-reset] [--json]
   npm run hwb -- variant new --id <variant-id> [--name <label>] [--from <variant-id>] [--copy-layout] [--project <dir>]
-  npm run hwb -- bom migrate [--variant <id>] [--project <dir>] [--json]
   npm run hwb -- bom new-revision --reason <text> [--variant <id>] [--from <rev>] [--id <rev>] [--since <iso>] [--project <dir>]
   npm run hwb -- bom diff <from-rev> <to-rev> [--variant <id>] [--project <dir>] [--json]
   npm run hwb -- bom export --vendor digikey|jlcpcb [--variant <id>] [--revision <rev>] [--smt-assembly on|off] [--board <name>] [--quantity <n>] [--layers <n>] [--thickness <mm>] [--copper-oz <n>] [--color <name>] [--surface <name>] [--project <dir>]
@@ -54,7 +53,7 @@ const usage = `Usage:
   npm run hwb -- enclosure check --variant <id> [--revision <id>] [--project <dir>] [--json]
   npm run hwb -- visualization sync --revision <id> --file <abs-path>:<kind> [...] [--variant <id>] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- parts [--json]
-  npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--project <dir>] [--json]
+  npm run hwb -- adapter kicad-import --file <net> [--mapping <json>] [--name <name>] [--out circuits/<yaml>] [--allow-unmapped] [--layout-reset] [--project <dir>] [--json]
   npm run hwb -- datasheet fetch <mpn> --url <url>|--file <path> [--source <label>] [--note <text>] [--project <dir>]
   npm run hwb -- datasheet extract <mpn> [--pages 1,3] [--dry-run] [--project <dir>] [--json]
   npm run hwb -- datasheet normalize <mpn> --file <draft.json> [--dry-run] [--project <dir>] [--json]
@@ -793,18 +792,7 @@ if (command === 'adapter' && args[1] === 'kicad-import') {
       ...(name !== null ? { name } : {}),
       ...(out !== null ? { out } : {}),
       allowUnmapped: args.includes('--allow-unmapped'),
-      json: wantsJson,
-    }),
-    { json: wantsJson },
-  );
-}
-
-if (command === 'bom' && args[1] === 'migrate') {
-  const perVariant = flagValue('--variant')?.trim() || undefined;
-  finish(
-    await run('hwb_bom_migrate', {
-      projectDir: projectDirFlag(),
-      ...(perVariant !== undefined ? { variant: perVariant } : {}),
+      layoutReset: args.includes('--layout-reset'),
       json: wantsJson,
     }),
     { json: wantsJson },

@@ -1,6 +1,6 @@
 # Hardware Workbench MCP tool inventory
 
-Generated from `src/harness/operations` — **53 operations** (31 read-only, 22 write/workflow).
+Generated from `src/harness/operations` — **52 operations** (31 read-only, 21 write/workflow).
 
 Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `json: true` where supported for pretty JSON text. Mutating project writes auto-log one `tool.run` event with artifact paths + sha256 (dry-runs and read-only calls do not); repo-level circuit tools have no linked project event stream.
 
@@ -31,7 +31,6 @@ Every tool returns `structuredContent` (`{ ok, ...payload }`) plus text; pass `j
 | `hwb_bom_import` | write | `hwb bom import` | Normalize a supplier BOM/SBOM CSV or JSON into a new source:import BOM revision with warnings |
 | `hwb_order_attach` | write | `hwb order attach` | Attach order files under orders/<id>/ and write a traceable index.yaml |
 | `hwb_bredbord_audit` | write | `hwb bredbord audit` | Build (and normally archive) a structured bredbord audit report for a project |
-| `hwb_bom_migrate` | write | `hwb bom migrate` | Migrate a legacy project-level BOM store into variant-scoped bom/variants/<variant>/ |
 | `hwb_schematic_plan` | read | `hwb schematic plan` | Read spec/schematic-plan.md for a project (read-only) |
 | `hwb_schematic_emit` | read | `hwb schematic emit` | Report adapter/project/index/manifest readiness for schematic emit (read-only wrapper) |
 | `hwb_schematic_explain` | read | `hwb schematic explain` | File-based schematic explain over circuits/locks/datasheets with citations (read-only) |

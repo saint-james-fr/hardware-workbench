@@ -13,7 +13,7 @@ const isContained = (root: string, abs: string): boolean => {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 };
 
-/** Collect BOM refs from both variant-scoped (`bom/variants/*`) and legacy (`bom/versions`) stores. */
+/** BOM refs of every revision of every variant. */
 const collectBomRefs = (root: string): Set<string> | null => {
   const refs = new Set<string>();
   let sawBom = false;
@@ -25,14 +25,6 @@ const collectBomRefs = (root: string): Set<string> | null => {
       if (isRecord(item) && isNonEmptyString(item.ref)) refs.add(item.ref.trim());
     }
   };
-  const legacyDir = join(root, 'bom/versions');
-  if (existsSync(legacyDir)) {
-    for (const name of readdirSync(legacyDir)
-      .filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_'))
-      .sort()) {
-      scanVersion(join(legacyDir, name));
-    }
-  }
   const variantsDir = join(root, 'bom/variants');
   if (existsSync(variantsDir)) {
     for (const entry of readdirSync(variantsDir, { withFileTypes: true })) {

@@ -26,22 +26,22 @@ const readJsonl = (path: string): Record<string, unknown>[] =>
     : [];
 
 const seedMinimalBom = (project: string): void => {
-  mkdirSync(join(project, 'bom/versions'), { recursive: true });
+  mkdirSync(join(project, 'bom/variants/prototype-v1/versions'), { recursive: true });
   writeFileSync(
-    join(project, 'bom/versions/2026-12-18-a.yaml'),
+    join(project, 'bom/variants/prototype-v1/versions/2026-12-18-a.yaml'),
     'revision: 2026-12-18-a\nreason: "log test"\nsince: "2026-12-18T00:00:00Z"\nitems: []\n',
   );
   writeFileSync(
-    join(project, 'bom/current.yaml'),
+    join(project, 'bom/variants/prototype-v1/current.yaml'),
     'revision: 2026-12-18-a\nreason: "log test"\nsince: "2026-12-18T00:00:00Z"\n',
   );
 };
 
 const seedLoggingProject = (name = 'tool-logging'): string => {
   const project = track(makeTempProject({ name }));
-  mkdirSync(join(project, 'bom/versions'), { recursive: true });
+  mkdirSync(join(project, 'bom/variants/prototype/versions'), { recursive: true });
   writeFileSync(
-    join(project, 'bom/versions/2026-12-18-a.yaml'),
+    join(project, 'bom/variants/prototype/versions/2026-12-18-a.yaml'),
     [
       'revision: 2026-12-18-a',
       'reason: "tool logging test BOM"',
@@ -52,7 +52,7 @@ const seedLoggingProject = (name = 'tool-logging'): string => {
     ].join('\n'),
   );
   writeFileSync(
-    join(project, 'bom/current.yaml'),
+    join(project, 'bom/variants/prototype/current.yaml'),
     'revision: 2026-12-18-a\nreason: "tool logging test BOM"\nsince: "2026-12-18T00:00:00Z"\n',
   );
   writeFileSync(

@@ -371,6 +371,16 @@ const mutations: [FabCheckCode, string, (m: Model) => void][] = [
   ['FAB_BUNDLE_STALE', 'board changed after export', (m) => (m.staleSource = true)],
   ['FAB_CONSTRAINT_COVERAGE', 'unclaimed faceplate hole', (m) => m.faceHoles.push([5, 20])],
   ['FAB_CONSTRAINT_COVERAGE', 'power net not listed', (m) => (m.constraints.power_nets = {})],
+  [
+    'FAB_CONSTRAINT_COVERAGE',
+    'supply net with an unusual name',
+    (m) => {
+      m.circuit.nets.VBAT = ['U1.3'];
+      m.constraints.supply_pins.U1['3'] = 'VBAT';
+      m.circuit.nets.SIG = ['R1.1'];
+      m.footprints.U1!.pads[2]!.net = 'VBAT';
+    },
+  ],
   ['FAB_CONSTRAINT_COVERAGE', 'empty source', (m) => (m.constraints.resistors.R1.source = '')],
   [
     'NET_PIN_UNDECLARED',

@@ -54,7 +54,6 @@ Mutating **project** operations append **exactly one** schema-valid `tool.run` e
 | BOM revision | `hwb bom new-revision` | `hwb_bom_new_revision` |
 | Variant new | `hwb variant new` | `hwb_variant_new` |
 | BOM export / import (non-dry-run) | `hwb bom export` / `hwb bom import` | `hwb_bom_export` / `hwb_bom_import` |
-| BOM migrate (when migrated) | `hwb bom migrate` | `hwb_bom_migrate` |
 | Order attach | `hwb order attach` | `hwb_order_attach` |
 | Bredbord audit (report written) | `hwb bredbord audit` | `hwb_bredbord_audit` |
 | PCB export sync (non-dry-run) | `hwb pcb export-sync` | `hwb_pcb_export_sync` |
@@ -66,7 +65,7 @@ Mutating **project** operations append **exactly one** schema-valid `tool.run` e
 
 - Event shape: `ts`, `kind: "tool.run"`, `by: "tool"`, `tool`, `inputs`, `outputs` (primary `artifact` + `sha256`, `artifacts` list, counts/warnings), `exit`, optional `note`.
 - **Dry-runs do not log** (`bom import --dry-run`, `bredbord audit --dry-run`, `pcb export-sync --dry-run`, `datasheet extract --dry-run`); adapter import logs only when it writes a file; read-only actions and `hwb_log`/`hwb log` (decisions/session only) never self-log. Repo-level circuit writes have no linked project stream.
-- Append-only and schema-validated against `docs/conventions/schemas/jsonl-events.schema.json`. **Legacy BOM migration:** `hwb bom migrate` (lazy migration also runs on read/write/validate).
+- Append-only and schema-validated against `docs/conventions/schemas/jsonl-events.schema.json`.
 
 ### Model-gap, bench, datasheet and HEA helpers (CLI + MCP)
 

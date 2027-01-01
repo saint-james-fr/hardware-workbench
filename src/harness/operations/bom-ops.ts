@@ -1,8 +1,7 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { runBredbordAudit } from '../audit.ts';
-import { createBomRevision, diffBomRevisions, exportBom, formatBomDiff, importBom, migrateLegacyBom } from '../bom.ts';
+import { createBomRevision, diffBomRevisions, exportBom, formatBomDiff, importBom } from '../bom.ts';
 import { attachOrder } from '../orders.ts';
 import { appendToolEvent, sha256Artifact } from '../tool-log.ts';
 import { createProjectVariant } from '../variants.ts';
@@ -133,10 +132,10 @@ export const bomOperations = [
       json: z.boolean().optional(),
     }),
     annotations: READ_ONLY,
-    run: ({ projectDir, from, to, json }, ctx) => {
+    run: ({ projectDir, from, to, variant, json }, ctx) => {
       const safeFrom = assertRevision(from, 'from');
       const safeTo = assertRevision(to, 'to');
-      const diff = diffBomRevisions(resolveProjectDir(ctx, projectDir), safeFrom, safeTo);
+      const diff = diffBomRevisions(resolveProjectDir(ctx, projectDir), safeFrom, safeTo, variant);
       return makeOutcome({
         data: diff,
         jsonValue: diff,
@@ -407,61 +406,6 @@ export const bomOperations = [
         text,
         exitCode: result.report.summary.error > 0 ? 1 : 0,
       });
-    },
-  }),
-  defineOperation({
-    name: 'hwb_bom_migrate',
-    cliToolName: 'hwb bom migrate',
-    description: 'Migrate a legacy project-level BOM store into variant-scoped bom/variants/<variant>/',
-    inputSchema: z.object({ projectDir: z.string(), variant: z.string().optional(), json: z.boolean().optional() }),
-    annotations: WRITE,
-    mcpDefaultJson: true,
-    run: ({ projectDir, variant, json }, ctx) => {
-      const dir = resolveProjectDir(ctx, projectDir);
-      const result = migrateLegacyBom(dir, variant ? { variant } : {});
-      if (result.migrated) {
-        const artifactPaths: string[] = [];
-        if (result.variant !== null) {
-          for (const revision of result.revisions) {
-            artifactPaths.push(`bom/variants/${result.variant}/versions/${revision}.yaml`);
-          }
-          if (existsSync(join(dir, `bom/variants/${result.variant}/current.yaml`))) {
-            artifactPaths.push(`bom/variants/${result.variant}/current.yaml`);
-          }
-          for (const moved of result.movedFiles) {
-            if (moved.startsWith('bom/exports/')) {
-              artifactPaths.push(`bom/variants/${result.variant}/exports/${moved.slice('bom/exports/'.length)}`);
-            } else if (moved.startsWith('orders/') && existsSync(join(dir, moved))) {
-              artifactPaths.push(moved);
-            }
-          }
-        }
-        const artifacts = [...new Set(artifactPaths)]
-          .filter((path) => existsSync(join(dir, path)))
-          .map((path) => ({ path, sha256: sha256Artifact(join(dir, path)) }));
-        const primary = artifacts[0];
-        appendToolEvent(dir, {
-          tool: ctx.toolLogName,
-          inputs: { ...(variant ? { variant } : {}) },
-          outputs: {
-            ...(primary ? { artifact: primary.path, sha256: primary.sha256 } : {}),
-            artifacts,
-            variant: result.variant,
-            revisions: result.revisions,
-            moved_files: result.movedFiles,
-          },
-          exit: 0,
-        });
-      }
-      const text =
-        json === true
-          ? JSON.stringify(result, null, 2)
-          : result.migrated
-            ? result.variant !== null
-              ? `Migrated ${result.revisions.length} BOM revision(s) to variant ${result.variant}\n  bom/variants/${result.variant}/`
-              : 'Cleaned legacy BOM placeholder files'
-            : 'No legacy BOM store to migrate.';
-      return makeOutcome({ data: result, text });
     },
   }),
 ];

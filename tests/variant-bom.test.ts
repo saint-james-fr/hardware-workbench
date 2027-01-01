@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { runBredbordAudit } from '../src/harness/audit';
-import { createBomRevision, exportBom, migrateLegacyBom, readBomVersion } from '../src/harness/bom';
+import { createBomRevision, exportBom, readBomVersion } from '../src/harness/bom';
 import { attachOrder } from '../src/harness/orders';
 import { makeTempProject, validateProject } from '../src/harness/project';
 import { createProjectVariant } from '../src/harness/variants';
@@ -206,74 +206,19 @@ describe('variant-scoped BOM', () => {
   });
 });
 
-describe('legacy BOM migration', () => {
-  it('moves legacy project-global BOM files + exports + order links into the variant store', () => {
-    const project = track(makeTempProject({ name: 'legacy-migrate' }));
-    mkdirSync(join(project, 'circuits'), { recursive: true });
-    writeFileSync(
-      join(project, 'circuits/main-v1.yaml'),
-      'name: Main\nparts:\n  U1: { type: dip, part: TL072CP }\nnets: {}\n',
-    );
+describe('legacy BOM layout', () => {
+  it('is an error that names the files, and nothing touches them', () => {
+    const project = projectWithVariant('legacy-layout');
     mkdirSync(join(project, 'bom/versions'), { recursive: true });
     mkdirSync(join(project, 'bom/exports'), { recursive: true });
-    writeFileSync(
-      join(project, 'bom/versions/2026-12-18-a.yaml'),
-      [
-        'revision: 2026-12-18-a',
-        'reason: "legacy rev"',
-        'since: "2026-12-18T00:00:00Z"',
-        'items:',
-        '  - { ref: U1, mpn: TL072CP, qty: 1 }',
-        '',
-      ].join('\n'),
-    );
-    writeFileSync(
-      join(project, 'bom/current.yaml'),
-      'revision: 2026-12-18-a\nreason: "legacy rev"\nsince: "2026-12-18T00:00:00Z"\n',
-    );
-    writeFileSync(join(project, 'bom/exports/digikey-2026-12-18-a.csv'), 'ref,mpn\nU1,TL072CP\n');
-    mkdirSync(join(project, 'orders/legacy-order'), { recursive: true });
-    writeFileSync(
-      join(project, 'orders/legacy-order/index.yaml'),
-      [
-        'order_id: legacy-order',
-        'vendor: digikey',
-        'bom_revision: 2026-12-18-a',
-        'lines: []',
-        'mapping: { status: needs-human-check }',
-        '',
-      ].join('\n'),
-    );
-
-    const migrated = migrateLegacyBom(project);
-    expect(migrated.migrated).toBe(true);
-    expect(migrated.variant).toBe('main-v1');
-    expect(migrated.revisions).toEqual(['2026-12-18-a']);
-    expect(existsSync(join(project, 'bom/current.yaml'))).toBe(false);
-    expect(existsSync(join(project, 'bom/versions'))).toBe(false);
-    expect(existsSync(join(project, 'bom/variants/main-v1/current.yaml'))).toBe(true);
-    expect(existsSync(join(project, 'bom/variants/main-v1/exports/digikey-2026-12-18-a.csv'))).toBe(true);
-    expect(existsSync(join(project, 'bom/exports'))).toBe(false);
-    const version = parseYaml(readFileSync(join(project, 'bom/variants/main-v1/versions/2026-12-18-a.yaml'), 'utf8'));
-    expect(version).toMatchObject({ revision: '2026-12-18-a', variant: 'main-v1' });
-    const current = parseYaml(readFileSync(join(project, 'bom/variants/main-v1/current.yaml'), 'utf8'));
-    expect(current).toMatchObject({ variant: 'main-v1', revision: '2026-12-18-a' });
-    const order = parseYaml(readFileSync(join(project, 'orders/legacy-order/index.yaml'), 'utf8'));
-    expect(order).toMatchObject({ variant: 'main-v1', bom_revision: '2026-12-18-a' });
-    expect(validateProject(project).findings.filter((f) => f.severity === 'error')).toEqual([]);
-
-    const again = migrateLegacyBom(project);
-    expect(again.migrated).toBe(false);
-  });
-
-  it('removes a placeholder legacy pointer on a fresh project without creating a variant', () => {
-    const project = track(makeTempProject({ name: 'legacy-placeholder' }));
-    mkdirSync(join(project, 'bom'), { recursive: true });
-    writeFileSync(join(project, 'bom/current.yaml'), 'revision: null\nreason: "not initialized"\nsince: null\n');
-    const migrated = migrateLegacyBom(project);
-    expect(migrated).toMatchObject({ migrated: true, variant: null });
-    expect(existsSync(join(project, 'bom/current.yaml'))).toBe(false);
-    expect(validateProject(project).findings.filter((f) => f.severity === 'error')).toEqual([]);
+    writeFileSync(join(project, 'bom/exports/.gitkeep'), '');
+    writeFileSync(join(project, 'bom/versions/2026-12-18-a.yaml'), 'revision: 2026-12-18-a\nreason: x\nitems: []\n');
+    writeFileSync(join(project, 'bom/current.yaml'), 'revision: 2026-12-18-a\n');
+    const legacy = () => validateProject(project).findings.filter((f) => f.code === 'BOM_LEGACY_LAYOUT');
+    expect(legacy()).toMatchObject([{ severity: 'error', actual: 'bom/current.yaml, bom/versions/2026-12-18-a.yaml' }]);
+    rmSync(join(project, 'bom/current.yaml'));
+    rmSync(join(project, 'bom/versions'), { recursive: true });
+    expect(legacy()).toEqual([]);
   });
 });
 
