@@ -5,6 +5,10 @@ import { renderMarkdownHtml } from '../ui/markdown';
 import { resolveProjectDocTarget } from '../shared/project-links';
 import type { WorkspaceApi } from './types';
 
+/** A file that a project document may link to; the content route serves these folders. */
+export const isProjectDocPath = (path: string): boolean =>
+  /^(?:spec|notes|reports|bom|decisions|events|datasheets|orders|eda|circuits)\//.test(path);
+
 export const PROJECT_IMAGE_PATH_RE = /^assets\/.*\.(png|jpe?g|webp|gif)$/i;
 
 export function renderProjectMarkdownHtml(
@@ -15,12 +19,7 @@ export function renderProjectMarkdownHtml(
     resolveLink: (href) => {
       const target = resolveProjectDocTarget(options.docPath, href);
       if (!target) return null;
-      if (/^assets\/.*\.(png|jpe?g|webp|gif)$/i.test(target)) {
-        return { href: options.api.contentUrl(options.projectId, target) };
-      }
-      if (!/^(?:spec|notes|reports|bom|decisions|events|datasheets|orders|eda|circuits)\//.test(target)) {
-        return null;
-      }
+      if (!PROJECT_IMAGE_PATH_RE.test(target) && !isProjectDocPath(target)) return null;
       return { href: options.api.contentUrl(options.projectId, target) };
     },
     resolveImage: (href) => {

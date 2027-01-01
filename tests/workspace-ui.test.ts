@@ -6,10 +6,10 @@ import {
   extractApiError,
   humanizeApiError,
   mutationHeaders,
-  workspaceUrls,
 } from '../src/workspace/api';
 import {
   PAGE_IDS,
+  apiUrls,
   buildWorkspaceHref,
   normalizeWorkspaceRoute,
   parseWorkspaceRoute,
@@ -18,7 +18,7 @@ import {
   routeToSearch,
   routesEqual,
   stagePage,
-} from '../src/workspace/router';
+} from '../src/shared/urls';
 import {
   buildKickoffPrompt,
   buildResumePrompt,
@@ -168,26 +168,26 @@ describe('workspace router', () => {
 
 describe('workspace API client', () => {
   it('constructs encoded URLs for reads, content and mutations', () => {
-    expect(workspaceUrls.projects()).toBe('/api/projects');
-    expect(workspaceUrls.project('demo-pedal')).toBe('/api/projects/demo-pedal');
-    expect(workspaceUrls.content('demo-pedal', 'datasheets/PT2399.pdf')).toBe(
+    expect(apiUrls.projects()).toBe('/api/projects');
+    expect(apiUrls.project('demo-pedal')).toBe('/api/projects/demo-pedal');
+    expect(apiUrls.projectContent('demo-pedal', 'datasheets/PT2399.pdf')).toBe(
       '/api/projects/demo-pedal/content?path=datasheets%2FPT2399.pdf',
     );
-    expect(workspaceUrls.overview('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/overview');
-    expect(workspaceUrls.saveSpec('demo-pedal', 'spec/goals.md')).toBe(
+    expect(apiUrls.workspaceOverview('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/overview');
+    expect(apiUrls.workspaceSaveSpec('demo-pedal', 'spec/goals.md')).toBe(
       '/api/workspace/projects/demo-pedal/spec?path=spec%2Fgoals.md',
     );
-    expect(workspaceUrls.docLock('demo-pedal', 'spec/goals.md')).toBe(
+    expect(apiUrls.workspaceDocLock('demo-pedal', 'spec/goals.md')).toBe(
       '/api/workspace/projects/demo-pedal/doc-lock?path=spec%2Fgoals.md',
     );
-    expect(workspaceUrls.comments('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/comments');
-    expect(workspaceUrls.decisions('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/decisions');
-    expect(workspaceUrls.bom('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/bom');
-    expect(workspaceUrls.bom('demo-pedal', '2026-12-18-a')).toBe(
+    expect(apiUrls.workspaceComments('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/comments');
+    expect(apiUrls.workspaceDecisions('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/decisions');
+    expect(apiUrls.workspaceBom('demo-pedal')).toBe('/api/workspace/projects/demo-pedal/bom');
+    expect(apiUrls.workspaceBom('demo-pedal', '2026-12-18-a')).toBe(
       '/api/workspace/projects/demo-pedal/bom?revision=2026-12-18-a',
     );
-    expect(workspaceUrls.scaffold()).toBe('/api/workspace/scaffold');
-    expect(workspaceUrls.settings()).toBe('/api/workspace/settings');
+    expect(apiUrls.workspaceScaffold()).toBe('/api/workspace/scaffold');
+    expect(apiUrls.workspaceSettings()).toBe('/api/workspace/settings');
   });
 
   it('builds mutation headers with the workspace token only when present', () => {

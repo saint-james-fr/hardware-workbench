@@ -2,9 +2,8 @@
 // No framework: everything builds plain DOM nodes; untrusted text always goes through textContent.
 
 import type { ArtifactEntry, StageId, StageState, WorkspaceOverview } from '../shared/workspace-types';
-import type { PageId, WorkspacePageContext } from './types';
-import { PAGE_LABELS, buildWorkspaceHref, isPageId, stagePage } from './router';
-import { apiUrls, deskHref } from '../shared/urls';
+import type { PageId, ToastTone, WorkspacePageContext } from './types';
+import { PAGE_LABELS, apiUrls, buildWorkspaceHref, deskHref, isPageId } from '../shared/urls';
 import { firstString } from './view-utils';
 
 /** Page overview load: shares the shell's in-flight request when available (tests fall back to the API). */
@@ -141,20 +140,17 @@ const ICON_BODIES: Record<string, string> = {
   warn: '<path d="M8 2.2 14 13H2z"/><path d="M8 6.2v3M8 11.2v.2"/>',
   question: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.3a1.8 1.8 0 1 1 2.8 1.5c-.8.5-1 1-1 1.7M8 12.3v.1"/>',
   order: '<path d="M2 3h2l1.5 7h7L14 5H4.2"/><circle cx="6" cy="13" r="1"/><circle cx="11.5" cy="13" r="1"/>',
-  finding: '<path d="M8 2.2 14 13H2z"/><path d="M8 6.2v3M8 11.2v.2"/>',
   check: '<path d="M3 8.5l3 3 7-7"/>',
   search: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',
   file: '<path d="M4 1.5h5l3 3V14H4z"/><path d="M9 1.5V5h3"/>',
   notes: '<path d="M3 2h10v12H3z"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>',
   refresh: '<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5"/>',
-  info: '<circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 4.8v.2"/>',
   back: '<path d="M13 8H4M7.5 4.5 4 8l3.5 3.5"/>',
   chevron: '<path d="M4 6l4 4 4-4"/>',
   external: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v4H2.5V4H7"/>',
   fullscreen: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
   play: '<path d="M5 3l8 5-8 5z" fill="currentColor"/>',
   arrow: '<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>',
-  clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/>',
   folder: '<path d="M1.5 4h5l1.5 2h6.5v8h-13z"/>',
   trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/>',
@@ -163,16 +159,6 @@ const ICON_BODIES: Record<string, string> = {
   theme: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>',
   up: '<path d="M8 13V3M4 6.5 8 2.5l4 4"/>',
   terminal: '<path d="M2 3.5h12v9H2zM4.5 6.5 6.5 8 4.5 9.5M8 10h3.5"/>',
-};
-
-const STAGE_ICON_NAME: Record<StageId, string> = {
-  kickoff: 'kickoff',
-  spec: 'spec',
-  bom: 'bom',
-  eda: 'eda',
-  bredbord: 'bredbord',
-  pcb: 'pcb',
-  release: 'release',
 };
 
 export function svgIcon(name: string): SVGSVGElement {
@@ -228,8 +214,6 @@ export const STAGE_SHORT_LABELS: Record<StageId, string> = {
   release: 'Release',
 };
 
-export const stageIconName = (stage: StageId): string => STAGE_ICON_NAME[stage] ?? 'file';
-
 export function stageToken(
   stage: StageId,
   options: { compact?: boolean; href?: string; className?: string } = {},
@@ -243,7 +227,7 @@ export function stageToken(
   };
   const node = options.href ? el('a', props) : el('span', props);
   const icWrap = el('span', { class: 'st-ic', 'aria-hidden': 'true' });
-  icWrap.appendChild(svgIcon(stageIconName(stage)));
+  icWrap.appendChild(svgIcon(stage));
   node.append(icWrap, document.createTextNode(label));
   return node;
 }
@@ -886,182 +870,164 @@ export function openModal(options: {
   return { dialog, close };
 }
 
+/** A labelled form control, with a hint under it. */
+export const field = (label: string, control: HTMLElement, hint?: string): HTMLElement =>
+  el(
+    'div',
+    { class: 'field' },
+    el('label', { for: control.id }, label),
+    control,
+    hint && el('p', { class: 'meta-line' }, hint),
+  );
+
+let activeForm: (() => void) | null = null;
+
+/** Close the open form, if any: its page goes away. */
+export const closeFormDialog = (): void => activeForm?.();
+
+/** Modal form: `check` returns the first invalid control and its message; an error from `submit` stays in the form. */
+export function openFormDialog(options: {
+  title: string;
+  content: Node[];
+  submitLabel: string;
+  busyLabel: string;
+  testId: string;
+  check: () => [control: HTMLElement, message: string] | null;
+  submit: () => Promise<void>;
+  /** Reports an error that arrives after the form was closed. */
+  toast: (message: string, tone?: ToastTone) => void;
+}): void {
+  closeFormDialog();
+  const openerId = (document.activeElement as HTMLElement | null)?.dataset.testid;
+  const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
+  const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel');
+  const submitBtn = el(
+    'button',
+    { type: 'submit', class: 'btn primary', 'data-testid': options.testId },
+    options.submitLabel,
+  );
+  const form = el(
+    'form',
+    { class: 'stack', novalidate: true },
+    options.content,
+    errorEl,
+    el('div', { class: 'ws-modal-actions' }, cancelBtn, submitBtn),
+  );
+  let invalid: HTMLElement | null = null;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (submitBtn.disabled) return;
+    if (invalid) setFieldError(invalid, '');
+    errorEl.hidden = true;
+    const problem = options.check();
+    invalid = problem?.[0] ?? null;
+    if (problem) {
+      setFieldError(...problem);
+      problem[0].focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = options.busyLabel;
+    options
+      .submit()
+      .then(() => close())
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!form.isConnected) return options.toast(`${options.title}: ${message}`, 'bad');
+        submitBtn.disabled = false;
+        submitBtn.textContent = options.submitLabel;
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+      });
+  });
+  const { close } = openModal({
+    title: options.title,
+    body: form,
+    onClose: () => {
+      activeForm = null;
+      // The page is drawn again after a submit: return focus to the new copy of the button.
+      if (openerId && !document.activeElement?.closest('[data-testid]')) {
+        document.querySelector<HTMLElement>(`[data-testid="${openerId}"]`)?.focus();
+      }
+    },
+  });
+  activeForm = close;
+  cancelBtn.addEventListener('click', close);
+}
+
 // ---------------------------------------------------------------------------
-// Accessible command palette (dialog + focus trap + Escape + arrows)
+// Command palette: a modal with a filter and a list (arrows and Enter)
 // ---------------------------------------------------------------------------
 
 export type PaletteCommand = {
-  id?: string;
   label: string;
   sub?: string;
   group?: string;
-  keywords?: string;
   run: () => void | Promise<void>;
 };
 
-export type PaletteController = { close(): void };
-
-export function openPalette(
-  commands: PaletteCommand[],
-  opts: { label?: string; placeholder?: string; onClose?: () => void } = {},
-): PaletteController {
-  const previous =
-    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const backdrop = el('div', { class: 'palette-backdrop' });
-  const dialog = el('div', {
-    class: 'palette',
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': opts.label ?? 'Command palette',
-  });
+export function openPalette(commands: PaletteCommand[], onClose: () => void): { close: () => void } {
   const input = el('input', {
     type: 'search',
-    placeholder: opts.placeholder ?? 'Jump to page or action…',
+    placeholder: 'Jump to page or action…',
     'aria-label': 'Search commands',
     autocomplete: 'off',
     spellcheck: 'false',
-  }) as HTMLInputElement;
+  });
   const list = el('div', { class: 'palette-list', role: 'listbox', 'aria-label': 'Commands' });
-  dialog.append(input, list);
-  backdrop.appendChild(dialog);
-
   let items: PaletteCommand[] = [];
   let active = 0;
-  let closed = false;
 
-  const focusables = (): HTMLElement[] => {
-    const nodes = Array.from(
-      dialog.querySelectorAll<HTMLElement>('input, button, a[href], [tabindex]:not([tabindex="-1"])'),
-    ).filter((node) => !node.hasAttribute('disabled') && !node.hidden);
-    return nodes.length ? nodes : [input];
-  };
-
-  const syncActiveClasses = (): void => {
-    const nodes = Array.from(list.querySelectorAll<HTMLButtonElement>('[data-index]'));
-    for (const node of nodes) {
-      const index = Number(node.dataset.index ?? '0');
-      const on = index === active;
+  const setActive = (index: number): void => {
+    active = index;
+    list.querySelectorAll<HTMLButtonElement>('[role="option"]').forEach((node, at) => {
+      const on = at === active;
       node.classList.toggle('sel', on);
       node.setAttribute('aria-selected', String(on));
       if (on) node.scrollIntoView?.({ block: 'nearest' });
-    }
+    });
   };
-
-  const activate = (command: PaletteCommand | undefined): void => {
-    if (!command) return;
+  const activate = (command: PaletteCommand): void => {
     close();
     void command.run();
   };
-
   const filter = (): void => {
-    const query = input.value.trim().toLowerCase();
+    const terms = input.value.trim().toLowerCase().split(/\s+/);
     items = commands.filter((command) => {
-      if (!query) return true;
-      const hay =
-        `${command.label} ${command.sub ?? ''} ${command.group ?? ''} ${command.keywords ?? ''}`.toLowerCase();
-      return query
-        .split(/\s+/)
-        .filter(Boolean)
-        .every((term) => hay.includes(term));
+      const hay = `${command.label} ${command.sub ?? ''} ${command.group ?? ''}`.toLowerCase();
+      return terms.every((term) => hay.includes(term));
     });
-    active = 0;
-    list.replaceChildren();
+    list.replaceChildren(
+      ...items.map((command, index) => {
+        const button = el(
+          'button',
+          { type: 'button', class: 'palette-item', role: 'option' },
+          el('span', {}, command.label),
+          el('span', { class: 'p-sub' }, [command.group, command.sub].filter(Boolean).join(' · ')),
+        );
+        button.addEventListener('click', () => activate(command));
+        button.addEventListener('mousemove', () => {
+          if (active !== index) setActive(index);
+        });
+        return button;
+      }),
+    );
     if (!items.length) {
-      list.appendChild(el('div', { class: 'palette-empty', role: 'presentation' }, 'No matching command'));
-      return;
+      list.append(el('div', { class: 'palette-empty', role: 'presentation' }, 'No matching command'));
     }
-    items.forEach((command, index) => {
-      const button = el(
-        'button',
-        {
-          type: 'button',
-          class: `palette-item${index === active ? ' sel' : ''}`,
-          role: 'option',
-          'aria-selected': String(index === active),
-          'data-index': index,
-        },
-        el('span', {}, command.label),
-        el('span', { class: 'p-sub' }, [command.group, command.sub].filter(Boolean).join(' · ')),
-      );
-      button.addEventListener('click', () => activate(command));
-      button.addEventListener('mousemove', () => {
-        if (active !== index) {
-          active = index;
-          syncActiveClasses();
-        }
-      });
-      list.appendChild(button);
-    });
+    setActive(0);
   };
-
-  function onDocKeydown(event: KeyboardEvent): void {
-    if (closed) return;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
-    }
-  }
-
-  function close(): void {
-    if (closed) return;
-    closed = true;
-    document.removeEventListener('keydown', onDocKeydown, true);
-    backdrop.remove();
-    opts.onClose?.();
-    if (previous && previous.isConnected) previous.focus?.();
-  }
-
-  dialog.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
-      return;
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (!items.length) return;
-      event.preventDefault();
-      active = event.key === 'ArrowDown' ? (active + 1) % items.length : (active - 1 + items.length) % items.length;
-      syncActiveClasses();
-      return;
-    }
-    if (event.key === 'Enter') {
-      if (event.target === input && items[active]) {
-        event.preventDefault();
-        activate(items[active]);
-      }
-      return;
-    }
-    if (event.key === 'Tab') {
-      const nodes = focusables();
-      if (nodes.length <= 1) {
-        event.preventDefault();
-        input.focus();
-        return;
-      }
-      const current = nodes.indexOf(document.activeElement as HTMLElement);
-      if (event.shiftKey) {
-        if (current <= 0) {
-          event.preventDefault();
-          nodes[nodes.length - 1]!.focus();
-        }
-      } else if (current === -1 || current >= nodes.length - 1) {
-        event.preventDefault();
-        nodes[0]!.focus();
-      }
-    }
-  });
-
-  backdrop.addEventListener('click', (event) => {
-    if (event.target === backdrop) close();
-  });
   input.addEventListener('input', filter);
-  document.addEventListener('keydown', onDocKeydown, true);
-
+  input.addEventListener('keydown', (event) => {
+    const command = items[active];
+    if (!command) return;
+    if (event.key === 'ArrowDown') setActive((active + 1) % items.length);
+    else if (event.key === 'ArrowUp') setActive((active - 1 + items.length) % items.length);
+    else if (event.key === 'Enter') activate(command);
+    else return;
+    event.preventDefault();
+  });
   filter();
-  document.body.appendChild(backdrop);
-  input.focus();
+  const { close } = openModal({ title: 'Command palette', body: [input, list], className: 'palette', onClose });
   return { close };
 }
-
-// Re-exported for pages that only import ui.ts.
-export { stagePage };

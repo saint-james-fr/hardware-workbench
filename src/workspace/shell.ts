@@ -15,7 +15,7 @@ import {
   routesEqual,
   workspaceRouteHref,
   type WorkspaceRoute,
-} from './router';
+} from '../shared/urls';
 import {
   buildResumePrompt,
   copyWithToast,
@@ -27,12 +27,12 @@ import {
   modKeyLabel,
   needsYouLabel,
   navIcon,
-  openModal,
+  field,
+  openFormDialog,
   openPalette,
-  setFieldError,
   type PaletteCommand,
-  type PaletteController,
 } from './ui';
+import { BUILD_MEDIUM_LABELS, DESK_MODE_LABELS, type BuildMedium, type DeskMode } from '../shared/build-config';
 import { isValidVariantName } from '../shared/workspace-settings';
 import { copyToClipboard } from '../ui/clipboard';
 import type { NotesPanel } from './notes-panel';
@@ -162,7 +162,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   let navSeq = 0;
   let currentPage: WorkspacePageModule | null = null;
   let firstRouteApplied = false;
-  let paletteController: PaletteController | null = null;
+  let paletteController: { close: () => void } | null = null;
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
   let overviewRequest: { key: string; promise: Promise<WorkspaceOverview> } | null = null;
 
@@ -441,143 +441,66 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
   }
 
   function openNewVariantDialog(projectId: string): void {
-    const variants = projectVariants();
-    const form = el('form', { id: 'variant-new-form', class: 'stack', novalidate: 'true' }) as HTMLFormElement;
-
-    const idField = el('div', { class: 'field' });
-    idField.appendChild(el('label', { for: 'variant-new-id' }, 'Variant id'));
-    const idInput = el('input', {
+    const choice = (id: string, options: Array<[value: string, label: string]>): HTMLSelectElement =>
+      el(
+        'select',
+        { id, 'data-testid': id },
+        options.map(([value, label]) => el('option', { value }, label)),
+      );
+    const id = el('input', {
       id: 'variant-new-id',
       type: 'text',
       placeholder: 'rev-2',
-      required: 'required',
-      pattern: '[A-Za-z0-9][A-Za-z0-9._-]*',
+      required: true,
       'data-testid': 'variant-new-id',
-    }) as HTMLInputElement;
-    idField.appendChild(idInput);
-    idField.appendChild(
-      el('p', { class: 'meta-line' }, 'Creates circuits/<id>.yaml and its own BOM revisions under bom/variants/<id>/.'),
-    );
-    form.appendChild(idField);
-
-    const nameField = el('div', { class: 'field' });
-    nameField.appendChild(el('label', { for: 'variant-new-name' }, 'Display name (optional)'));
-    const nameInput = el('input', { id: 'variant-new-name', type: 'text' }) as HTMLInputElement;
-    nameField.appendChild(nameInput);
-    form.appendChild(nameField);
-
-    const fromField = el('div', { class: 'field' });
-    fromField.appendChild(el('label', { for: 'variant-new-from' }, 'Start from'));
-    const fromSelect = el('select', { id: 'variant-new-from' }) as HTMLSelectElement;
-    fromSelect.appendChild(el('option', { value: '' }, 'Blank variant'));
-    for (const variant of variants) {
-      fromSelect.appendChild(el('option', { value: variant.id }, `Copy ${variant.id}`));
-    }
-    fromField.appendChild(fromSelect);
-    form.appendChild(fromField);
-
-    const copyLayoutField = el('div', { class: 'field' });
-    const copyLayoutLabel = el('label', { class: 'row' });
-    const copyLayoutInput = el('input', { type: 'checkbox', id: 'variant-new-copy-layout' }) as HTMLInputElement;
-    copyLayoutInput.disabled = true;
-    copyLayoutLabel.append(copyLayoutInput, el('span', {}, ' Also copy desk layout (placement/wires)'));
-    copyLayoutField.appendChild(copyLayoutLabel);
-    fromField.appendChild(copyLayoutField);
-    fromSelect.addEventListener('change', () => {
-      copyLayoutInput.disabled = fromSelect.value === '';
-      if (fromSelect.value === '') copyLayoutInput.checked = false;
     });
-
-    const buildMediumField = el('div', { class: 'field' });
-    buildMediumField.appendChild(el('label', { for: 'variant-new-build-medium' }, 'Build medium'));
-    const buildMediumSelect = el('select', {
-      id: 'variant-new-build-medium',
-      'data-testid': 'variant-new-build-medium',
-    }) as HTMLSelectElement;
-    for (const [value, label] of [
-      ['', 'Inherit project default'],
-      ['breadboard', 'Breadboard'],
-      ['perfboard', 'Perfboard'],
-      ['pcb', 'PCB'],
-    ] as const) {
-      buildMediumSelect.appendChild(el('option', { value }, label));
-    }
-    buildMediumField.appendChild(buildMediumSelect);
-    form.appendChild(buildMediumField);
-
-    const deskModeField = el('div', { class: 'field' });
-    deskModeField.appendChild(el('label', { for: 'variant-new-desk-mode' }, 'Breadboard'));
-    const deskModeSelect = el('select', {
-      id: 'variant-new-desk-mode',
-      'data-testid': 'variant-new-desk-mode',
-    }) as HTMLSelectElement;
-    for (const [value, label] of [
-      ['', 'Inherit project default'],
-      ['auto', 'Desk on (auto)'],
-      ['skip', 'PCB-only (desk skipped)'],
-    ] as const) {
-      deskModeSelect.appendChild(el('option', { value }, label));
-    }
-    deskModeField.appendChild(deskModeSelect);
-    form.appendChild(deskModeField);
-
-    const errorEl = el('p', { class: 'form-error', role: 'alert', hidden: true });
-    form.appendChild(errorEl);
-    const submitBtn = el(
-      'button',
-      { type: 'submit', form: form.id, class: 'btn primary', 'data-testid': 'variant-new-submit' },
-      'Create variant',
-    ) as HTMLButtonElement;
-    const cancelBtn = el('button', { type: 'button', class: 'btn', onclick: () => close() }, 'Cancel');
-    const { close } = openModal({ title: 'New circuit variant', body: form, actions: [cancelBtn, submitBtn] });
-
-    const showError = (message: string): void => {
-      errorEl.textContent = message;
-      errorEl.hidden = !message;
-    };
-
-    let submitting = false;
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (submitting) return;
-      const id = idInput.value.trim();
-      const idError = !id
-        ? 'Enter a variant id.'
-        : isValidVariantName(id)
-          ? ''
-          : 'Use letters, numbers, dots, dashes and underscores, and start with a letter or a number.';
-      setFieldError(idInput, idError);
-      showError('');
-      if (idError) {
-        idInput.focus();
-        return;
-      }
-      submitting = true;
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Creating…';
-      const from = fromSelect.value.trim();
-      void api
-        .createVariant(projectId, {
-          id,
-          ...(nameInput.value.trim() ? { name: nameInput.value.trim() } : {}),
-          ...(from ? { from, copyLayout: copyLayoutInput.checked } : {}),
-          ...(buildMediumSelect.value
-            ? { buildMedium: buildMediumSelect.value as 'breadboard' | 'perfboard' | 'pcb' }
-            : {}),
-          ...(deskModeSelect.value ? { deskMode: deskModeSelect.value as 'auto' | 'skip' } : {}),
-        })
-        .then(async (result) => {
-          close();
-          toast(`Created variant ${result.id}`, 'ok');
-          await refreshShell();
-          setVariant(result.id);
-        })
-        .catch((error: unknown) => {
-          submitting = false;
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Create variant';
-          showError(errorMessage(error));
+    const name = el('input', { id: 'variant-new-name', type: 'text' });
+    const from = choice('variant-new-from', [
+      ['', 'Blank variant'],
+      ...projectVariants().map((variant): [string, string] => [variant.id, `Copy ${variant.id}`]),
+    ]);
+    const copyLayout = el('input', { type: 'checkbox', id: 'variant-new-copy-layout', disabled: true });
+    from.addEventListener('change', () => {
+      copyLayout.disabled = from.value === '';
+      if (from.value === '') copyLayout.checked = false;
+    });
+    const inherit: [string, string] = ['', 'Inherit project default'];
+    const buildMedium = choice('variant-new-build-medium', [inherit, ...Object.entries(BUILD_MEDIUM_LABELS)]);
+    const deskMode = choice('variant-new-desk-mode', [inherit, ...Object.entries(DESK_MODE_LABELS)]);
+    openFormDialog({
+      toast,
+      title: 'New circuit variant',
+      content: [
+        field('Variant id', id, 'Creates circuits/<id>.yaml and its own BOM revisions under bom/variants/<id>/.'),
+        field('Display name (optional)', name),
+        field('Start from', from),
+        el('label', { class: 'row' }, copyLayout, el('span', {}, ' Also copy desk layout (placement/wires)')),
+        field('Build medium', buildMedium),
+        field('Breadboard', deskMode),
+      ],
+      submitLabel: 'Create variant',
+      busyLabel: 'Creating…',
+      testId: 'variant-new-submit',
+      check: () => {
+        const value = id.value.trim();
+        if (!value) return [id, 'Enter a variant id.'];
+        return isValidVariantName(value)
+          ? null
+          : [id, 'Use letters, numbers, dots, dashes and underscores, and start with a letter or a number.'];
+      },
+      submit: async () => {
+        const result = await api.createVariant(projectId, {
+          id: id.value.trim(),
+          ...(name.value.trim() ? { name: name.value.trim() } : {}),
+          ...(from.value ? { from: from.value, copyLayout: copyLayout.checked } : {}),
+          ...(buildMedium.value ? { buildMedium: buildMedium.value as BuildMedium } : {}),
+          ...(deskMode.value ? { deskMode: deskMode.value as DeskMode } : {}),
         });
+        toast(`Created variant ${result.id}`, 'ok');
+        await refreshShell();
+        // Another project may be open by now.
+        if (state.route.project === projectId) setVariant(result.id);
+      },
     });
   }
 
@@ -745,7 +668,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     if (projectId) {
       for (const entry of projectPages()) {
         commands.push({
-          id: `page-${entry.page}`,
           label: PAGE_LABELS[entry.page],
           sub: entry.sub,
           group: 'Project',
@@ -761,14 +683,12 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
         needsYou: projectNeedsYou(),
       });
       commands.push({
-        id: 'toggle-notes',
         label: 'Project notes',
         sub: 'notes/notes.md · side panel',
         group: 'Project',
         run: () => toggleNotes(),
       });
       commands.push({
-        id: 'copy-resume',
         label: 'Copy resume prompt',
         sub: 'cold-start agent handoff',
         group: 'Actions',
@@ -779,21 +699,18 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     }
     commands.push(
       {
-        id: 'nav-projects',
         label: PAGE_LABELS.projects,
         sub: 'all hardware projects',
         group: 'Navigate',
         run: () => navigate('projects'),
       },
       {
-        id: 'nav-kickoff',
         label: PAGE_LABELS.kickoff,
         sub: 'folder + scaffold',
         group: 'Navigate',
         run: () => navigate('kickoff'),
       },
       {
-        id: 'nav-settings',
         label: PAGE_LABELS.settings,
         sub: 'workspace defaults for new projects',
         group: 'Navigate',
@@ -803,7 +720,6 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
     for (const project of state.projects) {
       if (project.id === projectId) continue;
       commands.push({
-        id: `switch-${project.id}`,
         label: `Switch project: ${project.name}`,
         sub: project.dir,
         group: 'Projects',
@@ -822,10 +738,8 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
       closePalette();
       return;
     }
-    paletteController = openPalette(buildPaletteCommands(), {
-      onClose: () => {
-        paletteController = null;
-      },
+    paletteController = openPalette(buildPaletteCommands(), () => {
+      paletteController = null;
     });
   }
 
@@ -1197,7 +1111,7 @@ export function mountWorkspaceShell(root: HTMLElement, api: WorkspaceApi): void 
 
   const onKeyDown = (event: KeyboardEvent): void => {
     // An open dialog owns the keyboard; the palette keeps its own open/close shortcut.
-    if (!paletteController && document.querySelector('[aria-modal="true"], dialog[open]')) return;
+    if (!paletteController && document.querySelector('dialog[open]')) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       togglePalette();

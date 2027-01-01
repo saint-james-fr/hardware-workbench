@@ -12,7 +12,7 @@ import {
   detectPcbHandoffMode,
   type PcbChecklistStep,
 } from '../pcb-handoff-prompt';
-import { PAGE_LABELS } from '../router';
+import { PAGE_LABELS } from '../../shared/urls';
 import { buildPcbFilesView, pcbDrcOf, type PcbFileRow, type PcbFilesView } from '../pcb-model';
 import { buildGerberCard } from '../gerber-view';
 import { buildPreviewCard } from '../preview-card';
@@ -158,7 +158,7 @@ function handoffPromptFor(
     hasJlcExport: jlcExportOf(overview) !== null,
     edaGitPolicy,
     locks: overview.project.locks,
-    needsYou: overview.needsYou ?? overview.project.needsYou,
+    needsYou: overview.needsYou,
   });
 }
 

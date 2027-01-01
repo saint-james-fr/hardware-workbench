@@ -6,7 +6,7 @@ import type { SpecDocView, SpecWorkspaceView } from '../../shared/workspace-type
 import type { ProjectPageContext, WorkspacePageModule } from '../types';
 import { canonicalMarkdown, createMarkdownEditor, type MarkdownEditorHandle } from '../markdown-editor';
 import { bindImageAttach, pickImage } from '../attachments';
-import { PAGE_LABELS } from '../router';
+import { PAGE_LABELS } from '../../shared/urls';
 import {
   clampText,
   copyWithToast,

@@ -11,7 +11,7 @@ import { TableKit } from '@tiptap/extension-table';
 import { Markdown, MarkdownManager } from '@tiptap/markdown';
 import type { WorkspaceAsset } from '../shared/workspace-types';
 import { resolveProjectDocTarget } from '../shared/project-links';
-import { PROJECT_IMAGE_PATH_RE } from './markdown-preview';
+import { PROJECT_IMAGE_PATH_RE, isProjectDocPath } from './markdown-preview';
 import { bindImageAttach, relativeMarkdownAssetPath, type ImageToast } from './attachments';
 import type { WorkspaceApi } from './types';
 import { el } from './ui';
@@ -450,7 +450,7 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
     event.preventDefault();
     const href = anchor.getAttribute('href') ?? '';
     const target = resolveProjectDocTarget(docPath, href);
-    if (target && /^(?:spec|notes|reports|bom|decisions|events|datasheets|orders|eda|circuits)\//.test(target)) {
+    if (target && isProjectDocPath(target)) {
       window.open(api.contentUrl(projectId, target), '_blank', 'noopener');
     } else if (/^https?:/i.test(href)) {
       window.open(href, '_blank', 'noopener');

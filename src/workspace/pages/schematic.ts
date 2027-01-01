@@ -15,7 +15,7 @@ import { partRef, supplyRef } from '../../shared/refs';
 import { sheetSvg } from '../../engine/schematic/svg';
 import { schematicPdf } from '../../engine/schematic/pdf';
 import { buildPreviewCard } from '../preview-card';
-import { PAGE_LABELS } from '../router';
+import { PAGE_LABELS } from '../../shared/urls';
 import { selectSchematicPdfs } from '../schematic-pdf';
 import {
   asRecord,
@@ -549,7 +549,7 @@ function handoffCard(ctx: ProjectPageContext, overview: WorkspaceOverview, circu
     bomRevision: overview.bom?.revision ?? overview.project.bomRevision ?? null,
     edaGitPolicy,
     locks: overview.project.locks,
-    needsYou: overview.needsYou ?? overview.project.needsYou,
+    needsYou: overview.needsYou,
   });
 
   const card = el('section', { class: 'card pad stack-sm ws-schem-handoff', 'data-testid': 'schematic-handoff' });
